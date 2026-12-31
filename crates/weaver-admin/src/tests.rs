@@ -419,7 +419,7 @@ fn scratch_removes_its_territory_sibling() {
 /// judgment asks with this test's uid in root's place: mode 0710, its
 /// `save-points/` 0750, and an empty `agent.toml` 0640. Answers the
 /// territory.
-fn write_root(root: &std::path::Path) -> std::path::PathBuf {
+pub(crate) fn write_root(root: &std::path::Path) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(root).unwrap();
     let territory = root.with_extension("territory");
@@ -2942,7 +2942,7 @@ pub(crate) fn stand_in_holder(config: &ServiceConfig) -> std::process::Child {
 
 /// A stand-in worker that binds the coordination socket and accepts, and
 /// then answers nothing: a silent run.
-fn silent_worker(config: &ServiceConfig) -> std::os::fd::OwnedFd {
+pub(crate) fn silent_worker(config: &ServiceConfig) -> std::os::fd::OwnedFd {
     let socket = config.coordination_socket();
     std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
     let listener = nix::sys::socket::socket(
@@ -3182,7 +3182,7 @@ fn timed_worker(
 }
 
 /// One dial accepted on a non-blocking listener within `bound`, or none.
-fn accept_within(
+pub(crate) fn accept_within(
     listener: &std::os::fd::OwnedFd,
     bound: std::time::Duration,
 ) -> Option<std::os::fd::RawFd> {
@@ -9766,7 +9766,7 @@ fn the_shell_cons_stand_opens_its_cgroup_for_a_serving_run_alone() {
 }
 
 /// A serving declaration electing `tools`.
-fn declaration_electing(tools: &str) -> String {
+pub(crate) fn declaration_electing(tools: &str) -> String {
     format!(
         "session = \"s-1\"\ntool-set = {tools}\n{}",
         concat!(

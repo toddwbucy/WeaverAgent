@@ -50,12 +50,13 @@ pub(crate) struct Replay {
     capacities: Vec<u64>,
 }
 
-/// **What playing on adds**, judged: the ask's member, the state's stream and
-/// the digest of the stream that is fed.
+/// **What playing on adds**, judged: the ask's member, the state's stream,
+/// none where a fork's tables come from the member that runs, and the digest
+/// of the stream that is fed.
 #[derive(Debug)]
 pub(crate) struct PlayOn {
     asked: ReplayGoOn,
-    state: EnterState,
+    state: Option<EnterState>,
     fed: String,
 }
 
@@ -79,6 +80,22 @@ fn refused_saying(cause: ReplayInput, why: &str) -> LifecycleRefusal {
 /// and then reads why. An input past a bound already is not read again, since
 /// that read would wait a whole bound more.
 pub(crate) fn read(input: impl Read) -> Result<Replay, LifecycleRefusal> {
+    read_for(input, ReplayGoOn::read)
+}
+
+/// **`fork`'s**, which always plays on and may take the state from the member
+/// that runs (Spec section 4.3).
+pub(crate) fn read_fork(input: impl Read) -> Result<Replay, LifecycleRefusal> {
+    read_for(input, |line| ReplayGoOn::read_fork(line).map(Some))
+}
+
+/// What `admin.log` says of an input: its digest and its size.
+pub(crate) type Laid = Option<(String, u64)>;
+
+/// How an ask's `go_on` is judged.
+type JudgeGoOn = fn(&ReplayLine) -> Result<Option<ReplayGoOn>, String>;
+
+fn read_for(input: impl Read, judge: JudgeGoOn) -> Result<Replay, LifecycleRefusal> {
     /// The input, and whether a read of it failed.
     struct Watched<R> {
         input: R,
@@ -97,7 +114,7 @@ pub(crate) fn read(input: impl Read) -> Result<Replay, LifecycleRefusal> {
         input,
         failed: false,
     };
-    let judged = read_judged(&mut input);
+    let judged = read_judged(&mut input, judge);
     if judged.is_err() && !input.failed {
         let most = REPLAY_STREAM_BOUND + FRAME_LINE_BOUND * 257;
         let _ = std::io::copy(&mut input.take(most), &mut std::io::sink());
@@ -105,7 +122,7 @@ pub(crate) fn read(input: impl Read) -> Result<Replay, LifecycleRefusal> {
     judged
 }
 
-fn read_judged(input: &mut impl Read) -> Result<Replay, LifecycleRefusal> {
+fn read_judged(input: &mut impl Read, judge: JudgeGoOn) -> Result<Replay, LifecycleRefusal> {
     // A buffer of one byte, so a line's read takes nothing of the bytes after
     // it, as `loop_folder`'s frames are read.
     let mut reader = std::io::BufReader::with_capacity(1, input);
@@ -120,7 +137,7 @@ fn read_judged(input: &mut impl Read) -> Result<Replay, LifecycleRefusal> {
         .map_err(|_| "the first line is not UTF-8".to_string())
         .and_then(ReplayLine::read)
         .map_err(|why| refused_saying(ReplayInput::Input, &format!("the first line: {why}")))?;
-    let go_on = ReplayGoOn::read(&line).map_err(|why| refused_saying(ReplayInput::GoOn, &why))?;
+    let go_on = judge(&line).map_err(|why| refused_saying(ReplayInput::GoOn, &why))?;
     let cut = |what: &str| refused_saying(ReplayInput::Frame, what);
     let mut bytes = Vec::new();
     for n in 1..=line.frames {
@@ -166,30 +183,25 @@ fn read_judged(input: &mut impl Read) -> Result<Replay, LifecycleRefusal> {
     };
     // **The state's stream is the frames' last bytes**, as many as `go_on`
     // says, which it held below the whole's.
-    let go_on = go_on
-        .map(|asked| {
-            let Some(named) = asked.state.lines() else {
-                return Err(refused_saying(
-                    ReplayInput::GoOn,
-                    "go_on: a load takes its state from no running member",
-                ));
-            };
-            let named = named.clone();
-            Ok((asked, named))
-        })
-        .transpose()?;
-    let of_state = go_on.as_ref().map_or(0, |(_, named)| named.bytes) as usize;
+    let of_state = go_on
+        .as_ref()
+        .and_then(|asked| asked.state.lines())
+        .map_or(0, |named| named.bytes) as usize;
     let (fed, state) = bytes.split_at(bytes.len() - of_state);
     let go_on = go_on
-        .map(|(asked, named)| {
-            if loop_folder::hex_digest(state) != named.sha256 {
-                return Err(refused_saying(
-                    ReplayInput::Digest,
-                    "the state's stream does not digest to go_on's sha256",
-                ));
-            }
+        .map(|asked| {
+            let state = match asked.state.lines() {
+                None => None,
+                Some(named) if loop_folder::hex_digest(state) != named.sha256 => {
+                    return Err(refused_saying(
+                        ReplayInput::Digest,
+                        "the state's stream does not digest to go_on's sha256",
+                    ));
+                }
+                Some(_) => Some(read_state_stream(state, &line.source).map_err(judged)?),
+            };
             Ok(PlayOn {
-                state: read_state_stream(state, &line.source).map_err(judged)?,
+                state,
                 fed: loop_folder::hex_digest(fed),
                 asked,
             })
@@ -359,13 +371,67 @@ impl Replay {
             diag!("weaver-admin: replay: no published save point has the digest {digest}");
             return Err(LifecycleRefusal::NoSavePoint);
         };
+        self.branch(&mut selected.lineage);
+        Ok(Some(selected))
+    }
+
+    /// The cut, in the lineage of what the tables are made from.
+    pub(crate) fn branch(&self, lineage: &mut weaver_types::Lineage) {
         let source = &self.line.source;
-        selected.lineage.built_from = Some(weaver_types::Branch {
+        lineage.built_from = Some(weaver_types::Branch {
             parent: weaver_types::SessionId(source.session.clone()),
             run: weaver_types::RunId(source.run.clone()),
             through: source.through,
         });
-        Ok(Some(selected))
+    }
+
+    /// The bytes of the state's stream, `None` where a fork's tables come from
+    /// the member that runs.
+    pub(crate) fn state_bytes(&self) -> Option<u64> {
+        let state = self.go_on.as_ref()?.state.as_ref()?;
+        Some(state.bytes)
+    }
+
+    /// The stream's digest and size, and the names it stands under, for
+    /// `admin.log`.
+    fn note(&self, config: &ServiceConfig, verb: &'static str, laid: &mut Laid) {
+        *laid = Some((self.line.sha256.clone(), self.line.bytes));
+        crate::record(
+            config,
+            verb,
+            &format!(
+                "judged the stream of {} as {}",
+                serde_json::json!(self.line.source),
+                serde_json::json!(self.line.session)
+            ),
+        );
+    }
+
+    /// **A run's name holds at most 128 bytes**, the agent's name among them.
+    fn judge_name(&self, verb: &str, agent: &AgentName) -> Result<(), LifecycleRefusal> {
+        let most =
+            weaver_types::replay_stream::REPLAY_RUN_BOUND - RUN_REST - self.run_suffix().len();
+        if agent.0.len() > most {
+            diag!(
+                "weaver-admin: {verb}: the agent's name is {} bytes, and the run's name has room for {most}",
+                agent.0.len()
+            );
+            return Err(LifecycleRefusal::ConfigInvalid { field: None });
+        }
+        Ok(())
+    }
+
+    /// **What a verb judges of itself before it takes a lock**: its stream
+    /// noted, and its run's name.
+    pub(crate) fn admit(
+        &self,
+        config: &ServiceConfig,
+        verb: &'static str,
+        agent: &AgentName,
+        laid: &mut Laid,
+    ) -> Result<(), LifecycleRefusal> {
+        self.note(config, verb, laid);
+        self.judge_name(verb, agent)
     }
 
     /// What the run's name ends in, which every line of its trace carries.
@@ -378,7 +444,11 @@ impl Replay {
 
     /// The enter's member, which names what its memfd holds.
     pub(crate) fn named(&self) -> EnterReplay {
-        let state = self.go_on.as_ref().map_or(0, |go_on| go_on.state.bytes);
+        let state = self
+            .go_on
+            .as_ref()
+            .and_then(|go_on| go_on.state.as_ref())
+            .map_or(0, |state| state.bytes);
         EnterReplay {
             source: self.line.source.clone(),
             turns: self.turns,
@@ -389,7 +459,7 @@ impl Replay {
             },
             go_on: self.go_on.as_ref().map(|go_on| EnterGoOn {
                 change: go_on.asked.change.clone(),
-                state: Some(go_on.state.clone()),
+                state: go_on.state.clone(),
             }),
         }
     }
@@ -401,28 +471,10 @@ pub(crate) fn run(
     config: &ServiceConfig,
     agent: &AgentName,
     input: impl Read,
-    laid: &mut Option<(String, u64)>,
+    laid: &mut Laid,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let replay = read(input)?;
-    *laid = Some((replay.line.sha256.clone(), replay.line.bytes));
-    crate::record(
-        config,
-        "replay",
-        &format!(
-            "judged the stream of {} as {}",
-            serde_json::json!(replay.line.source),
-            serde_json::json!(replay.line.session)
-        ),
-    );
-    // **A run's name holds at most 128 bytes**, the agent's name among them.
-    let most = weaver_types::replay_stream::REPLAY_RUN_BOUND - RUN_REST - replay.run_suffix().len();
-    if agent.0.len() > most {
-        diag!(
-            "weaver-admin: replay: the agent's name is {} bytes, and the run's name has room for {most}",
-            agent.0.len()
-        );
-        return Err(LifecycleRefusal::ConfigInvalid { field: None });
-    }
+    replay.admit(config, "replay", agent, laid)?;
     let _invocation = crate::start::take_invocation_lock(
         &config.run_directory(),
         crate::verb_table::HolderVerb::Replay,
@@ -462,4 +514,4 @@ pub(crate) fn run(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

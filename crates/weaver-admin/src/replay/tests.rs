@@ -11,10 +11,10 @@ use std::os::fd::AsFd;
 use weaver_types::replay_stream::{REPLAY_ELECTION, ReplayStanding};
 use weaver_types::{AgentState, Payload};
 
-const MODEL: &str = "/models/decoder.gguf";
+pub(crate) const MODEL: &str = "/models/decoder.gguf";
 
 /// A stream that judges whole: two turns of one run on `MODEL` at 4096.
-fn stream(model: &str, capacity: u64) -> Vec<u8> {
+pub(crate) fn stream(model: &str, capacity: u64) -> Vec<u8> {
     let keys: Vec<serde_json::Value> = REPLAY_ELECTION
         .iter()
         .map(|(kind, paths)| serde_json::json!({"kind": kind, "paths": paths}))
@@ -76,7 +76,7 @@ fn good() -> Vec<u8> {
 }
 
 /// The state's stream of `r-1` up to `t-2`: a dead run's line, then its own.
-fn state_stream() -> Vec<u8> {
+pub(crate) fn state_stream() -> Vec<u8> {
     let mut lines =
         vec![r#"{"session":"s-1","election":{"all_kinds":true,"keys":[]}}"#.to_string()];
     for (run, turn, kind, sequence) in [
@@ -94,7 +94,11 @@ fn state_stream() -> Vec<u8> {
 
 /// The input of a playing on over `save_point`, its first line and `state`
 /// changed by `change` before it is spelled.
-fn playing_on(save_point: &str, state: &[u8], change: impl Fn(&mut serde_json::Value)) -> Vec<u8> {
+pub(crate) fn playing_on(
+    save_point: &str,
+    state: &[u8],
+    change: impl Fn(&mut serde_json::Value),
+) -> Vec<u8> {
     let mut whole = stream(MODEL, 4096);
     whole.extend(state);
     let mut line = first(&whole, 3);
@@ -292,7 +296,10 @@ fn an_input_that_stands_still_or_trickles_is_let_go() {
         Duration::from_millis(100),
         Duration::from_secs(20),
     );
-    assert_eq!(cause_of(read_judged(&mut { still })), ReplayInput::Frame);
+    assert_eq!(
+        cause_of(read_judged(&mut { still }, ReplayGoOn::read)),
+        ReplayInput::Frame
+    );
     assert!(began.elapsed() < Duration::from_secs(5));
     // The read that waited its bound is the last one: the refusal does not
     // read on to the input's end.
@@ -319,7 +326,10 @@ fn an_input_that_stands_still_or_trickles_is_let_go() {
         Duration::from_millis(400),
     );
     let started = Instant::now();
-    assert_eq!(cause_of(read_judged(&mut { trickle })), ReplayInput::Frame);
+    assert_eq!(
+        cause_of(read_judged(&mut { trickle }, ReplayGoOn::read)),
+        ReplayInput::Frame
+    );
     assert!(started.elapsed() < Duration::from_secs(4));
     drop(ours);
     writer.join().unwrap();

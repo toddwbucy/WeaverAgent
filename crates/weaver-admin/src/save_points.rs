@@ -1118,6 +1118,29 @@ pub fn newest_changes(territory: BorrowedFd<'_>) -> Result<u64, LifecycleRefusal
         .unwrap_or(0))
 }
 
+/// The bytes of that newest file, by which a fork's room is judged
+/// (`weaver-admin-Spec` section 4.3). None is zero: whether the run's file is
+/// written at all is the worker's to say.
+pub fn newest_changes_bytes(territory: BorrowedFd<'_>) -> Result<u64, LifecycleRefusal> {
+    let newest = newest_changes(territory)?;
+    let Some(room) = open_room(territory)?.filter(|_| newest > 0) else {
+        return Ok(0);
+    };
+    let name = format!("changes-{newest}");
+    let flags = nix::fcntl::AtFlags::AT_SYMLINK_NOFOLLOW;
+    match nix::sys::stat::fstatat(&room, name.as_str(), flags) {
+        Ok(stat) => Ok(u64::try_from(stat.st_size).unwrap_or(0)),
+        Err(nix::errno::Errno::ENOENT) => Ok(0),
+        Err(errno) => {
+            diag!(
+                "weaver-admin: the member's {name} does not stat ({})",
+                errno.desc()
+            );
+            Err(LifecycleRefusal::BoundaryUnverified)
+        }
+    }
+}
+
 /// **Whether a load on the manifest's latest `line` lands the newest changes
 /// file**, per `weaver-admin-Spec` section 4: one stands, and no `restore`
 /// gave it up. A run after the `restore` writes a higher number, so its turns

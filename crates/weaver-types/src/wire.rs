@@ -95,6 +95,11 @@ pub const FILES_BOUND_MS: u64 = 120_000;
 /// floor crate, holds a copy.
 pub const FILES_LINE_BOUND: u64 = 60_000;
 
+/// **What the last lines of a side run's trace have to be written** once its
+/// fork ends or is cut (`weaver-coordinator-Spec` section 6.3). A leave that
+/// cuts a fork spends it before its own legs, so admin's wait grows by it.
+pub const SIDE_DRAIN_BOUND_MS: u64 = 10_000;
+
 /// The leave bound of one agent. `files` says the agent is granted shell-con,
 /// whose save at the leave then stands inside the bound. The two numbers are
 /// stated here alone, so admin and the coordinator loop read one value.

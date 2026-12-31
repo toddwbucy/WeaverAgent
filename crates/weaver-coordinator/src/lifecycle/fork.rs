@@ -19,7 +19,7 @@ use weaver_types::{ForkInput, ReplayInput};
 const SIDE_DRAIN_BOUND: std::time::Duration = if cfg!(test) {
     std::time::Duration::from_millis(500)
 } else {
-    std::time::Duration::from_secs(10)
+    std::time::Duration::from_millis(weaver_types::SIDE_DRAIN_BOUND_MS)
 };
 
 /// What a line at the gate is told while no turn of the side run can open.

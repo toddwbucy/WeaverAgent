@@ -141,14 +141,14 @@ fn a_refusal_sent_before_the_opening_is_read_names_its_word() {
         .unwrap();
     drop(service);
     assert_eq!(
-        exchange(ours, &alpha(), deadline()).err(),
+        exchange(ours, &alpha(), &REAL, deadline()).err(),
         Some(Unopened::Refused("full".into()))
     );
     let (ours, mut service) = UnixStream::pair().expect("a pair");
     service.write_all(OPEN.as_bytes()).unwrap();
     drop(service);
     assert_eq!(
-        exchange(ours, &alpha(), deadline()).err(),
+        exchange(ours, &alpha(), &REAL, deadline()).err(),
         Some(Unopened::NoAnswer)
     );
 }
@@ -165,7 +165,12 @@ fn an_answer_is_at_most_4096_bytes_with_its_newline() {
         let (ours, mut service) = UnixStream::pair().expect("a pair");
         let line = format!("{open}{}\n", " ".repeat(length - open.len()));
         service.write_all(line.as_bytes()).unwrap();
-        let answered = exchange(ours, &alpha(), Instant::now() + Duration::from_secs(5));
+        let answered = exchange(
+            ours,
+            &alpha(),
+            &REAL,
+            Instant::now() + Duration::from_secs(5),
+        );
         assert_eq!(answered.is_ok(), opens, "{length} bytes and the newline");
         if !opens {
             assert_eq!(answered.err(), Some(Unopened::OutOfShape));
@@ -298,4 +303,29 @@ fn a_service_taking_no_connection_refuses_at_the_bound() {
         waited < Duration::from_secs(5),
         "within the bound: {waited:?}"
     );
+}
+
+/// **A side run's intake is asked for by its own purpose at version 15**, and
+/// an `open` at the real one's version is no answer to it.
+///
+/// Perturbations: ask for `intake`; judge the answer at version 11.
+#[test]
+fn a_side_intake_is_asked_for_by_its_own_purpose() {
+    for (version, opens) in [(15, true), (11, false)] {
+        let dir = scratch(&format!("side-{version}"));
+        let (told, asked) = std::sync::mpsc::channel();
+        let (socket, service) = stand(&dir, move |opening, mut stream| {
+            told.send(opening).unwrap();
+            stream
+                .write_all(OPEN.replace("11", &version.to_string()).as_bytes())
+                .unwrap();
+        });
+        let opened = open_for(&socket, &alpha(), &SIDE, Duration::from_secs(10));
+        assert_eq!(opened.is_ok(), opens, "{version}");
+        assert_eq!(
+            asked.recv().unwrap(),
+            "{\"weaver_admin\":{\"version\":15,\"purpose\":\"side-intake\",\"agent\":\"alpha\"}}\n"
+        );
+        service.join().unwrap();
+    }
 }

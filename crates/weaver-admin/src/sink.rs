@@ -25,6 +25,21 @@ const SERVICE_SOCKET: &str = "/run/weaver-admin.sock";
 /// section 8.5).
 const INTAKE_VERSION: u64 = 11;
 
+/// What an intake is opened as: its purpose, and the version that has it.
+struct Intake {
+    purpose: &'static str,
+    version: u64,
+}
+
+const REAL: Intake = Intake {
+    purpose: "intake",
+    version: INTAKE_VERSION,
+};
+const SIDE: Intake = Intake {
+    purpose: "side-intake",
+    version: 15,
+};
+
 /// The bound on the service's answer, section 5 step 2.
 const ANSWER_BOUND: Duration = Duration::from_secs(10);
 
@@ -56,7 +71,35 @@ pub(crate) enum Unopened {
 /// `DescriptorsUnusable`, the refusal naming the service and, where it
 /// answered `refused`, the service's word.
 pub fn open(agent: &AgentName) -> Result<OwnedFd, LifecycleRefusal> {
-    open_at(Path::new(SERVICE_SOCKET), agent, ANSWER_BOUND).map_err(|unopened| {
+    opened(open_at(Path::new(SERVICE_SOCKET), agent, ANSWER_BOUND))
+}
+
+/// **Opens a side run's intake** (Spec section 4.3), which the service feeds to
+/// the agent's side readers alone.
+pub fn open_side(agent: &AgentName) -> Result<OwnedFd, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some(sink) = TEST_SIDE_SINK.with(|sink| sink.borrow_mut().take()) {
+        return Ok(sink);
+    }
+    opened(open_for(
+        Path::new(SERVICE_SOCKET),
+        agent,
+        &SIDE,
+        ANSWER_BOUND,
+    ))
+}
+
+// #118: a test-only hook, kept beside the production code it observes: the side
+// intake a test's fork is given.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_SIDE_SINK: std::cell::RefCell<Option<OwnedFd>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// An opened intake, or why it is not, said on standard error.
+fn opened(intake: Result<OwnedFd, Unopened>) -> Result<OwnedFd, LifecycleRefusal> {
+    intake.map_err(|unopened| {
         match &unopened {
             Unopened::NoService(why) => diag!(
                 "weaver-admin: the weaver-admin service at {SERVICE_SOCKET} did not take the \
@@ -90,9 +133,18 @@ pub(crate) fn open_at(
     agent: &AgentName,
     bound: Duration,
 ) -> Result<OwnedFd, Unopened> {
+    open_for(socket, agent, &REAL, bound)
+}
+
+fn open_for(
+    socket: &Path,
+    agent: &AgentName,
+    intake: &Intake,
+    bound: Duration,
+) -> Result<OwnedFd, Unopened> {
     let deadline = Instant::now() + bound;
     let stream = connect(socket, bound)?;
-    exchange(stream, agent, deadline)
+    exchange(stream, agent, intake, deadline)
 }
 
 /// The opening line sent and the answer judged on a connected stream, by
@@ -106,10 +158,13 @@ pub(crate) fn open_at(
 fn exchange(
     mut stream: UnixStream,
     agent: &AgentName,
+    intake: &Intake,
     deadline: Instant,
 ) -> Result<OwnedFd, Unopened> {
     let opening = format!(
-        "{{\"weaver_admin\":{{\"version\":{INTAKE_VERSION},\"purpose\":\"intake\",\"agent\":{}}}}}\n",
+        "{{\"weaver_admin\":{{\"version\":{},\"purpose\":\"{}\",\"agent\":{}}}}}\n",
+        intake.version,
+        intake.purpose,
         serde_json::Value::from(agent.0.as_str())
     );
     stream
@@ -117,7 +172,7 @@ fn exchange(
         .map_err(|_| Unopened::NoAnswer)?;
     let wrote = stream.write_all(opening.as_bytes()).is_ok();
     let line = read_line(&mut stream, deadline)?;
-    judge(&line)?;
+    judge(&line, intake.version)?;
     if !wrote {
         return Err(Unopened::NoAnswer);
     }
@@ -189,10 +244,10 @@ fn read_line(stream: &mut UnixStream, deadline: Instant) -> Result<Vec<u8>, Unop
     }
 }
 
-/// The answer judged: `{"open":{"version":11,"instance":"<16 hex>"}}` opens,
+/// The answer judged against the version asked at: `{"open":{"version":11,"instance":"<16 hex>"}}` opens,
 /// `{"refused":{"word":...}}` refuses naming the word, and nothing else is
 /// an answer.
-fn judge(line: &[u8]) -> Result<(), Unopened> {
+fn judge(line: &[u8], version: u64) -> Result<(), Unopened> {
     use serde_json::Value;
     let value: Value = serde_json::from_slice(line).map_err(|_| Unopened::OutOfShape)?;
     let object = value
@@ -200,11 +255,11 @@ fn judge(line: &[u8]) -> Result<(), Unopened> {
         .filter(|object| object.len() == 1)
         .ok_or(Unopened::OutOfShape)?;
     if let Some(open) = object.get("open") {
-        let version = open.get("version").and_then(Value::as_u64);
+        let answered = open.get("version").and_then(Value::as_u64);
         let instance = open.get("instance").and_then(Value::as_str);
         let hex16 = |text: &str| text.len() == 16 && text.bytes().all(|b| b.is_ascii_hexdigit());
-        return match (version, instance) {
-            (Some(INTAKE_VERSION), Some(instance)) if hex16(instance) => Ok(()),
+        return match (answered, instance) {
+            (Some(at), Some(instance)) if at == version && hex16(instance) => Ok(()),
             _ => Err(Unopened::OutOfShape),
         };
     }

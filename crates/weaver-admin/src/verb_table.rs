@@ -78,6 +78,9 @@ pub enum HolderVerb {
     /// `replay`, which stands one diagnostic run fed from a page
     /// (`weaver-admin-Spec` section 4.2).
     Replay,
+    /// `fork` and `end-fork`, beside the run that stands (section 4.3).
+    Fork,
+    EndFork,
 }
 
 impl HolderVerb {
@@ -106,6 +109,8 @@ impl HolderVerb {
             HolderVerb::SetConversation => "set-conversation",
             HolderVerb::KeepSavePoints => "keep-save-points",
             HolderVerb::Replay => "replay",
+            HolderVerb::Fork => "fork",
+            HolderVerb::EndFork => "end-fork",
         }
     }
 
@@ -136,6 +141,8 @@ impl HolderVerb {
             "set-conversation" => HolderVerb::SetConversation,
             "keep-save-points" => HolderVerb::KeepSavePoints,
             "replay" => HolderVerb::Replay,
+            "fork" => HolderVerb::Fork,
+            "end-fork" => HolderVerb::EndFork,
             _ => return None,
         };
         (verb.spelled() == spelled).then_some(verb)
@@ -278,7 +285,9 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::InstallTables
             | HolderVerb::SetConversation
             | HolderVerb::KeepSavePoints
-            | HolderVerb::Replay,
+            | HolderVerb::Replay
+            | HolderVerb::Fork
+            | HolderVerb::EndFork,
         ) => AdminView::HeldByOther,
         Seen::RunLockFree => AdminView::Down,
         Seen::RunLockHeld(WorkerSeen::Idle | WorkerSeen::Active) => AdminView::Serving,

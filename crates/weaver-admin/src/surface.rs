@@ -71,6 +71,11 @@ pub enum Request {
     /// Replay a finished run from the stream on standard input, per
     /// `weaver-admin-Spec` section 4.2.
     Replay(AgentName),
+    /// Play on from an earlier turn beside the run that stands, from the
+    /// streams on standard input, per `weaver-admin-Spec` section 4.3.
+    Fork(AgentName),
+    /// End the fork that stands (section 4.3).
+    EndFork(AgentName),
     /// Lay the agent's schema file from the frame on standard input and
     /// write the declaration's `[state-schema]`, per `weaver-admin-Spec`
     /// section 4, the schema, laid.
@@ -118,6 +123,8 @@ impl Request {
             Request::SetConversation(_) => "set-conversation",
             Request::KeepSavePoints(_) => "keep-save-points",
             Request::Replay(_) => "replay",
+            Request::Fork(_) => "fork",
+            Request::EndFork(_) => "end-fork",
             Request::LaySchema(_) => "lay-schema",
             Request::ReadPrompt(_) => "read-prompt",
             Request::ListSavePoints(_) => "list-save-points",
@@ -148,6 +155,8 @@ impl Request {
             | Request::SetConversation(agent)
             | Request::KeepSavePoints(agent)
             | Request::Replay(agent)
+            | Request::Fork(agent)
+            | Request::EndFork(agent)
             | Request::LaySchema(agent)
             | Request::ReadLoop(agent)
             | Request::RemoveLoop(agent)
@@ -224,6 +233,8 @@ where
         "set-conversation" => Ok(Request::SetConversation(named(rest)?)),
         "keep-save-points" => Ok(Request::KeepSavePoints(named(rest)?)),
         "replay" => Ok(Request::Replay(named(rest)?)),
+        "fork" => Ok(Request::Fork(named(rest)?)),
+        "end-fork" => Ok(Request::EndFork(named(rest)?)),
         "lay-schema" => Ok(Request::LaySchema(named(rest)?)),
         "read-prompt" => Ok(Request::ReadPrompt(named(rest)?)),
         "list-save-points" => Ok(Request::ListSavePoints(named(rest)?)),

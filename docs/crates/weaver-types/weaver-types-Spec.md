@@ -2287,6 +2287,7 @@ pub struct TurnRequest {
     pub role: Option<serde_json::Value>,
     pub conversation: Option<String>,
     pub person: Option<String>,
+    pub run: Option<String>,
 }
 
 /// One line of the world's, by its one form or the other.
@@ -2314,7 +2315,10 @@ entering state through admin's `install-state` verb (`weaver-admin-Spec`).
 (`weaver-gate-world-contract` section 2), on the operator's approval of 2026-12-29: each
 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, the rule of
 `set_conversation`'s name, and any other value, `null` included, refuses the line by the
-member's name. **`WorldLine` is the line in either form**: an object with a `delivered`
+member's name. **`run` names the run that the line is meant for**, on the operator's
+approval of 2026-12-31: a string of 1 to 128 bytes, `LINE_RUN_BOUND`, and the
+coordinator loop refuses the line where that run would not take it. **`WorldLine` is the
+line in either form**: an object with a `delivered`
 member and no other is the report, which carries `run` and `exchange` and nothing else,
 and every other object is read as a request, so a line that mixes the two refuses. The
 parse is `TurnRequest::parse`, which refuses a line that does not open an object before
@@ -2482,6 +2486,8 @@ pub enum LifecycleDirective {
     HeldTurn { answer: HoldAnswer, run: String, turn: String, uid: u32 },
     SetConversation { channel: u64, conversation: Option<String>, uid: u32 },
     Observe,
+    Fork { cause: Cause, run: RunId, replay: Box<EnterReplay>, lineage: Lineage },
+    EndFork,
     Admit { instruction: SpuInstruction },
     Release,
     Raise {
@@ -2504,7 +2510,12 @@ pub enum LifecycleDirective {
 
 pub enum LifecycleAnswer {
     Ready,
-    Left { save_point: Option<SavePointReport>, forced: bool, no_state: bool },
+    Left {
+        save_point: Option<SavePointReport>,
+        forced: bool,
+        no_state: bool,
+        fork_cut: Option<ForkCut>,
+    },
     SavePointTaken { report: SavePointReport },
     RestoreNamed { save_point: String, name: String },
     TurnAborted { turn: TurnKey },
@@ -2521,6 +2532,7 @@ pub enum LifecycleAnswer {
         constituents: Vec<u32>,
         replay: Option<Box<ReplayStanding>>,
         changes: Option<Box<ChangesWaiting>>,
+        fork: Option<Box<ForkStanding>>,
     },
     InTransition,
     LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
@@ -2548,6 +2560,21 @@ pub enum LifecycleAnswer {
     ConversationTaken { channel: u64 },
     ConversationKept { channel: u64, conversation: Option<String>, at: ConversationAt },
     Replaying { run: String, session: String, source: ReplaySource, turns: u64 },
+    Forking { run: String, beside: String, source: ReplaySource, turns: u64 },
+    ForkEnded { run: String, outcome: ReplayEnd, lost: u64 },
+}
+
+pub struct ForkCut {
+    pub run: String,
+    pub lost: u64,
+}
+
+pub struct ForkStanding {
+    pub run: String,
+    pub source: ReplaySource,
+    pub turns: u64,
+    pub done: u64,
+    pub outcome: Option<ReplayEnd>,
 }
 
 pub enum HoldAnswer {
@@ -2961,6 +2988,18 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   or with a word that is not built, and `model` or
   `context` where the record names another than the declaration, which alone carry
   `recorded` and `declared` (`weaver-admin-Spec` section 4.2).
+- **`Fork`** is admin's ninth exchange and **`EndFork`** its tenth, on the operator's
+  approval of 2026-12-31 (`weaver-admin-Spec` section 4.3 and
+  `weaver-admin-coordinator-contract` section 3). `Fork` carries the side run's name,
+  `replay` as an enter that plays on names it, the lineage of the save point and the
+  cause. **`Forking`** answers it once the new context stands: the side run, the real
+  run beside it, the source and the turns that are fed. **`ForkEnded`** answers
+  `EndFork`: the side run, the feeding's outcome, `stopped` where it had not ended, and
+  `lost`, the lines of its trace that were not written. **`ForkRefused`** refuses a
+  fork and leaves the run as it was. `ForkInput` is one flat word on the wire: a cause
+  of a replay's, or `changes`, `cut` or `memory`, and `needed` and `free` stand beside
+  `memory` alone, in bytes. `fork` of `State` and `fork_cut` of `Left` are absent where
+  no fork stood.
 - **`NotReady`** refuses a start, or a verb that opens the territory, where a part that
   it needs is not there yet: `missing` is `models_disk`, `state_disk`, `driver` or
   `card`. `needed` and `found` count cards and stand beside `card` alone
@@ -3066,6 +3105,13 @@ pub enum LifecycleRefusal {
     HoldAnswerRefused { cause: HoldInput },
     ConversationRefused { cause: ConversationInput },
     ReplayRefused { cause: ReplayInput, recorded: Option<String>, declared: Option<String> },
+    ForkRefused {
+        cause: ForkInput,
+        recorded: Option<String>,
+        declared: Option<String>,
+        needed: Option<u64>,
+        free: Option<u64>,
+    },
     KeepRefused { cause: KeepInput },
     NotReady { missing: NotReadyPart, needed: Option<u32>, found: Option<u32> },
 }
@@ -3086,6 +3132,13 @@ pub enum ReplayInput {
     Model,
     Context,
     GoOn,
+}
+
+pub enum ForkInput {
+    Replay(ReplayInput),
+    Changes,
+    Cut,
+    Memory,
 }
 
 pub enum HoldInput {
@@ -3406,7 +3459,9 @@ section 3). **One that plays on rides a serving enter** and has the member `go_o
 `restore` or lands a changes file.
 
 **`ReplayGoOn::read` judges the ask's `go_on`**: every member of section 8.21.1 of the
-operator contract and no other, `tools` the word `off`, `what` the word `message`, `at`
+operator contract and no other, `state` absent where a fork's tables come from the
+member's own file, which a load refuses, `tools` the word `off`, `what` the word
+`message`, `at`
 the turn after the cut, the digests of their spelling, and the state's size below the
 ask's. A word that is not built is refused by its name. **`read_state_stream` judges the
 state's stream**: an opener under the source's own session that names a rule for state,
@@ -3638,7 +3693,8 @@ or `AtRest`, `Admit` answers `Admitted`, `Release` answers `Released`, `Raise` a
 answers `Validated`, `Restore` answers `RestoreNamed`, `Load`, `Unload` and
 `ForceUnload` answer `State`, and `Observe` and `Show` each answer `State` or
 `InTransition`, `Observe`'s `State` carrying the load's facts beside the state where a
-run stands. Fifteen of the eighteen have a single answering case. `Stop` has two,
+run stands. `Fork` answers `Forking` and `EndFork` `ForkEnded`. All but three have a
+single answering case. `Stop` has two,
 `TurnAborted` or `AtRest`, selected by whether a turn was in flight, and both are clean
 closes rather than a refusal, per `weaver-admin-coordinator-contract` section 3; `Show` has
 two, `InTransition` where another invocation holds the invocation lock, per
@@ -4008,6 +4064,8 @@ pub enum WorldRefusal {
     More,
     ReportOtherRun,
     ReportUnknown,
+    OtherRun,
+    InFork,
 }
 
 /// Which ask a decode refusal answered, so the record says what was
@@ -4150,7 +4208,9 @@ request nor a report, a `role` among them. `load_refused`, `no_model` and `no_lo
 the agent's state. `prompt_hole` stands beside the fault that names the hole. `more` is
 the last that a run records (`weaver-coordinator-Spec` section 6.2).
 `report_other_run` and `report_unknown` are the refused reports
-(`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). **`Lifecycle` carries `exchange`
+(`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). `other_run` is a line whose `run`
+is not the run that would take it, and `in_fork` a line that came while a fork was fed
+or stood shut (`weaver-coordinator-Spec` section 6.3). **`Lifecycle` carries `exchange`
 where the refusal answered a line**, the unload's refusals of waiting lines, and leaves
 it absent elsewhere. **Specified, not yet built:** the two reports' cases.
 

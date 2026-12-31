@@ -44,6 +44,7 @@ mod channel;
 mod conclusion;
 mod containment;
 mod conversations;
+mod fork;
 mod gate_con;
 mod held_turn;
 mod inventory;
@@ -305,7 +306,10 @@ fn finish_said(outcome: Result<Said, LifecycleRefusal>) -> ! {
             std::process::exit(0);
         }
         Ok(Said { answer, .. }) => finish_command(Ok(answer)),
-        Err(refusal) => finish_command(Err(refusal)),
+        Err(refusal) => {
+            say(&fork::with_cut(surface::render_refusal(&refusal)));
+            std::process::exit(surface::EXIT_REFUSED);
+        }
     }
 }
 
@@ -323,7 +327,10 @@ fn write_said(
 
 /// The answer's object with `shown`'s members after its own.
 fn render_shown(answer: &LifecycleAnswer, shown: &[(&'static str, String)]) -> String {
-    let mut line = surface::render_answer(answer);
+    with_members(surface::render_answer(answer), shown)
+}
+
+fn with_members(mut line: String, shown: &[(&'static str, String)]) -> String {
     let end = line.pop();
     debug_assert_eq!(end, Some('}'), "the floor renders one object");
     for (name, value) in shown {
@@ -456,7 +463,7 @@ fn input_of<'a>(
     request: &surface::Request,
 ) -> loop_folder::Input<'a> {
     match request {
-        surface::Request::Replay(_) => {
+        surface::Request::Replay(_) | surface::Request::Fork(_) => {
             loop_folder::Input::standing_still(fd, replay::STILL_BOUND, replay::INPUT_BOUND)
         }
         _ => loop_folder::Input::new(fd, loop_folder::INPUT_BOUND),
@@ -590,6 +597,11 @@ fn dispatch_said(
             "replay",
             replay::run(config, &agent, input, &mut laid).map(Said::from),
         ),
+        surface::Request::Fork(agent) => (
+            "fork",
+            fork::fork(config, &agent, input, &mut laid).map(Said::from),
+        ),
+        surface::Request::EndFork(_) => ("end-fork", fork::end(config).map(Said::from)),
         surface::Request::LaySchema(_) => (
             "lay-schema",
             schema_lay::lay(config, input, &mut laid, &mut schema_wrote).map(Said::from),
@@ -614,7 +626,11 @@ fn dispatch_said(
         surface::Request::Show(_) => ("show", show_said(config)),
         other => {
             let (verb, outcome) = dispatch_answer(config, other, plan);
-            (verb, outcome.map(Said::from))
+            let said = |answer| Said {
+                shown: fork::cut_member(),
+                ..Said::from(answer)
+            };
+            (verb, outcome.map(said))
         }
     };
     let answered = outcome
@@ -684,10 +700,10 @@ fn record_final(
     record_laid_into(
         config,
         verb,
-        &match outcome {
+        &fork::with_cut(match outcome {
             Ok(answer) => logged_answer(answer),
             Err(refusal) => surface::render_refusal(refusal),
-        },
+        }),
         act.laid,
         act.schema,
         act.entries,
@@ -723,33 +739,22 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
             acts::digest(text.as_bytes()),
             text.len()
         ),
-        // **How a replay ended is named and what it found is not copied**: a
-        // divergence holds the text of two tokens, which is the trace's.
+        // **How a replay or a fork's feeding ended is named and what it found
+        // is not copied**: a divergence holds the text of two tokens, which is
+        // the trace's.
         LifecycleAnswer::State {
-            state,
-            load,
-            plan,
-            constituents,
-            replay: Some(standing),
-            changes,
-            fork: _,
-        } => {
-            let ended = standing
-                .outcome
-                .as_ref()
-                .and_then(|outcome| serde_json::to_value(outcome).ok())
-                .map(|outcome| outcome["kind"].clone());
-            let mut rendered = serde_json::to_value(LifecycleAnswer::State {
-                state: state.clone(),
-                load: load.clone(),
-                plan: plan.clone(),
-                constituents: constituents.clone(),
-                replay: Some(standing.clone()),
-                changes: changes.clone(),
-                fork: None,
-            })
-            .expect("the floor's wire types render");
-            rendered["replay"]["outcome"] = ended.unwrap_or_default();
+            replay: Some(_), ..
+        }
+        | LifecycleAnswer::State { fork: Some(_), .. }
+        | LifecycleAnswer::ForkEnded { .. } => {
+            let mut rendered = serde_json::to_value(answer).expect("the floor's wire types render");
+            for at in ["/outcome", "/replay/outcome", "/fork/outcome"] {
+                if let Some(outcome) = rendered.pointer_mut(at)
+                    && let Some(kind) = outcome.get("kind").cloned()
+                {
+                    *outcome = kind;
+                }
+            }
             rendered.to_string()
         }
         other => surface::render_answer(other),
@@ -781,6 +786,8 @@ fn dispatch_answer(
         | surface::Request::SetConversation(_)
         | surface::Request::KeepSavePoints(_)
         | surface::Request::Replay(_)
+        | surface::Request::Fork(_)
+        | surface::Request::EndFork(_)
         | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
@@ -2499,6 +2506,7 @@ fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
                 load,
                 replay,
                 changes,
+                fork,
                 ..
             }) => Ok(Observation::State(
                 state,
@@ -2506,6 +2514,7 @@ fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
                     load,
                     replay,
                     changes,
+                    fork,
                 },
             )),
             // The harness's answer while a leave is pending, not a state.
@@ -2535,12 +2544,13 @@ fn see_run(config: &ServiceConfig) -> Result<(verb_table::Seen, WorkerSaid), Lif
 }
 
 /// What a worker said of its run beside the agent's state: the load's facts,
-/// where a replay stands, and how far behind the drive is.
+/// where a replay or a fork stands, and how far behind the drive is.
 #[derive(Debug, Default)]
 struct WorkerSaid {
     load: Option<Box<weaver_types::LoadFacts>>,
     replay: Option<Box<weaver_types::replay_stream::ReplayStanding>>,
     changes: Option<Box<weaver_types::ChangesWaiting>>,
+    fork: Option<Box<weaver_types::replay_stream::ForkStanding>>,
 }
 
 /// The worker's word as `verb_table` reads it, with what it said of its run.
@@ -4361,6 +4371,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
             load,
             replay,
             changes,
+            fork,
         },
     ) = see_run(config)?;
     // **The constituents are read after the run lock, so an empty read is
@@ -4388,7 +4399,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     constituents: constituents(&run_directory),
                     replay,
                     changes,
-                    fork: None,
+                    fork,
                 },
                 Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
                     plan: None,
@@ -4397,7 +4408,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     constituents: constituents(&run_directory),
                     replay,
                     changes,
-                    fork: None,
+                    fork,
                 },
                 // A leave pending, the one other word the table answers.
                 _ => in_transition()?,
@@ -4645,7 +4656,8 @@ fn unload_within(
         let (worker, said) = worker_seen(observed);
         (
             verb_table::Seen::RunLockHeld(worker),
-            leave_window(bounds, forced, worker, said.load.as_deref()),
+            leave_window(bounds, forced, worker, said.load.as_deref())
+                .saturating_add(fork::cut_bound(said.fork.as_deref())),
         )
     } else {
         (verb_table::Seen::RunLockFree, bounds.leave)
@@ -5149,12 +5161,15 @@ impl LeaveAnswer {
                 save_point,
                 forced,
                 no_state,
-                fork_cut: _,
-            }) => LeaveAnswer::Left(Left {
-                save_point,
-                forced,
-                no_state,
-            }),
+                fork_cut,
+            }) => {
+                fork::note_cut(fork_cut);
+                LeaveAnswer::Left(Left {
+                    save_point,
+                    forced,
+                    no_state,
+                })
+            }
             weaver_types::Payload::Refusal(refusal) => LeaveAnswer::Refused(refusal),
             _ => LeaveAnswer::Other,
         }
