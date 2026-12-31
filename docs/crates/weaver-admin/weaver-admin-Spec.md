@@ -4106,7 +4106,8 @@ No run is `OutOfOrder`.
 5. **Judge the room.** Three times the save point's bytes, and once those of the lines
 or of the changes file, against `MemAvailable` and `SwapFree` of `/proc/meminfo`
    together. Less is `ForkRefused` naming `memory`, with both numbers.
-6. **Open the side intake** (section 5) under the purpose `side-intake`.
+6. **Open the side intake** (section 5) under the purpose `side-intake`. A service that
+   does not know the purpose refuses it, and the fork with it, `DescriptorsUnusable`.
 7. **Send `Fork`** with the descriptors, and answer what it answers. Where it refuses,
 the sink is closed.
 

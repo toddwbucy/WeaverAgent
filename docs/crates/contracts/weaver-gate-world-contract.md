@@ -342,6 +342,12 @@ client needs them, as extensions to this page rather than replacements of it.
     and every request the gate admitted and the agent had not started is recorded
     refused as `Unloading` (`weaver-admin-Spec` section 3, the forced unload; I5). A force that
     joins a graceful unload closes every connection still standing the same way.
+- **A fork stands** (`weaver-admin-operator-contract` section 8.23): the listener and
+  every connection stay. While the fork is made or ended a request waits, as behind a
+  turn. While its turns are fed, and where they did not all come out again, a request is
+  answered on its connection with the refused close,
+  `{"kind":"refused","reason":"the agent stands in a fork"}`, which names no turn. Else
+  it is a turn of the side run, for every caller.
 - **The model gone** (the agent's model process died, the agent standing until it is
   unloaded): a turn in flight closes as a failed turn, its answer an error; a request
   after it is answered on its connection with the refused close

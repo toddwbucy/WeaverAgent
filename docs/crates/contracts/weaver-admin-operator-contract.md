@@ -4422,6 +4422,7 @@ whole, in this order:
 | no turn runs, and none is held | `ActivityNotAtRest`: the caller waits, or sends `stop` first |
 | the real run's changes file is being written | `fork_refused` naming `changes` |
 | the save point still stands | `NoSavePoint` |
+| the member's file reaches the cut, where the ask names the member | `fork_refused` naming `cut` |
 | the machine has room | `fork_refused` naming `memory`, with `needed` and `free` in bytes |
 | the last side run's lines are read to their end | the service answers `busy` |
 
@@ -4669,3 +4670,11 @@ keeping what a fork did as the agent's state; and the exact old context after a 
   (the report's `idle_since`), `weaver-types-Spec` section 4.2 and `weaver-link-Spec`
   section 6 land with the code. Weaver Web's half, the number and the marks on its pages
   and the packs of old traces that mark one, is the other seat's, against section 8.22.
+- A fork in the loaded agent, version 15, on the operator's approval of 2026-12-31.
+  Sections 8.5.6 and 8.23 here, `weaver-coordinator-Spec` section 6.3 (the states),
+  `weaver-admin-Spec` section 4.3, `weaver-state-Spec` section 3.3, `weaver-spu-Spec`
+  section 4.2, `weaver-trace-Spec` section 3, and the coordinator loop's contracts with
+  admin, the state member and the decode seam, with `weaver-gate-world-contract` section
+  5. Sections 2, 4.1, 8.2, 8.3 and 8.10 here, `weaver-types-Spec` and `weaver-link-Spec`
+  follow with the code. How the link marks the second feed, and the page's words, are
+  Weaver Web's.
