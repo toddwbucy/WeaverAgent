@@ -225,7 +225,10 @@ of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`), an
 `entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form or tables-form
 install's `Seeding` run that wrote and read back every entry, a count of zero included,
 absent otherwise (`weaver-admin-Spec`
-section 4, the manifest line's `entries`)
+section 4, the manifest line's `entries`), and `idle_since`, the sha256 of the save
+point that the enter's lineage named, where the run did nothing between its enter's end
+and its leave, absent otherwise and wherever the harness cannot say, which admin reads
+as a run that did something (`weaver-admin-Spec` section 4, the save points kept)
 (`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
 run whose unload stopped at its save point taking one at rest as any other does). It
 refuses `ActivityNotAtRest` where a turn runs (S3 x save-point), `SavePointNotTaken`

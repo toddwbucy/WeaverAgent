@@ -3159,6 +3159,15 @@ served.
    nothing unanswered for the lower to meet.
 5. **The leave's save point** (step 6): the four legs below, the `save_point` event
    authored on the finished answer.
+   **Its report names `idle_since` where the run did nothing** (`weaver-admin-Spec`
+   section 4, the save points kept): the sha256 of the save point that the enter named
+   to restore, where this crate authored nothing but `save_point` events between the
+   enter's end and the leave's beginning. The wind-down turn, and what the operator's
+   rules land of it, are the leave's own and are not counted. Every kind of event counts
+   but `save_point`, one that a later act adds among them. The member is absent for a
+   run that restored none, one over whose save point a crash's changes landed, one that
+   plays on from a replay, a `Seeding` run, and a run whose enter did not end. A save
+   point on demand is reported by the same rule.
 6. **The release, then `unload`** (step 7; S7): the SPU and the member are released
    first: the SPU by its `Release`, answered `Released` (`Confirmed`) or not
    (`Unconfirmed`), an SPU that dies in it authored as a `fault` per
