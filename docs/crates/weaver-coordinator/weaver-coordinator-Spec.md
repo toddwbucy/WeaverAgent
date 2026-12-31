@@ -822,7 +822,7 @@ inside the agent's runtime directory, and listens, before any directive can
 arrive. It runs before the serving loop because an admin invocation dials
 immediately after starting the worker and a name not yet bound is the race the
 ordering exists to prevent, admin's bounded retry covering what remains.
-`Coordinator::adopt` becomes `Coordinator::listen`, taking the bound listener rather
+`Harness::adopt` became `Coordinator::listen`, taking the bound listener rather
 than a handed end, and the earlier declared-open route retires with the party
 that placed it.
 
@@ -4726,7 +4726,7 @@ paths, not one per row.
 
 **Enforced by compile-fail tests, because the property is an absence.**
 
-- One constructor: code constructing a `Coordinator` other than through `adopt`
+- One constructor: code constructing a `Coordinator` other than through `listen`
   fails to compile, the fields being private and no second path existing.
 - No path-taking surface: doctests handing `channel.rs` a `&str`, a `String`,
   and a `PathBuf` where it takes owned descriptors each fail to compile,

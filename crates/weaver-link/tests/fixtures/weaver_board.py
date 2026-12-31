@@ -388,7 +388,7 @@ def check_loop_frame(frame, open_pass):
     elif kind == "hello":
         raise Refused("a second hello")
     elif kind in ("pass", "return"):
-        raise Refused("the %s frame came from the loop, and only the harness sends it" % kind)
+        raise Refused("the %s frame came from the loop, and only the coordinator sends it" % kind)
     else:
         raise Refused("an unknown kind %r" % kind)
     if _int(frame, "pass") != open_pass:
