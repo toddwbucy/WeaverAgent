@@ -969,7 +969,7 @@ fn unwalled_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
 fn staying_arm(dir: &std::path::Path) -> crate::loop_arm::LoopArm {
     let (launch, election) = unwalled_launch(dir);
     let script = std::fs::read_to_string(&launch.launcher).expect("the script");
-    let stays = script.replace("exec ", "") + "exec sleep 300\n";
+    let stays = script.replacen("exec ", "", 1) + "exec sleep 300\n";
     assert_ne!(script, stays);
     std::fs::write(&launch.launcher, stays).expect("the script");
     // SAFETY: the arm is started and stopped on this test's thread.

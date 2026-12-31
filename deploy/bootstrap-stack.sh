@@ -131,10 +131,6 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] && [ -n "$2" ] || die "--carry takes one argument, the directory the carry set is written to"
       CARRY=$2
       CARRY_GIVEN=1
-      [[ "$CARRY" == /* ]] || CARRY=$CALLER/$CARRY
-      # The path as the set will stand, every link above it followed, so the
-      # plan names where the set is written.
-      CARRY=$(realpath -m -- "$CARRY")
       shift 2 ;;
     *) die "unknown argument $1" ;;
   esac
@@ -142,6 +138,13 @@ done
 # **--carry stands alone**: a carry set installs nothing on this box.
 if [ "$CARRY_GIVEN" = 1 ] && { [ "$INSTALL" = 1 ] || [ "$MODELS_ROOT_GIVEN" = 1 ]; }; then
   die "--carry takes one argument, the directory the carry set is written to, and no other option"
+fi
+
+# **The path as the set will stand**, every link above it followed, so the plan
+# names where the set is written. Looked up only once every argument is judged.
+if [ "$CARRY_GIVEN" = 1 ]; then
+  [[ "$CARRY" == /* ]] || CARRY=$CALLER/$CARRY
+  CARRY=$(realpath -m -- "$CARRY")
 fi
 
 PREFIX=${WEAVER_PREFIX:-/opt/weaver}

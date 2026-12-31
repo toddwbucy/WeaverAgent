@@ -386,6 +386,27 @@ pub(crate) fn partial_again(
     found(cache, Some(&dir), blob, None)
 }
 
+/// **A verified blob's mode set to 0644**, answered as it then stands.
+/// `verified` is how it stood before its bytes were hashed. The mode's change
+/// moves the change time, which is what tells of a write. So the file is
+/// compared whole just before the change, and by its size and modification
+/// time just after it: what is answered describes the bytes that were hashed,
+/// or nothing is.
+fn readable(
+    handle: &std::fs::File,
+    verified: &std::fs::Metadata,
+) -> anyhow::Result<std::fs::Metadata> {
+    const CHANGED: &str = "it changed after its bytes were hashed; it is left as it is";
+    let hashed = Seen::of(verified);
+    anyhow::ensure!(Seen::of(&handle.metadata()?) == hashed, CHANGED);
+    crate::link::dir_at::set_mode(handle, 0o644)?;
+    let left = handle.metadata()?;
+    let now = Seen::of(&left);
+    let ctime = now.ctime;
+    anyhow::ensure!(now == Seen { ctime, ..hashed }, CHANGED);
+    Ok(left)
+}
+
 /// **Step 2**: the blob, where it stands, hashed; else the partial, hashed
 /// again; else nothing. A link at either name, or a blob that stands with
 /// other bytes, is a fault, since the box never removes a file it did not
@@ -445,11 +466,11 @@ pub(crate) fn found(
             if cache.modes() {
                 use std::os::unix::fs::PermissionsExt;
                 if meta.permissions().mode() & 0o7777 != 0o644 {
-                    crate::link::dir_at::set_mode(&handle, 0o644)?;
                     // The mode's change moves the change time: the look
                     // before the link compares with the inode as left, and
                     // so does the memory.
-                    left = handle.metadata()?;
+                    left = readable(&handle, &meta)
+                        .map_err(|why| anyhow::anyhow!("{}: {why}", at.display()))?;
                     seen = Seen::of(&left);
                 }
             }
@@ -1895,6 +1916,38 @@ mod tests {
             resumed(partial, 3, hasher(), 7, seen),
             Ok(Found::Partial(3, _, _))
         ));
+    }
+
+    /// **A blob rewritten after its hash is not taken as verified**, whether
+    /// its writer puts the modification time back or not, and its mode stays.
+    ///
+    /// Perturbation: drop the look before the mode's change, and both rows are
+    /// answered.
+    #[test]
+    fn a_blob_rewritten_after_its_hash_gets_no_mode_and_no_memory() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::test_dir::tempdir().unwrap();
+        for put_back in [false, true] {
+            let path = dir.path().join(format!("blob-{put_back}"));
+            std::fs::write(&path, b"abc").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+            let handle = std::fs::File::open(&path).unwrap();
+            let verified = handle.metadata().unwrap();
+            // Past the file system's timestamp step.
+            std::thread::sleep(Duration::from_millis(50));
+            std::fs::write(&path, b"xyz").unwrap();
+            if put_back {
+                let writer = std::fs::File::options().write(true).open(&path).unwrap();
+                writer.set_modified(verified.modified().unwrap()).unwrap();
+            }
+            let why = readable(&handle, &verified).unwrap_err().to_string();
+            assert!(why.contains("changed after its bytes were hashed"), "{why}");
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+            // The control: the file as it now stands is answered, readable.
+            let left = readable(&handle, &handle.metadata().unwrap()).unwrap();
+            assert_eq!(left.permissions().mode() & 0o777, 0o644);
+        }
     }
 
     /// **A found blob is remembered as its mode's change left it**: the

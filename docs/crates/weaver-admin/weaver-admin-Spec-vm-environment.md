@@ -81,9 +81,10 @@ folder. An agent that elects no state and lies elsewhere needs no such line.
 **A disk is there where its path is the root of a mount** (`statx` with
 `STATX_ATTR_MOUNT_ROOT`), so a bind mount of a folder counts and a plain folder does
 not. A kernel that does not know the attribute refuses, and so does a point that holds
-`autofs` alone: the look starts no automount, so such a disk must be mounted first. A
-mount that keeps nothing across a restart is not told from another. A bind whose source
-sits on a disk that did not come up is a mount all the same, and is not caught.
+`autofs` alone: the look starts no automount at the path itself, so such a disk must be
+mounted first. A folder above it is walked as in any path. A mount that keeps nothing
+across a restart is not told from another. A bind whose source sits on a disk that did
+not come up is a mount all the same, and is not caught.
 
 **The driver and the cards are asked too, and are not written in that file.** The
 declaration says what they are:

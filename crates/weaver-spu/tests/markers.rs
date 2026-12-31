@@ -436,7 +436,8 @@ fn a_truncating_family_is_not_served_by_an_engine_that_cannot_roll_back() {
         // a failure**, the ordinary mid-act state of probe-before-entry.
         let header = {
             let mut pinned = weaver_spu::artifact::pin(&path).expect("a probed artifact pins");
-            weaver_spu::artifact::read_header(&mut pinned).expect("a probed header reads")
+            weaver_spu::artifact::read_header(&mut pinned, weaver_spu::artifact::Reference::File)
+                .expect("a probed header reads")
         };
         assert_eq!(
             header.family,
