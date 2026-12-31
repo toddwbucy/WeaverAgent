@@ -234,21 +234,22 @@ fn a_rule_shares_its_name_with_no_query_append_or_rule() {
         .expect("distinct names parse");
 }
 
-/// **A rule's `kind` is one of `TRACE_KINDS` and none of the eight a rule never
-/// names** (TF-RULE, TF-WRITE): `save_point` and `admin.act`, which the tee
-/// never carries, and `state.write`, `state.append`, `state.clear`,
+/// **A rule's `kind` is one of `TRACE_KINDS` and none of the nine a rule never
+/// names** (TF-RULE, TF-WRITE): `save_point`, `admin.act` and `tool.files`,
+/// which the tee never carries, and `state.write`, `state.append`, `state.clear`,
 /// `state.filtered`, `state.change` and `state.remove`, which are state's own
 /// records. Every other kind of the
 /// vocabulary parses, and a spelling outside it refuses, so a misspelled kind
 /// never lays.
 ///
-/// Perturbations: drop the refused-kinds check and each of the eight parses;
+/// Perturbations: drop the refused-kinds check and each of the nine parses;
 /// drop the `TRACE_KINDS` check and `turn.start` parses.
 #[test]
-fn a_rule_names_a_kind_of_the_vocabulary_and_none_of_the_eight() {
+fn a_rule_names_a_kind_of_the_vocabulary_and_none_of_the_nine() {
     let refused = [
         "save_point",
         "admin.act",
+        "tool.files",
         "state.write",
         "state.append",
         "state.clear",
@@ -281,7 +282,7 @@ fn a_rule_names_a_kind_of_the_vocabulary_and_none_of_the_eight() {
     bad(&chat("kind = \"turn.started\"", "kind = 4"), "rule.0.kind");
 }
 
-/// **`TRACE_KINDS` is forty-one distinct spellings, and the list
+/// **`TRACE_KINDS` is forty-two distinct spellings, and the list
 /// `weaver-types-Spec` section 2.1 writes for Weaver Web**, read from the
 /// Spec so the constant and the document cannot part.
 ///
@@ -289,7 +290,7 @@ fn a_rule_names_a_kind_of_the_vocabulary_and_none_of_the_eight() {
 /// Spec's list fails.
 #[test]
 fn trace_kinds_is_the_specs_list() {
-    assert_eq!(TRACE_KINDS.len(), 41);
+    assert_eq!(TRACE_KINDS.len(), 42);
     for (at, kind) in TRACE_KINDS.iter().enumerate() {
         assert!(!TRACE_KINDS[..at].contains(kind), "{kind} stands twice");
     }
@@ -299,7 +300,7 @@ fn trace_kinds_is_the_specs_list() {
     ))
     .expect("the Spec reads");
     let start = spec
-        .find("the forty-one spellings of `weaver-trace-Spec`")
+        .find("the forty-two spellings of `weaver-trace-Spec`")
         .expect("the Spec holds the list");
     let list = &spec[start..];
     let list = &list[list.find(':').expect("the list opens") + 1..];

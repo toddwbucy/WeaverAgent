@@ -13,8 +13,8 @@ use weaver_types::state_flow::{
 };
 use weaver_types::{
     AccessRule, AdapterBinding, AgentConfig, BaseDigest, BindingKind, ClassifyInstruction,
-    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding, RunnerBounds,
-    ServingDeclaration, SpuInstruction, StateStore, StoreEngine, TurnContext,
+    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding, PythonBounds,
+    ServingDeclaration, ShellConBounds, SpuInstruction, StateStore, StoreEngine, TurnContext,
 };
 
 #[derive(Debug)]
@@ -110,7 +110,7 @@ impl Writer {
             state_store,
             lifecycle,
             turn_context,
-            runner,
+            shell_con,
         } = value;
         // The foundation's serving path carries no declared schema: #775 leaves
         // the cutover unchanged, so its draft refuses `[state-schema]`.
@@ -120,7 +120,7 @@ impl Writer {
         self.string("session", &session.0)?;
         self.spu(spu_instruction)?;
         self.strings("tool-set", tool_set.iter().map(|tool| tool.0.as_str()))?;
-        // As declared, an absent key staying absent, as `[runner]`'s do.
+        // As declared, an absent key staying absent, as `[shell-con]`'s do.
         if let Some(bytes) = tool_answer_bytes {
             self.integer("tool-answer-bytes", *bytes)?;
         }
@@ -189,52 +189,74 @@ impl Writer {
                 },
             )?;
         }
-        if let Some(table) = runner {
-            self.runner(table)?;
+        if let Some(table) = shell_con {
+            self.shell_con(table)?;
         }
         Ok(())
     }
 
-    /// **The `[runner]` table as declared** (`weaver-types-Spec` section 2):
+    /// **The `[shell-con]` table as declared** (`weaver-types-Spec` section 2):
     /// each declared key as a dotted line, an absent key staying absent so the
     /// copy resolves to the default the operator's declaration did, and an
-    /// empty table as `runner = {}`, since the table's presence is itself
+    /// empty table as `shell-con = {}`, since the table's presence is itself
     /// judged against `tool-set`.
-    fn runner(&mut self, table: &RunnerBounds) -> Result<(), RenderError> {
-        let RunnerBounds {
-            code_bytes,
-            file_bytes,
+    fn shell_con(&mut self, table: &ShellConBounds) -> Result<(), RenderError> {
+        let ShellConBounds {
             clock_max_seconds,
-            address_space_bytes,
-            processes,
-            open_files,
-            file_size_bytes,
             tmp_bytes,
             shm_bytes,
             folder_bytes,
             folder_files,
-            capture_bytes,
+            store_bytes,
+            memory_bytes,
+            python,
         } = table;
         let keys = [
-            ("code-bytes", code_bytes),
-            ("file-bytes", file_bytes),
             ("clock-max-seconds", clock_max_seconds),
-            ("address-space-bytes", address_space_bytes),
-            ("processes", processes),
-            ("open-files", open_files),
-            ("file-size-bytes", file_size_bytes),
             ("tmp-bytes", tmp_bytes),
             ("shm-bytes", shm_bytes),
             ("folder-bytes", folder_bytes),
             ("folder-files", folder_files),
-            ("capture-bytes", capture_bytes),
+            ("store-bytes", store_bytes),
+            ("memory-bytes", memory_bytes),
         ];
-        if keys.iter().all(|(_, value)| value.is_none()) {
-            self.line("runner", "{}");
+        // The `python` table creates `shell-con` itself, so `{}` is written
+        // only where neither a key nor the table stands.
+        if python.is_none() && keys.iter().all(|(_, value)| value.is_none()) {
+            self.line("shell-con", "{}");
         }
         for (key, value) in keys {
             if let Some(value) = value {
-                self.integer(&format!("runner.{key}"), *value)?;
+                self.integer(&format!("shell-con.{key}"), *value)?;
+            }
+        }
+        if let Some(table) = python {
+            self.shell_con_python(table)?;
+        }
+        Ok(())
+    }
+
+    /// **The `[shell-con.python]` table as declared**, as
+    /// [`Writer::shell_con`] writes its parent's.
+    fn shell_con_python(&mut self, table: &PythonBounds) -> Result<(), RenderError> {
+        let PythonBounds {
+            address_space_bytes,
+            processes,
+            open_files,
+            file_size_bytes,
+        } = table;
+        let keys = [
+            ("address-space-bytes", address_space_bytes),
+            ("processes", processes),
+            ("open-files", open_files),
+            ("file-size-bytes", file_size_bytes),
+        ];
+        if keys.iter().all(|(_, value)| value.is_none()) {
+            self.line("shell-con.python", "{}");
+        }
+        for (key, value) in keys {
+            if let Some(value) = value {
+                self.integer(&format!("shell-con.python.{key}"), *value)?;
             }
         }
         Ok(())

@@ -420,7 +420,7 @@ pub const WRITE_FILLED_COLUMNS: [&str; 3] = ["turn", "at", "origin"];
 pub struct TraceRule {
     pub name: String,
     pub about: Option<String>,
-    /// One of [`TRACE_KINDS`], and none of the eight a rule never names.
+    /// One of [`TRACE_KINDS`], and none of the nine a rule never names.
     pub kind: String,
     pub table: String,
     /// The file's `match`: 0 to [`RULE_MATCH_BOUND`] conditions, every one of
@@ -505,13 +505,13 @@ pub const SCHEMA_SQL_BOUND: usize = 8_192;
 /// too (`state-management-spec-16` TF-CARRY).
 pub const SCHEMA_ELECTION_BOUND: usize = 8_192;
 
-/// **The trace's vocabulary as the floor holds it**, the forty-one spellings
+/// **The trace's vocabulary as the floor holds it**, the forty-two spellings
 /// of `weaver-trace-Spec` section 3, in that section's order
 /// (`weaver-types-Spec` section 2.1). A rule's `kind` is judged against it at
 /// the parse, and Weaver Web checks a rule against it before it lays one. The
 /// floor links no trace crate, so a test in `weaver-coordinator`, which links
 /// both, pins the list to the trace's kinds.
-pub const TRACE_KINDS: [&str; 41] = [
+pub const TRACE_KINDS: [&str; 42] = [
     "load",
     "unload",
     "session.closed",
@@ -553,6 +553,7 @@ pub const TRACE_KINDS: [&str; 41] = [
     "reply.ended",
     "replay.fed",
     "replay.changed",
+    "tool.files",
 ];
 
 /// **The envelope's members a copy may name**, the five the tee carries on

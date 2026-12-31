@@ -8,7 +8,7 @@ implementation in `src/` and integration tests in `tests/`, with fixtures where 
 `weaver-traits` and `weaver-types` are the floor; the harness connects the organs
 through contracted seams, every one a Unix socket where a process line is crossed. The
 worker and SPU are Rust implementations. An agent's loop is a Python file, run as its
-own process by `loop-runner/`, and `weaver-runner` runs the Python the agent writes.
+own process by `loop-runner/`, and `weaver-shell-con` runs the Python the agent writes.
 
 `docs/crates/` holds crate PRDs, Specs, and contracts. `process/` holds the working
 rules and the lock gate; `deploy/` holds the install scripts and their two guides. Read

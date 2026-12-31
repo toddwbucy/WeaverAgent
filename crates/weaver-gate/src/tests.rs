@@ -46,7 +46,8 @@ fn a_cancel_past_the_answer_is_dropped_in_tools() {
             instruction: instruction(),
             socket: late_cancel.to_path_buf(),
             shell: Some(grant),
-            runner: None,
+            shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -183,7 +184,8 @@ fn the_interrupt_then_the_quiesce_through_the_served_loop_in_tools() {
             instruction: instruction(),
             socket: socket.to_path_buf(),
             shell: Some(grant),
-            runner: None,
+            shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -373,7 +375,8 @@ fn any_directive_after_a_lower_answers_out_of_order() {
             instruction: instruction(),
             socket: terminal.to_path_buf(),
             shell: None,
-            runner: None,
+            shell_con: None,
+            files: None,
         },
         LifecycleDirective::Lower,
         LifecycleDirective::Stop {
@@ -404,7 +407,8 @@ fn raise_then_lower_walks_before_raise_raised_and_lowered() {
             instruction: instruction(),
             socket: path.to_path_buf(),
             shell: None,
-            runner: None,
+            shell_con: None,
+            files: None,
         }),
     );
     assert_eq!(ready, Payload::Answer(LifecycleAnswer::GateReady));
@@ -419,7 +423,8 @@ fn raise_then_lower_walks_before_raise_raised_and_lowered() {
                 instruction: instruction(),
                 socket: path.to_path_buf(),
                 shell: None,
-                runner: None,
+                shell_con: None,
+                files: None,
             }),
         ),
         Payload::Refusal(LifecycleRefusal::OutOfOrder)
@@ -452,7 +457,8 @@ fn a_quiesce_from_raised_closes_the_listener_and_drains() {
             instruction: instruction(),
             socket: path.to_path_buf(),
             shell: None,
-            runner: None,
+            shell_con: None,
+            files: None,
         }),
     );
     assert!(matches!(state, HookState::Raised(_, _)));
@@ -528,7 +534,12 @@ fn the_settle_instant_runs_from_when_the_lower_was_heard() {
     let heard = std::time::Instant::now() - std::time::Duration::from_secs(5);
     let mut state = HookState::Draining(Box::new(Relay::new()), None);
     assert!(matches!(
-        dispatch_at(&mut state, &opened(LifecycleDirective::Lower), heard),
+        dispatch_at(
+            &mut state,
+            &opened(LifecycleDirective::Lower),
+            heard,
+            &no_lay
+        ),
         Dispatched::Deferred
     ));
     let HookState::Draining(_, Some(stopping)) = &state else {
@@ -588,7 +599,8 @@ fn a_refused_raise_holds_nothing_and_is_answered() {
                 instruction: instruction(),
                 socket: unbindable.clone(),
                 shell: None,
-                runner: None,
+                shell_con: None,
+                files: None,
             }),
         ),
         Payload::Refusal(LifecycleRefusal::BindFailed),
@@ -620,7 +632,8 @@ fn a_rule_past_sixteen_gids_refuses_the_raise_and_holds_nothing() {
                 instruction: rule,
                 socket: socket.to_path_buf(),
                 shell: None,
-                runner: None,
+                shell_con: None,
+                files: None,
             }),
         );
         (answer, state)
@@ -664,7 +677,8 @@ fn a_grant_that_cannot_be_confined_refuses_the_raise() {
             instruction: instruction(),
             socket: socket.to_path_buf(),
             shell,
-            runner: None,
+            shell_con: None,
+            files: None,
         })
     };
     assert_eq!(
@@ -687,40 +701,44 @@ fn a_grant_that_cannot_be_confined_refuses_the_raise() {
     );
 }
 
-/// **A runner's grant the raise cannot hold refuses it, with nothing held**
+/// **shell-con's grant the raise cannot hold refuses it, with nothing held**
 /// (`weaver-gate-Spec` sections 2 and 8.2): a grant whose `tools` is not one
-/// or two of the runner's tools, each once, refuses `ConfigInvalid` naming
+/// or two of shell-con's tools, each once, refuses `ConfigInvalid` naming
 /// `tool-set`, and one in shape with nothing at descriptor 5 refuses
-/// `BoundaryUnverified`, since a lost runner's request could not be
+/// `BoundaryUnverified`, since a lost shell-con's request could not be
 /// contained. This suite never adopts 5, so a raise here meets nothing there.
 /// The control: the same raise with no grant binds and answers ready.
 ///
 /// Perturbation: drop the shape check in `prepare`, and the first raise
 /// answers `BoundaryUnverified`; drop the handle check, and the second binds.
 #[test]
-fn a_runner_grant_the_raise_cannot_hold_refuses_it() {
-    let socket = scratch("runner-grant");
+fn a_shell_con_grant_the_raise_cannot_hold_refuses_it() {
+    let socket = scratch("shell-con-grant");
     let mut state = HookState::BeforeRaise;
     let raise = |tools: Option<&[&str]>| {
         opened(LifecycleDirective::Raise {
             instruction: instruction(),
             socket: socket.to_path_buf(),
             shell: None,
-            runner: tools.map(|names| weaver_types::RunnerGrant {
+            shell_con: tools.map(|names| weaver_types::ShellConGrant {
                 tools: names
                     .iter()
                     .map(|name| weaver_types::ToolName((*name).to_string()))
                     .collect(),
-                socket: "/run/weaver.run/a/runner/runner.sock".into(),
+                socket: "/run/weaver.run/a/shell-con/shell-con.sock".into(),
                 uid: 61234,
-                interpreter: "/opt/weaver/python/bin/python3".into(),
-                tree_sha256: "a".repeat(64),
-                capture_bytes: 1_048_576,
+                python: Some(weaver_types::PythonGrant {
+                    interpreter: "/opt/weaver/python/bin/python3".into(),
+                    tree_sha256: "a".repeat(64),
+                    address_space_bytes: 4_294_967_296,
+                    processes: 1_024,
+                    open_files: 1_024,
+                    file_size_bytes: 1_073_741_824,
+                }),
                 clock_max_seconds: 240,
-                code_bytes: 1_048_576,
-                file_bytes: 8_388_608,
                 answer_bytes: 16_384,
             }),
+            files: None,
         })
     };
     assert_eq!(
@@ -809,7 +827,8 @@ fn a_directive_outside_the_drawn_vocabulary_refuses() {
                 instruction: instruction(),
                 socket: socket.to_path_buf(),
                 shell: None,
-                runner: None,
+                shell_con: None,
+                files: None,
             })
         ),
         Payload::Answer(LifecycleAnswer::GateReady)
@@ -841,7 +860,8 @@ fn a_mis_shapen_exchange_refuses_before_the_directive_runs() {
         instruction: instruction(),
         socket: misshapen.to_path_buf(),
         shell: None,
-        runner: None,
+        shell_con: None,
+        files: None,
     });
     closing.position = Position::Close;
     assert_eq!(
@@ -894,7 +914,8 @@ fn the_tools_handle_never_reaches_the_shell_in_tools() {
             instruction: instruction(),
             socket: socket.to_path_buf(),
             shell: Some(grant),
-            runner: None,
+            shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -969,7 +990,7 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
         assert!(!idle_tool_control(&envelope, &answered).unwrap());
         let mut state = HookState::BeforeRaise;
         assert!(matches!(
-            dispatch_at(&mut state, &envelope, std::time::Instant::now()),
+            dispatch_at(&mut state, &envelope, std::time::Instant::now(), &no_lay),
             Dispatched::Answer(ref payload)
                 if **payload == Payload::Refusal(LifecycleRefusal::OutOfOrder)
         ));
@@ -984,6 +1005,7 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
         weaver_types::KillCause::Clock,
         weaver_types::KillCause::Cancel,
         weaver_types::KillCause::Fault,
+        weaver_types::KillCause::Memory,
     ] {
         let envelope = OrganEnvelope {
             exchange: ExchangeId {
@@ -998,4 +1020,34 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
             Err(ChannelFault::Undecodable)
         ));
     }
+}
+
+/// **A raise that names no sha256 for its list is refused with nothing held**
+/// (`weaver-gate-Spec` section 8.2). The control: the same raise with a list's
+/// sha256 binds. Perturbation: take any text as a list.
+#[test]
+fn a_raise_naming_a_list_that_is_no_sha256_refuses() {
+    let path = test_common::scratch("unit", "bad-list");
+    let mut state = HookState::BeforeRaise;
+    let raise = |list: &str| {
+        opened(LifecycleDirective::Raise {
+            instruction: test_common::instruction(),
+            socket: path.to_path_buf(),
+            shell: None,
+            shell_con: None,
+            files: Some(list.to_string()),
+        })
+    };
+    for list in ["", "5", &"G".repeat(64), &"a".repeat(65)] {
+        assert_eq!(
+            dispatch(&mut state, &raise(list)),
+            Payload::Refusal(LifecycleRefusal::BoundaryUnverified),
+            "{list:?}"
+        );
+        assert!(!path.exists(), "nothing is bound");
+    }
+    assert_eq!(
+        dispatch(&mut state, &raise(&"a".repeat(64))),
+        Payload::Answer(LifecycleAnswer::GateReady)
+    );
 }

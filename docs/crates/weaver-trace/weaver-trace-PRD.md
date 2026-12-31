@@ -308,6 +308,7 @@ its closure.
 | `message.assistant` | model output as conversation |
 | `message.tool_result` | a tool result entering the conversation |
 | `tool.call.started` / `tool.call.completed` | the tool bracket |
+| `tool.files` | the files that a call changed in shell-con's folder, inside the tool bracket |
 | `fault` | a fault the worker survived, reported by an organ and authored by the coordinator loop |
 | `model.request` | the decode boundary, request side |
 | `model.output` | the decode boundary, response side, with the session's resident count and capacity as the generation closed |
@@ -338,7 +339,7 @@ its closure.
 | `replay.fed` | the turns of an earlier run that the model was fed again before a run that plays on: how many, and whether every token came out again |
 | `replay.changed` | what a run that plays on changed at its first turn, by the digest of the message before and after |
 
-Forty-one kinds. Adding one is an edit to this charter and to every contract whose
+Forty-two kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -396,9 +397,12 @@ gate table: the close of a turn says that a reply went out, and nothing said tha
 arrived. **`replay.fed` and `replay.changed` are the fortieth and forty-first**, on the
 operator's word of 2026-12-30 that a conversation can be played on from an earlier point
 (`weaver-admin-operator-contract` section 8.21.1): a reader of the new run must see that
-it began in the middle, on what, and what was changed. Each was named in `weaver-trace-Spec` section 3 with its emitter before this
-table caught up with it, the gap this edit closes. `weaver-trace-Spec` section 3 argues
-each shape.
+it began in the middle, on what, and what was changed. **`tool.files` is the
+forty-second**, on the operator's approval of 2026-12-29 of shell-con
+(`weaver-gate-shell-con-contract` section 3): what a program changed in the agent's
+files is on the record, and the model is told the count alone. Each was named in
+`weaver-trace-Spec` section 3 with its emitter before this table caught up with it, the
+gap this edit closes. `weaver-trace-Spec` section 3 argues each shape.
 
 **What crosses the gate is named on the record by its exchange ID**, on the same
 approval. The ID stands on the lines that a crossing already makes and on `reply.ended`,

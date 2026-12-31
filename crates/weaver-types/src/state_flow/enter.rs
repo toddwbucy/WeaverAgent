@@ -82,7 +82,7 @@ pub enum EnterBinding {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shell: Option<crate::ShellGrant>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        runner: Option<crate::RunnerGrant>,
+        shell_con: Option<crate::ShellConGrant>,
         /// The turn's tool time, as the enter in force carries it
         /// (`weaver-types-Spec` section 2).
         #[serde(deserialize_with = "crate::config::bound_turn_tool_seconds")]

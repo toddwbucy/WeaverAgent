@@ -510,7 +510,7 @@ complete() {
     printf 'sudo\ncoreutils\nrootfiles\n' >"$w/packages"
     # part C, as install-carry.sh lays it
     mkdir -p "$r/opt/weaver/bin" "$r/opt/weaver/lib" "$r/opt/weaver/deploy" "$r/etc/weaver/stack" "$r/etc/weaver/admin"
-    for p in worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-runner busybox weaver-admin-service; do
+    for p in worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-shell-con busybox weaver-admin-service; do
         printf '#!/bin/sh\nexit 0\n' >"$r/opt/weaver/bin/$p"; chmod 0755 "$r/opt/weaver/bin/$p"
     done
     echo "sh ls" >"$r/opt/weaver/bin/busybox.applets"
@@ -907,7 +907,7 @@ mutate A2 "mokutil, which the walk leaves to W3, is still a part" 'rm root/usr/b
 mutate A3 "a program the survey calls is missing" 'rm root/usr/bin/modinfo' 'the program modinfo'
 mutate A4 "the stack's program check refusing is missing" 'touch program-check-fails' 'the program check refuses: decommission.sh:1160'
 mutate A5 "sudo not installed is missing" 'printf "coreutils\nrootfiles\n" >packages' 'the package sudo'
-mutate A5 "no libgomp, which the runner's Python needs, is missing" 'rm root/usr/lib64/libgomp.so.1*' 'the 64-bit library /usr/lib64/libgomp\.so\.1, from the package libgomp'
+mutate A5 "no libgomp, which shell-con's Python needs, is missing" 'rm root/usr/lib64/libgomp.so.1*' 'the 64-bit library /usr/lib64/libgomp\.so\.1, from the package libgomp'
 mutate A5 "libgomp's link leading nowhere is missing, whatever rpm says" 'echo libgomp >>packages; rm root/usr/lib64/libgomp.so.1.0.0' 'the 64-bit library /usr/lib64/libgomp'
 mutate A5 "a 32-bit libgomp in its place is missing, whatever rpm says" 'echo libgomp >>packages; printf "\177ELF\1\1" >root/usr/lib64/libgomp.so.1.0.0' 'the 64-bit library /usr/lib64/libgomp'
 mutate A6 "/etc/shells naming nologin is missing" 'echo /usr/sbin/nologin >>root/etc/shells' '/etc/shells naming no nologin'
@@ -971,7 +971,7 @@ mutate I8 "an address lines script that others may write is missing" 'chmod 0775
 mutate I8 "an address lines script that differs from this one is missing" 'echo "# changed" >>root/etc/NetworkManager/dispatcher.d/50-weaver-address' "the same as this repository's walk/address-issue"
 mutate C1 "no weaver-admin-service is missing" 'rm root/opt/weaver/bin/weaver-admin-service' '/opt/weaver/bin/weaver-admin-service'
 mutate C1 "no loop launcher is missing" 'rm root/opt/weaver/bin/weaver-loop-launch' '/opt/weaver/bin/weaver-loop-launch'
-mutate C1 "no tool runner is missing" 'rm root/opt/weaver/bin/weaver-runner' '/opt/weaver/bin/weaver-runner'
+mutate C1 "no tool shell-con is missing" 'rm root/opt/weaver/bin/weaver-shell-con' '/opt/weaver/bin/weaver-shell-con'
 mutate C1 "no loop runner is missing" 'rm root/opt/weaver/lib/weaver-loop/runner.py' 'the file /opt/weaver/lib/weaver-loop/runner.py'
 mutate C1 "no loop grant is missing" 'rm root/opt/weaver/lib/weaver-loop/grant' 'the file /opt/weaver/lib/weaver-loop/grant'
 mutate C1 "a pycache folder that holds a file is missing" 'touch root/opt/weaver/lib/weaver-loop-pycache/x' 'the folder /opt/weaver/lib/weaver-loop-pycache, empty'

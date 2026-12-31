@@ -391,6 +391,7 @@ fn root_case(case: &str) {
         &AgentName(f.config.agent.clone()),
         Cause { uid: 73 },
         UnloadBounds {
+            files: std::time::Duration::ZERO,
             leave: if graceful {
                 Duration::from_millis(50)
             } else if escalation_case {
@@ -712,9 +713,9 @@ fn root_case(case: &str) {
 }
 
 /// **The run ends by the kind its leave ended in, not the one it was
-/// directed** (Spec 6.1, the runner's signal; I2): only a `Left` whose
+/// directed** (Spec 6.1, shell-con's signal; I2): only a `Left` whose
 /// `forced` is false reads graceful, so an `unload` that turned forced, a
-/// reply that is no `Left` and none at all give the runner no grace.
+/// reply that is no `Left` and none at all give shell-con no grace.
 ///
 /// Perturbation: answer the directive's kind, and the turned leave reads
 /// graceful.

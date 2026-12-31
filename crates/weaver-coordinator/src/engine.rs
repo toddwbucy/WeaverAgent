@@ -150,9 +150,9 @@ pub(crate) struct GatePort<'a> {
     /// The handle on `tools/` the worker kills when the gate dies with a call
     /// open (`weaver-admin-Spec` 6.1), `None` where none was opened.
     pub(crate) tools: Option<&'a crate::tools_cgroup::ToolsCgroup>,
-    /// The handle on `runner/` the same death kills beside `tools/`, `None`
-    /// where the runner is not granted (`weaver-coordinator-Spec` section 2.2).
-    pub(crate) runner: Option<&'a crate::tools_cgroup::RunnerCgroup>,
+    /// The handle on `shell-con/` the same death kills beside `tools/`, `None`
+    /// where shell-con is not granted (`weaver-coordinator-Spec` section 2.2).
+    pub(crate) shell_con: Option<&'a crate::tools_cgroup::ShellConCgroup>,
     /// Where that kill's outcome is left for the lifecycle, which names it
     /// in the gate's death and ends service on it while serving.
     pub(crate) contained: Option<&'a mut Option<crate::tools_cgroup::Contained>>,
@@ -161,6 +161,10 @@ pub(crate) struct GatePort<'a> {
     /// crosses to the gate, on that tool's clock or what is left of the
     /// turn's tool time.
     pub(crate) granted: crate::tools::GrantedTools,
+    /// Set where a call of one of shell-con's tools is sent: the agent's
+    /// files may differ from what was last laid or saved, so the next save
+    /// point has them saved (`weaver-coordinator-Spec` section 6).
+    pub(crate) called: Option<&'a mut bool>,
     /// The monotonic clock a turn's tool time is read from, lent so a test
     /// drives it.
     pub(crate) now: &'a dyn Fn() -> std::time::Instant,
@@ -232,6 +236,18 @@ impl GatePort<'_> {
             _ => Ok(Judged { opening, clock }),
         }
     }
+}
+
+/// How long a gate that answered `shell_con_lost` is waited on to hang up.
+const GATE_EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Whether an answer is an error in the word `shell_con_lost`.
+fn says_shell_con_lost(outcome: &weaver_types::ToolOutcome) -> bool {
+    let weaver_types::ToolOutcome::Errored { detail } = outcome else {
+        return false;
+    };
+    serde_json::from_str::<serde_json::Value>(detail)
+        .is_ok_and(|detail| detail["word"] == "shell_con_lost")
 }
 
 /// The wind-down turn's user message (`weaver-admin-Spec` 3.0, graceful step
@@ -2912,9 +2928,17 @@ impl<'a> Ports<'a> {
             }
             return Err(TurnError::ChannelLost);
         }
+        // A sent call counts whatever it answers.
+        if weaver_types::SHELL_CON_TOOLS.contains(&call.name.as_str())
+            && let Some(called) = gate.called.as_mut()
+        {
+            **called = true;
+        }
 
         // Whether this call has recorded a line dropped past the shelf's bound.
         let mut dropped = false;
+        // Whether its list of changed files is written: a call has one.
+        let mut listed = false;
         // Await the completion. A turn frame arriving mid-execution is a
         // client speaking while the turn runs, held for the serve loop per
         // the one-turn discipline; a fault report is held the same way. The
@@ -2933,7 +2957,7 @@ impl<'a> Ports<'a> {
             // meets the lower.
             if matches!(wake, ExchangeWake::InterruptBound) {
                 let gate = self.gate.as_mut().expect("invocation gate");
-                // No death is read here, so `runner/` is not reached: the
+                // No death is read here, so `shell-con/` is not reached: the
                 // lower reaps the gate, and a gate found dead there is.
                 if let Some(tools) = gate.tools {
                     let context = crate::tools_cgroup::Context::Leave;
@@ -2944,7 +2968,7 @@ impl<'a> Ports<'a> {
                             context,
                             crate::tools_cgroup::CONTAINMENT_BOUND,
                         ),
-                        runner: None,
+                        shell_con: None,
                     };
                     if let Some(slot) = gate.contained.as_mut() {
                         **slot = Some(contained);
@@ -3008,12 +3032,12 @@ impl<'a> Ports<'a> {
                                 revents.intersects(PollFlags::POLLHUP | PollFlags::POLLERR)
                             })
                     };
-                    // The death reaches `runner/` beside `tools/` where the
-                    // runner is granted (`weaver-coordinator-Spec` section 2.2).
+                    // The death reaches `shell-con/` beside `tools/` where the
+                    // shell-con is granted (`weaver-coordinator-Spec` section 2.2).
                     if let Some(tools) = gate.tools.filter(|_| dead) {
                         let contained = crate::tools_cgroup::contain_at_death(
                             tools,
-                            gate.runner,
+                            gate.shell_con,
                             context,
                             crate::tools_cgroup::CONTAINMENT_BOUND,
                         );
@@ -3057,6 +3081,33 @@ impl<'a> Ports<'a> {
                     }
                     _ => return Err(TurnError::ChannelLost),
                 }
+            } else if envelope.exchange == exchange
+                && envelope.position == weaver_types::Position::Continue
+                && let weaver_types::Payload::ToolFiles(text) = &envelope.payload
+            {
+                // **The files the call changed, written as they arrive**, so
+                // they stand before `tool.call.completed` however the call
+                // ends, under its `exchange`. The model is given none of it. A
+                // text that is no list is the gate's or shell-con's fault: it
+                // is not written, and the worker's log says so.
+                let id = format!("{:016x}", exchange.ordinal);
+                let list = crate::files_list::read(text, &id).filter(|_| !listed);
+                let Some(payload) =
+                    list.and_then(|list| crate::authorship::crossed_payload(&list, crossed))
+                else {
+                    eprintln!("{}", serde_json::json!({"files_list": "refused", "id": id}));
+                    continue;
+                };
+                listed = true;
+                self.author
+                    .author(
+                        self.recorder,
+                        Kind::ToolFiles,
+                        Subsystem::Gate,
+                        Some(turn),
+                        Some(payload),
+                    )
+                    .map_err(|_| TurnError::ChannelLost)?;
             } else if gate.held.len() >= MAX_HELD_FRAMES {
                 // **The shelf is bounded.** A client that keeps speaking
                 // through a long execution would otherwise grow it - and the
@@ -3105,6 +3156,20 @@ impl<'a> Ports<'a> {
                 Some(completed),
             )
             .map_err(|_| TurnError::ChannelLost)?;
+
+        // **A gate that lost shell-con ends with the call**, so the turn ends
+        // here and not at the model's next step. The word alone does not say
+        // it, shell-con's own answers crossing as sent: the gate's hang-up
+        // does.
+        if says_shell_con_lost(&outcome)
+            && let Some(gate) = self.gate.as_ref()
+        {
+            use std::os::fd::AsFd;
+            let by = std::time::Instant::now() + GATE_EXIT_WAIT;
+            if crate::lifecycle::hangs_up_by(gate.channel.as_fd(), by) {
+                return Err(TurnError::ChannelLost);
+            }
+        }
 
         Ok(crate::tools::ToolResult::granted(&outcome, clock))
     }

@@ -672,6 +672,11 @@ struct Run {
     /// state, the identity answer carrying the newest run's turnless
     /// `message.system` events alone.
     held_prompt: Vec<String>,
+    /// **The list of the agent's files that go with the run's state**
+    /// (`weaver-shell-con-Spec` section 12.2): the one the load's
+    /// `restored` answer named, none where the member stood empty. Every
+    /// save point of the run names it, in a run without a gate too.
+    files: Option<String>,
     /// **The entries a state-form seed wrote and read back**, their digest
     /// and count as the enter named them, set only once the last read
     /// answered (`weaver-coordinator-Spec` section 6.1), for the report's
@@ -698,13 +703,13 @@ struct Run {
     /// #111). Held by the run, not the gate's arm, so it outlives the gate
     /// for the kill at its death and at the unwind.
     tools: Option<crate::tools_cgroup::ToolsCgroup>,
-    /// **The worker's handle on the runner's cgroup `runner/`**, where the
-    /// enter carries the runner's grant: opened and judged beside `tools/`
+    /// **The worker's handle on shell-con's cgroup `shell-con/`**, where the
+    /// enter carries shell-con's grant: opened and judged beside `tools/`
     /// and handed the gate at descriptor 5 (`weaver-coordinator-Spec` section
     /// 2.2; `weaver-admin-Spec` section 6.1). Held by the run for the kill
     /// at the gate's death; the unwind's sweep of a gate that lowered never
     /// reaches it.
-    runner: Option<crate::tools_cgroup::RunnerCgroup>,
+    shell_con: Option<crate::tools_cgroup::ShellConCgroup>,
     /// **The leave's one anchor** (`weaver-admin-Spec` 6.1; section 3, the
     /// leave's bounds): the instant a held leave's turn interrupted its call
     /// out, from which the lower's window and the shared deadline are both
@@ -791,6 +796,17 @@ struct Run {
     /// (S9): the run stands entered at rest with no gate, which a gate that
     /// died leaves too, so the lowering is held as its own fact.
     gate_lowered: bool,
+    /// The enter granted shell-con, so the agent's files are saved and laid.
+    files_granted: bool,
+    /// A call of one of shell-con's tools was sent since the files were laid
+    /// or last saved.
+    files_dirty: bool,
+    /// The gate said it lost shell-con: the files in hand are gone, no save
+    /// point is taken and service ends.
+    shell_con_lost: bool,
+    /// A lowered gate kept standing until the agent's files are saved, so a
+    /// leave stopped at its save point can try again.
+    lowered_gate: Option<GateChannel>,
     /// **A refusal the lower answered before the leave stopped in S9** (#140,
     /// S15): the unwind's first refusal, carried to the retry or the force
     /// that completes the unwind and named at its seal, since the stop
@@ -968,11 +984,11 @@ struct GateChannel {
 
 /// **The gate's raise for a binding, and the tools it grants** (#29,
 /// `weaver-coordinator-Spec` sections 1 and 5): a serving binding raises with
-/// its instruction, this crate's socket, and the shell's and the runner's
+/// its instruction, this crate's socket, and the shell's and shell-con's
 /// grants carried unaltered from the enter, and what the run keeps is the
 /// tools the two elect, each with its clock and its bounds: the shell by its
-/// grant's presence, with its `answer_bytes`, and the runner's by its grant's
-/// `tools`, `clock_max_seconds`, `code_bytes`, `file_bytes` and
+/// grant's presence, with its `answer_bytes`, and shell-con's by its grant's
+/// `tools`, `clock_max_seconds` and
 /// `answer_bytes`, the members this crate reads. The binding's
 /// `turn_tool_seconds` is kept beside them and does not ride the raise. A
 /// diagnostic binding raises no gate, and neither does a `Seeding` one. The
@@ -980,12 +996,13 @@ struct GateChannel {
 fn gate_raise(
     binding: &weaver_types::EnterBinding,
     socket: PathBuf,
+    files: Option<&str>,
 ) -> Option<(LifecycleDirective, crate::tools::GrantedTools)> {
     match binding {
         weaver_types::EnterBinding::Serving {
             gate_instruction,
             shell,
-            runner,
+            shell_con,
             // Kept for the turn, and on no raise.
             turn_tool_seconds: _,
         } => Some((
@@ -1001,11 +1018,13 @@ fn gate_raise(
                 // neither path but its `answer_bytes`, and a worker that widened it would reach
                 // nothing its uid did not already (`weaver-gate-Spec` 8.1).
                 shell: shell.clone(),
-                // The runner's grant, carried unaltered the same way
+                // shell-con's grant, carried unaltered the same way
                 // (`weaver-types-Spec` section 2): this crate reads its
                 // `tools`, its clock maximum and its code, file and answer
                 // bounds below, and nothing else.
-                runner: runner.clone(),
+                shell_con: shell_con.clone(),
+                // The list to lay, which only a granted shell-con can.
+                files: shell_con.as_ref().and_then(|_| files.map(str::to_string)),
             },
             crate::tools::GrantedTools::of_binding(binding),
         )),
@@ -1567,6 +1586,7 @@ impl Coordinator {
                             return Err(ChannelFault::Undecodable);
                         }
                     };
+                    let saving = matches!(directive, LifecycleDirective::SavePoint { .. });
                     match self.dispatch_handed(
                         &connection,
                         exchange,
@@ -1580,7 +1600,21 @@ impl Coordinator {
                         // The verb answered and the run stands: the same
                         // connection may carry another directive, so it
                         // returns to the wait.
-                        Ok(None) => pending = Some(connection),
+                        Ok(None) => {
+                            pending = Some(connection);
+                            // What the gate sent while the files were saved
+                            // waits on the shelf, and no wake would serve it.
+                            if saving && let Err(fault) = self.serve_saved_shelf(&mut pending) {
+                                self.unwind_if_entered(
+                                    weaver_types::FaultCase::OrganDeathObserved,
+                                    &fault,
+                                );
+                                return Err(fault);
+                            }
+                            if matches!(self.state, ChannelState::Left) {
+                                return Ok(Outcome::Left);
+                            }
+                        }
                         Err(fault) => {
                             self.unwind_if_entered(
                                 weaver_types::FaultCase::OrganDeathObserved,
@@ -1793,6 +1827,9 @@ impl Coordinator {
                 }
                 self.record_holds()
             }
+            // A save's answer past its wait: the verb was refused. A call's
+            // list past its call is read past too.
+            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => Ok(()),
             // Nothing else is the gate's to open on this seam.
             _ => Err(ChannelFault::Undecodable),
         }
@@ -1919,9 +1956,10 @@ impl Coordinator {
                     ordinal: &mut run.gate_ordinal,
                     held: &mut run.held_frames,
                     tools: run.tools.as_ref(),
-                    runner: run.runner.as_ref(),
+                    shell_con: run.shell_con.as_ref(),
                     contained: Some(&mut run.gate_contained),
                     granted: gate.granted,
+                    called: Some(&mut run.files_dirty),
                     now: &std::time::Instant::now,
                 });
                 let mut ports = crate::engine::Ports::grant(
@@ -2262,6 +2300,21 @@ impl Coordinator {
         }
     }
 
+    /// The shelf after a save point, as a flow wake serves it; nothing where
+    /// the files are lost, service ending at the gate's hang-up.
+    fn serve_saved_shelf(
+        &mut self,
+        pending: &mut Option<OrganChannel>,
+    ) -> Result<(), ChannelFault> {
+        let ChannelState::Entered(run) = &self.state else {
+            return Ok(());
+        };
+        if run.held_frames.is_empty() || run.shell_con_lost {
+            return Ok(());
+        }
+        self.serve_flow_wake(pending)
+    }
+
     /// A flow wake: **the lines are applied at once**, which also drains
     /// the wake, and **`go` serves the frames the hold kept**
     /// (`weaver-coordinator-Spec` section 4), in arrival order, then a leave a
@@ -2372,6 +2425,7 @@ impl Coordinator {
             // that will not empty, or a kill not delivered, ends service.
             Response::GateFaultServeOn => {
                 let last_word = run.gate.as_ref().and_then(|gate| gate.last_word.take());
+                run.shell_con_lost |= says_shell_con_lost(last_word.as_deref());
                 let contained = contain_at_gate_death(run, death_context(run));
                 if !author_death(run, "gate", last_word, contained) {
                     return Err(ChannelFault::Closed);
@@ -2380,7 +2434,7 @@ impl Coordinator {
                     drop(gate.channel);
                     reap_by(gate.pid, lower_window());
                 }
-                if ends_service(contained) {
+                if ends_service(contained) || lost_while_serving(run) {
                     return Err(ChannelFault::Closed);
                 }
             }
@@ -2451,9 +2505,10 @@ impl Coordinator {
             ordinal: &mut run.gate_ordinal,
             held: &mut run.held_frames,
             tools: run.tools.as_ref(),
-            runner: run.runner.as_ref(),
+            shell_con: run.shell_con.as_ref(),
             contained: Some(&mut run.gate_contained),
             granted: gate.granted,
+            called: Some(&mut run.files_dirty),
             now: &std::time::Instant::now,
         });
         let mut ports = crate::engine::Ports::grant(
@@ -2590,7 +2645,7 @@ impl Coordinator {
             .take()
             .unwrap_or_else(std::time::Instant::now);
         run.lower_anchor = Some(anchor);
-        let shared = shared_deadline(anchor);
+        let shared = shared_deadline(anchor, run.files_granted);
         held.as_mut().expect("the leave").progress.step = LeaveStep::Lowering;
         // A gate that died in the wind-down, or before the lower, is met here.
         {
@@ -2653,6 +2708,11 @@ impl Coordinator {
                 Ok(report) => report,
                 Err(missed) => {
                     use crate::lifecycle_table::{Event, Position, Response, respond};
+                    // **A lost shell-con turns the leave forced**: the files
+                    // are gone, so no retry could save them.
+                    if run.shell_con_lost {
+                        held.as_mut().expect("the leave").progress.leave = Leave::Forced;
+                    }
                     let leave = held.as_ref().expect("the leave").progress.leave;
                     let refusal = LifecycleRefusal::SavePointNotTaken { missed };
                     match respond(Position::S6(leave), Event::LegMissed) {
@@ -3008,11 +3068,18 @@ impl Coordinator {
                         self.refuse(connection, &exchange, LifecycleRefusal::OutOfOrder)?;
                     }
                     Err(missed) => {
+                        // **A lowered gate is watched by nothing**, so a
+                        // shell-con lost at its save ends service here; a
+                        // raised one ends it at its hang-up's wake.
+                        let ends = run.shell_con_lost && run.gate.is_none();
                         self.refuse(
                             connection,
                             &exchange,
                             LifecycleRefusal::SavePointNotTaken { missed },
                         )?;
+                        if ends {
+                            return Err(ChannelFault::Closed);
+                        }
                     }
                 }
                 Ok(None)
@@ -3652,6 +3719,8 @@ impl Coordinator {
                         }),
                 })
             }),
+            // The member's answer below names it.
+            files: None,
             // The member's answer below says what landed.
             changes: None,
             reset: payload.reset.as_ref().map(|reset| weaver_trace::Reset {
@@ -3711,11 +3780,12 @@ impl Coordinator {
                     // The member's answer below names them.
                     queries: None,
                 }),
-            // **The runner's interpreter and tree are the grant's**
+            // **shell-con's interpreter and tree are the grant's**
             // (`weaver-trace-Spec` section 3, on the operator's approval of
             // 2026-12-21): present only where the enter carries the grant,
             // copied from what admin authored and read from no deployment.
-            runner: runner_identity(&payload.binding),
+            runner: None,
+            shell_con: shell_con_identity(&payload.binding),
         };
         // **Every serving enter where the member stands asks `restored`
         // before it authors `load`**, per `weaver-coordinator-Spec` section 6.1
@@ -3745,6 +3815,9 @@ impl Coordinator {
                 LifecycleRefusal::DescriptorsUnusable,
             ));
         }
+        // The list of the agent's files that the restored save point names,
+        // for the run to hold.
+        let mut files = None;
         if !diagnostic {
             let answered = match (state_member, state_seam.as_mut()) {
                 (false, None) if payload.restore.is_some() => {
@@ -3768,6 +3841,12 @@ impl Coordinator {
                     Some(seam.ask_restored())
                 }
             };
+            if let Some(Some(crate::state::RestoredAnswer::Lineage(stamp))) = &answered {
+                files = stamp.files.clone();
+            }
+            // **The load names the list before anything lays it**, so a load
+            // whose lay fails has named what it could not lay.
+            elections.files = files.clone();
             if let Some(answered) = answered
                 && let Err(why) = restored_agrees(answered.as_ref(), payload.restore.as_ref())
             {
@@ -3906,6 +3985,7 @@ impl Coordinator {
             session,
             seated: false,
             held_prompt: Vec::new(),
+            files,
             seeded_entries: None,
             turn_context: payload.turn_context,
             operator: payload.operator,
@@ -3913,7 +3993,7 @@ impl Coordinator {
             spu: None,
             gate: None,
             tools: None,
-            runner: None,
+            shell_con: None,
             leave_anchor: None,
             lower_anchor: None,
             gate_contained: None,
@@ -3987,6 +4067,10 @@ impl Coordinator {
             play_on: played
                 .map(|held| feed::PlayOn::of(held, &payload.binding, payload.wires.as_ref())),
             gate_lowered: false,
+            files_granted: shell_con_granted(&payload.binding),
+            files_dirty: false,
+            shell_con_lost: false,
+            lowered_gate: None,
             lower_refusal: None,
             drain_bound: payload.drain_bound,
             wind_down_bound: payload.wind_down_bound,
@@ -4556,17 +4640,21 @@ impl Coordinator {
         // no binary forked, no raise opened. The run state's gate arm stays
         // empty for the whole residency, so the leave and the unwind lower
         // what stands, reading the same option they always read.
-        let Some((raise, granted)) = gate_raise(binding, self.coordination.gate_socket()) else {
+        let Some((raise, granted)) = gate_raise(
+            binding,
+            self.coordination.gate_socket(),
+            run.files.as_deref(),
+        ) else {
             return Ok(());
         };
 
-        // **A worker that cannot open or judge `tools/`, or `runner/` where
-        // the runner is granted, stands no gate** (`weaver-coordinator-Spec`
+        // **A worker that cannot open or judge `tools/`, or `shell-con/` where
+        // shell-con is granted, stands no gate** (`weaver-coordinator-Spec`
         // section 2.2; `weaver-admin-Spec` 6.1, the worker's row): the gate's
         // arm refuses `BoundaryUnverified`, wrapped `OrganRefused` as any
         // refusal of the gate's arm is, and the load rolls back. Opened once,
         // here, and never resolved by path again.
-        let (tools, runner) = open_gate_handles(binding)?;
+        let (tools, shell_con) = open_gate_handles(binding)?;
         // The gate pair is created only after the SPU's answer confirms
         // residency: one organ's readiness gates another organ's
         // construction, which neither organ can see from inside its domain.
@@ -4584,7 +4672,7 @@ impl Coordinator {
                 &self.organs.gate,
                 &gate_child,
                 std::os::fd::AsFd::as_fd(&tools),
-                runner.as_ref().map(std::os::fd::AsFd::as_fd),
+                shell_con.as_ref().map(std::os::fd::AsFd::as_fd),
                 Some(std::os::fd::AsRawFd::as_raw_fd(&gate_stderr)),
             )
         } {
@@ -4594,7 +4682,7 @@ impl Coordinator {
         drop(gate_child);
         drop(gate_stderr);
         run.tools = Some(tools);
-        run.runner = runner;
+        run.shell_con = shell_con;
         run.gate_ordinal += 1;
         if let Err(refusal) = exchange(
             &gate,
@@ -4820,7 +4908,7 @@ fn leave(
         .take()
         .unwrap_or_else(std::time::Instant::now);
     run.lower_anchor = Some(anchor);
-    let shared = shared_deadline(anchor);
+    let shared = shared_deadline(anchor, run.files_granted);
     let (lowered, _) = lower_gate(run, shared);
     stop_loop(run, shared);
     leave_after(run, cause, forced, None, lowered, shared)
@@ -5159,9 +5247,9 @@ fn stop_loop(run: &mut Run, shared: Option<std::time::Instant>) {
 /// lower's start, the leave bound from it, which the trace's drain, the SPU's
 /// `Release` and the reaps share with whatever the lower and the save
 /// point's legs leave.
-fn shared_deadline(anchor: std::time::Instant) -> Option<std::time::Instant> {
+fn shared_deadline(anchor: std::time::Instant, files: bool) -> Option<std::time::Instant> {
     anchor.checked_add(std::time::Duration::from_millis(
-        weaver_types::LEAVE_BOUND_MS,
+        weaver_types::leave_bound_ms(files),
     ))
 }
 
@@ -5232,7 +5320,7 @@ fn lower_gate_within(
     // Always the unwind's own sweep, never an earlier kill's result (the
     // Planner's grade of #167): an earlier pass's outcome is spent here.
     // A gate that died at the lower is a death like the others: its kill
-    // reaches `runner/` too (`weaver-coordinator-Spec` section 2.2).
+    // reaches `shell-con/` too (`weaver-coordinator-Spec` section 2.2).
     run.gate_contained = None;
     let contained = if died {
         contain_at_gate_death(run, crate::tools_cgroup::Context::Leave)
@@ -5254,8 +5342,15 @@ fn lower_gate_within(
         // gate having lowered and not died.
         author_containment_undelivered(run, contained);
     }
-    drop(gate.channel);
-    reap_by(gate.pid, [window, shared].into_iter().flatten().min());
+    // **A gate that answered stands on where the agent's files are still to
+    // be saved** (`weaver-shell-con-Spec` section 12.1): its channel is
+    // closed once they are, or when the run is released.
+    if matches!(lowered, Ok(true)) && run.files_granted && run.files_dirty {
+        run.lowered_gate = Some(gate);
+    } else {
+        drop(gate.channel);
+        reap_by(gate.pid, [window, shared].into_iter().flatten().min());
+    }
     (if died { None } else { lowered.err() }, died)
 }
 
@@ -5285,7 +5380,7 @@ fn lower_exchange(
     channel: &OrganChannel,
     ordinal: u64,
     bound_ms: u64,
-) -> Result<(), LifecycleRefusal> {
+) -> Result<bool, LifecycleRefusal> {
     channel
         .send(&OrganEnvelope {
             exchange: ExchangeId {
@@ -5301,7 +5396,7 @@ fn lower_exchange(
         .ok_or(LifecycleRefusal::Malformed)?;
     loop {
         if !readable_by(channel, deadline) {
-            return Ok(());
+            return Ok(false);
         }
         let envelope = channel.recv().map_err(|_| LifecycleRefusal::NoResidency)?;
         match envelope.payload {
@@ -5333,7 +5428,10 @@ fn lower_exchange(
                         opener: Opener::Coordinator,
                         ordinal,
                     }) => {}
-            weaver_types::Payload::Answer(LifecycleAnswer::GateStopped) => return Ok(()),
+            // A save's answer past its wait, or the list of a call already
+            // closed, read past the same way.
+            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => {}
+            weaver_types::Payload::Answer(LifecycleAnswer::GateStopped) => return Ok(true),
             weaver_types::Payload::Answer(_) => return Err(LifecycleRefusal::Malformed),
             weaver_types::Payload::Refusal(reason) => {
                 return Err(LifecycleRefusal::OrganRefused {
@@ -5431,6 +5529,7 @@ fn leave_after(
     // leave a device held. The first refusal in sequence order is what the
     // answer names, per the contract's a-refusal-names-where-it-stopped.
     let first_refusal = lowered;
+    release_lowered_gate(run);
     if let Some(classify) = run.classify.take() {
         // Closure is the release, per the classify contract's failure
         // section: the process exits on its seam's close and the reap reads
@@ -5980,6 +6079,9 @@ fn drain_gate(
             {
                 return;
             }
+            // A save's answer past its wait, or the list of a call already
+            // closed.
+            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => {}
             // Anything else ends the drain; the lower meets the gate next.
             _ => return,
         }
@@ -6061,14 +6163,23 @@ fn close_turn_on_death(
             account["containment"] = serde_json::Value::String(words);
             if let Some(from_call) = from_call {
                 account["call"] = serde_json::Value::String(
-                    if from_call.runner.is_some() {
-                        "closed killed by the fault once tools/ and runner/ were contained"
+                    if from_call.shell_con.is_some() {
+                        "closed killed by the fault once tools/ and shell-con/ were contained"
                     } else {
                         "closed killed by the fault once tools/ was contained"
                     }
                     .to_string(),
                 );
             }
+        }
+        // **A gate that lost shell-con says so**, in its last word.
+        if organ == "gate"
+            && let Some(line) = run.gate.as_ref().and_then(|gate| gate.last_word.take())
+            && says_shell_con_lost(Some(&line))
+        {
+            run.shell_con_lost = true;
+            account["last_word"] =
+                serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
         }
         let account = account.to_string();
         recorded &= run
@@ -6098,7 +6209,7 @@ fn close_turn_on_death(
     }
     // The turn closed `Stopped { reason: fault }` above, its one close: a
     // `tools/` that would not empty, or a kill not delivered, ends service.
-    if ends_service(contained) {
+    if ends_service(contained) || lost_while_serving(run) {
         return Err(ChannelFault::Closed);
     }
     Ok(turn)
@@ -6170,59 +6281,63 @@ fn open_tools() -> Result<crate::tools_cgroup::ToolsCgroup, LifecycleRefusal> {
 }
 
 /// **The gate's handles, or the gate's arm's refusal** (`weaver-coordinator-Spec`
-/// section 2.2): `tools/` always, and `runner/` only where the enter carries
-/// the runner's grant, so with no grant nothing is opened for 5.
+/// section 2.2): `tools/` always, and `shell-con/` only where the enter carries
+/// shell-con's grant, so with no grant nothing is opened for 5.
 type GateHandles = (
     crate::tools_cgroup::ToolsCgroup,
-    Option<crate::tools_cgroup::RunnerCgroup>,
+    Option<crate::tools_cgroup::ShellConCgroup>,
 );
 
 fn open_gate_handles(
     binding: &weaver_types::EnterBinding,
 ) -> Result<GateHandles, LifecycleRefusal> {
     let tools = open_tools()?;
-    let runner = if runner_granted(binding) {
-        Some(open_runner()?)
+    let shell_con = if shell_con_granted(binding) {
+        Some(open_shell_con()?)
     } else {
         None
     };
-    Ok((tools, runner))
+    Ok((tools, shell_con))
 }
 
-/// **The worker's handle on `runner/`, or the gate's arm's refusal**
+/// **The worker's handle on `shell-con/`, or the gate's arm's refusal**
 /// (`weaver-coordinator-Spec` section 2.2; `weaver-admin-Spec` 6.1, the gate's
-/// handle): opened only where the enter carries the runner's grant, and
+/// handle): opened only where the enter carries shell-con's grant, and
 /// refused as `tools/` is.
-fn open_runner() -> Result<crate::tools_cgroup::RunnerCgroup, LifecycleRefusal> {
-    crate::tools_cgroup::RunnerCgroup::open_from_own()
-        .map_err(|refused| gate_unverified("runner/", refused))
+fn open_shell_con() -> Result<crate::tools_cgroup::ShellConCgroup, LifecycleRefusal> {
+    crate::tools_cgroup::ShellConCgroup::open_from_own()
+        .map_err(|refused| gate_unverified("shell-con/", refused))
 }
 
-/// **The load's `runner` member**: the grant's interpreter and tree, where
-/// the enter carries the grant.
-fn runner_identity(binding: &weaver_types::EnterBinding) -> Option<weaver_trace::RunnerIdentity> {
-    match binding {
-        weaver_types::EnterBinding::Serving {
-            runner: Some(grant),
-            ..
-        } => Some(weaver_trace::RunnerIdentity {
-            // Lossless: the grant reaches the worker only parsed from the
-            // enter's JSON, whose strings are UTF-8, and a path that is not
-            // cannot be serialized onto the enter at all.
-            interpreter: grant.interpreter.display().to_string(),
-            tree_sha256: grant.tree_sha256.clone(),
-        }),
-        _ => None,
-    }
+/// **The load's `shell_con` member**: the interpreter and tree of the grant's
+/// `python`, where the enter carries a grant that holds one.
+fn shell_con_identity(
+    binding: &weaver_types::EnterBinding,
+) -> Option<weaver_trace::ShellConIdentity> {
+    let weaver_types::EnterBinding::Serving {
+        shell_con: Some(grant),
+        ..
+    } = binding
+    else {
+        return None;
+    };
+    let python = grant.python.as_ref()?;
+    Some(weaver_trace::ShellConIdentity {
+        // Lossless: the grant reaches the worker only parsed from the enter's
+        // JSON, whose strings are UTF-8, and a path that is not cannot be
+        // serialized onto the enter at all.
+        interpreter: python.interpreter.display().to_string(),
+        tree_sha256: python.tree_sha256.clone(),
+    })
 }
 
-/// Whether the enter carries the runner's grant, which a serving binding
+/// Whether the enter carries shell-con's grant, which a serving binding
 /// alone can.
-fn runner_granted(binding: &weaver_types::EnterBinding) -> bool {
+fn shell_con_granted(binding: &weaver_types::EnterBinding) -> bool {
     matches!(
         binding,
         weaver_types::EnterBinding::Serving {
-            runner: Some(_),
+            shell_con: Some(_),
             ..
         }
     )
@@ -6239,7 +6354,7 @@ fn gate_unverified(cgroup: &str, refused: crate::tools_cgroup::OpenRefused) -> L
 }
 
 /// **The gate's fork**: its end at 3, the handle on `tools/` at 4 and, where
-/// the runner is granted, the handle on `runner/` at 5, by the channels' own
+/// shell-con is granted, the handle on `shell-con/` at 5, by the channels' own
 /// order (`weaver-coordinator-Spec` section 2.2), and no argument.
 ///
 /// # Safety
@@ -6249,11 +6364,11 @@ unsafe fn fork_gate(
     binary: &std::path::Path,
     end: &crate::channel::ChildEnd,
     tools: std::os::fd::BorrowedFd<'_>,
-    runner: Option<std::os::fd::BorrowedFd<'_>>,
+    shell_con: Option<std::os::fd::BorrowedFd<'_>>,
     stderr: Option<std::os::fd::RawFd>,
 ) -> Result<nix::unistd::Pid, nix::Error> {
     let mut ends = vec![end.as_fd(), tools];
-    ends.extend(runner);
+    ends.extend(shell_con);
     // SAFETY: the caller's.
     unsafe {
         crate::spawn::fork_organ(
@@ -6271,27 +6386,27 @@ use crate::tools_cgroup::Contained;
 
 /// **The unwind's sweep of `tools/` alone** (`weaver-admin-Spec` 6.1, the
 /// worker's rows), `None` where no handle was opened (a run with no gate):
-/// the runner is admin's, and the run end ends it with the agent's cgroup.
+/// shell-con is admin's, and the run end ends it with the agent's cgroup.
 fn contain_tools(run: &Run, context: crate::tools_cgroup::Context) -> Option<Contained> {
     run.tools.as_ref().map(|tools| Contained {
         context,
         tools: crate::tools_cgroup::contain(tools, context, crate::tools_cgroup::CONTAINMENT_BOUND),
-        runner: None,
+        shell_con: None,
     })
 }
 
-/// **An earlier kill, taken by the death that names it**, with `runner/`
+/// **An earlier kill, taken by the death that names it**, with `shell-con/`
 /// killed now where the run holds one and that kill did not reach it
 /// (`weaver-coordinator-Spec` section 2.2): the interrupt's kill past the
 /// lower's bound reads no death and contains `tools/` alone, and a death met
 /// before the lower takes it here, in the context it was made in.
 fn taken_for_death(run: &mut Run) -> Option<Contained> {
     let mut contained = run.gate_contained.take()?;
-    if contained.runner.is_none()
-        && let Some(runner) = run.runner.as_ref()
+    if contained.shell_con.is_none()
+        && let Some(shell_con) = run.shell_con.as_ref()
     {
-        contained.runner = Some(crate::tools_cgroup::contain_runner(
-            runner,
+        contained.shell_con = Some(crate::tools_cgroup::contain_shell_con(
+            shell_con,
             contained.context,
             crate::tools_cgroup::CONTAINMENT_BOUND,
         ));
@@ -6300,12 +6415,12 @@ fn taken_for_death(run: &mut Run) -> Option<Contained> {
 }
 
 /// **The worker's kill at the gate's death** (`weaver-coordinator-Spec` section
-/// 2.2): `tools/`, and `runner/` beside it where the runner is granted.
+/// 2.2): `tools/`, and `shell-con/` beside it where shell-con is granted.
 fn contain_at_gate_death(run: &Run, context: crate::tools_cgroup::Context) -> Option<Contained> {
     run.tools.as_ref().map(|tools| {
         crate::tools_cgroup::contain_at_death(
             tools,
-            run.runner.as_ref(),
+            run.shell_con.as_ref(),
             context,
             crate::tools_cgroup::CONTAINMENT_BOUND,
         )
@@ -6327,8 +6442,8 @@ fn death_context(run: &Run) -> crate::tools_cgroup::Context {
 /// **Whether a containment ends service** (6.1, the worker's rows): while
 /// serving, a `tools/` that did not empty within the bound, or a kill the
 /// write and the fallback both failed to deliver, and **every gate death
-/// that reached a granted runner**, whatever its containment came to, the
-/// runner not being needed again within the load (`weaver-coordinator-Spec`
+/// that reached a granted shell-con**, whatever its containment came to, the
+/// shell-con not being needed again within the load (`weaver-coordinator-Spec`
 /// section 2.2). Inside a leave nothing ends service; the leave goes on.
 fn ends_service(contained: Option<Contained>) -> bool {
     use crate::tools_cgroup::{Containment, Context};
@@ -6337,14 +6452,14 @@ fn ends_service(contained: Option<Contained>) -> bool {
             && (matches!(
                 contained.tools,
                 Containment::PastBound | Containment::Undelivered
-            ) || contained.runner.is_some())
+            ) || contained.shell_con.is_some())
     })
 }
 
 /// What the gate's death account says of the containment.
-/// **Each cgroup's outcome, `tools/` then `runner/`** (`weaver-coordinator-Spec`
+/// **Each cgroup's outcome, `tools/` then `shell-con/`** (`weaver-coordinator-Spec`
 /// section 2.2, on the operator's approval of 2026-12-21), joined by `; ` in
-/// the account's one `containment` member, so an account with no runner
+/// the account's one `containment` member, so an account with no shell-con
 /// granted reads as before.
 fn containment_words(contained: Option<Contained>) -> Option<String> {
     use crate::tools_cgroup::Containment;
@@ -6357,16 +6472,16 @@ fn containment_words(contained: Option<Contained>) -> Option<String> {
                 "containment failed: the write of cgroup.kill and the pinned fallback both failed, the kill not delivered"
             }
         };
-        let runner = contained.runner.map(|runner| match runner {
-            Containment::Emptied => "runner/ killed and emptied",
-            Containment::Delivered => "runner/ killed, not waited on inside the leave",
-            Containment::PastBound => "runner/ killed and not empty within the bound",
+        let shell_con = contained.shell_con.map(|shell_con| match shell_con {
+            Containment::Emptied => "shell-con/ killed and emptied",
+            Containment::Delivered => "shell-con/ killed, not waited on inside the leave",
+            Containment::PastBound => "shell-con/ killed and not empty within the bound",
             Containment::Undelivered => {
-                "runner/ containment failed: the write of cgroup.kill failed, the kill not delivered"
+                "shell-con/ containment failed: the write of cgroup.kill failed, the kill not delivered"
             }
         });
-        match runner {
-            Some(runner) => format!("{tools}; {runner}"),
+        match shell_con {
+            Some(shell_con) => format!("{tools}; {shell_con}"),
             None => tools.to_string(),
         }
     })
@@ -6400,6 +6515,7 @@ fn author_gate_death(
     death: &str,
     contained: Option<Contained>,
 ) {
+    run.shell_con_lost |= says_shell_con_lost(last_word.as_deref());
     let mut account = serde_json::json!({"organ": "gate", "death": death});
     if let Some(line) = last_word {
         account["last_word"] =
@@ -6888,9 +7004,9 @@ fn take_save_point(
     if run.recorder.serving().is_none() {
         return Ok(None);
     }
-    let Some(seam) = run.state.as_mut() else {
+    if run.state.is_none() {
         return Ok(None);
-    };
+    }
     // **No save point after the tee was lost** (the operator's ruling of
     // 2026-10-08 on #99, R1): the tee detaches silently on a stalled or
     // broken seam, and every distillate since is missing from the holdings,
@@ -6905,7 +7021,13 @@ fn take_save_point(
     {
         return Err(weaver_types::SavePointLeg::MemberDead);
     }
-    let taken = seam.ask_snapshot()?;
+    // **The files first**, so the member's save point names the list they are
+    // in; a miss asks the member nothing.
+    save_files(run).map_err(|word| weaver_types::SavePointLeg::Files { word })?;
+    let Some(seam) = run.state.as_mut() else {
+        return Ok(None);
+    };
+    let taken = seam.ask_snapshot(run.files.as_deref())?;
     let position = run
         .author
         .author(
@@ -6924,6 +7046,7 @@ fn take_save_point(
                     // round 7), as `unload` carries its own, so a save point
                     // is attributed to the account that asked for it.
                     cause: cause.map(crate::engine::trace_cause),
+                    files: taken.stamp.files.clone(),
                 },
             )),
         )
@@ -6944,9 +7067,192 @@ fn take_save_point(
         turn: taken.stamp.turn,
         event_run: run.run.clone(),
         position: position.0,
+        files: taken.stamp.files,
         prompt: weaver_types::HeldPrompt::of(&run.held_prompt),
         entries: run.seeded_entries.clone(),
     }))
+}
+
+/// **How long the coordinator loop waits for a save's answer**: the save's
+/// bound and past it the time the gate has to end it, its own wait and the
+/// loss's kill.
+const FILES_SAVE_WAIT: std::time::Duration =
+    std::time::Duration::from_millis(weaver_types::FILES_BOUND_MS + 30_000);
+
+/// How long a gate that said it lost shell-con is waited on to exit, so its
+/// last word is whole.
+const LOST_GATE_EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// **The save of the agent's files** (`weaver-coordinator-Spec` section 6):
+/// asked of the gate where shell-con is granted and a call of its tools was
+/// sent since the files were laid or saved. The list saved replaces the run's
+/// at once. A run that lost shell-con has no files to save.
+fn save_files(run: &mut Run) -> Result<(), weaver_types::FilesWord> {
+    use weaver_types::{FilesOutcome, FilesWord};
+    if !run.files_granted {
+        return Ok(());
+    }
+    if run.shell_con_lost {
+        return Err(FilesWord::ShellConLost);
+    }
+    if !run.files_dirty {
+        return Ok(());
+    }
+    run.gate_ordinal += 1;
+    let lowered = run.gate.is_none();
+    // No gate stands: it died, or it did not lower and was closed. Nothing
+    // reaches the files again in this run, so they are lost, and no second
+    // try could save them.
+    let Some(gate) = run.gate.as_ref().or(run.lowered_gate.as_ref()) else {
+        run.shell_con_lost = true;
+        return Err(FilesWord::ShellConLost);
+    };
+    let answered = ask_files_save(&gate.channel, run.gate_ordinal, &mut run.held_frames);
+    match answered {
+        Ok(FilesOutcome::Saved { list, .. }) if weaver_types::is_sha256_hex(&list) => {
+            run.files = Some(list);
+            run.files_dirty = false;
+            release_lowered_gate(run);
+            Ok(())
+        }
+        Ok(FilesOutcome::Saved { .. }) => Err(FilesWord::StoreFailed),
+        Ok(FilesOutcome::Failed { word, .. }) => {
+            if word == FilesWord::ShellConLost {
+                run.shell_con_lost = true;
+                if lowered {
+                    lowered_gate_died(run);
+                }
+            }
+            Err(word)
+        }
+        Err(Unsaved::Silent) => Err(FilesWord::TimeOut),
+        Err(Unsaved::Refused) => Err(FilesWord::StoreFailed),
+        // A raised gate's death is met at its wake; a lowered one here.
+        Err(Unsaved::Gone) => {
+            if lowered {
+                lowered_gate_died(run);
+            }
+            Err(FilesWord::ShellConLost)
+        }
+    }
+}
+
+/// Why a save has no answer of its own.
+enum Unsaved {
+    /// The gate's channel is gone.
+    Gone,
+    /// Nothing came within the wait.
+    Silent,
+    /// The gate refused the directive.
+    Refused,
+}
+
+/// One `FilesSave` and its answer. What the gate sends meanwhile of its own,
+/// a dialer's frame or a fault, waits on the shelf.
+fn ask_files_save(
+    channel: &OrganChannel,
+    ordinal: u64,
+    held: &mut std::collections::VecDeque<OrganEnvelope>,
+) -> Result<weaver_types::FilesOutcome, Unsaved> {
+    let exchange = ExchangeId {
+        opener: Opener::Coordinator,
+        ordinal,
+    };
+    channel
+        .send(&OrganEnvelope {
+            exchange: exchange.clone(),
+            position: Position::Open,
+            payload: weaver_types::Payload::FilesSave,
+        })
+        .map_err(|_| Unsaved::Gone)?;
+    let deadline = std::time::Instant::now() + FILES_SAVE_WAIT;
+    loop {
+        if !readable_by(channel, deadline) {
+            return Err(Unsaved::Silent);
+        }
+        let envelope = channel.recv().map_err(|_| Unsaved::Gone)?;
+        match envelope.payload {
+            weaver_types::Payload::FilesSaved(outcome) if envelope.exchange == exchange => {
+                return Ok(outcome);
+            }
+            weaver_types::Payload::Refusal(_) if envelope.exchange == exchange => {
+                return Err(Unsaved::Refused);
+            }
+            weaver_types::Payload::Frame(_) | weaver_types::Payload::Fault(_) => {
+                if held.len() < crate::engine::MAX_HELD_FRAMES {
+                    held.push_back(envelope);
+                }
+            }
+            // An answer to an exchange no one waits on any more.
+            _ => {}
+        }
+    }
+}
+
+/// Closes a gate kept past its lower, and reaps it.
+fn release_lowered_gate(run: &mut Run) {
+    if let Some(gate) = run.lowered_gate.take() {
+        drop(gate.channel);
+        reap_by(gate.pid, lower_window());
+    }
+}
+
+/// **A kept gate found dead at its save** is a gate's death like any other:
+/// `shell-con/` and `tools/` killed, the `fault` with its last word, and the
+/// organ reaped.
+fn lowered_gate_died(run: &mut Run) {
+    use std::os::fd::AsFd;
+    let Some(gate) = run.lowered_gate.take() else {
+        return;
+    };
+    // Whatever it died of, shell-con goes with it and the files with that.
+    run.shell_con_lost = true;
+    let _ = hangs_up_by(
+        gate.channel.as_fd(),
+        std::time::Instant::now() + LOST_GATE_EXIT_WAIT,
+    );
+    let contained = contain_at_gate_death(run, crate::tools_cgroup::Context::Leave);
+    author_gate_death(
+        run,
+        gate.last_word.take(),
+        "its channel was lost at the save",
+        contained,
+    );
+    drop(gate.channel);
+    reap_by(gate.pid, lower_window());
+}
+
+/// Whether `fd`'s peer hangs up by `deadline`, nothing read of it.
+pub(crate) fn hangs_up_by(fd: std::os::fd::BorrowedFd<'_>, deadline: std::time::Instant) -> bool {
+    use nix::poll::{PollFd, PollFlags, poll};
+    loop {
+        let mut fds = [PollFd::new(fd, PollFlags::empty())];
+        let polled = poll(&mut fds, poll_timeout_until(Some(deadline)));
+        if fds[0]
+            .revents()
+            .is_some_and(|events| events.intersects(PollFlags::POLLHUP | PollFlags::POLLERR))
+        {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline
+            || !matches!(polled, Ok(_) | Err(nix::errno::Errno::EINTR))
+        {
+            return false;
+        }
+    }
+}
+
+/// Whether the gate's last word is that it lost shell-con.
+fn says_shell_con_lost(last_word: Option<&str>) -> bool {
+    last_word
+        .and_then(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .is_some_and(|line| line == serde_json::json!({"fault": "shell_con_lost"}))
+}
+
+/// **A lost shell-con ends service**, as a `tools/` that will not empty does:
+/// outside a leave, which goes on forced.
+fn lost_while_serving(run: &Run) -> bool {
+    run.shell_con_lost && run.leave.is_none()
 }
 
 /// **A restoring run numbers its turns from one**, per `weaver-coordinator-Spec`
@@ -6993,6 +7299,8 @@ fn record_enter_ask(
     }
 }
 
+#[cfg(test)]
+mod files_tests;
 #[cfg(test)]
 mod tests;
 

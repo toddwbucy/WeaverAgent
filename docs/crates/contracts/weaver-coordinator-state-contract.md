@@ -376,44 +376,51 @@ on the operator's ruling of 2026-10-06 on #1 (A3.0 item 4) to write, answer,
 acknowledge: the store initiates nothing, so a save point is taken when the coordinator
 loop asks, at every serving leave that is not forced and whose tee still stands, and on
 the operator's demand, and never under a diagnostic binding, per
-`weaver-coordinator-Spec` section 6. **The ask carries one member, `ask`, the
-coordinator loop's ordinal for the exchange**, counted per residency from 1 (Codex on
-#94, round 10), so a late answer is told from the retry's by its number: the custodian
-echoes it on the answer and on the `finished` answer, matches the acknowledgement to the
-part by number and digest both, and the coordinator loop drops an answer carrying
-another number and keeps waiting inside its bound. **A frame of this protocol is never
-another ask's answer**: one that lands while the coordinator loop awaits any other ask
-is dropped and the wait goes on inside that ask's bound. **The answer leg's bound is 120
-seconds**, on the operator's ruling of 2026-10-08, since the custodian writes the image
-before it answers and 120 seconds covers a 1 GiB image; **the `finished` answer is
-awaited for what is left of the same 120 seconds, and never less than two**; the ask and
-the small asks (`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`) are
-awaited inside the coordinator loop's two seconds; `restored` is awaited 120 seconds,
-and a parked ask (`replay`, or `identity` under a diagnostic load) 600 seconds, per
+`weaver-coordinator-Spec` section 6. **The ask carries two members, `ask` and `files`,
+both always.** `files` is the SHA-256 of the list of the agent's files that the save
+point is to name, its format in `weaver-shell-con-Spec` section 11, as 64 lowercase hex,
+or `null`; an ask without it, or with another shape, is no ask. The custodian writes it
+into the save point's stamp. **`ask` is the coordinator loop's ordinal for the
+exchange**, counted per residency from 1 (Codex on #94, round 10), so a late answer is
+told from the retry's by its number: the custodian echoes it on the answer and on the
+`finished` answer, matches the acknowledgement to the part by number and digest both,
+and the coordinator loop drops an answer carrying another number and keeps waiting
+inside its bound. **A frame of this protocol is never another ask's answer**: one that
+lands while the coordinator loop awaits any other ask is dropped and the wait goes on
+inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
+ruling of 2026-10-08, since the custodian writes the image before it answers and 120
+seconds covers a 1 GiB image; **the `finished` answer is awaited for what is left of the
+same 120 seconds, and never less than two**; the ask and the small asks (`shape`,
+`recall`, `grants`, `read`, `query`, a serving `identity`) are awaited inside the
+coordinator loop's two seconds; `restored` is awaited 120 seconds, and a parked ask
+(`replay`, or `identity` under a diagnostic load) 600 seconds, per
 `weaver-coordinator-Spec` sections 6 and 6.1. The custodian writes the whole of its
 holdings with the schema they stand under as a part in its own room, the territory's
-`state/`, never overwriting one that stands, per `weaver-state-PRD` section 4. The
-answer carries six members: `ask`, the ordinal echoed, `save-point`, the finished name
-the file will take, `run` and `sequence`, the trace position of the last distillate it
-holds, `turn`, the last turn that run's holdings carry, and `digest`, the digest of its
-bytes. **The coordinator loop then sends `acknowledge`**, the one message on this seam
-that is not an ask, `{"acknowledge":{"snapshot":{"ask":N,"digest":...}}}` naming the
-ordinal and the digest it was answered, and the custodian gives the file its finished
-name and answers `{"answer":{"finished":{"ask":N,"save-point":...}}}`, on which the
-coordinator loop records the `save_point` event of `weaver-trace-PRD` section 3; admin
-publishes finished names alone, at the next load or unload or at once on the operator's
-demand, so a save point whose answer or acknowledgement was lost never has a finished
-name, is never published and is never restored, and the trace names only finished files.
-It answers against the holdings the stream carried before it, like `shape`, and parks
-never. A write that fails is not answered, and neither is any `snapshot` after a
-distillate failed to land on a fault of the store (a schema's refusal excepted, but for
-a declared table's part, whose refusal leaves the install in part and counts as such a
-fault), per `weaver-state-Spec` sections 3 and 4, so no save point is taken over
-holdings that lack what the trace holds; an unanswered write leaves no file under a
-finished name, the asker's bound converting the silence into the missing answer of
-section 5, and the coordinator loop records no save point for it; an acknowledgement the
-custodian cannot honour is answered by nothing and the part is removed. The answer is a
-stamp and never the holdings: no byte of a save point crosses this seam.
+`state/`, never overwriting one that stands, per `weaver-state-PRD` section
+4. The answer carries seven members: `ask`, the ordinal echoed, `save-point`, the
+   finished name the file will take, `run` and `sequence`, the trace position of the
+   last distillate it holds, `turn`, the last turn that run's holdings carry, `digest`,
+   the digest of its bytes, and `files`, as the stamp holds it. **An answer whose
+   `files` is not what was asked for misses the answer leg**, and is not acknowledged.
+   **The coordinator loop then sends `acknowledge`**, the one message on this seam that
+   is not an ask, `{"acknowledge":{"snapshot":{"ask":N,"digest":...}}}` naming the
+   ordinal and the digest it was answered, and the custodian gives the file its finished
+   name and answers `{"answer":{"finished":{"ask":N,"save-point":...}}}`, on which the
+   coordinator loop records the `save_point` event of `weaver-trace-PRD` section 3;
+   admin publishes finished names alone, at the next load or unload or at once on the
+   operator's demand, so a save point whose answer or acknowledgement was lost never has
+   a finished name, is never published and is never restored, and the trace names only
+   finished files. It answers against the holdings the stream carried before it, like
+   `shape`, and parks never. A write that fails is not answered, and neither is any
+   `snapshot` after a distillate failed to land on a fault of the store (a schema's
+   refusal excepted, but for a declared table's part, whose refusal leaves the install
+   in part and counts as such a fault), per `weaver-state-Spec` sections 3 and 4, so no
+   save point is taken over holdings that lack what the trace holds; an unanswered write
+   leaves no file under a finished name, the asker's bound converting the silence into
+   the missing answer of section 5, and the coordinator loop records no save point for
+   it; an acknowledgement the custodian cannot honour is answered by nothing and the
+   part is removed. The answer is a stamp and never the holdings: no byte of a save
+   point crosses this seam.
 
 **At the acknowledgement the member also reads the finished save point back from the
 drive** and compares its digest with the one it answered, on the operator's approval of
@@ -429,17 +436,18 @@ at every serving or `Seeding` enter, after the opener and before it authors `loa
 `Seeding` enter since the operator's rulings of 2026-12-11, so a named query that does
 not prove refuses an install as it refuses a load. The ask carries no members. The
 answer carries either `lineage`, the stamp of the save point the member restored, its
-digest, run, sequence and last turn, which the coordinator loop compares with the same
-four members of the enter's lineage and never with the members admin alone resolves, or
-nothing where it stood empty with no save point handed to it, or `refused` with a reason
-string, among them `schema-mismatch` where the save point's schema is not the opener's,
-`query-refused: <name>` where a named query of the laid schema does not prove
-(`weaver-state-Spec` section 3), `schema-refused: file` or `schema-refused: <table>`
-where the laid schema itself does not stand, and `stamp disagrees with the image` where
-the image's own last landing is not the stamp's; the coordinator loop refuses the enter
-on any reason. The member judges the save point at the opener, seats it, holds the
-outcome, and answers it once that is done, parking never; the coordinator loop waits 120
-seconds for the answer (the operator's ruling of 2026-10-08 on
+digest, run, sequence, last turn and `files`, `null` where it names none, of which the
+coordinator loop compares the first four with the same four members of the enter's
+lineage and never with the members admin alone resolves, or nothing where it stood empty
+with no save point handed to it, or `refused` with a reason string, among them
+`schema-mismatch` where the save point's schema is not the opener's, `query-refused:
+<name>` where a named query of the laid schema does not prove (`weaver-state-Spec`
+section 3), `schema-refused: file` or `schema-refused: <table>` where the laid schema
+itself does not stand, and `stamp disagrees with the image` where the image's own last
+landing is not the stamp's; the coordinator loop refuses the enter on any reason. The
+member judges the save point at the opener, seats it, holds the outcome, and answers it
+once that is done, parking never; the coordinator loop waits 120 seconds for the answer
+(the operator's ruling of 2026-10-08 on
 #99), the
 judgment and the seating of an image up to the save point's 1 GiB bound coming first,
 and the member judges the image once, its commit running no second whole-image check. **A refusal or a miss
