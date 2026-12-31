@@ -1171,39 +1171,39 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, forty-four kinds and thirty-eight dispositions**,
-the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
-organ's own account of what it turned away. `session.closed` carries `None`,
-`turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant
-surface present where a member stood, its cause where a leave directive asked, and, as
-of A3.2 on the operator's ruling of 2026-10-06 on #1 (A3.0 item 6), `forced`, the
-leave's state at its end per `weaver-admin-Spec` section 3's definition (directed
-forced, joined, a declared bound passing, or a dead gate or SPU), a forced leave
-lowering the gate at once and cancelling the turn in flight. **A load's rollback also
-writes `forced` true and is the named exemption from I2** (`weaver-admin-Spec` section
-3, S1 x Leave): the coordinator loop tells it by the `Leave`'s `rollback`, never by its
-own position, takes no save point for it, and admin leaves the marker `Open` once `load`
-is on the trace, so its `unload` says `forced` over a run that kept nothing and agrees
-with no closed marker. Since the lifecycle act (2026-10-09, the lifecycle state table
-approved by the operator that day, recorded on #1, which `weaver-admin-Spec` section 3
-holds) `forced` no longer says the leave's save point was lost: a forced leave takes it
-as any leave does, and whether it was taken is told by the `save_point` event before
-`unload`, or, where it could not be, by a `refusal` of the leave naming
-`save_point_not_taken` and its leg, so the record says what state the operator's choice
-kept. **`forced_by` names the account that forced a leave another account asked for**
-(`weaver-admin-Spec` section 3, the forced unload, joining, and I2): where a
-`force-unload` joined a graceful unload's pending leave, `cause` stays the leave's own,
-the graceful caller's, and `forced_by` carries the cause of the first force that turned
-the still-graceful leave forced, so the record keeps both accounts rather than
-attributing the force to the caller who asked for a graceful unload. A later join
-receives the same answer and is named nowhere, as is a join into a leave a declared
-bound already turned forced, the bound having been first. It is absent where no force
-joined, a sole forced unload included, whose `cause` already names it, and a leave
-turned forced by a declared bound, whose `cause` stays the graceful caller's, and is
-never written null. It is absent at the read in a record written before the lifecycle
-act, which no force could join, so the absence reads the same, per section 3's rule for
-an added member. An optional member on a standing kind's payload, it names no new kind.
-**`release` says how the run's organs let go**, on the lifecycle act's I9
+**The kind-to-payload mapping is total, forty-four kinds and thirty-eight
+dispositions**, the payload-free case counting as one of them. `refusal` carries
+`Refusal`, spliced, the organ's own account of what it turned away. `session.closed`
+carries `None`, `turn.started` carries `TurnStarted`, and `unload` carries
+`UnloadClose`, its grant surface present where a member stood, its cause where a leave
+directive asked, and, as of A3.2 on the operator's ruling of 2026-10-06 on #1 (A3.0 item
+6), `forced`, the leave's state at its end per `weaver-admin-Spec` section 3's
+definition (directed forced, joined, a declared bound passing, or a dead gate or SPU), a
+forced leave lowering the gate at once and cancelling the turn in flight. **A load's
+rollback also writes `forced` true and is the named exemption from I2**
+(`weaver-admin-Spec` section 3, S1 x Leave): the coordinator loop tells it by the
+`Leave`'s `rollback`, never by its own position, takes no save point for it, and admin
+leaves the marker `Open` once `load` is on the trace, so its `unload` says `forced` over
+a run that kept nothing and agrees with no closed marker. Since the lifecycle act
+(2026-10-09, the lifecycle state table approved by the operator that day, recorded on
+#1, which `weaver-admin-Spec` section 3 holds) `forced` no longer says the leave's save
+point was lost: a forced leave takes it as any leave does, and whether it was taken is
+told by the `save_point` event before `unload`, or, where it could not be, by a
+`refusal` of the leave naming `save_point_not_taken` and its leg, so the record says
+what state the operator's choice kept. **`forced_by` names the account that forced a
+leave another account asked for** (`weaver-admin-Spec` section 3, the forced unload,
+joining, and I2): where a `force-unload` joined a graceful unload's pending leave,
+`cause` stays the leave's own, the graceful caller's, and `forced_by` carries the cause
+of the first force that turned the still-graceful leave forced, so the record keeps both
+accounts rather than attributing the force to the caller who asked for a graceful
+unload. A later join receives the same answer and is named nowhere, as is a join into a
+leave a declared bound already turned forced, the bound having been first. It is absent
+where no force joined, a sole forced unload included, whose `cause` already names it,
+and a leave turned forced by a declared bound, whose `cause` stays the graceful
+caller's, and is never written null. It is absent at the read in a record written before
+the lifecycle act, which no force could join, so the absence reads the same, per section
+3's rule for an added member. An optional member on a standing kind's payload, it names
+no new kind. **`release` says how the run's organs let go**, on the lifecycle act's I9
 (`weaver-admin-Spec` section 3): the SPU and the member are released before `unload` is
 authored, so `unload` is the run's terminal event and carries the outcome. The SPU's is
 `Confirmed` or `Unconfirmed`, its `Release` answered `Released` or not, per
@@ -1252,13 +1252,13 @@ carries `TurnPath`, `match` carries `Match`, `state.clear` carries `StateClear` 
 `state.remove` carry `RowWrite`, each under its own variant, `reply.ended` carries
 `ReplyEnded`, `replay.fed` carries `ReplayFed`, `replay.changed` carries
 `ReplayChanged`, `fork.opened` carries `ForkOpened` and `fork.closed` carries
-`ForkClosed` (below). Three plus one plus five plus one plus one plus two plus six
-plus two plus two plus one plus one plus one plus one plus one plus one plus one plus
-four plus one plus one plus two plus one plus two plus one plus two is forty-four: the twenty-nine
-kinds through `admin.act`, `model.context`, the four of `state-management-spec-15`,
-`conversation.set`, `state.filtered`, `state.change`, `state.remove`, `reply.ended`,
-`replay.fed`, `replay.changed`, `tool.files`, `fork.opened` and `fork.closed`, each in
-charter section 3.1.
+`ForkClosed` (below). Three plus one plus five plus one plus one plus two plus six plus
+two plus two plus one plus one plus one plus one plus one plus one plus one plus four
+plus one plus one plus two plus one plus two plus one plus two is forty-four: the
+twenty-nine kinds through `admin.act`, `model.context`, the four of
+`state-management-spec-15`, `conversation.set`, `state.filtered`, `state.change`,
+`state.remove`, `reply.ended`, `replay.fed`, `replay.changed`, `tool.files`,
+`fork.opened` and `fork.closed`, each in charter section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -3007,8 +3007,8 @@ breaks a turn's bracket, and its entries name their events by sequence.
 **`reply.ended` forbids a turn** (section 3), for the reason `state.filtered` does: the
 turn it tells of is closed, and its payload names it. **`replay.fed` forbids one too**,
 since the turns it tells of are another run's. `replay.changed` requires one.
-**`fork.opened` and `fork.closed` forbid one**, since a run is set aside at rest and goes
-on at rest.
+**`fork.opened` and `fork.closed` forbid one**, since a run is set aside at rest and
+goes on at rest.
 
 **`tool.files` requires a turn** (section 3), as the tool bracket that it stands in
 does.

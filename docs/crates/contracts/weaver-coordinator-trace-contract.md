@@ -327,12 +327,12 @@ turns, and one `replay.changed` after the `turn.started` of the run's first turn
 the earlier run had a message there (`weaver-trace-Spec` section 3). It authors none of
 the fed turns' own lines.
 
-**A fork beside the run.** On the operator's approval of 2026-12-31, the coordinator loop
-authors `fork.opened` on the real run's record before anything of that run is set aside,
-and one `fork.closed` when the side run has ended. Between them stands the `flush` of the
-new context where one is owed (`weaver-coordinator-Spec` section 6.3), and nothing else.
-The side run's record is one of its own, with a recorder and numbers of its own, and its
-`load` names the real run in `beside`.
+**A fork beside the run.** On the operator's approval of 2026-12-31, the coordinator
+loop authors `fork.opened` on the real run's record before anything of that run is set
+aside, and one `fork.closed` when the side run has ended. Between them stands the
+`flush` of the new context where one is owed (`weaver-coordinator-Spec` section 6.3),
+and nothing else. The side run's record is one of its own, with a recorder and numbers
+of its own, and its `load` names the real run in `beside`.
 
 **The files a call changed.** The coordinator loop authors `tool.files` from the list
 the gate hands it inside an open execution, before that call's `tool.call.completed` and

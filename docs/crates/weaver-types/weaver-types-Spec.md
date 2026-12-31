@@ -1654,7 +1654,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
   `state.remove`, `reply.ended`, `replay.fed`, `replay.changed`,
-  `tool.files`, `fork.opened` and `fork.closed`. Weaver Web checks a rule against this list before it lays one. The floor
+  `tool.files`, `fork.opened` and `fork.closed`. Weaver Web checks a rule against this
+  list before it lays one. The floor
   links no trace crate, so a test in `weaver-coordinator`, which links both, pins the
   list to the trace's kinds, and the coordinator loop judges each rule's kind again at
   the enter (`weaver-coordinator-Spec`
