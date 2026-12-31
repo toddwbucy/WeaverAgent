@@ -2705,7 +2705,7 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   sha256 of the prompt the save point holds, or null where it holds none or its line
   carries no `prompt` member, which `PromptUnknown` tells apart for the latest line alone.
   `keep` is how many the agent keeps, and a line's `marks` are the owners that marked
-  it, each absent from an older admin's answer and `marks` absent where there is none.
+  it, `[]` where there is none, each absent from an older admin's answer.
 - **`SavePointsKept`** answers `keep-save-points`, on the operator's approval of
   2026-12-29: `keep`, and `marks`, each a `save_point` and its `owner`, as they stand
   after it. **`SavePointNotHere`** answers a mark whose save point the agent does not

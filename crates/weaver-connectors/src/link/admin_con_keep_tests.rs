@@ -38,8 +38,8 @@ fn frame(
 /// standing. A service of version 13 has no `keep` in its hello and is sent
 /// nothing.
 ///
-/// Perturbations: state `keep` at every hello, take the first of two, or
-/// leave the line out of those a `verb` frame may not name.
+/// Perturbations: state `keep` at every hello, take the first of two, lay
+/// a mark where one is to be lifted, or leave the line out of those a `verb` frame may not name.
 #[tokio::test]
 async fn admin_con_carries_the_keep_frame_at_version_14() {
     for (version, keeps) in [(13, false), (14, true)] {
@@ -133,6 +133,7 @@ async fn admin_con_carries_the_keep_frame_at_version_14() {
             }
         }
         assert_eq!(service.fake.with(|s| s.keeps.len()), 4);
+        assert!(service.fake.with(|s| s.marks.is_empty()), "it was lifted");
         // The link stands: the next ask is answered.
         write
             .write_all(&frame_line(&frame(20, Some(7), None, None)))

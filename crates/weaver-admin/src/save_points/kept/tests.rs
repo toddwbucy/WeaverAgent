@@ -271,8 +271,12 @@ fn a_published_line_names_the_first_it_counts_with() {
 /// goes, under either kind of owner, and once its last mark is lifted it goes
 /// as any other.
 ///
+/// **A load of a marked one after which nothing was done counts no more than
+/// the marked one does**: its file stays, and none of the ten goes for it.
+///
 /// Perturbations: count the marked ones, and the third goes; pass the marks
-/// over, and the first goes.
+/// over, and the first goes; count what counts with a marked one, and the
+/// second of the last part goes.
 #[test]
 fn a_marked_save_point_is_not_counted_and_never_goes() {
     let held = Published::new("marked").with(13);
@@ -293,6 +297,16 @@ fn a_marked_save_point_is_not_counted_and_never_goes() {
     kept.marks.remove(0);
     held.remove(&kept);
     assert_eq!(held.files(), (3..=13).collect::<Vec<_>>());
+
+    let mut held = Published::new("marked-idle").with(11);
+    let root = held.digests[0].clone();
+    held.add(Some(&root));
+    let kept = Kept {
+        marks: vec![mark(&root, "person")],
+        ..Kept::default()
+    };
+    assert_eq!(held.remove(&kept), Vec::<String>::new());
+    assert_eq!(held.files(), (1..=12).collect::<Vec<_>>());
 }
 
 /// **The one the next load restores never goes**, not at the smallest number,

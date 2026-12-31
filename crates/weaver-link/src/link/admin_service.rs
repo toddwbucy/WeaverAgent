@@ -418,8 +418,9 @@ pub const KEEP_MAX: u64 = 1000;
 pub const OWNER_PERSON: &str = "person";
 
 /// **One mark** (section 8.22): the save point by its sha256, and who marked
-/// it.
+/// it, and nothing else, so no word more is dropped in silence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SavePointMark {
     pub save_point: String,
     pub owner: String,

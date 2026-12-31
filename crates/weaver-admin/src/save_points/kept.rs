@@ -157,7 +157,8 @@ struct Plan {
 /// **Which save points go** (Spec section 4, the save points kept). Counted
 /// are the save points whose file stands and that no mark names; those that
 /// hold what one before them held, but for the unload's own closing turn,
-/// count with it as one. The newest `keep` of these stay, every file of each.
+/// count with it as one, and with a marked one they are not counted, as it is
+/// not. The newest `keep` of these stay, every file of each.
 /// **The next load's never goes**: it is the newest, the number is at least
 /// one, and a newest that is marked stays by its mark, as every marked one
 /// does.
@@ -183,6 +184,7 @@ fn plan(lines: &[ManifestLine], kept: &Kept, stands: &dyn Fn(&str) -> bool) -> P
         .iter()
         .filter(|line| !kept.marked(&line.digest))
         .map(|line| (*line, counts_as(line)))
+        .filter(|(_, root)| !kept.marked(root))
         .collect();
     for (line, root) in &unmarked {
         let highest = counted.entry(root.as_str()).or_insert(line.ordinal);

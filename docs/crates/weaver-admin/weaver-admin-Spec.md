@@ -2826,7 +2826,7 @@ keeps its newest save points and beside them every marked one.
   so it always stays.
 - **What is counted**: a save point whose file stands and that no mark names. Those that
   carry one `idle_since` (below) count as one with the one it names, by the newest of
-  them.
+  them. Where that one is marked, none of them is counted, and all of them stay.
 - **The order**: the files first, the oldest first, then the directory is synced, then
   the manifest is replaced (section 6). A file that is not removed stops it there, with
   the manifest as it was. A crash in between leaves lines whose files are gone:

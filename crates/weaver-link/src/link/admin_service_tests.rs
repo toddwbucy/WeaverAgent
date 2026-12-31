@@ -68,8 +68,8 @@ fn the_twenty_one_words_are_spelled_as_the_contract_writes_them() {
 /// agent's crates, so the table holds the values that `weaver-types`'
 /// `kept` tests accept and refuse.
 ///
-/// Perturbations: let the number be 0 or 1001, take an uppercase digit, or
-/// take any owner.
+/// Perturbations: let the number be 0 or 1001, take an uppercase digit,
+/// take any owner, or take a member more in a mark.
 #[test]
 fn the_save_points_values_are_judged_as_the_floor_judges_them() {
     use super::admin_service::{KeepAsk, SavePointMark};
@@ -112,6 +112,8 @@ fn the_save_points_values_are_judged_as_the_floor_judges_them() {
     for ask in wrong {
         assert!(!ask.admitted(), "{ask:?}");
     }
+    let more = r#"{"save_point":"a","owner":"person","until":"2027-01-01"}"#;
+    assert!(serde_json::from_str::<SavePointMark>(more).is_err());
 }
 
 /// **The ask's line is one of three forms, then the principal** (section

@@ -2340,7 +2340,7 @@ territory and its `save-points/` are root's. The root verb `seed` is renamed
   and section 8.4's `fault` past it), the newest lines and the marked ones kept and
   `cut` set where older ones are left out.
 - **`keep` is how many save points the agent keeps, and a line's `marks` are the owners
-  that marked it**, absent where nobody did (section 8.22). An older root program leaves
+  that marked it**, `[]` where nobody did (section 8.22). An older root program leaves
   both out.
 
 **`restore_named`**:
@@ -4293,7 +4293,8 @@ names it. **A load after which nothing was done costs none of the ten**: the sav
 of its unload counts with the one that it loaded, as one, and all the files of one that
 is counted stay, since a run may name any of them. The worker says so in its report
 (`weaver-admin-coordinator-contract` section 3), and where it says nothing the save
-point counts for itself, so a mistake keeps one too many.
+point counts for itself, so a mistake keeps one too many. Where the one that it loaded
+is marked, it is not counted, as that one is not.
 
 **An old talk can be played on while its save point stands** (section 8.21.1). A replay
 alone, and the reading of an old talk, need none. **An agent that holds more than `keep`

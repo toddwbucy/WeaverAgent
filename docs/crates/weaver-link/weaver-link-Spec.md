@@ -240,7 +240,9 @@ object, untouched: `save_points_kept` or `save_point_not_here` with `exit_code` 
 
 **A value out of its shape is not run.** So is a frame that holds none or more than one
 of the three. admin-con answers `not_started` before it opens a connection, and the link
-stands.
+stands. A frame whose member is of another type, or whose mark holds a member more or
+less than the two, does not parse, and the link takes it as it takes any other frame
+that does not.
 
 The tests prove each: the capability stated at version 14 and not below; each of the
 three forms carried to the service and answered; none, two and a value out of shape
