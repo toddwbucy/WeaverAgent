@@ -719,10 +719,11 @@ struct Run {
     /// reaches it.
     shell_con: Option<crate::tools_cgroup::ShellConCgroup>,
     /// **The leave's one anchor** (`weaver-admin-Spec` 6.1; section 3, the
-    /// leave's bounds): the instant a held leave's turn interrupted its call
-    /// out, from which the lower's window and the shared deadline are both
-    /// measured, so a forced leave never spends the lower's bound twice.
-    /// Taken once by the leave it anchors; absent, the lower's start anchors.
+    /// leave's bounds): the instant a force interrupted the call out of the
+    /// turn that held it, from which the lower's window and the shared deadline
+    /// are both measured, so a forced leave never spends the lower's bound
+    /// twice. Taken once by the leave it anchors; absent, as for every plain
+    /// leave, the lower's start anchors.
     leave_anchor: Option<std::time::Instant>,
     /// The anchor the leave hands its lower, taken by the lower.
     lower_anchor: Option<std::time::Instant>,
@@ -2064,8 +2065,8 @@ impl Coordinator {
                 }
                 let ran = arm.pass(&mut ports, &request.text);
                 let broken = arm.broken();
-                // The interrupt's instant anchors the leave this turn held.
-                let interrupted = ports.interrupted_at();
+                // A force's interrupt anchors the leave this turn held.
+                let interrupted = ports.force_interrupted_at();
                 if interrupted.is_some() {
                     run.leave_anchor = interrupted;
                 }
@@ -2718,8 +2719,8 @@ impl Coordinator {
         // at rest with the gate lowered, the retry or the force
         // finding it so. **The shared deadline runs from the lower's
         // start** (`weaver-coordinator-Spec` section 6).
-        // **One anchor per leave**: the interrupt's instant where the turn
-        // that held this leave interrupted its call, else the lower's start.
+        // **One anchor per leave**: a force's interrupt where the turn that
+        // held this leave had a call out, else the lower's start.
         let anchor = run
             .leave_anchor
             .take()

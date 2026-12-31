@@ -1001,7 +1001,7 @@ fn staying_arm(dir: &std::path::Path) -> crate::loop_arm::LoopArm {
 /// frame see that turn and nothing of a loop's own. A run dropped without a
 /// leave leaves its runner to its end of file and to the parent-death signal
 /// the fork arms, which fires when the test's thread ends.
-fn echo_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
+pub(super) fn echo_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
     let dir = crate::scratch::dir(format!(
         "weaver-loop-echo-{}-{:?}",
         std::process::id(),

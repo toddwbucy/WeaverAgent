@@ -29,6 +29,8 @@ enum Reply {
     FrameThenSaved,
     /// The gate refuses its lower, so it is closed before any save.
     RefusesLower,
+    /// Saved, by a gate that answers a call's interrupt this much later.
+    SlowCallThenSaved(std::time::Duration),
 }
 
 /// Every mark the stand-ins made, in arrival order.
@@ -111,6 +113,10 @@ fn fixture(replies: &[Reply]) -> Fixture {
     });
     let gate = order.clone();
     let lowers = !matches!(replies.first(), Some(Reply::RefusesLower));
+    let late = replies.iter().find_map(|reply| match reply {
+        Reply::SlowCallThenSaved(late) => Some(*late),
+        _ => None,
+    });
     let replies = replies.to_vec();
     let mut replies = replies.into_iter();
     std::thread::spawn(move || {
@@ -140,6 +146,14 @@ fn fixture(replies: &[Reply]) -> Fixture {
                     mark("<lower>");
                     close(weaver_types::Payload::Answer(LifecycleAnswer::GateStopped));
                 }
+                weaver_types::Payload::Tool(_) => mark("<call>"),
+                weaver_types::Payload::ToolInterrupt { by } => {
+                    mark("<interrupt>");
+                    std::thread::sleep(late.unwrap_or_default());
+                    close(weaver_types::Payload::ToolAnswer(
+                        weaver_types::ToolOutcome::Killed { partial: None, by },
+                    ));
+                }
                 weaver_types::Payload::FilesSave => {
                     mark("<files save>");
                     let reply = replies.next().expect("a save the test expects");
@@ -163,7 +177,7 @@ fn fixture(replies: &[Reply]) -> Fixture {
                     };
                     match reply {
                         Reply::Dies | Reply::RefusesLower => break,
-                        Reply::Saved | Reply::FrameThenSaved => {
+                        Reply::Saved | Reply::FrameThenSaved | Reply::SlowCallThenSaved(_) => {
                             close(weaver_types::Payload::FilesSaved(FilesOutcome::Saved {
                                 list: SAVED.into(),
                                 files: 1,
@@ -577,6 +591,208 @@ fn a_turn_that_lost_the_gate_to_the_loss_ends_service() {
         let fault = fixture.event("fault").expect("the death is recorded");
         assert_eq!(fault.to_string().contains("last_word"), lost, "{fault}");
     }
+}
+
+/// A frame that asks the SPU for one call, and an unload sent while the gate
+/// holds that call. Serves the frame and carries out the leave it held, unless
+/// `held`, and answers what the unload was told.
+fn an_unload_meets_a_call(
+    fixture: &mut Fixture,
+    slow: std::time::Duration,
+    forced: bool,
+    held: bool,
+) -> Option<weaver_types::Payload> {
+    let decode_peer = slow_after_a_call(fixture.run(), slow);
+    let (echo, _echo_dir) = super::tests::echo_arm();
+    let run = fixture.run();
+    run.loop_arm = Some(echo);
+    run.held_frames.push_back(OrganEnvelope {
+        exchange: ExchangeId {
+            opener: Opener::Gate,
+            ordinal: 1,
+        },
+        position: Position::Open,
+        payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+            b"{\"text\":\"run something\"}",
+        )),
+    });
+    let (verb_end, admin_end) = OrganChannel::pair().expect("admin pair");
+    let admin = admin_end.into_channel();
+    let teller = admin.try_clone().expect("admin's end");
+    let order = fixture.order.clone();
+    let unload = std::thread::spawn(move || {
+        wait_for(&order, "<call>");
+        teller
+            .send(&OrganEnvelope {
+                exchange: test_exchange_of(),
+                position: Position::Open,
+                payload: weaver_types::Payload::Directive(LifecycleDirective::Leave {
+                    cause: weaver_types::Cause { uid: 1000 },
+                    forced,
+                    rollback: false,
+                }),
+            })
+            .expect("the leave sends");
+    });
+    let served = fixture.harness.serve_shelf(&mut Some(verb_end));
+    assert!(served.is_ok(), "{served:?}");
+    unload.join().expect("the unload's thread");
+    if held {
+        return None;
+    }
+    let ended = fixture.harness.carry_out_held_leave();
+    assert!(ended.is_ok(), "{ended:?}");
+    let answer = admin.recv().expect("the leave is answered").payload;
+    fixture.harness.state = ChannelState::Left;
+    decode_peer.join().expect("the decode peer");
+    Some(answer)
+}
+
+fn wait_for(order: &Order, mark: &str) {
+    while !order.lock().unwrap().iter().any(|made| made == mark) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// **A plain unload that meets a call keeps the files and its save point,
+/// however long the work after the call lasts** (`weaver-coordinator-Spec`
+/// section 6): the call is interrupted, then the closing turn's generation, or
+/// the gate's own end of the call, takes longer than the lower's bound. The
+/// gate still has its whole bound to lower in and is kept for the save. The 11
+/// seconds are the time that must not count. Perturbation: anchor a plain
+/// leave at its interrupt, and the gate is closed unread, the leave turns
+/// forced and no save point is taken.
+#[test]
+fn a_plain_unload_saves_the_files_however_long_the_work_after_a_call() {
+    let long = std::time::Duration::from_millis(weaver_types::LOWER_BOUND_MS + 1_000);
+    let none = std::time::Duration::ZERO;
+    let case = |reply, slow| {
+        let mut fixture = fixture(&[reply]);
+        let began = std::time::Instant::now();
+        let left = an_unload_meets_a_call(&mut fixture, slow, false, false);
+        assert!(began.elapsed() >= long, "the work after the call was long");
+        let Some(weaver_types::Payload::Answer(LifecycleAnswer::Left {
+            forced, save_point, ..
+        })) = left
+        else {
+            panic!("{left:?}");
+        };
+        assert_eq!(
+            fixture.marks(),
+            [
+                "<call>".to_string(),
+                "<interrupt>".into(),
+                "<lower>".into(),
+                "<files save>".into(),
+                snapshot_of(SAVED)
+            ]
+        );
+        assert!(!forced, "the leave stayed graceful");
+        assert_eq!(
+            save_point.and_then(|report| report.files).as_deref(),
+            Some(SAVED)
+        );
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| case(Reply::Saved, long));
+        scope.spawn(|| case(Reply::SlowCallThenSaved(long), none));
+    });
+}
+
+/// **Only a force's interrupt starts the lower's bound and the leave's shared
+/// deadline** (`weaver-admin-Spec` section 6.1): a sole force's from its own
+/// interrupt, a plain leave's that a declared bound turned forced from the
+/// interrupt at that moment and never from the first, and a plain leave's from
+/// none. A join takes the second one's path, and only root can dial one.
+/// Perturbations: anchor every leave at its first interrupt; anchor none.
+#[test]
+fn only_a_forces_interrupt_anchors_the_leave() {
+    let none = std::time::Duration::ZERO;
+    let mut plain = fixture(&[Reply::Saved]);
+    an_unload_meets_a_call(&mut plain, none, false, true);
+    assert_eq!(plain.run().leave_anchor, None);
+
+    let mut sole = fixture(&[Reply::Saved]);
+    an_unload_meets_a_call(&mut sole, none, true, true);
+    assert!(sole.run().leave_anchor.is_some());
+
+    let late = std::time::Duration::from_millis(2_000);
+    let mut turned = fixture(&[Reply::SlowCallThenSaved(late)]);
+    turned.run().drain_bound = Some(1);
+    let began = std::time::Instant::now();
+    an_unload_meets_a_call(&mut turned, none, false, true);
+    let anchor = turned.run().leave_anchor.expect("the force's interrupt");
+    assert!(
+        anchor >= began + std::time::Duration::from_secs(1),
+        "the interrupt at the bound, not the first"
+    );
+}
+
+/// An SPU that asks one call at its first append and answers each later one
+/// with a text, the first of them `slow` after it was asked.
+fn slow_after_a_call(run: &mut Run, slow: std::time::Duration) -> std::thread::JoinHandle<()> {
+    use nix::sys::socket::{
+        AddressFamily, MsgFlags, SockFlag, SockType, recv as sock_recv, send as sock_send,
+        socketpair,
+    };
+    use std::os::fd::AsRawFd;
+    let (near, far) = socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    run.spu.as_mut().expect("the arm stands").decode = crate::channel::decode_from_owned(near);
+    std::thread::spawn(move || {
+        let mut buf = vec![0u8; 65536];
+        let mut asked = 0;
+        while let Ok(n) = sock_recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()) {
+            if n == 0 {
+                return;
+            }
+            asked += 1;
+            if asked == 2 {
+                std::thread::sleep(slow);
+            }
+            let (content, emission) = if asked == 1 {
+                let call = weaver_traits::ToolCall {
+                    name: "sh".into(),
+                    arguments: r#"{"command":"sleep 5"}"#.into(),
+                };
+                (
+                    vec![weaver_traits::ContentBlock::ToolCall(call)],
+                    "calling".to_string(),
+                )
+            } else {
+                let text = "where the work stands".to_string();
+                (
+                    vec![weaver_traits::ContentBlock::Text { text: text.clone() }],
+                    text,
+                )
+            };
+            let raw =
+                |text: &str| serde_json::value::RawValue::from_string(text.to_string()).unwrap();
+            let answer = weaver_types::TokenAnswer::Generated(weaver_types::Generation {
+                invalid_utf8: Vec::new(),
+                unrecovered: vec![],
+                content,
+                emission,
+                finish: weaver_types::Finish::Completed,
+                resident: 64,
+                capacity: 4096,
+                request: raw(r#"{"rendered":"r"}"#),
+                measurement: raw("{}"),
+                scale: None,
+                difference: None,
+            });
+            let _ = sock_send(
+                far.as_raw_fd(),
+                &serde_json::to_vec(&answer).unwrap(),
+                MsgFlags::empty(),
+            );
+        }
+    })
 }
 
 /// **The leave's deadline is the floor's bound for the agent**: 120 seconds

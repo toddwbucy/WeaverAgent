@@ -395,6 +395,10 @@ pub struct Ports<'a> {
     /// leave does not wait it out), and past it the call is closed
     /// `Killed { by: fault }` without the gate's answer.
     interrupted_at: std::cell::Cell<Option<std::time::Instant>>,
+    /// When a force interrupted the call out: the anchor of the leave that
+    /// follows ([`Ports::force_interrupted_at`]). A plain leave's interrupt
+    /// sets none.
+    force_interrupted_at: std::cell::Cell<Option<std::time::Instant>>,
     /// Whether the open seated a prefix, the run's admission fact lent at
     /// the grant ([`Ports::seated`]).
     seated: bool,
@@ -888,6 +892,7 @@ impl<'a> Ports<'a> {
             cut_by_leave: false,
             gate_lost: false,
             interrupted_at: std::cell::Cell::new(None),
+            force_interrupted_at: std::cell::Cell::new(None),
             seated,
             turn_context,
             line_origin: weaver_trace::Origin::External,
@@ -925,19 +930,27 @@ impl<'a> Ports<'a> {
     /// **What runs is ended by the unload** (3.0, S4 and S5 x force-unload
     /// and x a bound passes): a call out is interrupted, answered `Killed {
     /// by: unload }`, never cancelled; with none out, the generation is
-    /// cancelled on `serves`, the channel it runs on. The one send a forced
-    /// leave, a join and a bound share.
+    /// cancelled on `serves`, the channel it runs on. The one send a leave, a
+    /// join and a bound share. `forced` says that the leave is a force's, or
+    /// turned forced at this moment.
     fn interrupt_running(
         &self,
         turn: &TurnKey,
         execution: Option<&weaver_types::ExchangeId>,
         serves: &DecodeChannel,
+        forced: bool,
     ) -> Result<(), TurnError> {
         if self.loop_waiting {
             return Ok(());
         }
-        if execution.is_some() && self.interrupted_at.get().is_none() {
-            self.interrupted_at.set(Some(std::time::Instant::now()));
+        if execution.is_some() {
+            let now = std::time::Instant::now();
+            if self.interrupted_at.get().is_none() {
+                self.interrupted_at.set(Some(now));
+            }
+            if forced && self.force_interrupted_at.get().is_none() {
+                self.force_interrupted_at.set(Some(now));
+            }
         }
         match execution {
             Some(execution) => self
@@ -967,12 +980,14 @@ impl<'a> Ports<'a> {
         }
     }
 
-    /// **When this turn interrupted its call out**, for the leave that
+    /// **When a force interrupted this turn's call out**, for the leave that
     /// follows: the lower's window and the leave's shared deadline are both
-    /// measured from it (`weaver-admin-Spec` 6.1, the lower's bound runs
-    /// from the interrupt), so one instant anchors the whole leave.
-    pub(crate) fn interrupted_at(&self) -> Option<std::time::Instant> {
-        self.interrupted_at.get()
+    /// measured from it (`weaver-admin-Spec` 6.1, a forced leave's bound runs
+    /// from the interrupt), so one instant anchors the whole leave. **A plain
+    /// leave has none**: its turn goes on and its closing turn follows, and
+    /// neither is taken from the time of the lower.
+    pub(crate) fn force_interrupted_at(&self) -> Option<std::time::Instant> {
+        self.force_interrupted_at.get()
     }
 
     /// The drain's deadline of a leave held while it stays graceful.
@@ -3334,8 +3349,10 @@ impl<'a> Ports<'a> {
                         **slot = Some(contained);
                     }
                 }
-                // The interrupt's instant stays for the leave's lower, whose
-                // window it already spent: the gate is reaped there at once.
+                // A force's interrupt stays for the leave's lower, whose window
+                // it already spent: the gate is reaped there at once. A plain
+                // leave's drain waits for the gate, and its lower has its whole
+                // window.
                 self.unload_interrupted = true;
                 self.decode_interrupted = true;
                 let outcome = weaver_types::ToolOutcome::Killed {
@@ -3568,7 +3585,7 @@ impl<'a> Ports<'a> {
                     self.unload_interrupted = true;
                     self.decode_interrupted = true;
                     self.cut_by_leave = true;
-                    self.interrupt_running(turn, execution, serves)?;
+                    self.interrupt_running(turn, execution, serves, true)?;
                 }
             }
             ExchangeWake::Deadline => {
@@ -3581,7 +3598,7 @@ impl<'a> Ports<'a> {
                     self.unload_interrupted = true;
                     self.decode_interrupted = true;
                 }
-                self.interrupt_running(turn, execution, serves)?;
+                self.interrupt_running(turn, execution, serves, true)?;
             }
             // Taken by `execute_call` before it reaches here.
             ExchangeWake::InterruptBound => {}
@@ -3682,7 +3699,7 @@ impl<'a> Ports<'a> {
                                     self.unload_interrupted = true;
                                     self.decode_interrupted = true;
                                     self.cut_by_leave = true;
-                                    self.interrupt_running(turn, execution, serves)?;
+                                    self.interrupt_running(turn, execution, serves, true)?;
                                 }
                             }
                             weaver_types::Payload::Directive(
@@ -3733,7 +3750,7 @@ impl<'a> Ports<'a> {
                                 // A call out is interrupted by any leave; a
                                 // forced one with none out cancels the turn.
                                 if execution.is_some() || forced {
-                                    self.interrupt_running(turn, execution, serves)?;
+                                    self.interrupt_running(turn, execution, serves, forced)?;
                                 }
                                 if let Some(held) = self.leave.as_deref_mut() {
                                     *held = Some(PendingLeave {
