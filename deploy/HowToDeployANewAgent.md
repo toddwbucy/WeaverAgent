@@ -970,8 +970,12 @@ printf '%s\n' '{"keep":20}' | sudo /opt/weaver/bin/weaver-admin keep-save-points
 printf '%s\n' '{"mark":{"save_point":"<sha256>","owner":"person"}}' | sudo /opt/weaver/bin/weaver-admin keep-save-points <name>
 ```
 
-An agent made before this verb that holds more than ten loses the older ones at its first
-graceful unload under it, so set the number or the marks before that unload.
+An agent made before this verb, with no number and no mark, loses the save points past
+the newest ten at its first graceful unload under it. `update-stack.sh --install` ends in
+such an unload, so where the agent holds ten or more it first sets the number one above
+what the agent lists, at most 1000, and says so. So this update removes none. Set your
+own number or marks after it. Where you lay the files another way, run
+`keep-save-points` before the agent's next load.
 
 **`restore` reads one line, `{"save_point":"<name>"}`**, the name the published file
 carries or its digest, at most 255 bytes, within 30 seconds (`weaver-admin-Spec` section

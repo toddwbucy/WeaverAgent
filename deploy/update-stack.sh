@@ -1350,6 +1350,33 @@ else
       "$agent" "$agent" "$agent" "$agent" "$agent"
   done
 fi
+# **An update removes none of an agent's save points** (weaver-admin-Spec
+# section 4, the save points kept). An admin that knows `keep-save-points`
+# removes those past the newest ten at the end of a graceful unload, and the
+# verify ends in one. An agent made before the verb could be told no number and
+# laid no mark, so the verify sets its number first, above all that it holds.
+# The installed admin's own bytes say whether it knew the verb, read here
+# before any file is replaced.
+KEEPS_KNOWN=0
+grep -qa keep-save-points "$BIN_DIR/weaver-admin" 2>/dev/null && KEEPS_KNOWN=1
+keeps_to_set() { # keeps_to_set AGENT: prints the number to set, or nothing
+  local dir manifest lines
+  dir=$(territory_of "$1") || exit 1
+  manifest="$dir/save-points/save-points.manifest"
+  [ "$KEEPS_KNOWN" -eq 0 ] && [ ! -e "$dir/save-points.kept" ] && [ -e "$manifest" ] || return 0
+  lines=$(wc -l <"$manifest") || die "$1: its $manifest cannot be read by $OPERATOR_NAME, so how many save points it holds is unknown"
+  [ "$lines" -ge 10 ] || return 0
+  # One more than it lists: the verify's own unload may add one. 1000 is the
+  # highest number that the verb takes.
+  if [ "$lines" -ge 1000 ]; then printf '1000'; else printf '%s' $((lines + 1)); fi
+}
+for agent in $AGENTS; do
+  keep=$(keeps_to_set "$agent") || exit 1
+  [ -n "$keep" ] || continue
+  printf '  %-12s holds ten save points or more, set by nobody: before its verify --install sets the number above them, so none is removed; set your own number or marks afterwards (keep-save-points)\n' "$agent"
+  [ "$keep" -lt 1000 ] \
+    || printf '  %-12s 1000 is the most an agent keeps, and it lists as many: copy its oldest save points aside first, since those past 1000 are removed\n' "$agent"
+done
 # A connector that runs is restarted where any of its files changed.
 if [ ${#CONNECTOR_LAY[@]} -gt 0 ] && admin_systemd; then
   mapfile -t CONNECTORS_RUN < <(connectors_running)
@@ -2396,6 +2423,16 @@ for AGENT in $AGENTS; do
   esac
   printf '  %s\n' "$AGENT"
   unload_verified "$AGENT" || rollback "$AGENT: the unload before the verify load did not answer unloaded, so its load would not be this install's"
+  # The number is set before the load, whose unload would else remove the
+  # save points past the newest ten.
+  keep=$(keeps_to_set "$AGENT") || exit 1
+  if [ -n "$keep" ]; then
+    kept=$(printf '{"keep":%s}\n' "$keep" | admin_answer keep-save-points "$AGENT")
+    case "$kept" in
+      *'"kind":"save_points_kept"'*) printf '  %-12s keeps its newest %s save points, so the verify removes none\n' "$AGENT" "$keep" ;;
+      *) rollback "$AGENT: keep-save-points answered ${kept:-nothing}, so the verify's unload would remove save points nobody could mark" ;;
+    esac
+  fi
   # Claimed before the load rather than after it, so a load that comes up and
   # then dies on its read-back is still a load the restore knows to undo.
   LOADED_AGENT="$AGENT"

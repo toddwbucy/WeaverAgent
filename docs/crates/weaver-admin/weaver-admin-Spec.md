@@ -3020,6 +3020,11 @@ keeps its newest save points and beside them every marked one.
   `list-save-points` says so of each, no load takes one while a newer one stands, and
   the next clean unload drops them. A line whose file is gone for another cause, newer
   than a counted one, stays and is never dropped.
+- **An update removes none.** `update-stack.sh` ends its verify in a graceful unload,
+  and an agent made before `keep-save-points` could be told no number and laid no mark.
+  Where the admin that the update replaces does not know the verb, and such an agent
+  lists ten save points or more, the script sets the number first, one above what the
+  manifest lists and at most 1000, and names it in its plan.
 - **Nothing here refuses the unload**, which is done. `admin.log` takes one line for
   each file removed and one for what stopped the removal.
 
