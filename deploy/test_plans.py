@@ -1469,7 +1469,7 @@ elif name == 'sudo':
         # **Root's look for a folder of ours** (label_selinux), a path of the
         # box's own: answered by FIXTURE_SELINUX_STANDS, never by the box.
         sys.exit(0 if rest[-1] in os.environ.get('FIXTURE_SELINUX_STANDS', '').split(':') else 1)
-    elif op in ('head', 'tail') or (op == 'test' and not identity):
+    elif op in ('cat', 'head', 'tail') or (op == 'test' and not identity):
         # A look made as root, or the state log read as the member: run on
         # the scratch file.
         file = pathlib.Path(mapped(rest[-1]))
