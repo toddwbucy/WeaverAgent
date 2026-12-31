@@ -25210,6 +25210,21 @@ class InstallScriptOptionTests(unittest.TestCase):
             {"--models-root": ("/m/a", "/m/b"), "--carry": ("/c/a", "/c/b")},
             self.bootstrap, switches=("--install",))
 
+    def test_a_second_carry_refuses_before_the_first_is_looked_up(self):
+        """Perturbation: resolve `--carry` in the option loop, and the first
+        path is looked up."""
+        looked, tools = self.root / "looked-up", self.root / "lookup-tools"
+        tools.mkdir()
+        stand_in = tools / "realpath"
+        stand_in.write_text(f'#!/bin/bash\nprintf "%s\\n" "$*" >> {looked}\nexec {shutil.which("realpath")} "$@"\n')
+        stand_in.chmod(0o755)
+        with mock.patch.dict(self.env, PATH=f"{tools}:{self.env['PATH']}"):
+            result = self.bootstrap("--carry", "/c/a", "--carry", "/c/b")
+            self.assertIn("--carry is given twice", result.stderr)
+            self.assertNotIn("/c/", looked.read_text() if looked.exists() else "")
+            self.bootstrap("--carry", "/c/a")
+            self.assertIn("/c/a", looked.read_text(), "the control")
+
     def test_install_carry_takes_a_value_once(self):
         """Perturbation: drop the check, and the run goes on to read the set."""
         self.assert_given_once(

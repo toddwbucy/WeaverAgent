@@ -64,6 +64,10 @@ def build(out):
     return {name: sha256(os.path.join(out, name)) for name in PLACES}
 
 
+# What the driver folder's `version` holds, a line that no driver writes.
+VERSION = "stand-in"
+
+
 def place_step(sums, src, root="/"):
     """The shell text that lays each stand-in from the directory `src` where the checks
     look, under `root`. Every place and every built file is judged before any is laid,
@@ -93,7 +97,7 @@ def place_step(sums, src, root="/"):
         lines.append(f"install -m {MODES[name]} {s} {q}")
     lines += [
         f"install -d -m 0755 {folder} {folder}/gpus {folder}/gpus/0",
-        f"echo stand-in > {folder}/version",
+        f"echo {VERSION} > {folder}/version",
         f"chmod 0644 {folder}/version",
     ]
     return "\n".join(lines) + "\n"
@@ -113,12 +117,14 @@ def measured(root="/"):
 def remove_step(sums, root="/"):
     """The shell text that removes each stand-in under `root`, where it is still the
     file placed; a file changed since is left and named. The driver's folder goes
-    where it holds nothing the place step did not lay."""
+    where it holds nothing the place step did not lay, its `version` as placed."""
     lines = ["set -u", "rc=0"]
     folder = shlex.quote(os.path.join(root, DRIVER_FOLDER.lstrip("/")))
+    version = f"{folder}/version"
     lines += [
         f"if [ -d {folder} ] && [ ! -L {folder} ]; then",
-        f"  rm -f {folder}/version",
+        f"  if [ -f {version} ] && [ ! -L {version} ] && [ \"$(cat {version}; echo .)\" = "
+        f"\"$(echo {VERSION}; echo .)\" ]; then rm -f {version}; fi",
         f"  rmdir {folder}/gpus/0 {folder}/gpus {folder} || "
         f"{{ echo 'the folder at {DRIVER_FOLDER} holds more than was placed: left' >&2; rc=1; }}",
         "fi",

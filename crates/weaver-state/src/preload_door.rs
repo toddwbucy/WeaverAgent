@@ -826,8 +826,8 @@ impl Member {
         connection
             .deserialize_read_exact(
                 rusqlite::MAIN_DB,
-                &save_point.image[..],
-                save_point.image.len(),
+                save_point.image(),
+                save_point.image().len(),
                 true,
             )
             .expect("the image deserializes");
@@ -1143,8 +1143,8 @@ fn seed_tables(path: &std::path::Path) -> Vec<Vec<String>> {
     connection
         .deserialize_read_exact(
             rusqlite::MAIN_DB,
-            &save_point.image[..],
-            save_point.image.len(),
+            save_point.image(),
+            save_point.image().len(),
             true,
         )
         .unwrap();
@@ -1966,8 +1966,8 @@ fn a_laid_schema_stands_at_the_opener_and_names_its_save_points() {
     image
         .deserialize_read_exact(
             rusqlite::MAIN_DB,
-            &save_point.image[..],
-            save_point.image.len(),
+            save_point.image(),
+            save_point.image().len(),
             false,
         )
         .unwrap();
@@ -2398,8 +2398,8 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
     connection
         .deserialize_read_exact(
             rusqlite::MAIN_DB,
-            &save_point.image[..],
-            save_point.image.len(),
+            save_point.image(),
+            save_point.image().len(),
             true,
         )
         .unwrap();
