@@ -135,17 +135,17 @@ rather than a peer of the coordinator loop.
 
 ## 2. What proto-stateful means, precisely
 
-**The goal is three layers, reached one step at a time, and authority runs
-downward**, per the operator's rulings of 2026-10-02 on issue #1. **The trace** is what
-happened, the primary artifact of section 1. **State management** is what is supposed to
-happen, reconciled turn by turn with what did, built only from the tee of
-`weaver-trace-PRD` section 11 and rebuildable from the trace without re-asking a model.
-**Memory** is a lossy compression of state, written only by sleep-cycle consolidation.
-Memory proposes and state enforces, and the trace outranks both. **State management is
-the current step**: its primitives are a contract and a proven connection to a
-database, `weaver-state`, and a contract and a proven connection to a classifier on the
-SPU, `weaver-coordinator-spu-classify-contract`, and the loop of section 5.5 is state
-management itself. Memory is the step after it and is out, per section 9.
+**The goal is three layers, reached one step at a time, and authority runs downward**,
+per the operator's rulings of 2026-10-02 on issue #1. **The trace** is what happened,
+the primary artifact of section 1. **State management** is what is supposed to happen,
+reconciled turn by turn with what did, built only from the tee of `weaver-trace-PRD`
+section 11 and rebuildable from the trace without re-asking a model. **Memory** is a
+lossy compression of state, written only by sleep-cycle consolidation. Memory proposes
+and state enforces, and the trace outranks both. **State management is the current
+step**: its primitives are a contract and a proven connection to a database,
+`weaver-state`, and a contract and a proven connection to a classifier on the SPU,
+`weaver-coordinator-spu-classify-contract`, and the operator's loop of section 5.5 is
+state management itself. Memory is the step after it and is out, per section 9.
 
 Proto-stateful means **the agent holds real state, within a session and across
 sessions under custody, and no memory**. It holds no belief graph, no consolidation,
@@ -275,9 +275,10 @@ states how it serves this path.
    boundary rather than a containment for it. **The shell is the other case**: what
    it reaches is bounded by the agent's account and contained by the agent's
    `tools/` cgroup, which this program makes.
-8. When the loop ends its pass the harness emits `turn.closed`, closing the bracket in
-   the stream, the close naming its kind: the loop declares when a turn ends, on the
-   operator's ruling of 2026-12-02 (`weaver-coordinator-loop-contract` section 3).
+8. When the operator's loop ends its pass the coordinator loop emits `turn.closed`,
+   closing the bracket in the stream, the close naming its kind: the operator's loop
+   declares when a turn ends, on the operator's ruling of 2026-12-02
+   (`weaver-coordinator-loop-contract` section 3).
 9. The response returns through Gate to the client, one NDJSON line out,
    delivering a turn already closed.
 
@@ -582,54 +583,59 @@ node: axiom-organ-and-submodule
 kind: axiom
 ```
 
-### 5.5 The harness integrates, and the loop is the mechanism
+### 5.5 The coordinator loop integrates, and the operator's loop is the mechanism
 
-**The harness is the integrator.** Section 5.4 makes it the hub every organ holds its
-two-initiator channel with, which is a statement about topology. This is the role that
-topology exists to serve. The harness is answerable for the whole working, and an
-organ is answerable for its own domain and for nothing outside it. A hub that only
-carried traffic would leave integration to whichever organ noticed it was missing,
-which is how an organ starts reasoning about a domain that is not its own.
+**The coordinator loop is the integrator.** Section 5.4 makes it the hub every organ
+holds its two-initiator channel with, which is a statement about topology. This is the
+role that topology exists to serve. The coordinator loop is answerable for the whole
+working, and an organ is answerable for its own domain and for nothing outside it. A hub
+that only carried traffic would leave integration to whichever organ noticed it was
+missing, which is how an organ starts reasoning about a domain that is not its own.
 
-**The loop is the integrating mechanism.** Integration is not a property the parts have
-when assembled correctly, it is work something does, and the loop running in the harness
-is the thing that does it. This is why the composition root is new code rather than
-carried code, and why loop 0 is the framework's rather than a builder's: the mechanism
-that makes the parts one program cannot itself be a part.
+**The operator's loop is the integrating mechanism.** Integration is not a property the
+parts have when assembled correctly, it is work something does, and the operator's loop,
+which the coordinator loop starts and answers, is the thing that does it. This is why
+the composition root is new code rather than carried code, and why loop 0 is the
+framework's rather than a builder's: the mechanism that makes the parts one program
+cannot itself be a part.
 
-**The loop is state management**, per the operator's rulings of 2026-10-02 on issue #1,
-and every agentic loop is: it decides what reaches the model and when, and reconciles
-what happened with what is supposed to happen, turn by turn. **The loop is the wire
-file laid in the agent's loop folder**, on the operator's ruling of 2026-11-29: "Loops
-are Python. The compiled-loop fallback is dropped for this release." No default loop is
-laid until a release decides one (the operator's ruling of 2026-12-08): the operator
-installs an agent's first loop, admin finds it standing at each load, and the worker starts it as a process of its own under the launcher's walls,
-composing through the seat over `weaver-coordinator-loop-contract` (`weaver-coordinator-Spec`
-sections 1 and 2.5). A serving load with none laid does not start. The declaration
-carries no loop key. Admin-con lays and reads the loop over the management plane
-(`weaver-admin-operator-contract` section 8.9). **The loop declares when a turn ends**,
-on the operator's ruling of 2026-12-02: "WeaverAgent declares the taxonomy of a turn:
-the kinds of thing a turn can contain. It does not declare when a turn ends." One pass
-of the loop is one turn, and the harness closes the bracket however the pass ended. The loop calls on the state member's store and on the SPU's
-classifier through the harness, organs never linking, and both are primitives in the
-sense of section 2: mechanics without motive, the purpose being the loop's and the
-schema the agent's laid schema, which Weaver Web writes and the loop never changes, on
-the operator's ruling of 2026-12-11. **Its opinions are the operator's to set**:
-wherever an operator could reasonably want a different answer, the loop exposes the
-choice as a setting in a `[state-management]` table of the agent's declaration, each
-setting with a compiled default, and the `load` event records the values in effect, so a
-record says what its loop was told. Which settings exist is a later act's. Custody, the
-rebuild from the trace, and every state write passing through the tee are never
-settings. **Every judgment the loop makes is recorded on the trace**, the model-made
-ones included, a classification or a ranking as surely as a flush, so the state those
+**The operator's loop is state management**, per the operator's rulings of 2026-10-02 on
+issue #1, and every agentic loop is: it decides what reaches the model and when, and
+reconciles what happened with what is supposed to happen, turn by turn. **The operator's
+loop is the wire file laid in the agent's loop folder**, on the operator's ruling of
+2026-11-29: "Loops are Python. The compiled-loop fallback is dropped for this release."
+No default loop is laid until a release decides one (the operator's ruling of
+2026-12-08): the operator installs an agent's first loop, admin finds it standing at
+each load, and the worker starts it as a process of its own under the launcher's walls,
+composing through the seat over `weaver-coordinator-loop-contract`
+(`weaver-coordinator-Spec` sections 1 and 2.5). A serving load with none laid does not
+start. The declaration carries no loop key. Admin-con lays and reads the operator's loop
+over the management plane (`weaver-admin-operator-contract` section 8.9). **The
+operator's loop declares when a turn ends**, on the operator's ruling of 2026-12-02:
+"WeaverAgent declares the taxonomy of a turn: the kinds of thing a turn can contain. It
+does not declare when a turn ends." One pass of the operator's loop is one turn, and the
+coordinator loop closes the bracket however the pass ended. The operator's loop calls on
+the state member's store and on the SPU's classifier through the coordinator loop,
+organs never linking, and both are primitives in the sense of section 2: mechanics
+without motive, the purpose being the operator's loop's and the schema the agent's laid
+schema, which Weaver Web writes and the operator's loop never changes, on the operator's
+ruling of 2026-12-11. **Its opinions are the operator's to set**: wherever an operator
+could reasonably want a different answer, the operator's loop exposes the choice as a
+setting in a `[state-management]` table of the agent's declaration, each setting with a
+compiled default, and the `load` event records the values in effect, so a record says
+what its loop was told. Which settings exist is a later act's. Custody, the rebuild from
+the trace, and every state write passing through the tee are never settings. **Every
+judgment the operator's loop makes is recorded on the trace**, the model-made ones
+included, a classification or a ranking as surely as a flush, so the state those
 judgments make stays rebuildable from the record without re-asking a model, per
 `weaver-trace-PRD` section 3.1.
 
-**Each organ presents its contracts to the harness and presents nothing to any other
-organ.** A contract is what an organ offers the integrator, being the vocabulary it
-speaks, the errors it returns, and the ordering it relies on and provides, per section
-5.3. That is the whole of what an organ exposes and the whole of what the loop has to
-work from, which is what lets an organ be built against its own contract alone.
+**Each organ presents its contracts to the coordinator loop and presents nothing to any
+other organ.** A contract is what an organ offers the integrator, being the vocabulary
+it speaks, the errors it returns, and the ordering it relies on and provides, per
+section 5.3. That is the whole of what an organ exposes and the whole of what the
+coordinator loop has to work from, which is what lets an organ be built against its own
+contract alone.
 
 **An organ presents one seam per service within its domain, and the plural is the
 general case rather than an exception.** A socket serves one service, so an organ with
@@ -641,21 +647,21 @@ it holds. **The seam's identity is the contract governing it and not the pair of
 it runs between**, which is why three seams between one pair need three names and why a
 reader counting crate pairs would miscount this program's shape.
 
-**The loop is answerable for correctness and for timing.** It ensures that point A talks
-to point B correctly and at the right time. Correctly means the vocabulary each contract
-names, in the direction that contract states. At the right time means the ordering each
-contract relies on still holds when two organs' orderings have to be reconciled against
-each other, which no organ can do from inside its own domain, because no organ can see
-the other's. **Reconciliation across domains is the loop's work by construction and not
-by convention.** Reconciliation inside one domain is the organ's own and this section
-does not reach it.
+**The coordinator loop is answerable for correctness and for timing.** It ensures that
+point A talks to point B correctly and at the right time. Correctly means the vocabulary
+each contract names, in the direction that contract states. At the right time means the
+ordering each contract relies on still holds when two organs' orderings have to be
+reconciled against each other, which no organ can do from inside its own domain, because
+no organ can see the other's. **Reconciliation across domains is the coordinator loop's
+work by construction and not by convention.** Reconciliation inside one domain is the
+organ's own and this section does not reach it.
 
-**So a conflict between organs is settled in the contracts they hold with the harness.**
-There is no organ-to-organ contract to settle it in, by 5.4, and no other party sees
-both sides. A seam question two organs answer differently is not a hard case calling for
-a ruling, it is an incomplete contract, which 5.3 forbids by name. The obligation runs
-toward the contract rather than away from it, and Document Format section 7 states the
-order a reader follows.
+**So a conflict between organs is settled in the contracts they hold with the
+coordinator loop.** There is no organ-to-organ contract to settle it in, by 5.4, and no
+other party sees both sides. A seam question two organs answer differently is not a hard
+case calling for a ruling, it is an incomplete contract, which 5.3 forbids by name. The
+obligation runs toward the contract rather than away from it, and Document Format
+section 7 states the order a reader follows.
 
 **This invariant binds what crosses between domains and says nothing about what
 happens inside one.** An organ integrates its own parts however its domain demands,
@@ -665,19 +671,19 @@ not obligation. An organ that adopts the pattern inherits an argument already ma
 and an organ that departs from it answers to its own Spec and says why there.
 
 **Demand is the pressure and the domain is where it acts.** An organ develops as its
-domain's demands dictate, the way an organism develops under selection, and the shape
-it arrives at is answerable to those demands rather than to this section. What the
-program fixes is the environment that development happens in, which is the harness's
-form and the contracts at each organ's edge. **The harness's form is not negotiable
-for the same reason the environment is not: it is what the organs develop against,
-not an organism developing alongside them.** An environment that changed shape under
-the same pressure would leave nothing for anything to adapt to, and every organ would
-be adapting to every other organ's adaptations, which is the peer coupling 5.4 forbids
-arriving by a slower route.
+domain's demands dictate, the way an organism develops under selection, and the shape it
+arrives at is answerable to those demands rather than to this section. What the program
+fixes is the environment that development happens in, which is the coordinator loop's
+form and the contracts at each organ's edge. **The coordinator loop's form is not
+negotiable for the same reason the environment is not: it is what the organs develop
+against, not an organism developing alongside them.** An environment that changed shape
+under the same pressure would leave nothing for anything to adapt to, and every organ
+would be adapting to every other organ's adaptations, which is the peer coupling 5.4
+forbids arriving by a slower route.
 
 So the constraint is narrow and it is the whole of it. What an organ exposes is its
-contract. What crosses between organs is the loop's. **Everything else inside a domain
-is that domain's to evolve.**
+contract. What crosses between organs is the coordinator loop's. **Everything else
+inside a domain is that domain's to evolve.**
 
 ```graph
 node: axiom-harness-integrates-by-the-loop
@@ -1083,15 +1089,15 @@ This paragraph once named the world contract alone and said
 the tool case was that same path with a different thing on the far side, which was true
 of a client-held tool and is not true of one the agent addresses.
 
-**Inward, what an older reading called an internal tool is a function loop, located
-with the control loops in the harness.** A control loop runs the turn and the
+**Inward, what an older reading called an internal tool is a function loop, located with
+the control loops in the coordinator loop.** A control loop runs the turn and the
 lifecycle. A **function loop** is a function used in a predefined way when the correct
-signal is given, and the calculator section 4 requires is one: the harness injects a
-computed result where a stochastic one would otherwise go. Managing state and deciding
-when state enters the decoder's path are the same kind of thing. Routing the right
-work to the right part of the agent is what the loop is for, per invariant 5.5, and
-**a calculator small enough to be a few lines does not become an organ by being
-useful.**
+signal is given, and the calculator section 4 requires is one: the coordinator loop
+injects a computed result where a stochastic one would otherwise go. Managing state and
+deciding when state enters the decoder's path are the same kind of thing. Routing the
+right work to the right part of the agent is what the operator's loop is for, per
+invariant 5.5, and **a calculator small enough to be a few lines does not become an
+organ by being useful.**
 
 So the rule reaches the far side of the grip and nothing else. A hand grips what is
 outside it, and a function loop the coordinator loop runs was never on the far side of
