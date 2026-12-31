@@ -3449,9 +3449,12 @@ last want "The agent: a models place inside a typed state place stops the walk b
     && ok "  and no models-root is written, and create-agent.sh is not run" || bad "The agent: a models place inside the state place was recorded: $(asked ag35)"
 # The record making is written before create-agent.sh starts: where it cannot be, nothing runs.
 # The tools are recorded before, so the write that fails is the one just before it runs.
-agent_world ag12; mkdir -p "$S/w/ag12/root$V/making.new"; echo tools=none >"$S/w/ag12/root$V/making"
+# The record holds a confirmed setup already, so the tools' step writes nothing before it.
+agent_world ag12; mkdir -p "$S/w/ag12/root$V/making.new"
+printf 'tools=none\nconfirmed=dt-0123456789abcdef\n' >"$S/w/ag12/root$V/making"
 rc=$(rc_of walk root ag12 agent-record-refused "The record of the agent's step cannot be written." </dev/null)
-want "The agent: a record that cannot be written stops the walk before create-agent.sh" agent-record-refused 1 "$rc" '^Setup cannot write its record on this machine\.$'
+want "The agent: a record that cannot be written stops the walk before create-agent.sh" agent-record-refused 1 "$rc" \
+    "^An earlier run of setup recorded the agent's tools: no tools\\.$" '^Setup cannot write its record on this machine\.$'
 [ "$(asked ag12)" = "1 0 0 0" ] && ok "  and create-agent.sh is not run" || bad "The agent: create-agent.sh ran with no record: $(asked ag12)"
 agent_world ag12t; tool_parts ag12t; mkdir -p "$S/w/ag12t/root$V/making.new"
 rc=$(rc_of walk_more root ag12t agent-record-refused "The answer on the agent's tools cannot be written." < <(printf 'shell\nyes\n'))
