@@ -12,8 +12,9 @@ use weaver_types::write_grammar::Strict;
 use super::*;
 use crate::store::{QUERY_TIME_BOUND, QueryAnswer};
 
-const EXAMPLE: &str =
-    include_str!("../../../../../../../docs/crates/weaver-coordinator/Loops/docs-lookup-schema.toml");
+const EXAMPLE: &str = include_str!(
+    "../../../../../../../docs/crates/weaver-coordinator/Loops/docs-lookup-schema.toml"
+);
 
 fn example() -> Sqlite {
     let schema = weaver_types::parse_schema(EXAMPLE.as_bytes()).expect("the example parses");
