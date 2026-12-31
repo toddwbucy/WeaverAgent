@@ -13,6 +13,7 @@ use super::admin_service::{Purpose, Refused, word};
 use super::entries::Entries;
 use super::fake_service::{Act, Cut, FakeService, Grants, Script};
 use super::frames::{Principal, VerbFault, VerbOutcome};
+use super::schema_lay::SchemaLay;
 use super::service_invoker::ServiceInvoker;
 use super::service_invoker_rig::*;
 use super::tests::SOON;
@@ -391,19 +392,52 @@ async fn a_drop_before_started_reads_the_run_by_its_verb() {
     assert_eq!(fault.kind, VerbFault::FAULT);
 }
 
-/// **The invoker's own checks stop a schema and a state before a byte is
-/// written** (Spec 7.9; the contract's section 8.16), whatever admin-con's
-/// intake let through: a schema whose bytes are not its digest, a file
-/// outside the grammar, an origin outside its rules, a state whose bytes
-/// are not its digest and a state frame outside the seed's grammar are each
-/// `not_started`, "was not asked", and the service runs nothing. A service
-/// of version 7 is sent neither ask, `not_started` naming the version.
+/// A schema file judged at version 1 from a file, as admin-con judges one.
+fn judged(bytes: &[u8]) -> SchemaLay {
+    let sha256 = super::admin_service::sha256_hex(bytes);
+    SchemaLay::judged(sha256, 1, "file".to_owned(), bytes.to_vec()).unwrap()
+}
+
+/// **A schema that breaks a rule cannot be handed to an invoker at all**
+/// (toddwbucy/WeaverWeb#571; the contract's section 8.16): there is no
+/// [`SchemaLay`] of bytes another digest names, of a file outside the
+/// grammar, or under a version or an origin outside their rules, and one
+/// that was judged holds what was judged.
 ///
-/// Perturbations (measured 2026-12-15): drop `lay_schema`'s digest check,
-/// or `install_state`'s seed check, and the frame reaches the service; drop
-/// both `Sent::needs` arms of version 8, and a version 7 service is asked.
+/// Perturbations: drop the digest check, or the grammar's.
+#[test]
+fn no_schema_reaches_an_invoker_unjudged() {
+    let schema = weaver_link::examples::SCHEMA_EXAMPLE;
+    let sha = |b: &[u8]| super::admin_service::sha256_hex(b);
+    let judge = |sha256: String, version: u64, origin: &str, bytes: &[u8]| {
+        SchemaLay::judged(sha256, version, origin.to_owned(), bytes.to_vec())
+    };
+    let why = judge(sha(b"another"), 3, "file", schema).unwrap_err();
+    assert_eq!(why, "its bytes are not the digest it names");
+    let bad = b"not a schema";
+    let why = judge(sha(bad), 3, "file", bad).unwrap_err();
+    assert!(why.starts_with("the schema file is refused"), "{why}");
+    assert!(judge(sha(schema), 0, "file", schema).is_err());
+    assert!(judge(sha(schema), 3, "a\tb", schema).is_err());
+    let lay = judge(sha(schema), 3, "file", schema).unwrap();
+    assert_eq!(
+        (lay.sha256(), lay.version(), lay.origin(), lay.bytes()),
+        (sha(schema).as_str(), 3, "file", schema)
+    );
+}
+
+/// **The invoker's own check stops a state before a byte is written** (Spec
+/// 7.9; the contract's section 8.16), whatever admin-con's intake let
+/// through: one whose bytes are not its digest and a frame outside the
+/// seed's grammar are each `not_started`, "was not asked", and the service
+/// runs nothing. A service of version 7 is sent neither a state nor a
+/// schema, `not_started` naming the version.
+///
+/// Perturbations (measured 2026-12-15): drop `install_state`'s seed check,
+/// and the frame reaches the service; drop both `Sent::needs` arms of
+/// version 8, and a version 7 service is asked.
 #[tokio::test]
-async fn the_invokers_own_checks_stop_a_schema_and_a_state_before_sending() {
+async fn the_invokers_own_checks_stop_a_state_before_sending() {
     let schema = weaver_link::examples::SCHEMA_EXAMPLE;
     let state = weaver_link::examples::EXAMPLE_FRAME.as_bytes();
     let fake = FakeService::start(&["lay-schema", "install-state"], "unloaded");
@@ -417,23 +451,6 @@ async fn the_invokers_own_checks_stop_a_schema_and_a_state_before_sending() {
         assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
         assert!(fault.message.contains(says), "{fault:?}");
     };
-    let lay = |sha256: String, origin: &'static str, bytes: &'static [u8]| {
-        let invoker = at8.clone();
-        async move {
-            tokio::time::timeout(
-                SOON,
-                invoker.lay_schema(AGENT, &sha256, 1, origin, bytes, &person()),
-            )
-            .await
-            .unwrap()
-        }
-    };
-    not_asked(lay(sha(b"another"), "file", schema).await, "was not asked");
-    not_asked(
-        lay(sha(b"not a schema"), "file", b"not a schema").await,
-        "was not asked",
-    );
-    not_asked(lay(sha(schema), "a\tb", schema).await, "was not asked");
     let install = |sha256: String, bytes: &'static [u8]| {
         let invoker = at8.clone();
         async move {
@@ -457,12 +474,9 @@ async fn the_invokers_own_checks_stop_a_schema_and_a_state_before_sending() {
     let (invoker, _) = invoker(&fake, SOON);
     invoker.grants().await.unwrap();
     assert_eq!(invoker.version(), Some(7));
-    let lay = tokio::time::timeout(
-        SOON,
-        invoker.lay_schema(AGENT, &sha(schema), 1, "file", schema, &person()),
-    )
-    .await
-    .unwrap();
+    let lay = tokio::time::timeout(SOON, invoker.lay_schema(AGENT, &judged(schema), &person()))
+        .await
+        .unwrap();
     not_asked(lay, "speaks version 7");
     let install = tokio::time::timeout(
         SOON,
@@ -718,6 +732,8 @@ async fn a_drop_after_a_show_or_a_fresh_start_takes_no_earlier_end_as_its_own() 
 /// **A drop is `unknown` where another run has ended since** (#989): the
 /// service keeps its last end alone, so a `load` that ran and ended before a
 /// `validate` is named nowhere. With its run's id held and with none alike.
+/// **Every poll is refused until the `validate` has ended**, and the two change
+/// in one step, so none can read the `load` standing or as the last end.
 ///
 /// Perturbations: answer `not_started` where the id is held; answer it where
 /// the last end is not the baseline's.
@@ -725,30 +741,25 @@ async fn a_drop_after_a_show_or_a_fresh_start_takes_no_earlier_end_as_its_own() 
 async fn a_drop_with_another_end_since_is_unknown() {
     for cut in [Cut::WhileRunning, Cut::BeforeStarted] {
         let fake = Arc::new(FakeService::start(&["load", "validate"], "idle"));
-        let (mut slow, _) = invoker(&fake, SOON);
-        slow.poll = Duration::from_millis(700);
-        let (other, _) = invoker(&fake, SOON);
+        let (dropped, _) = invoker(&fake, SOON);
         let release = Arc::new(Notify::new());
         let mut script = Script::answer(Some("load"), json!({"kind": "loaded"}));
         script.release = Some(release.clone());
         script.cut = cut;
-        // The first poll is put off, so no poll sees the run stand.
         let late = fake.clone();
         script.after = Some(Box::new(move || {
             late.refuse(Some(Purpose::Control), word::OPENING_LATE)
         }));
         fake.script(script);
-        let running = tokio::spawn(async move { slow.run(AGENT, "load", &person()).await });
+        let running = tokio::spawn(async move { dropped.run(AGENT, "load", &person()).await });
         while fake.with(|s| s.refuse.is_none()) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        tokio::time::sleep(Duration::from_millis(150)).await;
         release.notify_one();
         while !fake.with(|s| s.runs.contains(&"end load".to_owned())) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        fake.with(|s| s.refuse = None);
-        assert!(run(&other, "validate").await.is_ok());
+        fake.ended_since("validate");
         let fault = tokio::time::timeout(SOON, running)
             .await
             .unwrap()
@@ -1629,13 +1640,10 @@ async fn the_fake_mirrors_the_layings_refusals_at_every_version() {
     let sha = |b: &[u8]| super::admin_service::sha256_hex(b);
     let bare = weaver_link::examples::SCHEMA_EXAMPLE;
     let lay = |invoker: ServiceInvoker, bytes: Vec<u8>| async move {
-        tokio::time::timeout(
-            SOON,
-            invoker.lay_schema(AGENT, &sha(&bytes), 1, "file", &bytes, &person()),
-        )
-        .await
-        .unwrap()
-        .unwrap()
+        tokio::time::timeout(SOON, invoker.lay_schema(AGENT, &judged(&bytes), &person()))
+            .await
+            .unwrap()
+            .unwrap()
     };
 
     // **`routes` is version 9's alone.**

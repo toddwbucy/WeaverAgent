@@ -42,6 +42,33 @@ fn fixture(name: &str, f: impl FnOnce(&mut Setup<'_>, &OrganChannel)) {
     f(&mut owner, &far);
 }
 
+/// A management peer beside the requester that never reads: its socket is full
+/// and one answer it is owed still waits. Answers its number, its far end and
+/// how many packets fill it.
+fn bystander(owner: &mut Setup<'_>, owed: ExchangeId) -> (usize, OrganChannel, usize) {
+    let (near, far) = OrganChannel::pair().unwrap();
+    let filled = full(near.as_fd());
+    owner.peers.push(Peer {
+        channel: Some(near),
+        replies: VecDeque::new(),
+        first_request_deadline: None,
+        first_request_pending: false,
+    });
+    let peer = owner.peers.len() - 1;
+    owner
+        .queue(
+            peer,
+            OrganEnvelope {
+                exchange: owed,
+                position: Position::Close,
+                payload: weaver_types::Payload::Refusal(LifecycleRefusal::OutOfOrder),
+            },
+            false,
+        )
+        .unwrap();
+    (peer, far.into_channel(), filled)
+}
+
 #[test]
 fn diagnostic_replay_stop_abandons_unsent_request_under_actual_send_pressure() {
     fixture("unsent", |owner, far| {
@@ -210,6 +237,8 @@ fn diagnostic_replay_idle_report_keeps_the_original_preload_deadline() {
                 .unwrap()
         );
         let mut ports = ReplayPorts {
+            named: None,
+            stream: None,
             management: owner,
             decode: &decode,
             author: &author,
@@ -255,6 +284,58 @@ fn diagnostic_replay_completed_left_survives_unread_bystander_deadline() {
         );
         assert_eq!(owner.leaving.as_ref().unwrap().deadline, Some(deadline));
         assert!(owner.peers[0].channel.is_none());
+    });
+}
+
+/// **A bystander that never reads does not keep `Left` from the peer that
+/// asked** (#412): the requester has it long before the leave's deadline, and
+/// the deadline's passing for the bystander alone undoes nothing.
+///
+/// Perturbation: deliver the peers' answers one after another, the last peer
+/// first, and `Left` comes only at the deadline.
+#[test]
+fn diagnostic_replay_left_reaches_its_requester_past_an_unread_bystander() {
+    fixture("left-beside", |owner, far| {
+        let (beside, _unread, _) = bystander(owner, exchange(9));
+        let began = Instant::now();
+        let deadline = began + Duration::from_millis(1500);
+        owner.leaving = Some(Leaving {
+            peer: 0,
+            exchange: exchange(2),
+            cause: weaver_types::Cause { uid: 41 },
+            forced: false,
+            rollback: false,
+            deadline: Some(deadline),
+            joinable: false,
+            joins: Vec::new(),
+        });
+        owner.phase = Phase::Cleanup;
+        owner.queue_left().unwrap();
+        let left = std::thread::scope(|scope| {
+            let requester = scope.spawn(|| {
+                let mut fds = [PollFd::new(far.as_fd(), PollFlags::POLLIN)];
+                let came = poll(&mut fds, 1000_u16).unwrap() == 1;
+                came.then(|| (Instant::now(), far.recv().unwrap()))
+            });
+            owner.deliver_left().expect("a completed leave stays one");
+            requester.join().unwrap()
+        });
+        let left = left.expect("Left comes before the deadline");
+        assert!(
+            left.0 < began + Duration::from_millis(700),
+            "{:?}",
+            left.0 - began
+        );
+        assert_eq!(left.1.exchange, exchange(2));
+        assert_eq!(
+            left.1.payload,
+            weaver_types::Payload::Answer(owner.left.clone().unwrap())
+        );
+        assert!(Instant::now() >= deadline);
+        assert!(
+            owner.peers[beside].channel.is_none(),
+            "let go at the deadline"
+        );
     });
 }
 
@@ -339,6 +420,8 @@ fn diagnostic_replay_retains_the_exact_interrupted_terminal_until_recorded_close
                 wait_done.recv_timeout(Duration::from_secs(2)).unwrap();
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -428,6 +511,158 @@ fn delivered(owner: &mut Setup<'_>, far: &OrganChannel) -> OrganEnvelope {
     far.recv().unwrap()
 }
 
+/// One generation of a stream the enter handed, as the judge reads it.
+fn streamed() -> Vec<crate::state::Recalled> {
+    let event = |kind: &str, sequence: &str, pairs: &[(&str, &str)]| crate::state::Recalled {
+        kind: kind.into(),
+        run: "r-source".into(),
+        turn: Some("t-1".into()),
+        sequence: sequence.into(),
+        pairs: pairs
+            .iter()
+            .map(|(key, raw)| (key.to_string(), raw.to_string()))
+            .collect(),
+    };
+    vec![
+        event(
+            "model.request",
+            "4",
+            &[
+                ("rendered", r#""hi""#),
+                ("template", r#""tmpl""#),
+                (
+                    "sampling",
+                    r#"{"temperature":0.7,"top_k":40,"top_p":0.95,"repetition_penalty":1.1,"repetition_window":64,"seed":37,"generation_seed":5}"#,
+                ),
+            ],
+        ),
+        event(
+            "model.measurement",
+            "6",
+            &[
+                ("input_tokens", "[1,2]"),
+                ("output_tokens", "[3]"),
+                ("model", r#""art""#),
+                ("weights_hash", r#""h""#),
+            ],
+        ),
+    ]
+}
+
+/// **A stream the enter handed is replayed with no member asked**
+/// (`weaver-admin-operator-contract` section 8.21): no `recall` is recorded,
+/// `replay.identity` names the source and the stream's digest, and what `show`
+/// answers follows the record: the turn fed whole and how the replay ended.
+///
+/// **A bystander that never reads holds none of it up** (#412): the answer it
+/// is owed waits across Ready and the whole replay, and is delivered once it
+/// reads.
+///
+/// Perturbations: ask the member for the stream, and no event comes; name the
+/// seat's session as the source's, or count the turn before its comparison;
+/// wait for every peer's answers before a frame of the engine's is taken, and
+/// the replay does not end.
+#[test]
+fn diagnostic_replay_of_a_handed_stream_names_its_source_and_answers_show() {
+    use std::io::Read as _;
+    use std::os::unix::net::UnixStream;
+    use weaver_types::replay_stream::{EnterReplay, ReplayEnd, ReplaySource, ReplayStanding};
+    // What the engine draws, the turns `show` then counts, and its outcome.
+    for (drawn, done, certified) in [("[3]", 1, true), ("[4]", 0, false)] {
+        fixture(&format!("handed-{done}"), |owner, _| {
+            let source = ReplaySource {
+                session: "s-source".into(),
+                run: "r-source".into(),
+                through: 1,
+            };
+            let named = EnterReplay {
+                source: source.clone(),
+                turns: 1,
+                bytes: 9,
+                sha256: "ab".repeat(32),
+                go_on: None,
+            };
+            owner.standing = Some(ReplayStanding::begun("s", &named));
+            let (beside, unread, filled) = bystander(owner, exchange(9));
+            let (decode, spu) = DecodeChannel::pair().unwrap();
+            let spu = spu.into_channel();
+            let (sink, mut reader) = UnixStream::pair().unwrap();
+            let mut recorder = recorder(sink);
+            let author = Author::new(&SessionId("s".into()), &weaver_types::RunId("r".into()));
+            let engine = std::thread::spawn(move || {
+                assert!(matches!(
+                    take_directive(&spu),
+                    TokenDirective::ReFeed { .. }
+                ));
+                spu_sends(
+                    &spu,
+                    format!(
+                        r#"{{"kind":"re_fed","body":{{"emission":"hi","finish":"completed","content":[{{"type":"text","text":"hi"}}],"request":{{"rendered":"hi","template":"tmpl","sampling":{{"temperature":0.7,"top_k":40,"top_p":0.95,"repetition_penalty":1.1,"repetition_window":64,"seed":37,"generation_seed":5}}}},"measurement":{{"input_tokens":[1,2],"output_tokens":{drawn},"model":"art","weights_hash":"h"}},"resident":6,"capacity":64,"scale":null}}}}"#
+                    )
+                    .into_bytes(),
+                );
+                spu
+            });
+            let mut ports = ReplayPorts {
+                named: Some(named),
+                stream: Some(streamed()),
+                management: owner,
+                decode: &decode,
+                author: &author,
+                recorder: &mut recorder,
+                state: None,
+                failed: false,
+            };
+            crate::replay::drive(&mut ports, false, "art", None).expect("the walk ends");
+            drop(ports);
+            drop(engine.join().unwrap());
+            drop(recorder);
+            let mut record = String::new();
+            reader.read_to_string(&mut record).unwrap();
+            let lines: Vec<serde_json::Value> = record
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            assert!(
+                lines.iter().all(|line| line["kind"] != "recall"),
+                "{record}"
+            );
+            let identity = lines
+                .iter()
+                .find(|line| line["kind"] == "replay.identity")
+                .expect("the identity stands");
+            assert_eq!(
+                identity["payload"],
+                serde_json::json!({
+                    "replayed_session": "s-source", "replayed_run": "r-source",
+                    "through": 1, "fed_sha256": "ab".repeat(32),
+                    "model": "art", "weights_hash": "h", "template": "tmpl",
+                })
+            );
+            let standing = owner.standing.clone().expect("a replay stands");
+            assert_eq!((standing.source, standing.done), (source, done));
+            let recorded = &lines.last().unwrap()["payload"]["outcome"];
+            assert_eq!(
+                &serde_json::to_value(&standing.outcome).unwrap(),
+                recorded,
+                "show answers what the record holds"
+            );
+            assert_eq!(standing.outcome == Some(ReplayEnd::Certified), certified);
+            assert_eq!(owner.peers[beside].replies.len(), 1, "still owed");
+            let mut bytes = [0; 16_384];
+            for _ in 0..filled {
+                recv(
+                    unread.as_fd().as_raw_fd(),
+                    &mut bytes,
+                    MsgFlags::MSG_DONTWAIT,
+                )
+                .unwrap();
+            }
+            assert_eq!(delivered(owner, &unread).exchange, exchange(9));
+        });
+    }
+}
+
 /// A ReFeed refusal that crosses an already-sent Cancel is the ReFeed's owed
 /// terminal: it is recorded, the Cancel's AtRest is drained, and the Stop is
 /// settled rather than the run ending as a protocol failure.
@@ -467,6 +702,8 @@ fn diagnostic_replay_refusal_crossing_a_sent_cancel_settles_the_stop() {
                 spu
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -558,6 +795,8 @@ fn diagnostic_replay_uninterrupted_fault_stands_for_leave() {
                 spu_sends(&spu, serde_json::to_vec(&TokenAnswer::Fault(sent)).unwrap());
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -604,6 +843,103 @@ fn diagnostic_replay_uninterrupted_fault_stands_for_leave() {
     });
 }
 
+/// **A fault at a flush or an elision made again ends the pass, not the run**,
+/// as one at a ReFeed does (Spec section 6.2): it is recorded, in the turn where
+/// one is open, whose bracket then closes stopped by a fault, no `replay.closed`
+/// follows, and the bound of its record does not outlive it.
+#[test]
+fn diagnostic_replay_a_fault_at_a_cut_stands_for_leave() {
+    use crate::replay::tests::{
+        CUT_FAULTS, flush_event, generation, holdings, resident_spu, turned_flush_event,
+    };
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
+    let elision = format!(
+        r#"{{"envelope":{{"kind":"elision","run":"r-1","sequence":"7"}},"pairs":{{"from":{CUT_FAULTS},"to":9,"resident_before":104,"resident_after":102}}}}"#
+    );
+    for (name, cut, inside) in [
+        ("between", flush_event(7, 104, CUT_FAULTS), false),
+        (
+            "inside",
+            turned_flush_event(7, "t-1", 104, CUT_FAULTS),
+            true,
+        ),
+        ("elided", elision, false),
+    ] {
+        fixture(&format!("cut-fault-{name}"), |owner, _| {
+            let (near, far) = nix::sys::socket::socketpair(
+                nix::sys::socket::AddressFamily::Unix,
+                nix::sys::socket::SockType::SeqPacket,
+                None,
+                nix::sys::socket::SockFlag::SOCK_CLOEXEC,
+            )
+            .unwrap();
+            let decode = crate::channel::decode_from_owned(near);
+            let spu = std::thread::spawn(move || resident_spu(far, 100, &[100]));
+            let (member, mut custodian) = UnixStream::pair().unwrap();
+            member.set_nonblocking(true).unwrap();
+            let mut state = crate::state::StateSeam::new(member);
+            let next = if inside { "t-1" } else { "t-2" };
+            let turns = [generation("t-1", 4, 6), cut, generation(next, 9, 11)];
+            custodian.write_all(holdings(&turns).as_bytes()).unwrap();
+            let (sink, mut reader) = UnixStream::pair().unwrap();
+            let mut recorder = recorder(sink);
+            let author = Author::new(&SessionId("s".into()), &weaver_types::RunId("r".into()));
+            let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
+                management: owner,
+                decode: &decode,
+                author: &author,
+                recorder: &mut recorder,
+                state: Some(&mut state),
+                failed: false,
+            };
+            let driven = crate::replay::drive(&mut ports, false, "art", None);
+            assert!(driven.is_ok(), "{name}: the run stands: {driven:?}");
+            assert!(!ports.failed);
+            let control = ports.management.replay.as_ref().unwrap();
+            assert!(control.turn.is_none() && !control.decode_busy);
+            assert!(
+                control.failure_deadline.is_none(),
+                "{name}: the run is not capped"
+            );
+            drop(decode);
+            spu.join().unwrap();
+
+            reader
+                .set_read_timeout(Some(Duration::from_millis(100)))
+                .unwrap();
+            let (mut record, mut bytes) = (Vec::new(), [0; 16_384]);
+            while let Ok(n) = reader.read(&mut bytes)
+                && n > 0
+            {
+                record.extend_from_slice(&bytes[..n]);
+            }
+            let lines: Vec<serde_json::Value> = String::from_utf8(record)
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            let kinds: Vec<_> = lines.iter().map(|l| l["kind"].as_str().unwrap()).collect();
+            assert!(!kinds.contains(&"replay.closed"), "{name}: {kinds:?}");
+            let fault = kinds.iter().position(|kind| *kind == "fault").expect(name);
+            assert_eq!(
+                lines[fault]["turn"].is_string(),
+                inside,
+                "{name}: {lines:?}"
+            );
+            let closed = lines.iter().rfind(|l| l["kind"] == "turn.closed").unwrap();
+            if inside {
+                assert_eq!(kinds.last(), Some(&"turn.closed"), "{name}: {kinds:?}");
+                assert_eq!(closed["payload"]["reason"], "fault", "{closed}");
+            } else {
+                assert_eq!(fault, kinds.len() - 1, "{name}: {kinds:?}");
+            }
+        });
+    }
+}
+
 /// A Stop heard while a clean turn.closed is still being written answers
 /// AtRest after that close and leaves the pass running (Spec section 6.2).
 #[test]
@@ -645,6 +981,8 @@ fn diagnostic_replay_stop_during_a_fault_record_sends_no_cancel() {
                 (spu, reader)
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -705,6 +1043,8 @@ fn diagnostic_replay_stop_during_a_clean_close_keeps_the_pass() {
                 reader
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -788,8 +1128,11 @@ fn diagnostic_replay_output_carries_the_emission_mark() {
             resident: 5,
             capacity: 64,
             scale: None,
+            difference: None,
         };
         let mut ports = ReplayPorts {
+            named: None,
+            stream: None,
             management: owner,
             decode: &decode,
             author: &author,
@@ -812,6 +1155,54 @@ fn diagnostic_replay_output_carries_the_emission_mark() {
             serde_json::json!([{"at": 2, "bytes": "ff"}]),
             "the replay's mark reaches the record: {output}"
         );
+    });
+}
+
+/// **A stop heard while a cut still waits to be sent closes the turn as
+/// stopped by the directive**, though the walk, which got no answer to the
+/// cut, asks for a close as refused: the seat's close names what it heard.
+///
+/// Perturbation: let `close` take the reason it is given, and it says refused.
+#[test]
+fn diagnostic_replay_a_stop_at_an_unsent_cut_closes_by_the_directive() {
+    use std::io::Read;
+    use std::os::unix::net::UnixStream;
+    fixture("unsent-cut", |owner, far| {
+        let turn = TurnKey("t-1".into());
+        owner.replay.as_mut().unwrap().turn = Some(turn.clone());
+        let (decode, _spu) = DecodeChannel::pair().unwrap();
+        assert!(full(decode.as_fd()) > 0);
+        let (sink, mut reader) = UnixStream::pair().unwrap();
+        let mut recorder = recorder(sink);
+        let author = Author::new(&SessionId("s".into()), &weaver_types::RunId("r".into()));
+        let mut ports = ReplayPorts {
+            named: None,
+            stream: None,
+            management: owner,
+            decode: &decode,
+            author: &author,
+            recorder: &mut recorder,
+            state: None,
+            failed: false,
+        };
+        let cut = std::thread::scope(|scope| {
+            // Past the look before the send, so the wait for room hears it.
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(50));
+                stop(far, 2);
+            });
+            ReplaySeat::flush(&mut ports, 30).unwrap()
+        });
+        assert_eq!(cut, Cut::Ended);
+        ports
+            .replay_turn_stopped(&turn, StopReason::Refused)
+            .unwrap();
+        drop(recorder);
+        let mut text = String::new();
+        reader.read_to_string(&mut text).unwrap();
+        let closed: serde_json::Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+        assert_eq!(closed["kind"], "turn.closed", "{closed}");
+        assert_eq!(closed["payload"]["reason"], "directive", "{closed}");
     });
 }
 
@@ -845,6 +1236,8 @@ fn diagnostic_replay_interim_cuts_send_a_null_scale() {
             spu_sends(&spu, serde_json::to_vec(&answer).unwrap());
         }
         let mut ports = ReplayPorts {
+            named: None,
+            stream: None,
             management: owner,
             decode: &decode,
             author: &author,
@@ -852,8 +1245,14 @@ fn diagnostic_replay_interim_cuts_send_a_null_scale() {
             state: None,
             failed: false,
         };
-        assert_eq!(ReplaySeat::flush(&mut ports, 30).unwrap(), Some((40, 30)));
-        assert_eq!(ReplaySeat::elide(&mut ports, 2, 4).unwrap(), Some((30, 28)));
+        assert_eq!(
+            ReplaySeat::flush(&mut ports, 30).unwrap(),
+            Cut::Made(40, 30)
+        );
+        assert_eq!(
+            ReplaySeat::elide(&mut ports, 2, 4).unwrap(),
+            Cut::Made(30, 28)
+        );
         assert_eq!(
             take_directive(&spu),
             TokenDirective::Flush {

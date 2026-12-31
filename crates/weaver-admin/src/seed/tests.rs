@@ -99,6 +99,7 @@ fn containment_seed_refuses_a_populated_recorded_cgroup_with_a_free_run_lock() {
         dev,
         ino,
         run: "earlier-run-with-surviving-processes".into(),
+        unmarked: false,
     };
     crate::containment::write_record(directory_fd.as_fd(), &record).unwrap();
     let before = fs::read(directory.join(crate::containment::RECORD)).unwrap();

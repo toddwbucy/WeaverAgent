@@ -10,7 +10,10 @@ This tool builds outside the agent workspace, with its own `Cargo.lock`, as
 `tools/ste-driver` does. The deploy scripts never build or install it. A test
 names it for one agent with `create-agent.sh --spu <absolute path>`, which
 writes it as that agent's `spu-binary`. A load does not run `check-model`, so
-the declaration's model binding is never opened.
+the declaration's model binding is never opened. A load does ask for the card's
+driver and for as many cards as the declaration names. On a machine with none,
+root writes the agent's `driver-folder` with the path of a folder that holds a
+file `version` and a folder `gpus/0`, as `tools/trace-catcher` does.
 
 ## The size rules
 

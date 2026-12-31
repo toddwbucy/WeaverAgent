@@ -63,6 +63,7 @@ document needs no node of its own.
     src/admin_act.rs      one admin act's record
     src/conversation.rs   a channel's conversation and a held turn's answer
     src/laid_loop.rs      several loops, by name
+    src/replay_stream.rs  the stream of a replay from a page, and its one judgment
     src/write_grammar.rs  the loop's write grammar
     src/state_flow/       the vocabulary of the state-management amendments
 
@@ -270,6 +271,7 @@ pub struct SpuInstruction {
 }
 
 pub struct ClassifyInstruction {
+    pub max_tokens: Option<u64>,
     pub model_binding: ModelBinding,
 }
 
@@ -444,27 +446,29 @@ compiled in and not carried on the wire, so a name the binary froze is ignored
 where it appears, and the record still reports the effective value whichever
 side set it. That is what keeps a deployment's lock a lock rather than a default.
 
-**The SPU's fields arrive as one section, and the gate's already did.** Charter
-section 2.1 rules that an organ's fields are named together and cross together,
-and `spu-instruction` is that rule's first application: one declaration admin
-validates, the harness carries uninterpreted but for the six sampling defaults
-its loop takes, and the SPU consumes.
-**`decoder` names a role rather than a slot, and `classify` is the second
-role, arriving 2026-08-19 with the act that builds it.** The organ's
-chartered domain is
-every semantic operation in the text modality, per `weaver-spu-PRD` section 8,
-and the decode role is the one whose seam stood first,
-`weaver-coordinator-spu-decode-contract`, so each key names something built, with a
-reader today. The `classify` subsection carries the model binding at the
-smaller size and is optional by presence, per `weaver-spu-PRD` section 15.3:
-its absence is the operator declaring the agent runs no classifier, a
-declaration rather than a default, so the no-defaulting rule below is
-untouched by it. An embedder key arrives in the act that builds an embedder, named
-here as absent rather than carried empty, which is the near side of apex
-section 9. The no-defaulting argument below survives the nesting untouched:
-every field of a present section is required, absence of a required field
-refuses the load, and the depth
-at which a field sits changes nothing about what its absence means.
+**The SPU's fields arrive as one section, and the gate's already did.** Charter section
+2.1 rules that an organ's fields are named together and cross together, and
+`spu-instruction` is that rule's first application: one declaration admin validates, the
+harness carries uninterpreted but for the six sampling defaults its loop takes, and the
+SPU consumes. **`decoder` names a role rather than a slot, and `classify` is the second
+role, arriving 2026-08-19 with the act that builds it.** The organ's chartered domain is
+every semantic operation in the text modality, per `weaver-spu-PRD` section 8, and the
+decode role is the one whose seam stood first, `weaver-coordinator-spu-decode-contract`,
+so each key names something built, with a reader today. The `classify` subsection
+carries the model binding at the smaller size and is optional by presence, per
+`weaver-spu-PRD` section 15.3: its absence is the operator declaring the agent runs no
+classifier, a declaration rather than a default, so the no-defaulting rule below is
+untouched by it. **`max-tokens` in that subsection is the longest text the classifier
+takes, in the model's own tokens** (the operator's approval of 2026-12-30): the
+classifier's room on its card is judged by it (`weaver-spu-Spec` section 11), and
+absent, the model's own limit counts. A 0, a negative or a fractional number refuses
+`BadValue`. Whether the model reaches so far is judged at the load, which reads the
+model. An embedder key arrives in the act that builds an embedder, named here as absent
+rather than carried empty, which is the near side of apex section 9. The no-defaulting
+argument below survives the nesting untouched: every field of a present section is
+required but those that the shape marks optional, absence of a required field refuses
+the load, and the depth at which a field sits changes nothing about what its absence
+means.
 
 **The identity is state, and no declaration carries it**, on the operator's rulings of
 2026-10-06 (#1) and 2026-12-02. The operator enters the prompt through admin's
@@ -1608,7 +1612,7 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the thirty-nine spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the forty-one spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -1617,8 +1621,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
-  `state.remove` and `reply.ended`. Weaver Web checks a rule
-  against this list before it lays one. The floor links no trace crate, so a test in
+  `state.remove`, `reply.ended`, `replay.fed` and `replay.changed`. Weaver Web checks a
+  rule against this list before it lays one. The floor links no trace crate, so a test in
   `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
   harness judges each rule's kind again at the enter (`weaver-coordinator-Spec` section
   6.1).
@@ -2439,7 +2443,12 @@ pub enum LifecycleAnswer {
     GateQuiesced,
     GateStopped,
     Validated { tool_text: Option<String> },
-    State { state: AgentState, load: Option<Box<LoadFacts>>, constituents: Vec<u32> },
+    State {
+        state: AgentState,
+        load: Option<Box<LoadFacts>>,
+        constituents: Vec<u32>,
+        replay: Option<Box<ReplayStanding>>,
+    },
     InTransition,
     LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
     LoopLaid { sha256: String, bytes: u64, laid: String, name: String, max_decodes: u8 },
@@ -2463,6 +2472,7 @@ pub enum LifecycleAnswer {
     TurnRefused { run: String, turn: String },
     ConversationTaken { channel: u64 },
     ConversationKept { channel: u64, conversation: Option<String>, at: ConversationAt },
+    Replaying { run: String, session: String, source: ReplaySource, turns: u64 },
 }
 
 pub enum HoldAnswer {
@@ -2715,6 +2725,10 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   text: the name and the header's value or `dtype`s, or the two digests, or the digest
   count and the file count where the digest's shape is not the artifact's. A GGUF with
   no `general.file_type` is found `absent`. `path` is the file judged.
+- **`ChatFormUntested`** refuses a load, and `check-model`, where the model's chat form
+  is not one this agent was tested with (section 4.7). `architecture` is the kind as the
+  file spells it. `form` is the lowercase hexadecimal SHA-256 of the form's text, or
+  `absent` where the file carries none, or `conflict` where it carries two that differ.
 - **`ModelUnread`** refuses `check-model` where a file of the artifact could not be read
   as root: the artifact path is relative or off both models roots (`off-mount`), the
   path to the root is not root's, a file has more than one hard link or the agent's own
@@ -2843,6 +2857,17 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   `next_turn` where the worker took it and `next_load` otherwise.
   **`ConversationRefused`** refuses the line: `cause` `input` for a standard input out
   of its shape, `count` for a 65th channel.
+- **`Replaying`** answers `replay` once its run stands, on the operator's word of
+  2026-12-30: the `run`, the `session` it stands under, the `source` and the `turns` it
+  will feed. **`ReplayRefused`** refuses it: `cause` is `input`, `frame`, `digest`,
+  `encoding` or `stream` for what was sent, `go_on` for a playing on out of its shape
+  or with a word that is not built, and `model` or
+  `context` where the record names another than the declaration, which alone carry
+  `recorded` and `declared` (`weaver-admin-Spec` section 4.2).
+- **`NotReady`** refuses a start, or a verb that opens the territory, where a part that
+  it needs is not there yet: `missing` is `models_disk`, `state_disk`, `driver` or
+  `card`. `needed` and `found` count cards and stand beside `card` alone
+  (`weaver-admin-Spec-vm-environment` section 1).
 - **`conversations`** on the enter is every channel's current conversation as admin
   keeps it, in `channel` order, at most 64 lines, `[]` where none is set. Each
   **`ConversationLine`** carries the `channel`, the `conversation` and the `uid` that
@@ -2930,6 +2955,7 @@ pub enum LifecycleRefusal {
     RestoreUnnamed,
     ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
     ModelUnread { path: String, reason: String },
+    ChatFormUntested { architecture: String, form: String },
     SchemaRefused { cause: SchemaInput, field: Option<FieldName> },
     TablesRefused {
         cause: TablesInput,
@@ -2942,6 +2968,26 @@ pub enum LifecycleRefusal {
     NotHeld { run: String, turn: String },
     HoldAnswerRefused { cause: HoldInput },
     ConversationRefused { cause: ConversationInput },
+    ReplayRefused { cause: ReplayInput, recorded: Option<String>, declared: Option<String> },
+    NotReady { missing: NotReadyPart, needed: Option<u32>, found: Option<u32> },
+}
+
+pub enum NotReadyPart {
+    ModelsDisk,
+    StateDisk,
+    Driver,
+    Card,
+}
+
+pub enum ReplayInput {
+    Input,
+    Frame,
+    Digest,
+    Encoding,
+    Stream,
+    Model,
+    Context,
+    GoOn,
 }
 
 pub enum HoldInput {
@@ -3038,6 +3084,7 @@ pub struct EnterPayload {
     pub schema: Option<CarriedSchema>,
     pub conversations: Vec<ConversationLine>,
     pub land_changes: bool,
+    pub replay: Option<EnterReplay>,
 }
 
 pub struct ConversationLine {
@@ -3182,8 +3229,8 @@ resolved by admin from the save point the load restores, on the operator's rulin
 2026-10-02 on #58: the save point's digest, the run, sequence and last turn it covers,
 whether it was named at a restore (`named_at_restore`, which replaced
 `operator_supplied` with A3.2 on the operator's ruling of 2026-10-06 on #1 that there is
-no operator-supplied save point), and, where the offline builder made it from a record,
-that record's session and the run and turn of its cut. **`reset` rides beside it and
+no operator-supplied save point), and, where the load plays on from a replay,
+the source's session and the run and turn of its cut. **`reset` rides beside it and
 apart from it, present where the agent's last run did not end in a clean unload**,
 whether or not any save point stands, because a run that stopped before its first save
 point still owes the record its reset, on the operator's ruling of 2026-10-02 on #58
@@ -3246,6 +3293,45 @@ grammar's loop name (`config::loop_name_admitted`) and its bound are this module
 so a route never names a loop no install can lay. **From the loop seam's version 7,
 `loops` replaces `wires`** (`weaver-coordinator-Spec` section 2.5), one launcher per laid
 loop.
+
+**`replay` of a replay alone rides a diagnostic enter**, and is absent on the wire where
+there is none: `{"source":{"session","run","through"},"turns","bytes","sha256"}`, what
+the enter says of the stream its memfd carries (`weaver-admin-coordinator-contract`
+section 3). **One that plays on rides a serving enter** and has the member `go_on`:
+`{"change":{"at","what","from_sha256"},"state":{"bytes","lines","sequence"}}`, a
+`from_sha256` that is `null` spelled so and never left out.
+`well_formed` refuses either under the other's binding, and a playing on that names no
+`restore` or lands a changes file.
+
+**`ReplayGoOn::read` judges the ask's `go_on`**: every member of section 8.21.1 of the
+operator contract and no other, `tools` the word `off`, `what` the word `message`, `at`
+the turn after the cut, the digests of their spelling, and the state's size below the
+ask's. A word that is not built is refused by its name. **`read_state_stream` judges the
+state's stream**: an opener under the source's own session that names a rule for state,
+then lines of the tee under that session, then one seal. The source's lines come last
+and in their order, none past the cut, and the last is the `turn.closed` of the cut's
+turn. Lines of an earlier run may stand before them. Its faults too name no value. It
+answers the stream's size, the count of its lines and the last one's number.
+**`stream_session` answers the session that a stream's own opener names**, by which a
+run that plays on, which enters under the source's, judges the first stream.
+
+**The module `replay_stream` holds the one judgment of that stream**
+(`read_replay_stream`), which admin makes before it takes a lock and the harness makes
+again over the bytes that reached it. It is a function of the bytes, the new session and
+the source, and it opens nothing: no value in the stream becomes a path, an account or
+an argument. It refuses bytes that are not UTF-8, and names the line of the first other
+fault, with the column and the kind of it where the line did not read, and **no value of
+the stream**, since its reason reaches logs and a page while the stream holds what a
+person wrote: a stream that is not an opener, events and one seal, each a line of its
+own, a key spelled twice, or a member no line has; an opener whose election does not
+name every member of `REPLAY_ELECTION`; a line under another session; an event of
+another run but a `message.system` of no turn; a turn not spelled `t-N`; a turn past the
+cut; a `model.measurement` with no `model` or a `model.output` with no `capacity`; and a
+stream without a `model.request` in the cut's own turn. It answers the events, each
+value as the raw JSON that crossed, the number of turns that hold a `model.request`, and
+the models and sizes of the context the lines name, which admin holds to the
+declaration. **It does not judge whether the record can be replayed**, which is
+`diagnostic-replay-loop`'s input identity.
 
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema
@@ -3318,6 +3404,11 @@ state member, which `show` adds from the holder scan the escalation already runs
 caller can check each sits in its own containment. It is admin's fact and never the
 harness's, absent from the observation the harness answers and wherever no run holds the
 lock, and empty is absent on the wire.
+
+**`State` carries `replay` while a replay from a page stands**
+(`weaver-admin-operator-contract` section 8.21): the source, the turns to feed, the
+turns fed whole, and the outcome, `null` until there is one. It is the harness's fact,
+there from before `Ready` on, and absent from every other observation.
 
 **`InTransition` is an answer, not a state**, on the same ruling: `show` answers it
 where another invocation holds the agent's invocation lock, a load or an unload in
@@ -4075,6 +4166,14 @@ pub struct Generation {
     pub scale: Option<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invalid_utf8: Vec<InvalidUtf8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<DifferenceText>,
+}
+
+/// On a re-feed's answer alone, and only where a token differs.
+pub struct DifferenceText {
+    pub recorded: Option<String>,
+    pub recomputed: Option<String>,
 }
 
 pub struct InvalidUtf8 {
@@ -4394,30 +4493,26 @@ pub enum LabelRefusal {
 }
 ```
 
-**The cases are the contract's, spelled once.** `Classify` carries the
-content and the turn identity as the floor's satellite type, optional
-because apex invariant 5.3 is conditional on an existing turn: the loop
-that classifies between turns, composing its re-entry before any turn
-opens, belongs to none and carries none, and a classify within a turn
-carries the key. The classifier echoes the turn identity back on `Scored`
-exactly as it arrived, absence included, and the equality is the decoded
-value's: the satellite type compares by its string, the wire spelling
-being serde's, which is the level the contract's echo is checked at.
-`Ready` is the readiness emission, `NotAdmitted` its typed failure
-traveling in the enter aggregate, and `NotReady` refuses a directive that
-arrived before either, per the contract's ordering. `Oversized` names the
-artifact's own bound the way the decode seam's overflow names the
-session's, both counts denominated in the artifact's own tokens, the
-tokenizer's count of the content against the bound the artifact resolved,
-one unit stated once. `MalformedContent` is a frame the process could
-decode as a directive and not serve. `Fault` rides the answer set the way
-the token trio carries it, one `fault-report` definition with a further
-carriage. Every label of the artifact's head crosses in `Scored` with
-none elided and none beyond, per the contract's completeness guarantee,
-so the vector is the head and its order is the head's own. A score is a
-finite JSON number, one per label, `NaN` and either infinity excluded: the
-wire cannot carry what JSON cannot spell, and a scorer producing one has
-faulted rather than answered.
+**The cases are the contract's, spelled once.** `Classify` carries the content and the
+turn identity as the floor's satellite type, optional because apex invariant 5.3 is
+conditional on an existing turn: the loop that classifies between turns, composing its
+re-entry before any turn opens, belongs to none and carries none, and a classify within
+a turn carries the key. The classifier echoes the turn identity back on `Scored` exactly
+as it arrived, absence included, and the equality is the decoded value's: the satellite
+type compares by its string, the wire spelling being serde's, which is the level the
+contract's echo is checked at. `Ready` is the readiness emission, `NotAdmitted` its
+typed failure traveling in the enter aggregate, and `NotReady` refuses a directive that
+arrived before either, per the contract's ordering. `Oversized` names the load's bound
+the way the decode seam's overflow names the session's, both counts denominated in the
+artifact's own tokens, the tokenizer's count of the content against the bound of this
+load, the declaration's `max-tokens` or else the artifact's own, one unit stated once.
+`MalformedContent` is a frame the process could decode as a directive and not serve.
+`Fault` rides the answer set the way the token trio carries it, one `fault-report`
+definition with a further carriage. Every label of the artifact's head crosses in
+`Scored` with none elided and none beyond, per the contract's completeness guarantee, so
+the vector is the head and its order is the head's own. A score is a finite JSON number,
+one per label, `NaN` and either infinity excluded: the wire cannot carry what JSON
+cannot spell, and a scorer producing one has faulted rather than answered.
 
 **Tagged the way 4.4 tags, and JSON without a deferral.** `LabelDirective`
 and `LabelRefusal` are internally tagged, their value-carrying cases plain
@@ -4453,6 +4548,17 @@ three copies of one rule.
 The instruments are the module's own tests, over a folder that stands for the kernel's.
 One of them holds every name equal to a domain of `deploy/selinux/weaver.te` that some
 parent may start.
+
+### 4.7 The chat forms
+
+`weaver_types::chat_forms` holds the list of the chat forms this agent was tested with
+(`weaver-spu-Spec` section 5) and the fold that compares two spellings of one
+architecture. The SPU reads it at the load and admin at `check-model`, and neither links
+the other. A new form is one line of `CHAT_FORMS`.
+
+- `served_form(kind, sha256)` answers the served line of that kind and sum, or none.
+- `Tested::serves` is the one place that says which words of the list are served.
+- The build stops on a sum that is no SHA-256 and on a sum listed twice under one kind.
 
 ## 5. What is enforced, and by which instrument
 

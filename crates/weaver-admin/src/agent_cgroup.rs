@@ -116,6 +116,29 @@ impl Made {
     }
 }
 
+/// **The run a cgroup is made for**, as its record names it, and whether the
+/// run writes no clean-unload marker ([`Record::unmarked`]).
+#[derive(Debug, Clone, Copy)]
+pub struct ForRun<'a> {
+    pub run: &'a str,
+    pub unmarked: bool,
+}
+
+impl<'a> From<&'a str> for ForRun<'a> {
+    fn from(run: &'a str) -> ForRun<'a> {
+        ForRun {
+            run,
+            unmarked: false,
+        }
+    }
+}
+
+impl<'a> From<&'a String> for ForRun<'a> {
+    fn from(run: &'a String) -> ForRun<'a> {
+        ForRun::from(run.as_str())
+    }
+}
+
 /// Why the start step stood nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartRefused {
@@ -139,10 +162,10 @@ pub enum StartRefused {
 /// layout made `0755` by `fchmod` with the three files set to `owner`, and
 /// the record written for `run`. Each failure after the `mkdir` removes what
 /// it made, by `made_judgment`.
-pub fn make(
+pub fn make<'r>(
     run_directory: BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: impl Into<ForRun<'r>>,
     owner: impl Into<containment::Owners>,
 ) -> Result<Made, StartRefused> {
     make_in_scope(
@@ -163,11 +186,11 @@ const ROOT: u32 = 0;
 /// and root. The instruments pass a step at a site beneath their own
 /// delegated cgroup with a fake PID1, and their own uid (6.1, the
 /// instruments: the scope step, the confirm, the standing scope).
-pub fn make_in_scope(
+pub fn make_in_scope<'r>(
     step: scope::Step<impl FnOnce(&scope::Call) -> Result<String, String>>,
     run_directory: BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: impl Into<ForRun<'r>>,
     owner: impl Into<containment::Owners>,
     floor_owner: u32,
 ) -> Result<Made, StartRefused> {
@@ -183,10 +206,10 @@ pub fn make_in_scope(
 /// it in, judged by the floor as the agent's scope is, so those instruments
 /// never ask the system's PID1 for a scope.
 #[cfg(test)]
-pub(crate) fn make_beneath_own_cgroup(
+pub(crate) fn make_beneath_own_cgroup<'r>(
     run_directory: BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: impl Into<ForRun<'r>>,
     owner: impl Into<containment::Owners>,
 ) -> Result<Made, StartRefused> {
     let own = containment::own_cgroup().and_then(|path| Cgroup::open(&path));
@@ -198,15 +221,16 @@ pub(crate) fn make_beneath_own_cgroup(
 /// `floor_owner` is the owner the floor requires of the scope's directory
 /// and its delegated files: root in production, the suite's own uid under a
 /// user scope, which is the level the instruments reach.
-pub fn make_beneath(
+pub fn make_beneath<'r>(
     scope: std::io::Result<Cgroup>,
     run_directory: BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: impl Into<ForRun<'r>>,
     owner: impl Into<containment::Owners>,
     floor_owner: u32,
 ) -> Result<Made, StartRefused> {
     let owner: containment::Owners = owner.into();
+    let made_for: ForRun<'_> = run.into();
     let name = cgroup_name(agent);
     let _ = nix::unistd::unlinkat(
         run_directory,
@@ -444,7 +468,8 @@ pub fn make_beneath(
             path: agent_cgroup.relative().to_string(),
             dev,
             ino,
-            run: run.to_string(),
+            run: made_for.run.to_string(),
+            unmarked: made_for.unmarked,
         },
         Err(_) => {
             check(MadeStep::RecordWritten(false), "its identity does not read")?;

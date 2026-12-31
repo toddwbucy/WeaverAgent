@@ -797,6 +797,7 @@ fn a_root_holding_a_retired_key_refuses_by_its_name() {
                     access: gid,
                     state: gid
                 }),
+                true,
                 true
             )
             .err(),
@@ -1171,7 +1172,7 @@ fn every_key_of_the_root_is_closed() {
 fn a_malformed_name_refuses_before_the_base_is_read() {
     for bad in [".", "..", "a/b", "../alpha", "", "al pha"] {
         assert_eq!(
-            load_service_config(&AgentName(bad.into()), false).err(),
+            load_service_config(&AgentName(bad.into()), false, true).err(),
             Some(LifecycleRefusal::NoSuchAgent),
             "{bad:?}"
         );
@@ -1437,6 +1438,9 @@ fn unread_config() -> ServiceConfig {
         runner_interpreter: None,
         load_bound: DEFAULT_LOAD_BOUND,
         models_root: Ok(None),
+        required: None,
+        driver_folder: "/nonexistent/driver".into(),
+        bus: "/nonexistent/bus".into(),
         territory: PathBuf::from("/nonexistent/territory"),
         territory_fd: None,
         save_points: None,
@@ -1510,6 +1514,7 @@ fn show_reads_the_lock_and_names_the_constituents() {
             state: weaver_types::AgentState::Unloaded,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         }),
         "a free lock is no run"
     );
@@ -1569,6 +1574,7 @@ fn show_ladder_rung_0_to_iv() {
             state,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         })
     };
     // (case, the worker's answer or none for a wedged one, the answer for
@@ -1584,6 +1590,7 @@ fn show_ladder_rung_0_to_iv() {
                     state: weaver_types::AgentState::Idle,
                     load: None,
                     constituents: vec![pid],
+                    replay: None,
                 })
             },
         ),
@@ -1633,12 +1640,13 @@ fn show_ladder_rung_0_to_iv() {
 }
 
 /// The verb's answer once the run has ended.
-fn unloaded() -> Result<LifecycleAnswer, LifecycleRefusal> {
+pub(crate) fn unloaded() -> Result<LifecycleAnswer, LifecycleRefusal> {
     Ok(LifecycleAnswer::State {
         plan: None,
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
+        replay: None,
     })
 }
 
@@ -1705,6 +1713,7 @@ fn a_force_on_a_run_never_entered_directs_the_leave_first() {
                 state: weaver_types::AgentState::Unloaded,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
         ),
         (
@@ -1826,7 +1835,7 @@ fn signalled(ended: Option<std::process::ExitStatus>) -> bool {
 }
 
 /// The `Left` a joined leave answers, forced, with no save point named.
-fn left_forced() -> weaver_types::Payload {
+pub(crate) fn left_forced() -> weaver_types::Payload {
     weaver_types::Payload::Answer(LifecycleAnswer::Left {
         save_point: None,
         forced: true,
@@ -1837,7 +1846,7 @@ fn left_forced() -> weaver_types::Payload {
 /// Ends the stand-in `holder` once the run lock has freed, as a concluding
 /// `unload` releases its lock after its run, within ten seconds; answers
 /// whether the run lock freed first.
-fn release_after_the_run(
+pub(crate) fn release_after_the_run(
     config: &ServiceConfig,
     holder: std::process::Child,
 ) -> std::thread::JoinHandle<bool> {
@@ -2315,6 +2324,7 @@ fn concluded_by(
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(left),
         ],
@@ -2515,6 +2525,7 @@ fn answers_past_the_seal() -> Vec<(weaver_types::Payload, LifecycleRefusal)> {
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         }),
         LifecycleRefusal::Malformed,
     ));
@@ -2549,6 +2560,7 @@ fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
                     state: weaver_types::AgentState::Idle,
                     load: None,
                     constituents: Vec::new(),
+                    replay: None,
                 }),
                 payload,
             ],
@@ -2697,6 +2709,7 @@ fn idle_declaring(bounds: (Option<u64>, Option<u64>)) -> weaver_types::Payload {
             wind_down_bound: bounds.1,
         })),
         constituents: Vec::new(),
+        replay: None,
     })
 }
 
@@ -2877,7 +2890,7 @@ fn an_unload_under_a_bound_near_u64_max_never_escalates_early() {
 
 /// A scratch coordination root for one test, with the agent's run
 /// directory made inside it as this test's user.
-fn scratch_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+pub(crate) fn scratch_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
     let base = std::env::temp_dir().join(format!("weaver-admin-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let mut config = unread_config();
@@ -3099,7 +3112,7 @@ fn answering_worker(
 
 /// A worker that answers as `answering_worker` does and keeps every
 /// directive it was sent, so a test reads what admin directed.
-fn recording_worker(
+pub(crate) fn recording_worker(
     config: &ServiceConfig,
     answers: Vec<weaver_types::Payload>,
 ) -> std::thread::JoinHandle<Vec<weaver_types::Payload>> {
@@ -3210,6 +3223,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
                 missed: weaver_types::SavePointLeg::Finished,
@@ -3258,6 +3272,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: None,
@@ -3273,6 +3288,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
             state: weaver_types::AgentState::Unloaded,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         })
     );
     let directed = worker.join().unwrap();
@@ -3311,6 +3327,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: None,
@@ -3363,6 +3380,7 @@ fn a_refused_save_point_names_the_run_it_was_directed_at() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
                 missed: weaver_types::SavePointLeg::Finished,
@@ -3418,6 +3436,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report: report() }),
         ],
@@ -3477,6 +3496,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3548,6 +3568,7 @@ fn a_save_point_reported_for_another_run_publishes_as_recovered() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3601,6 +3622,7 @@ fn a_save_point_over_a_marker_that_does_not_read_refuses_and_publishes_nothing()
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3633,6 +3655,7 @@ fn a_force_refused_before_left_answers_without_the_wait() {
                 state: weaver_types::AgentState::Active,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::ActivityNotAtRest),
         ],
@@ -3686,11 +3709,11 @@ fn a_force_ends_the_run_where_the_territory_does_not_judge() {
         state: mine,
     };
     assert_eq!(
-        load_service_config_judged(&base, "alpha", me, Some(groups), false).err(),
+        load_service_config_judged(&base, "alpha", me, Some(groups), false, true).err(),
         Some(LifecycleRefusal::BoundaryUnverified),
         "every other verb refuses the drifted territory"
     );
-    let mut config = load_service_config_judged(&base, "alpha", me, Some(groups), true)
+    let mut config = load_service_config_judged(&base, "alpha", me, Some(groups), true, true)
         .expect("the force's configuration stands");
     assert!(config.territory_unjudged);
     config.coordination_root = base.join("coordination");
@@ -3730,7 +3753,7 @@ fn a_force_ends_the_run_where_the_territory_does_not_judge() {
     );
     // Without its groups the force still stands.
     assert!(
-        load_service_config_judged(&base, "alpha", me, None, true)
+        load_service_config_judged(&base, "alpha", me, None, true, true)
             .expect("stands")
             .territory_unjudged
     );
@@ -3793,6 +3816,7 @@ fn the_marker_where_the_run_already_ended() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable),
         ],
@@ -3876,6 +3900,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: Some(report()),
@@ -3939,7 +3964,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
 /// sound finished save point, with a run directory beside it and the
 /// publication run as this test's uid; answers the config, the room
 /// file's report and the base to remove.
-fn territory_with_one_room_file(
+pub(crate) fn territory_with_one_room_file(
     tag: &str,
 ) -> (
     ServiceConfig,
@@ -4569,7 +4594,7 @@ fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
 }
 
 /// The lines the scratch territory's manifest holds.
-fn manifest_lines(config: &ServiceConfig) -> Vec<save_points::ManifestLine> {
+pub(crate) fn manifest_lines(config: &ServiceConfig) -> Vec<save_points::ManifestLine> {
     let me = nix::unistd::getuid().as_raw();
     save_points::read_manifest(
         config.save_points_fd().unwrap(),
@@ -4616,6 +4641,7 @@ fn a_leave_ended_by_the_escalation_still_publishes_its_save_point() {
                     state: weaver_types::AgentState::Idle,
                     load: None,
                     constituents: Vec::new(),
+                    replay: None,
                 }),
                 weaver_types::Payload::Answer(LifecycleAnswer::Left {
                     save_point: Some(report.clone()),
@@ -4782,6 +4808,7 @@ fn a_leave_reporting_another_runs_save_point_leaves_the_marker_open() {
                         state: weaver_types::AgentState::Idle,
                         load: None,
                         constituents: Vec::new(),
+                        replay: None,
                     }),
                     weaver_types::Payload::Answer(LifecycleAnswer::Left {
                         save_point: Some(report.clone()),
@@ -4999,7 +5026,7 @@ fn the_rollback_after_load_leaves_the_marker_open() {
 }
 
 /// Short bounds for the unload path, the production values being fixed.
-const TEST_UNLOAD_BOUNDS: UnloadBounds = UnloadBounds {
+pub(crate) const TEST_UNLOAD_BOUNDS: UnloadBounds = UnloadBounds {
     leave: std::time::Duration::from_secs(2),
     after_left: std::time::Duration::from_millis(300),
     term: std::time::Duration::from_secs(2),
@@ -5027,6 +5054,7 @@ fn unload_leaves_waits_and_escalates() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
         ),
         (
@@ -5054,6 +5082,7 @@ fn unload_leaves_waits_and_escalates() {
                 state: weaver_types::AgentState::Unloaded,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             "{tag}"
         );
@@ -5111,6 +5140,7 @@ fn a_refused_leave_ends_nothing() {
                 state: weaver_types::AgentState::Active,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::ActivityNotAtRest),
         ],
@@ -5184,7 +5214,7 @@ fn a_reserved_suffix_refuses() {
     ] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
-            load_service_config(&AgentName(reserved.into()), false).err(),
+            load_service_config(&AgentName(reserved.into()), false, true).err(),
             Some(LifecycleRefusal::NoSuchAgent),
             "{reserved}"
         );
@@ -5208,7 +5238,7 @@ fn a_box_account_name_refuses() {
     for reserved in ["gatecon", "admincon"] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
-            load_service_config(&AgentName(reserved.into()), false).err(),
+            load_service_config(&AgentName(reserved.into()), false, true).err(),
             Some(LifecycleRefusal::NoSuchAgent),
             "{reserved}"
         );
@@ -5229,7 +5259,7 @@ fn a_name_beside_the_config_bases_refuses() {
     for reserved in ["admin", "adminx", "admin-1", "admin_x", "stack"] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
-            load_service_config(&AgentName(reserved.into()), false).err(),
+            load_service_config(&AgentName(reserved.into()), false, true).err(),
             Some(LifecycleRefusal::NoSuchAgent),
             "{reserved}"
         );
@@ -5317,6 +5347,7 @@ fn unload_ends_a_run_that_never_entered() {
             state: weaver_types::AgentState::Unloaded,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         })
     );
     let ended = ended_within(&mut holder, END_BOUND);
@@ -6782,7 +6813,12 @@ fn the_instruments_seam_makes_beneath_the_tests_own_cgroup() {
     let (_scratch, directory) = seam_run_directory("set");
     let own = containment::own_cgroup().unwrap();
     TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(true));
-    let made = start_agent_cgroup(directory.as_fd(), "seam-fixture", "seam-run", (0, 0).into());
+    let made = start_agent_cgroup(
+        directory.as_fd(),
+        "seam-fixture",
+        "seam-run".into(),
+        (0, 0).into(),
+    );
     TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(false));
     match made {
         Err(agent_cgroup::StartRefused::Unverified(why)) => {
@@ -6809,7 +6845,7 @@ fn without_the_seam_productions_request_is_refused_in_the_suite() {
     use std::os::fd::AsFd;
     let (_scratch, directory) = seam_run_directory("unset");
     let agent = format!("seam-fixture-{}", std::process::id());
-    match start_agent_cgroup(directory.as_fd(), &agent, "seam-run", (0, 0).into()) {
+    match start_agent_cgroup(directory.as_fd(), &agent, "seam-run".into(), (0, 0).into()) {
         Err(agent_cgroup::StartRefused::Unverified(why)) => assert!(
             why.contains("never asks the system's PID1"),
             "production's request is refused in the suite: {why}"
@@ -7768,7 +7804,11 @@ fn the_binarys_input_takes_one_byte_past_the_frame_and_no_more() {
     nix::unistd::write(&write_end, &sent).expect("the frame");
     drop(write_end);
     assert_eq!(
-        crate::loop_folder::read_loop_frame(input_of(read_end.as_fd())).map(|_| ()),
+        crate::loop_folder::read_loop_frame(input_of(
+            read_end.as_fd(),
+            &surface::Request::InstallLoop(AgentName("alpha".into()))
+        ))
+        .map(|_| ()),
         Err(weaver_types::LoopInput::Frame)
     );
     let mut left = Vec::new();
@@ -8094,7 +8134,7 @@ fn admin_log_counts_a_listing_and_copies_no_line() {
 }
 
 /// A serving inventory whose binding carries `shell` and `runner`.
-fn serving_with(
+pub(crate) fn serving_with(
     shell: Option<weaver_types::ShellGrant>,
     runner: Option<weaver_types::RunnerGrant>,
 ) -> inventory::Inventory {
@@ -8138,6 +8178,16 @@ fn both_grants() -> (weaver_types::ShellGrant, weaver_types::RunnerGrant) {
         answer_bytes: 2_048,
     };
     (shell, runner)
+}
+
+/// A driver's folder of the test's own with one card, named by the
+/// configuration as a root's `driver-folder` names one, so a whole start asks
+/// nothing of the machine's.
+pub(crate) fn stand_in_driver(config: &mut ServiceConfig, base: &std::path::Path) {
+    let driver = base.join("nvidia");
+    std::fs::create_dir_all(driver.join("gpus/0")).unwrap();
+    std::fs::write(driver.join("version"), "stand-in\n").unwrap();
+    config.driver_folder = driver;
 }
 
 /// **`validate` answers the text of the tools its inventory grants**
@@ -8228,7 +8278,7 @@ fn admin_log_names_a_tool_text_and_copies_none() {
 /// characters whatever the file's size, so what a declaration can widen it by
 /// is the members its parse hands on: the session's name above all, which the
 /// grammar does not bound.
-fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
+pub(crate) fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
     let source = format!(
         concat!(
             "session = \"{}\"\n",
@@ -9102,4 +9152,183 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
         )),
         "the quota is set before the cgroup is opened"
     );
+}
+
+/// **`required-at-load` refuses every verb where it stands and does not read
+/// or parse, naming the key**, and `driver-folder` is read as the other
+/// optional paths are. Perturbations: read a failing file as absent, or keep a
+/// relative `driver-folder`, and a row fails.
+#[test]
+fn the_required_list_and_the_drivers_folder_are_read() {
+    let root = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-required-{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    write_root(&root);
+    let read = || load_service_config_from(&root, "alpha");
+    let config = read().unwrap();
+    assert_eq!(config.required, None);
+    assert_eq!(config.driver_folder, PathBuf::from("/proc/driver/nvidia"));
+    assert_eq!(config.bus, PathBuf::from("/sys/bus/pci/devices"));
+    let file = root.join("required-at-load");
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(read().unwrap().required, Some(ready::Disks::default()));
+    std::fs::write(&file, "state_disk /s\nmodels_disk /m\n").unwrap();
+    assert_eq!(
+        read().unwrap().required,
+        Some(ready::Disks {
+            state: Some("/s".into()),
+            models: Some("/m".into()),
+        })
+    );
+    let refused = |what: &str| {
+        let failure = read().err().unwrap_or_default();
+        assert!(failure.contains("required-at-load"), "{what}: {failure:?}");
+    };
+    for text in [
+        "cards nvidia\n",
+        "state_disk /s\nstate_disk /s\n",
+        "models_disk m\n",
+    ] {
+        std::fs::write(&file, text).unwrap();
+        refused(text);
+    }
+    std::fs::write(&file, [0xff, 0xfe, 0x00]).unwrap();
+    refused("not UTF-8");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    refused("a directory");
+    std::fs::remove_dir(&file).unwrap();
+
+    std::fs::write(root.join("driver-folder"), "/var/lib/stand-in\n").unwrap();
+    assert_eq!(
+        read().unwrap().driver_folder,
+        PathBuf::from("/var/lib/stand-in")
+    );
+    std::fs::write(root.join("driver-folder"), "stand-in\n").unwrap();
+    assert!(read().err().unwrap_or_default().contains("driver-folder"));
+}
+
+/// **The state disk is asked before the territory is judged**, and not of
+/// `show`, `unload` or `force-unload`. The root's files are judged closed, the
+/// list among them. Perturbations: judge the territory first and the answer is
+/// `boundary_unverified`; drop a verb from the three and its row fails.
+#[test]
+fn the_state_disk_is_asked_before_the_territory() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-state-disk-{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&base);
+    let root = base.join("alpha");
+    let territory = write_root(&root);
+    let away = base.join("away");
+    std::fs::create_dir(&away).unwrap();
+    std::fs::set_permissions(&away, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        root.join("required-at-load"),
+        format!("state_disk {}\n", away.display()),
+    )
+    .unwrap();
+    std::fs::remove_dir_all(&territory).unwrap();
+    let me = nix::unistd::getuid().as_raw();
+    let groups = TerritoryGroups {
+        access: nix::unistd::getegid().as_raw(),
+        state: nix::unistd::getegid().as_raw(),
+    };
+    let load =
+        |asked| load_service_config_judged(&base, "alpha", me, Some(groups), false, asked).err();
+    assert_eq!(
+        load(true),
+        Some(LifecycleRefusal::NotReady {
+            missing: weaver_types::NotReadyPart::StateDisk,
+            needed: None,
+            found: None,
+        })
+    );
+    assert_eq!(load(false), Some(LifecycleRefusal::BoundaryUnverified));
+    std::fs::set_permissions(
+        root.join("required-at-load"),
+        std::fs::Permissions::from_mode(0o664),
+    )
+    .unwrap();
+    assert_eq!(load(true), Some(LifecycleRefusal::BoundaryUnverified));
+
+    let agent = || AgentName("alpha".into());
+    assert!(!asks_state_disk(&surface::Request::Show(agent())));
+    assert!(!asks_state_disk(&surface::Request::Unload(agent())));
+    assert!(!asks_state_disk(&surface::Request::ForceUnload(agent())));
+    assert!(asks_state_disk(&surface::Request::Load(agent())));
+    assert!(asks_state_disk(&surface::Request::Validate(agent())));
+    assert!(asks_state_disk(&surface::Request::Stop(agent())));
+}
+
+/// **A start asks for the disk, the driver and the cards, and `validate` for
+/// the disk alone**, since it starts no model and answers on a machine with no
+/// card just now. A root with no list says once that no mounts were asked for,
+/// and an empty list says nothing. Perturbations: put the cards' judgment into
+/// `validate`, and its rows with the driver away fail; drop either call, and a
+/// row goes on past what is missing; ask a start for the cards first, and it
+/// answers `driver` for the disk; say the line for an empty list, and the count
+/// is wrong.
+#[test]
+fn a_start_asks_for_the_card_and_validate_for_the_disk_alone() {
+    let (mut config, base) = log_config("not-ready");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    let agent = AgentName("alpha".into());
+    let queue =
+        || TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![serving_with(None, None)]);
+    let said = |config: &ServiceConfig| {
+        std::fs::read_to_string(config.admin_log())
+            .unwrap_or_default()
+            .matches("no mounts were asked for")
+            .count()
+    };
+    let missing = |missing, counts: Option<(u32, u32)>| {
+        Some(LifecycleRefusal::NotReady {
+            missing,
+            needed: counts.map(|(needed, _)| needed),
+            found: counts.map(|(_, found)| found),
+        })
+    };
+    let validated = |config: &ServiceConfig| {
+        queue();
+        validate(config, &agent).err()
+    };
+    let loaded = |config: &ServiceConfig| {
+        queue();
+        load(config, &agent).err()
+    };
+    config.driver_folder = base.join("nvidia");
+
+    assert_eq!(validated(&config), None);
+    assert_eq!(said(&config), 1);
+    assert_eq!(
+        loaded(&config),
+        missing(weaver_types::NotReadyPart::Driver, None)
+    );
+    assert_eq!(said(&config), 2);
+
+    // The bus is there and holds no card, so the card is what is missing.
+    config.required = Some(ready::Disks::default());
+    config.bus = base.join("bus");
+    std::fs::create_dir_all(&config.bus).unwrap();
+    assert_eq!(validated(&config), None);
+    let no_card = missing(weaver_types::NotReadyPart::Card, Some((1, 0)));
+    assert_eq!(loaded(&config), no_card);
+
+    std::fs::create_dir_all(&config.driver_folder).unwrap();
+    std::fs::write(config.driver_folder.join("version"), "").unwrap();
+    assert_eq!(validated(&config), None);
+    assert_eq!(loaded(&config), no_card);
+    assert_eq!(said(&config), 2);
+
+    std::fs::remove_file(config.driver_folder.join("version")).unwrap();
+    config.required = Some(ready::Disks {
+        state: None,
+        models: Some(base.join("models")),
+    });
+    let disk = missing(weaver_types::NotReadyPart::ModelsDisk, None);
+    assert_eq!(validated(&config), disk);
+    assert_eq!(loaded(&config), disk);
 }

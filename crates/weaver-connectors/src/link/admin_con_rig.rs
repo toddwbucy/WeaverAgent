@@ -9,6 +9,7 @@ use super::fake_server::FakeServer;
 use super::fake_service::{Act, FakeService, Script};
 use super::frames::{Plane, Principal, VerbFault, VerbOutcome};
 use super::gate_con_rig::FAST;
+use super::schema_lay::SchemaLay;
 use super::service_invoker::ServiceInvoker;
 use super::tests::SOON;
 use serde_json::json;
@@ -219,22 +220,10 @@ impl Invoker for Service {
     async fn lay_schema(
         &self,
         agent: &str,
-        sha256: &str,
-        version: u64,
-        origin: &str,
-        bytes: &[u8],
+        lay: &SchemaLay,
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
-        Invoker::lay_schema(
-            &self.invoker,
-            agent,
-            sha256,
-            version,
-            origin,
-            bytes,
-            principal,
-        )
-        .await
+        Invoker::lay_schema(&self.invoker, agent, lay, principal).await
     }
 
     async fn install_state(
@@ -249,6 +238,20 @@ impl Invoker for Service {
 
     fn speaks_hold(&self) -> bool {
         self.invoker.speaks_hold()
+    }
+
+    fn speaks_replay(&self) -> bool {
+        self.invoker.speaks_replay()
+    }
+
+    async fn replay(
+        &self,
+        agent: &str,
+        named: &super::replay::Named,
+        bytes: &[u8],
+        principal: &Principal,
+    ) -> Result<VerbOutcome, VerbFault> {
+        Invoker::replay(&self.invoker, agent, named, bytes, principal).await
     }
 
     async fn held_turn(
@@ -542,5 +545,6 @@ pub fn prompt_config(server: &FakeServer, trace: &Trace) -> AdminConConfig {
         drain_bound: admin_con::DRAIN_BOUND,
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
     }
 }

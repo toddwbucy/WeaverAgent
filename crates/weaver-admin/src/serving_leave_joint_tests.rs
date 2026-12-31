@@ -61,6 +61,9 @@ fn existing_config(root: &Path, agent: String) -> ServiceConfig {
         runner_interpreter: None,
         load_bound: Duration::from_secs(30),
         models_root: Ok(None),
+        required: None,
+        driver_folder: "/nonexistent/driver".into(),
+        bus: "/nonexistent/bus".into(),
         territory_fd: Some(save_points::open_directory(&territory).unwrap()),
         save_points: Some(save_points::open_directory(&territory.join("save-points")).unwrap()),
         territory,
@@ -271,6 +274,7 @@ fn forced_leave_joint_actual_admin() {
         dev: metadata.dev(),
         ino: metadata.ino(),
         run: payload.run.0.clone(),
+        unmarked: false,
     };
     let run_dir = agent_cgroup::open_run_directory(&directory).unwrap();
     crate::containment::write_record(run_dir.as_fd(), &record).unwrap();

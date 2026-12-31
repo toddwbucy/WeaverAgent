@@ -1,0 +1,70 @@
+{"election":{"all_kinds":true,"keys":[{"kind":"message.user","paths":["content"]},{"kind":"message.assistant","paths":["content"]}]},"session":"crasha-001"}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","kind":"load","sequence":"0"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","kind":"model.context","sequence":"3"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"turn.started","sequence":"4"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"state.write","sequence":"5"},"pairs":{"key":"last","value":{"tag":"mu232715-1"}}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"loop.ask","sequence":"6"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"message.user","sequence":"7"},"pairs":{"content":[{"type":"text","text":"mu232715-1 size:64"}]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"model.request","sequence":"8"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"model.output","sequence":"9"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"model.measurement","sequence":"10"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"message.assistant","sequence":"11"},"pairs":{"content":[]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"loop.ask","sequence":"12"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-1","kind":"turn.closed","sequence":"13"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"turn.started","sequence":"14"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"state.append","sequence":"15"},"pairs":{"append":"add_note","derived_from":[{"run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","sequence":"14"}],"origin":"loop","table":"notes","values":{"note":"note of mu232715-2","turn":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607/t-2","at":"2026-12-29T23:27:15Z","origin":"loop"}}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"loop.ask","sequence":"16"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"state.write","sequence":"17"},"pairs":{"key":"last","value":{"tag":"mu232715-2"}}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"loop.ask","sequence":"18"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"message.user","sequence":"19"},"pairs":{"content":[{"type":"text","text":"mu232715-2 size:64"}]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"model.request","sequence":"20"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"model.output","sequence":"21"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"model.measurement","sequence":"22"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"message.assistant","sequence":"23"},"pairs":{"content":[]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"loop.ask","sequence":"24"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-2","kind":"turn.closed","sequence":"25"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"turn.started","sequence":"26"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"state.write","sequence":"27"},"pairs":{"key":"last","value":{"tag":"mu232715-3"}}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"loop.ask","sequence":"28"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"message.user","sequence":"29"},"pairs":{"content":[{"type":"text","text":"mu232715-3 size:64"}]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"model.request","sequence":"30"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"model.output","sequence":"31"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"model.measurement","sequence":"32"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"message.assistant","sequence":"33"},"pairs":{"content":[]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"loop.ask","sequence":"34"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-3","kind":"turn.closed","sequence":"35"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"turn.started","sequence":"36"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"state.append","sequence":"37"},"pairs":{"append":"add_note","derived_from":[{"run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","sequence":"36"}],"origin":"loop","table":"notes","values":{"note":"note of mu232715-4","turn":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607/t-4","at":"2026-12-29T23:27:15Z","origin":"loop"}}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"loop.ask","sequence":"38"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"state.write","sequence":"39"},"pairs":{"key":"last","value":{"tag":"mu232715-4"}}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"loop.ask","sequence":"40"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"message.user","sequence":"41"},"pairs":{"content":[{"type":"text","text":"mu232715-4 size:64"}]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"model.request","sequence":"42"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"model.output","sequence":"43"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"model.measurement","sequence":"44"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"message.assistant","sequence":"45"},"pairs":{"content":[]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"loop.ask","sequence":"46"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-4","kind":"turn.closed","sequence":"47"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"turn.started","sequence":"48"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"state.write","sequence":"49"},"pairs":{"key":"last","value":{"tag":"mu232715-5"}}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"loop.ask","sequence":"50"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"message.user","sequence":"51"},"pairs":{"content":[{"type":"text","text":"mu232715-5 size:64"}]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"model.request","sequence":"52"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"model.output","sequence":"53"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"model.measurement","sequence":"54"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"message.assistant","sequence":"55"},"pairs":{"content":[]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"loop.ask","sequence":"56"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-5","kind":"turn.closed","sequence":"57"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"turn.started","sequence":"58"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"state.append","sequence":"59"},"pairs":{"append":"add_note","derived_from":[{"run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","sequence":"58"}],"origin":"loop","table":"notes","values":{"note":"note of mu232715-6","turn":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607/t-6","at":"2026-12-29T23:27:15Z","origin":"loop"}}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"loop.ask","sequence":"60"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"state.write","sequence":"61"},"pairs":{"key":"last","value":{"tag":"mu232715-6"}}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"loop.ask","sequence":"62"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"message.user","sequence":"63"},"pairs":{"content":[{"type":"text","text":"mu232715-6 size:64"}]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"model.request","sequence":"64"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"model.output","sequence":"65"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"model.measurement","sequence":"66"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"message.assistant","sequence":"67"},"pairs":{"content":[]}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"loop.ask","sequence":"68"},"pairs":{}}
+{"envelope":{"session":"crasha-001","run":"2026-12-29T23:27:14.150Z-crasha-3df4c9e757359607","turn":"t-6","kind":"turn.closed","sequence":"69"},"pairs":{}}
+{}

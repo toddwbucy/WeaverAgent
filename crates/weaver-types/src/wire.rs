@@ -645,6 +645,20 @@ pub enum LifecycleAnswer {
         /// no run holds the lock.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         constituents: Vec<u32>,
+        /// **Where a replay from a page stands**, while its run does
+        /// (`weaver-admin-operator-contract` section 8.21). Absent otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replay: Option<Box<crate::replay_stream::ReplayStanding>>,
+    },
+    /// **`replay`'s answer** (`weaver-admin-operator-contract` section 8.21):
+    /// the model is loaded and the worker holds the stream. `run` and
+    /// `session` are the second trace's, `source` the run replayed and `turns`
+    /// the number to feed. It says nothing of how the replay ends.
+    Replaying {
+        run: String,
+        session: String,
+        source: crate::replay_stream::ReplaySource,
+        turns: u64,
     },
     /// **`install-loop`'s answer**, per `weaver-types-Spec` section 4.2: the
     /// sha256 and the byte count of the wire file laid, the loop's name and
@@ -1033,6 +1047,28 @@ pub enum LifecycleRefusal {
     PromptRefused {
         cause: PromptInput,
     },
+    /// **`replay` refused** (`weaver-admin-operator-contract` section 8.21),
+    /// no run started: `cause` names which part failed. Beside `model` and
+    /// `context` stand what the record names and what the declaration does.
+    ReplayRefused {
+        cause: ReplayInput,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recorded: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        declared: Option<String>,
+    },
+    /// **Something the start needs is not there yet**, nothing started:
+    /// `missing` names it. A machine may be up before its disks or its card
+    /// are, and without this a reader takes that for a broken agent, a lost
+    /// model or a card too small. `needed` and `found` count cards, and stand
+    /// only beside `card`.
+    NotReady {
+        missing: NotReadyPart,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        needed: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        found: Option<u32>,
+    },
     /// **`lay-schema` refused, nothing written**, per `weaver-types-Spec`
     /// section 4.2: `cause` names which part failed, and `field`, a sibling
     /// present only beside `grammar`, the member the schema grammar names,
@@ -1114,6 +1150,16 @@ pub enum LifecycleRefusal {
         found: String,
         path: String,
     },
+    /// **The model's chat form is not one this agent was tested with**, per
+    /// `weaver-types-Spec` section 4 and [`crate::chat_forms`]: the load's
+    /// refusal and `check-model`'s. `architecture` is the kind the file names,
+    /// as it spells it, and `form` the SHA-256 of the form's text, or
+    /// [`FORM_ABSENT`] or [`FORM_CONFLICT`] where the file carries none or
+    /// two that differ.
+    ChatFormUntested {
+        architecture: String,
+        form: String,
+    },
     /// **`check-model` could not read a file of the artifact as root**, per
     /// `weaver-types-Spec` section 4: `path` is the file, or the directory
     /// whose containers are ambiguous, and `reason` one word of the closed
@@ -1125,6 +1171,12 @@ pub enum LifecycleRefusal {
         reason: String,
     },
 }
+
+/// `form` where the model carries no chat form.
+pub const FORM_ABSENT: &str = "absent";
+
+/// `form` where the model carries two chat forms that differ.
+pub const FORM_CONFLICT: &str = "conflict";
 
 /// **Which of `check-model`'s two comparisons failed**, per
 /// `weaver-types-Spec` section 4.
@@ -1165,6 +1217,45 @@ pub enum GateCause {
     Config,
     /// The config could not be laid before its rename landed.
     Laying,
+}
+
+/// **What a refused replay failed on** (`weaver-admin-operator-contract`
+/// section 8.21).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayInput {
+    /// The first line, out of its shape or its ranges.
+    Input,
+    /// A frame's line, a frame missing, the whole's count, or an input cut or
+    /// late.
+    Frame,
+    /// A frame's bytes, or the whole's, against their sha256.
+    Digest,
+    /// Bytes that are not UTF-8.
+    Encoding,
+    /// Not such a stream.
+    Stream,
+    /// The record names another model than the declaration.
+    Model,
+    /// The record names another size of the context.
+    Context,
+    /// `go_on`, out of its shape or asking what is not built.
+    GoOn,
+}
+
+/// **What a start found missing**, per `weaver-admin-Spec-vm-environment`
+/// section 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotReadyPart {
+    /// Nothing is mounted where the agent's models are.
+    ModelsDisk,
+    /// Nothing is mounted where the agent's territory is.
+    StateDisk,
+    /// The card's driver is not loaded.
+    Driver,
+    /// Fewer cards than the declaration names.
+    Card,
 }
 
 /// **What in an install's input failed**, per `weaver-admin-Spec` section 4.
@@ -1584,6 +1675,14 @@ pub struct EnterPayload {
     /// no `restore` gave up. Required on the wire with no default, so turns
     /// are never lost behind an absence.
     pub land_changes: bool,
+    /// **The stream of a replay from a page** (`weaver-types-Spec` section 4.2,
+    /// `weaver-admin-operator-contract` section 8.21): the sealed memfd the
+    /// enter carries as its last descriptor, by its source, size and digest.
+    /// A replay alone runs under a diagnostic binding and stands no state
+    /// member. One that plays on (section 8.21.1) runs under a serving binding,
+    /// over a save point and no changes file. Absent on the wire where `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<crate::replay_stream::EnterReplay>,
 }
 
 /// **The laid schema an enter carries** (`weaver-types-Spec` section 4.2): the
@@ -1624,8 +1723,8 @@ pub struct WiresElection {
 /// `weaver-types-Spec` section 4 on the operator's rulings of 2026-10-02 on
 /// #58: the save point's digest, the run and sequence of the last distillate
 /// it holds, the last turn that run holds in it, whether the operator
-/// supplied it, and, where the offline builder made it from a record, that
-/// record's session and the cut.
+/// supplied it, and, where the load plays on from a replay, the source's
+/// session and the cut.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Lineage {
     pub save_point: String,
@@ -1641,8 +1740,8 @@ pub struct Lineage {
     pub built_from: Option<Branch>,
 }
 
-/// Where the offline builder cut a record to make a save point: the record's
-/// session, the run the cut falls in, and the turn the holdings stop at.
+/// Where a play-on cut its source: the source's session, the run the cut
+/// falls in, and the last turn that was fed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Branch {
     pub parent: SessionId,
@@ -1743,6 +1842,17 @@ impl EnterPayload {
         matches!(self.binding, EnterBinding::Seeding { .. }) == self.spu_instruction.is_none()
             && crate::laid_loop::loops_admitted(&self.loops)
             && (self.loops.is_empty() || matches!(self.binding, EnterBinding::Serving { .. }))
+            && self
+                .replay
+                .as_ref()
+                .is_none_or(|replay| match replay.go_on {
+                    None => matches!(self.binding, EnterBinding::Diagnostic),
+                    Some(_) => {
+                        matches!(self.binding, EnterBinding::Serving { .. })
+                            && self.restore.is_some()
+                            && !self.land_changes
+                    }
+                })
     }
 }
 
@@ -3051,7 +3161,8 @@ pub struct ScoredLabel {
 /// The label seam's typed refusals, per `weaver-types-Spec` section 4.5.
 /// `NotAdmitted` is the readiness edge's failure, traveling in the enter
 /// aggregate. `Oversized` counts in the artifact's own tokens, the
-/// tokenizer's count of the content against the bound the artifact resolved.
+/// tokenizer's count of the content against the bound of this load: the
+/// declaration's `max-tokens`, or else the artifact's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LabelRefusal {
@@ -3142,6 +3253,23 @@ pub struct Generation {
     /// parses with it empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invalid_utf8: Vec<InvalidUtf8>,
+    /// **The text of the first tokens that differ**, on a re-feed's answer
+    /// alone and only where one does (`weaver-types-Spec` section 4.4): the
+    /// organ that holds the tokenizer spells them for `replay.closed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<DifferenceText>,
+}
+
+/// The text of the recorded token and of the recomputed one at the first
+/// difference, each absent where there is no token on that side or where its
+/// bytes alone are not UTF-8.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DifferenceText {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recomputed: Option<String>,
 }
 
 /// One replaced sequence of an emission, per `weaver-spu-Spec` section 6:
@@ -3203,6 +3331,7 @@ impl PartialEq for Generation {
             && self.capacity == other.capacity
             && self.scale.map(scale_key) == other.scale.map(scale_key)
             && self.invalid_utf8 == other.invalid_utf8
+            && self.difference == other.difference
     }
 }
 

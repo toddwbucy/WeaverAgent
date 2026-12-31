@@ -946,18 +946,21 @@ Queries read memory alone, and the drive is never read during a turn. Only the c
 is written, never the whole state again. The writer judges nothing: it writes what
 landed, and a change that did not land joins no queue.
 
-**One wait stands, once for each file: its making.** The change that begins a file waits
-until the file's head and its name are synced, and what is asked of the state member
-meanwhile waits with it. That is the run's first change, its `load` event, before any
-turn, and the first change after a save point taken while the agent runs, which may be in
-a turn. Measured on 2026-12-29 on a virtual machine's virtual disk: about 7 ms, and 32 ms
-the slowest of 120. A slow drive makes it as long as its syncs take, which can be
-seconds.
+**One wait stands, once for each file: its making**, until the file's head and its name
+are synced. **A run's first file is made before the member answers `restored`**, for
+which the coordinator loop waits 120 seconds, so no question of two seconds stands
+behind a slow drive. A question behind the run's first change did until 2026-12-30: on
+that day a folder's sync took two seconds, `grants` went unanswered, and the load was
+refused. **The first change after a save point taken while the agent runs still waits**
+for its file, and what is asked of the state member meanwhile waits with it. Measured on
+2026-12-29 on a virtual machine's virtual disk: about 7 ms, and 32 ms the slowest of
+120. A slow drive makes it as long as its syncs take, which can be seconds.
 
 **The file stands in the state member's own room and names the save point it follows**,
 by that save point's SHA, or none where the run began with no save point. Its name is
-`changes-<n>`, `n` one more than the highest that stands. It is begun at the run's first
-change, so a run that changes nothing leaves none. It is made under another name and
+`changes-<n>`, `n` one more than the highest that stands. It is begun as the run's
+member stands, and a run that ends without a finished turn removes it, so a run that
+changes nothing leaves none. It is made under another name and
 then given its own, so no file ever stands with half a header. Each change in it has its
 length and a checksum. **A mark at its head says how far the drive has confirmed the
 file**, written after each sync. A change past the mark that is short or fails its
@@ -1040,7 +1043,7 @@ the same.
 
 | From | Event | To, and what happens |
 |---|---|---|
-| F0 | the writer writes a change | F1 |
+| F0 | a run stands that keeps its changes | F1, on a new file, before `restored` is answered |
 | F1 | the drive stops or is slow | F1: the agent goes on, `show` says how far behind |
 | F1 | more than 64 MB waits | F2: the writer says so |
 | F1, F2 | unload, and the save point read back has the SHA in memory | F0: the file is removed |
@@ -1054,8 +1057,8 @@ the same.
 
 The invariants, in every state:
 
-- Nothing in the agent waits for the writer, and one change for each file waits for the
-  file's making.
+- Nothing in the agent waits for the writer. The answer of `restored` waits for the
+  making of the run's first file, and one change for that of each later one.
 - The drive is never read during a turn.
 - The file holds changes in the order they landed, with no hole, and never the whole
   state.
@@ -1066,6 +1069,28 @@ The invariants, in every state:
 The instruments are the tests of `changes.rs`, `changes/keeping.rs` and
 `tests/changes.rs` in this crate, each perturbation named beside its test. The contents
 of the agent's files are a later act's.
+
+### 3.2 An earlier run's lines, from the coordinator
+
+On the operator's rulings of 2026-12-30 on playing on
+(`weaver-admin-operator-contract` section 8.21.1). A load that plays on holds the state
+of an earlier run as it was at a cut. The save point that the run opened on is restored
+as at every load. The run's lines after it, up to the cut, then come from the
+coordinator, announced by `landing` (`weaver-coordinator-state-contract` section 2). The
+trace holds them, as the changes file held them.
+
+- **They land by the code that landed them the first time**, and what the operator's
+  rules and the appends answered then is not held again.
+- **A line that the schema refuses is passed over and not counted**, since it landed
+  nowhere the first time either. The changes file never holds such a line, and a trace
+  does. A part of a declared table is the exception, as in section 4.
+- **Anything else that does not land refuses the load**, by `restored`, and no save
+  point is taken.
+- They are refused where no save point stands, where the load lands or keeps a changes
+  file, and where anything landed before them.
+
+The member writes none of them to the drive. Its instruments are the tests of
+`tests/changes.rs`.
 
 ## 4. The ingest and the serve
 
@@ -1643,13 +1668,13 @@ query, and the election its landings follow is the one the preload opener declar
 above. **It lands no `state.append`, `state.change` or `state.remove`**: with no schema
 the member knows no write of the name, so each is refused as it lands and dropped whole,
 its event row included, and the member says nothing of it. Bringing the schema to this
-opener is a later act's, reaching WeaverAnalysis (section 3, the rebuild). **A tail,
-where one is ever elected over a save point, is the one preload that must not retire**,
-landing on top of the save point section 3 loaded, so its opener names the position it
-follows and retires nothing, where the builder's rebuild opener retires everything the
-member held and honours every reset the record names. `weaver-analysis-state-contract`
-carries neither the tail opener nor the reset event yet, and the charter's section 5
-names both owed. What is new is the door's standing and its judgment, and both are
+opener is a later act's, reaching WeaverAnalysis (section 3, the rebuild). **No opener on
+this door lands on top of a restored save point**: every one retires the declared
+session first, and what a reset left standing is the builder's to project
+(`weaver-analysis-state-contract`). The lines that a play-on lands over its save point
+come to a serving member through its worker, before the gate opens
+(`weaver-admin-operator-contract` section 8.21.1), and never by this door. What is
+new is the door's standing and its judgment, and both are
 conditioned facts: the member binds the preload name only where the party that stands it
 names one, and that party names it under a diagnostic binding alone, the record restore
 of issue

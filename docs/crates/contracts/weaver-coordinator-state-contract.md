@@ -381,7 +381,8 @@ waiting inside its bound. **A frame of this protocol is never another ask's answ
 one that lands while the harness awaits any other ask is dropped and the wait goes on
 inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
 ruling of 2026-10-08, since the custodian writes the image before it answers and 120
-seconds covers a 1 GiB image; the ask, the `finished` answer and the small asks
+seconds covers a 1 GiB image; **the `finished` answer is awaited for what is left of the
+same 120 seconds, and never less than two**; the ask and the small asks
 (`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`) are awaited inside
 the harness's two seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`,
 or `identity` under a diagnostic load) 600 seconds, per `weaver-coordinator-Spec` sections 6
@@ -470,6 +471,17 @@ The harness writes the three on `load`, and refuses the enter where they stand a
 sent no `land`. A file that is damaged, or a change that does
 not land again, answers `refused` with `changes-refused: ` and the reason, and the enter
 is refused as on any reason.
+
+**`landing` announces an earlier run's lines**, on the operator's rulings of 2026-12-30
+on playing on (`weaver-state-Spec` section 3.2): `{"landing":{"count":N}}`, `N` from 1.
+The harness sends it at a load that plays on, after the opener and before `restored`,
+and the next `N` lines are lines of the tee's spelling that an earlier run of the
+session authored. They are no distillates of this run. The announcement is no ask and
+has no answer of its own: `restored`, asked after the last of them, answers `changes`
+with the last line landed, or `refused` with `changes-refused: an earlier run's lines: `
+and the reason. A frame of another shape announces nothing, so `restored` then carries
+no `changes`, and the harness refuses the enter on that. The opener of such a load asks
+for neither `land` nor `keep`.
 
 **The `read` ask returns the newest value a loop wrote under a key**, added 2026-12-03
 with `weaver-coordinator-loop-contract` version 3, on the planning seat's acceptance of act

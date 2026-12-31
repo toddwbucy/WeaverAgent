@@ -33,6 +33,7 @@ async fn admin_con_answers_an_ask_outside_its_ceiling_and_keeps_the_connection()
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -186,6 +187,7 @@ async fn an_ask_during_the_replay_does_not_wait_behind_a_step() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: 16 * 1024 * 1024,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -284,6 +286,7 @@ async fn an_ordinary_verb_asked_during_the_replay_waits_for_caught_up_and_the_dr
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: 4 * 1024 * 1024,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -362,6 +365,7 @@ async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace()
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: 32 * 1024 * 1024,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -397,7 +401,9 @@ async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace()
 /// (#989): under `hold` with a full buffer an `unload` ends only once the
 /// service may drop a line, so the wait would last the whole grace. The
 /// `taken` goes out before the verb has ended, and an ask that comes in the
-/// wait is answered `not_started`. Perturbation: wait for the verb alone.
+/// wait is answered `not_started`, a `trace_full` and a transfer among them,
+/// which begin with no place in the queue. Perturbations: wait for the verb
+/// alone; hand a `trace_full`, or a transfer, on as before the stop.
 #[tokio::test]
 async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
     use super::fake_service::{Act, Script};
@@ -469,6 +475,26 @@ async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
         n: 1,
     };
     write.write_all(&ask(2, "show")).await.unwrap();
+    let full = ToClient::TraceFull {
+        id: 3,
+        on_full: None,
+        buffer: Some(1 << 20),
+    };
+    write.write_all(&send(full)).await.unwrap();
+    let transfer = ToClient::Transfer {
+        transfer: "tr-1".to_owned(),
+        ticket: "ticket".to_owned(),
+        described: Box::new(super::frames::Described {
+            agent: "karl".to_owned(),
+            agent_id: "ag-1".to_owned(),
+            replacement: false,
+            models: None,
+            bytes: 0,
+            laying: None,
+            ssh_keys: Vec::new(),
+        }),
+    };
+    write.write_all(&send(transfer)).await.unwrap();
     write.write_all(&send(stored)).await.unwrap();
     while !fake.with(|s| {
         s.feed_heard
@@ -480,16 +506,32 @@ async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
     }
     release.notify_one();
     let mut answers = Vec::new();
+    let mut transfers = Vec::new();
     while let Line::Frame(line) = tokio::time::timeout(SOON, reader.next()).await.unwrap() {
-        if let FromClient::Verb { id, error, .. } = serde_json::from_str(&line).unwrap() {
-            answers.push((id, error.map(|e| e.kind.to_string())));
+        match serde_json::from_str(&line).unwrap() {
+            FromClient::Verb { id, error, .. } | FromClient::TraceFull { id, error, .. } => {
+                answers.push((id, error.map(|e| e.kind.to_string())));
+            }
+            FromClient::TransferDone {
+                transfer,
+                outcome,
+                reason,
+                ..
+            } => transfers.push((transfer, outcome, reason.unwrap())),
+            _ => {}
         }
     }
     answers.sort();
+    let not_started = Some(VerbFault::NOT_STARTED.to_owned());
     assert_eq!(
         answers,
-        [(1, None), (2, Some(VerbFault::NOT_STARTED.to_owned()))]
+        [(1, None), (2, not_started.clone()), (3, not_started)]
     );
+    let [(transfer, outcome, reason)] = &transfers[..] else {
+        panic!("one end of the one transfer: {transfers:?}");
+    };
+    assert_eq!((transfer.as_str(), outcome.as_str()), ("tr-1", "failed"));
+    assert!(reason.contains("stopping"), "{reason}");
     tokio::time::timeout(SOON, task)
         .await
         .unwrap()
@@ -513,6 +555,7 @@ async fn a_stop_during_an_opening_that_waits_on_its_read_returns_within_the_grac
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -576,6 +619,7 @@ async fn no_opening_is_taken_while_an_openings_hold_stands() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -658,6 +702,7 @@ async fn an_openings_show_asked_late_is_still_served_first() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -745,6 +790,7 @@ async fn the_openings_hold_covers_the_servers_deadline() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -855,6 +901,7 @@ async fn a_hello_answered_late_still_leaves_the_verification_its_reserve() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -893,18 +940,18 @@ async fn a_hello_answered_late_still_leaves_the_verification_its_reserve() {
     con.stop().await;
 }
 
-/// **The admission's `show`, asked, answered and reported landed** as the
-/// listener does at every admission where the ceiling grants it: a fake
-/// server owes admin-con this before anything else, since the hello holds
-/// ordinary asks until the server reports that `show` landed.
 /// The frame by which a fake server reports a `show` it asked landed.
-fn landed(id: u64) -> Vec<u8> {
+pub(super) fn landed(id: u64) -> Vec<u8> {
     let mut line = serde_json::to_vec(&ToClient::Landed { id }).unwrap();
     line.push(b'\n');
     line
 }
 
-async fn admission_show<R, W>(reader: &mut super::frames::LineReader<R>, write: &mut W)
+/// **The admission's `show`, asked, answered and reported landed** as the
+/// listener does at every admission where the ceiling grants it: a fake
+/// server owes admin-con this before anything else, since the hello holds
+/// ordinary asks until the server reports that `show` landed.
+pub(super) async fn admission_show<R, W>(reader: &mut super::frames::LineReader<R>, write: &mut W)
 where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
@@ -950,6 +997,7 @@ async fn a_faulting_openings_show_keeps_the_hold() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -1027,6 +1075,7 @@ async fn a_late_openings_show_still_runs_before_a_queued_verb() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -1110,6 +1159,7 @@ async fn a_closed_door_hello_holds_ordinary_asks_until_its_show() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -1176,6 +1226,7 @@ async fn a_show_answered_but_not_landed_keeps_the_hold() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -1336,6 +1387,7 @@ async fn admin_con_answers_a_loop_frame_it_may_not_run_without_running_it() {
         drain_bound: admin_con::DRAIN_BOUND,
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
     };
     let con = Running::start(cfg, invoker.clone());
     let (mut reader, mut write) = server.admit(15).await;
@@ -1451,7 +1503,7 @@ const PROMPT_FIFTEEN: [&str; 15] = [
 ];
 
 /// A frame as one line.
-fn frame_line(frame: &ToClient) -> Vec<u8> {
+pub(super) fn frame_line(frame: &ToClient) -> Vec<u8> {
     let mut line = serde_json::to_vec(frame).unwrap();
     line.push(b'\n');
     line
@@ -1459,7 +1511,7 @@ fn frame_line(frame: &ToClient) -> Vec<u8> {
 
 /// The next `verb`, `prompt` or `loop` frame answering `want`, others
 /// passed over.
-async fn answer_to(
+pub(super) async fn answer_to(
     reader: &mut super::frames::LineReader<impl tokio::io::AsyncRead + Unpin>,
     want: u64,
 ) -> FromClient {
@@ -2881,4 +2933,220 @@ async fn admin_con_carries_the_faces_frames_at_version_10() {
             "the read after the removal answers none"
         );
     }
+}
+
+/// What one `grants` ask of a [`Faltering`] invoker comes to.
+enum Grant {
+    Fails,
+    Hangs,
+    Lists(&'static [&'static str]),
+}
+
+/// An invoker whose `grants` asks come to the scripted ends in order, and
+/// past the script to the last one again. It runs nothing.
+struct Faltering {
+    script: &'static [Grant],
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+impl Faltering {
+    fn new(script: &'static [Grant]) -> Arc<Self> {
+        Arc::new(Self {
+            script,
+            asked: Default::default(),
+        })
+    }
+
+    fn asked(&self) -> usize {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl admin_con::Invoker for Faltering {
+    async fn grants(&self) -> anyhow::Result<Vec<String>> {
+        let n = self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        match self.script[n.min(self.script.len() - 1)] {
+            Grant::Fails => anyhow::bail!("the service is not up"),
+            Grant::Hangs => std::future::pending().await,
+            Grant::Lists(verbs) => Ok(verbs.iter().map(|v| (*v).to_owned()).collect()),
+        }
+    }
+
+    async fn run(
+        &self,
+        agent: &str,
+        verb: &str,
+        principal: &Principal,
+    ) -> Result<super::frames::VerbOutcome, VerbFault> {
+        admin_con::Invoker::run(&NoVerbs, agent, verb, principal).await
+    }
+}
+
+/// The hello's ceiling.
+fn declared(hello: FromClient) -> Vec<String> {
+    match hello {
+        FromClient::Hello { ceiling, .. } => ceiling.expect("a ceiling"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The `ceiling_not_read` entries read off a connection, by sequence with
+/// their text, until the outage's own entry and a quiet after it.
+async fn unread_entries<R: tokio::io::AsyncRead + Unpin>(
+    reader: &mut super::frames::LineReader<R>,
+) -> std::collections::BTreeMap<u64, String> {
+    let mut unread = std::collections::BTreeMap::new();
+    let mut outage = false;
+    loop {
+        let bound = if outage {
+            Duration::from_millis(300)
+        } else {
+            SOON
+        };
+        let line = match tokio::time::timeout(bound, reader.next()).await {
+            Ok(Line::Frame(line)) => line,
+            Ok(other) => panic!("the connection ended: {other:?}"),
+            Err(_) if outage => return unread,
+            Err(_) => panic!("no outage entry: {unread:?}"),
+        };
+        if let FromClient::Entry { seq, entry, .. } =
+            serde_json::from_str::<FromClient>(&line).unwrap()
+        {
+            match entry["kind"].as_str() {
+                Some("ceiling_not_read") => {
+                    let said = entry["message"].as_str().expect("a message").to_owned();
+                    unread.insert(seq, said);
+                }
+                Some("link_outage") => outage = true,
+                _ => {}
+            }
+        }
+    }
+}
+
+/// **A `grants` ask that fails says no hello** (Spec 8): the attempt fails
+/// and is made again, so the one hello the server reads carries the whole
+/// list. A stretch of failures is one entry however long it is, and the
+/// next stretch is another.
+///
+/// Perturbations: say the hello with an empty ceiling on a failed ask, and
+/// the first hello declares nothing; write the entry at each failure, and
+/// the first stretch holds two; never mark the stretch ended, and the
+/// second writes none.
+#[tokio::test]
+async fn a_failed_grants_ask_says_no_hello_and_is_asked_again() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let invoker = Faltering::new(&[
+        Grant::Fails,
+        Grant::Fails,
+        Grant::Lists(&["show", "load"]),
+        Grant::Fails,
+        Grant::Lists(&["show", "load"]),
+    ]);
+    let mut con = Running::start(prompt_config(&server, &trace), invoker.clone());
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert_eq!(declared(hello), ["load", "show"]);
+    let status = con.wait("the admission", |s| s.admitted).await;
+    assert_eq!((status.attempts, status.admissions), (3, 1), "{status:?}");
+    let first = unread_entries(&mut reader).await;
+    assert_eq!(first.len(), 1, "{first:?}");
+    let said = first.values().next().unwrap();
+    assert!(
+        said.contains("the service is not up") && said.contains("no hello is said"),
+        "{said}"
+    );
+    drop(reader);
+    drop(write);
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert_eq!(declared(hello), ["load", "show"]);
+    // The first stretch's entry is sent again, since nothing was
+    // acknowledged.
+    let both = unread_entries(&mut reader).await;
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert_eq!(invoker.asked(), 5);
+    drop(reader);
+    drop(write);
+    con.stop().await;
+}
+
+/// **A `grants` ask past its bound says no hello** (Spec 8), as a failed
+/// one: it is asked again, and the hello carries the list.
+///
+/// Perturbation: say the hello with an empty ceiling where the bound is
+/// passed, and the hello declares nothing.
+#[tokio::test]
+async fn a_grants_ask_past_its_bound_says_no_hello_and_is_asked_again() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let invoker = Faltering::new(&[Grant::Hangs, Grant::Hangs, Grant::Lists(&["show"])]);
+    let mut cfg = prompt_config(&server, &trace);
+    cfg.grants_bound = Duration::from_millis(100);
+    let mut con = Running::start(cfg, invoker.clone());
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert_eq!(declared(hello), ["show"]);
+    let status = con.wait("the admission", |s| s.admitted).await;
+    assert_eq!((status.attempts, status.admissions), (3, 1), "{status:?}");
+    let unread = unread_entries(&mut reader).await;
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    let said = unread.values().next().unwrap();
+    assert!(said.contains("passed its 100ms bound"), "{said}");
+    drop(reader);
+    drop(write);
+    con.stop().await;
+}
+
+/// **An answer that grants nothing is an answer** (Spec 8): the hello goes
+/// out with an empty ceiling, at the first ask.
+///
+/// Perturbation: take an empty list for a failed ask, and no hello is said.
+#[tokio::test]
+async fn a_grants_answer_of_nothing_is_said_in_the_hello() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let invoker = Faltering::new(&[Grant::Lists(&[])]);
+    let con = Running::start(prompt_config(&server, &trace), invoker.clone());
+    let (hello, reader, write) = tokio::time::timeout(SOON, server.admit_hello(15))
+        .await
+        .expect("a hello");
+    assert!(declared(hello).is_empty());
+    assert_eq!((con.status().attempts, invoker.asked()), (1, 1));
+    drop(reader);
+    drop(write);
+    con.stop().await;
+}
+
+/// **A shutdown ends a connector that has no answer to `grants`** (Spec
+/// 8), at once, whether it waits out a backoff or the ask itself.
+///
+/// Perturbations: sleep the backoff out without watching the shutdown, and
+/// the first connector does not stop; await the hello without watching it,
+/// and the second does not.
+#[tokio::test]
+async fn a_shutdown_ends_a_connector_with_no_grants_answer() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let hour = Duration::from_secs(3600);
+
+    let invoker = Faltering::new(&[Grant::Fails]);
+    let slow = super::client::Backoff {
+        base: hour,
+        cap: hour,
+    };
+    let mut con = Running::start_with(prompt_config(&server, &trace), invoker, slow);
+    con.wait("the backoff", |s| s.next_delay.is_some()).await;
+    con.stop().await;
+
+    let invoker = Faltering::new(&[Grant::Hangs]);
+    let mut cfg = prompt_config(&server, &trace);
+    cfg.grants_bound = hour;
+    let mut con = Running::start(cfg, invoker.clone());
+    con.wait("the ask", |s| s.attempts == 1).await;
+    let asked = async {
+        while invoker.asked() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(SOON, asked).await.expect("the ask");
+    con.stop().await;
 }

@@ -710,6 +710,7 @@ fn the_start_steps_enter_hands_the_sealed_entries_third() {
             entries,
             None,
             None,
+            None,
         )
         .expect("the enter is sent");
         let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
@@ -786,6 +787,7 @@ fn the_start_steps_enter_hands_the_sealed_schema_before_the_acts() {
             entries,
             Some(schema),
             Some(acts),
+            None,
         )
         .expect("the enter is sent");
         let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];

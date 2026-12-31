@@ -36,6 +36,7 @@ fn custody<'a>(store: &'a mut dyn Store, room: &'a Room, restored: Restored) -> 
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     }
 }
 
@@ -308,7 +309,8 @@ fn a_crash_leaves_the_state_of_the_last_finished_turn() {
     let mut store = one_rule_store();
     let mut first = custody(&mut store, &room, Restored::Empty);
     stand_changes(&mut first, SERVING);
-    assert!(files(&scratch).is_empty(), "no change, no file");
+    // The file stands before the load is answered, so no question waits on it.
+    assert_eq!(files(&scratch), ["changes-1"]);
     lines.extend(turn("r-1", 3, 7).into_iter().take(2));
     drain(&mut first, &lines);
     crash(first);
@@ -663,4 +665,152 @@ fn a_save_point_that_reads_back_differently_is_not_finished() {
     assert!(format!("{fault:?}").contains("read back") || format!("{fault:?}").contains("differs"));
     assert!(!scratch.0.join(name).exists());
     assert_eq!(files(&scratch), ["changes-1"]);
+}
+
+/// The announcement, then the lines.
+fn handed(lines: &[String]) -> Vec<String> {
+    let mut all = vec![format!(r#"{{"landing":{{"count":{}}}}}"#, lines.len())];
+    all.extend_from_slice(lines);
+    all
+}
+
+/// A save point of one turn, and the store that a run which never fell held
+/// after `more`.
+fn saved_and_whole(scratch: &Scratch, room: &Room, more: &[String]) -> (SavePoint, Vec<String>) {
+    let mut store = tool_store();
+    let mut run = custody(&mut store, room, Restored::Empty);
+    drain(&mut run, &tool_lines());
+    let digest = save(&mut run, 1);
+    drain(&mut run, more);
+    (held(scratch, &digest), holdings(run.store))
+}
+
+/// **An earlier run's lines land over the save point as they landed the first
+/// time** (`weaver-state-Spec` section 3.2): rows a rule copied and rows a tool
+/// wrote, the same rows as in the run that never fell. `restored` names the
+/// last one landed and the count, and a line that the schema refuses is passed
+/// over and not counted. What follows the announced lines is this run's own.
+/// Perturbations: hold the outcomes of the landed lines, and `filtered` answers
+/// them; count a refused line, and the count is one more.
+#[test]
+fn an_earlier_runs_lines_land_over_the_save_point() {
+    let scratch = scratch("handed");
+    let room = Room::open(&scratch.0).expect("opens");
+    let more: Vec<String> = [turn("r-1", 2, 8), turn("r-1", 3, 11)].concat();
+    let (held, expected) = saved_and_whole(&scratch, &room, &more);
+
+    let mut store = tool_store();
+    commit_save_point(&mut store, &election(), &held).expect("adopts");
+    let mut load = custody(&mut store, &room, lineage(&held));
+    drain(&mut load, &handed(&more));
+    assert_eq!(holdings(load.store), expected);
+    assert_eq!(load.landing, 0);
+    let answer = answer_frame(&Ask::Restored, &mut load).expect("answers");
+    assert!(
+        answer.contains(r#""changes":{"count":6,"run":"r-1","sequence":13}"#),
+        "{answer}"
+    );
+    assert_eq!(
+        load.filter.answer("r-1", 1, 0),
+        r#"{"answer":{"filtered":{"ordinal":1,"outcomes":[]}}}"#,
+        "the earlier run recorded its own"
+    );
+    drain(&mut load, &turn("r-2", 4, 1));
+    assert_eq!(load.landed.as_ref().map(|landed| landed.changes), Some(6));
+    assert_ne!(holdings(load.store), expected, "this run's own lines land");
+}
+
+/// **Announced lines that cannot stand refuse the load**, by `restored`, and
+/// no save point is taken from what landed. Perturbation: pass over the fault,
+/// and `restored` answers a load.
+#[test]
+fn an_earlier_runs_lines_that_cannot_stand_refuse_the_load() {
+    let scratch = scratch("handed-refused");
+    let room = Room::open(&scratch.0).expect("opens");
+    let more = turn("r-1", 2, 8);
+    let (held, _) = saved_and_whole(&scratch, &room, &more);
+    let refused = |load: &mut Custody<'_>, why: &str| {
+        let answer = answer_frame(&Ask::Restored, load).expect("answers");
+        assert!(
+            answer.contains(r#""refused":"changes-refused: an earlier run's lines: "#)
+                && answer.contains(why),
+            "{answer}"
+        );
+        answer_frame(&Ask::Snapshot { ordinal: 1 }, load).expect_err("no save point");
+    };
+
+    let mut store = tool_store();
+    let mut empty = custody(&mut store, &room, Restored::Empty);
+    drain(&mut empty, &handed(&more));
+    refused(&mut empty, "no save point stands");
+
+    let stood = |store: &mut dyn Store| commit_save_point(store, &election(), &held).unwrap();
+    let mut store = tool_store();
+    stood(&mut store);
+    let mut late = custody(&mut store, &room, lineage(&held));
+    drain(&mut late, &turn("r-2", 1, 1));
+    drain(&mut late, &handed(&more));
+    refused(&mut late, "something landed before them");
+
+    let mut store = tool_store();
+    stood(&mut store);
+    let mut bad = custody(&mut store, &room, lineage(&held));
+    let before = holdings(bad.store);
+    drain(&mut bad, &handed(&["{}".into(), more[0].clone()]));
+    refused(&mut bad, "no line of the tee's");
+    assert_eq!(bad.landing, 0, "the rest is read and not landed");
+    assert!(bad.landed.is_none());
+    assert_eq!(holdings(bad.store), before, "the rest changes nothing");
+
+    let mut inner = tool_store();
+    stood(&mut inner);
+    let mut failing = RefusingLand(
+        inner,
+        || weaver_state::CustodyFault::LandingFailed("database or disk is full".into()),
+        None,
+    );
+    let mut full = custody(&mut failing, &room, lineage(&held));
+    drain(&mut full, &handed(&more));
+    refused(&mut full, "does not land");
+}
+
+/// **A line that the schema refuses is passed over and not counted**, as it
+/// landed nowhere when the tee brought it. Perturbation: refuse the load on it,
+/// or count it, and `restored` says so.
+#[test]
+fn an_earlier_line_that_the_schema_refuses_is_passed_over() {
+    let scratch = scratch("handed-passed");
+    let room = Room::open(&scratch.0).expect("opens");
+    let more = turn("r-1", 2, 8);
+    let (held, _) = saved_and_whole(&scratch, &room, &more);
+    let mut inner = tool_store();
+    commit_save_point(&mut inner, &election(), &held).expect("adopts");
+    let mut refusing = RefusingLand(
+        inner,
+        || weaver_state::CustodyFault::LandingRefused("not admitted".into()),
+        None,
+    );
+    let mut load = custody(&mut refusing, &room, lineage(&held));
+    drain(&mut load, &handed(&more));
+    assert_eq!(load.landed, None);
+    let answer = answer_frame(&Ask::Restored, &mut load).expect("answers");
+    assert!(
+        !answer.contains("refused") && !answer.contains("changes"),
+        "{answer}"
+    );
+}
+
+/// The announcement is one member with one count from 1, and nothing else.
+#[test]
+fn the_announcement_is_one_shape() {
+    assert_eq!(parse_landing(r#"{"landing":{"count":3}}"#), Some(3));
+    for other in [
+        r#"{"landing":{"count":0}}"#,
+        r#"{"landing":{}}"#,
+        r#"{"landing":{"count":1,"run":"r"}}"#,
+        r#"{"landing":{"count":1},"ask":{}}"#,
+        r#"{"landing":1}"#,
+    ] {
+        assert_eq!(parse_landing(other), None, "{other}");
+    }
 }

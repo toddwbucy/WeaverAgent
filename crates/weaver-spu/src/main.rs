@@ -30,6 +30,7 @@ use weaver_spu::decoder::backend::{DecodeFault, TokenId};
 use weaver_spu::decoder::session::{
     CancelPoll, FieldSink, PositionedSinks, SamplerBuild, StopCondition, Stopped,
 };
+use weaver_spu::devices::HEADROOM_BYTES;
 use weaver_spu::emission::{Emission, PieceBuffer, Step};
 use weaver_spu::family;
 use weaver_spu::readout::ReadoutElection;
@@ -53,11 +54,6 @@ mod open_evidence_tests;
 mod placement_tests;
 #[cfg(test)]
 mod refeed_tests;
-
-/// The headroom the worker's composition root supplies. A deployment fact
-/// rather than an operator election, per Spec section 3, and a number a builder
-/// can supply before the measurement that replaces it exists.
-const HEADROOM_BYTES: u64 = 512 * 1024 * 1024;
 
 /// The residency seam's recorded position, per Spec section 9 and
 /// `weaver-coordinator-spu-contract` section 3. The order is judged here, before a
@@ -381,6 +377,31 @@ fn counts_of_draws<'a>(
     counts.filter(|_| drawn == recorded)
 }
 
+/// **The text of a replay's first difference** (Spec section 4.6): the
+/// recorded token's and the recomputed one's, each spelled alone. A token
+/// whose bytes alone are not UTF-8 is a part of a character, so it is left
+/// out and never shown as a mark that is not in it.
+fn difference_text(
+    input: (&[TokenId], &[TokenId]),
+    output: (&[TokenId], &[TokenId]),
+    spell: &dyn Fn(TokenId) -> Option<Emission>,
+) -> Option<weaver_types::DifferenceText> {
+    let plain = |tokens: &[TokenId]| tokens.iter().map(|t| t.0).collect::<Vec<u32>>();
+    let first = weaver_types::replay_stream::first_difference(
+        (&plain(input.0), &plain(input.1)),
+        (&plain(output.0), &plain(output.1)),
+    )?;
+    let text = |token: Option<u32>| {
+        spell(TokenId(token?))
+            .filter(|spelled| spelled.invalid_utf8.is_empty())
+            .map(|spelled| spelled.text)
+    };
+    Some(weaver_types::DifferenceText {
+        recorded: text(first.recorded),
+        recomputed: text(first.recomputed),
+    })
+}
+
 /// The measurement, rendered by this organ to the shape the trace's model
 /// events accept, per the custody rule: the trace owns the boxes, the organ
 /// owns the contents, and conformance is the harness's to check at the
@@ -614,9 +635,9 @@ fn serve_decode(
                 // resident now carries what admit selected, so there is no
                 // second derivation to disagree with the first and no miss to
                 // report: the incoherence that branch described is no longer
-                // expressible. A contested architecture is also not
-                // answerable by architecture alone, so the lookup this
-                // replaces could not have served one.
+                // expressible. No architecture is answerable by architecture
+                // alone, since admission selects by the chat template's digest
+                // for every key (template identity amendment TID-3).
                 let declaration = resident.declaration;
                 // **The open's registry, three arms and no others**, per
                 // `weaver-spu-PRD` section 13.7 and `weaver-spu-Spec`
@@ -1096,6 +1117,7 @@ fn serve_decode(
                     capacity: ran.capacity() as u64,
                     invalid_utf8,
                     scale: resolved.scale(),
+                    difference: None,
                 });
                 if send_answer(decode, &answer).is_err() {
                     return Err(());
@@ -1386,6 +1408,11 @@ fn serve_decode(
                 // A re-feed holds no terminator of the source's, so it infers
                 // no closer, per Spec section 5 (#144).
                 let (content, unrecovered) = answer_parts(standing.renderer.parse(&emission, None));
+                let difference = difference_text(
+                    (&recorded, &delta_tokens),
+                    (&path_tokens, &generated.tokens),
+                    &|token| resident.emission(&[token]).ok(),
+                );
                 // **The answer's own variant**, per `weaver-types-Spec`: a
                 // supplied path never wears a sampled path's clothes, so
                 // the collapse the diagnostic exists to catch is not
@@ -1400,6 +1427,7 @@ fn serve_decode(
                     resident: ran.resident_len() as u64,
                     capacity: ran.capacity() as u64,
                     invalid_utf8,
+                    difference,
                     scale: resolved.scale(),
                 });
                 if send_answer(decode, &answer).is_err() {
@@ -1611,9 +1639,8 @@ fn admit_refusal_line(refusal: &weaver_spu::residency::AdmitRefusal) -> Option<S
         // **The family the artifact declared and the peer that was asked**,
         // per issue #507: the floor's word for it is `ArtifactUnreadable`,
         // which says nothing about either, and an operator told only that
-        // reads it as a corrupt file. The other family refusals predate this
-        // arm and none of them has a producer this act built, so widening it
-        // to them is orthogonal work with its own branch.
+        // reads it as a corrupt file. The chat form's refusals cross with
+        // their own members, and the remaining family refusals leave no line.
         AdmitRefusal::Family(family::FamilyRefusal::BackendDoesNotServe { family, backend }) => {
             Some(
                 serde_json::json!({

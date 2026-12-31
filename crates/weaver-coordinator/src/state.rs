@@ -30,8 +30,10 @@ pub(crate) const ANSWER_BOUND_MS: u64 = 2_000;
 /// **The bound on the snapshot's answer leg**, per `weaver-coordinator-Spec`
 /// section 6 on the operator's ruling of 2026-10-08: the member writes the
 /// image before it answers, so the leg is waited on for 120 seconds, enough
-/// to write a 1 GiB image. The ask leg and the finished leg, and the small
-/// asks, keep `ANSWER_BOUND_MS`; `restored` and the parked asks have their
+/// to write a 1 GiB image. **The finished leg has what is left of the same
+/// 120 seconds**, and never less than `ANSWER_BOUND_MS`, since the member
+/// syncs its room and reads the image back before that answer. The ask leg
+/// and the small asks keep `ANSWER_BOUND_MS`; `restored` and the parked asks have their
 /// own bounds below.
 pub(crate) const SNAPSHOT_ANSWER_BOUND_MS: u64 = 120_000;
 
@@ -428,6 +430,37 @@ pub enum RowQueries {
     Refused(String),
 }
 
+/// **The lines of an earlier run that a load which plays on hands its state
+/// member** (`weaver-coordinator-state-contract` section 2, `landing`): each as
+/// the tee spells it, with its newline, and how many they are.
+#[derive(Debug)]
+pub(crate) struct HandedLines {
+    text: String,
+    pub(crate) count: u64,
+}
+
+impl HandedLines {
+    /// The lines between the opener and the seal of the state's stream, which
+    /// has judged whole and holds `count` of them.
+    pub(crate) fn of(stream: &[u8], count: u64) -> HandedLines {
+        let text = String::from_utf8_lossy(stream);
+        let body = text.split_once('\n').map_or("", |(_, rest)| rest);
+        let end = body
+            .strip_suffix('\n')
+            .and_then(|body| body.rfind('\n'))
+            .map_or(0, |at| at + 1);
+        HandedLines {
+            text: body[..end].to_owned(),
+            count,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+}
+
 /// The harness's end of the serve direction: the ask, the bounded wait, and
 /// the parse. Held on the run, granted to the seat, mintable nowhere else.
 pub struct StateSeam {
@@ -768,6 +801,36 @@ impl StateSeam {
         }
     }
 
+    /// **An earlier run's lines, announced and sent**, after the opener and
+    /// before the `restored` ask, whose answer says what came of them. Whether
+    /// every byte was taken: the member reads as it lands them, so the send
+    /// waits for room, each wait within the `restored` ask's bound. One that
+    /// misses it retires the seam, as a missed ask does.
+    pub(crate) fn hand(&mut self, lines: &HandedLines) -> bool {
+        use nix::poll::{PollFd, PollFlags, poll};
+        let opening = format!("{{\"landing\":{{\"count\":{}}}}}\n", lines.count);
+        for mut bytes in [opening.as_bytes(), lines.text.as_bytes()] {
+            while !bytes.is_empty() && !self.dead {
+                match self.channel.write(bytes) {
+                    Ok(written) if written > 0 => bytes = &bytes[written..],
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        let until = std::time::Instant::now()
+                            + std::time::Duration::from_millis(self.restored_answer_bound_ms);
+                        let wait = crate::lifecycle::poll_timeout_until(Some(until));
+                        let mut fds = [PollFd::new(self.channel.as_fd(), PollFlags::POLLOUT)];
+                        self.dead = !matches!(
+                            poll(&mut fds, wait),
+                            Err(nix::errno::Errno::EINTR) | Ok(1..)
+                        );
+                    }
+                    _ => self.dead = true,
+                }
+            }
+        }
+        !self.dead
+    }
+
     /// The `restored` ask, per the contract's `restored` ask of 2026-10-02: what
     /// the load restored, asked at every serving enter after the opener and
     /// before `load` is authored. A miss is `None`, the one ask beside the
@@ -810,8 +873,9 @@ impl StateSeam {
     /// late before it is sent; a late frame landing after that drain is
     /// dropped by its number at a snapshot ask and by its kind at every
     /// other. **The answer leg waits `SNAPSHOT_ANSWER_BOUND_MS`**, the
-    /// image being written before it, and the finished leg the small
-    /// asks' bound. A write that does not send is the dead peer as every
+    /// image being written before it, and the finished leg what is left of
+    /// it, never less than the small asks' bound: the two together wait no
+    /// longer than one, which is what admin's bound on a leave counts. A write that does not send is the dead peer as every
     /// send failure is.
     pub(crate) fn ask_snapshot(&mut self) -> Result<SavePointTaken, weaver_types::SavePointLeg> {
         use weaver_types::SavePointLeg;
@@ -847,8 +911,8 @@ impl StateSeam {
             self.dead = true;
             return Err(SavePointLeg::MemberDead);
         }
-        let deadline =
-            std::time::Instant::now() + std::time::Duration::from_millis(ANSWER_BOUND_MS);
+        let deadline = deadline
+            .max(std::time::Instant::now() + std::time::Duration::from_millis(ANSWER_BOUND_MS));
         let Some(finished) = self.await_numbered(deadline, ordinal, parse_finished_answer) else {
             self.unsettled = true;
             return Err(SavePointLeg::Finished);

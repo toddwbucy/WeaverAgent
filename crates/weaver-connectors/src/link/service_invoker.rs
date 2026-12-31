@@ -51,13 +51,14 @@
 //! standing or kept as ended, so a dropped `show` is `unknown` at once.
 //!
 //! **The version, and the fall back below it** (Spec 7.2, 7.8, 7.9, 8.2):
-//! every control connection opens at `VERSION`, 11. A service that speaks an
+//! every control connection opens at `VERSION`, 13. A service that speaks an
 //! earlier one alone refuses `version_unknown` naming the versions it
-//! speaks; admin-con then opens at the highest of them below 11, asks 11 once
-//! more, and where that is refused too keeps opening at the lower one for as
-//! long as the service holds the same `instance`, the start it opened under.
-//! The second ask is there because a refusal names no instance. A connection whose `instance` is another is a
-//! restarted service, which may speak 11, so the next opening asks 11 again.
+//! speaks; admin-con then opens at the highest of them below 13 but 12, which
+//! it does not speak, asks 13 once more, and where that is refused too keeps
+//! opening at the lower one for as long as the service holds the same
+//! `instance`, the start it opened under. The second ask is there because a
+//! refusal names no instance. A connection whose `instance` is another is a
+//! restarted service, which may speak 13, so the next opening asks 13 again.
 //! From 7 a final line carries the run's time, which below 7 none does. At
 //! 8 the grants name eighteen lines, the sixteen, `lay-schema` and
 //! `install-state`, and a prompt's install runs on `install-state`; at 7, 6
@@ -107,10 +108,13 @@ use crate::link::admin_service::{
     self, ANSWER_WAIT, Ask, CHECK_VERSION, ControlLine, DEFAULT_LOOP, FIRST_VERSION, Final,
     GATE_ANSWER_BOUND, GATE_VERSION, HOLD_VERSION, HeldAnswer, LOOP_BOUND, LOOP_VERSION, LineError,
     ListedLoop, LoopAnswer, MAX_DECODES, MOVE_VERSION, NAMED_VERSION, Opened, PROMPT_BOUND,
-    PROMPT_VERSION, PromptAnswer, Purpose, Refused, RunAnswer, SEED_VERSION, VERSION, word,
+    PROMPT_VERSION, PromptAnswer, Purpose, REPLAY_VERSION, Refused, RunAnswer, SEED_VERSION,
+    UNSPOKEN, VERSION, word,
 };
 use crate::link::entries::Entries;
 use crate::link::frames::{Principal, TraceFullRefused, VerbFault, VerbOutcome};
+use crate::link::replay;
+use crate::link::schema_lay::SchemaLay;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -358,10 +362,7 @@ enum Sent<'a> {
         principal: &'a Principal,
     },
     LaySchema {
-        sha256: &'a str,
-        version: u64,
-        origin: &'a str,
-        bytes: &'a [u8],
+        lay: &'a SchemaLay,
         principal: &'a Principal,
     },
     InstallState {
@@ -377,6 +378,12 @@ enum Sent<'a> {
     },
     InstallTables {
         sha256: &'a str,
+        bytes: &'a [u8],
+        principal: &'a Principal,
+    },
+    /// A replay's line, its frames sent after `started`.
+    Replay {
+        named: &'a replay::Named,
         bytes: &'a [u8],
         principal: &'a Principal,
     },
@@ -410,6 +417,7 @@ impl Sent<'_> {
             Sent::InstallState { .. } => Some((MOVE_VERSION, "no state install")),
             Sent::HeldTurn { .. } => Some((HOLD_VERSION, "no held turn's answer")),
             Sent::InstallTables { .. } => Some((HOLD_VERSION, "no tables' install")),
+            Sent::Replay { .. } => Some((REPLAY_VERSION, "no replay")),
         }
     }
 }
@@ -466,6 +474,21 @@ const VERB_WORDS: [&str; 13] = [
     word::BUSY,
     word::NOT_STARTED,
 ];
+
+/// **The next frame of a series, where one is left**: its number, for its
+/// `fed`. A frame that is not taken is no fault here: the root program may
+/// have answered before its input's end, and the line that says so stands to
+/// be read, and where there is none the read ends as a drop does.
+async fn send_next<'b>(
+    conn: &mut admin_service::Connection,
+    frames: &mut impl Iterator<Item = (&'b [u8], u64)>,
+) -> Option<u64> {
+    let (bytes, n) = frames.next()?;
+    if let Err(e) = conn.frame(n, bytes).await {
+        tracing::info!("frame {n} of the series was not taken ({e}); reading why");
+    }
+    Some(n)
+}
 
 impl ServiceInvoker {
     /// An invoker asking the service at `socket` for the agent `agent`.
@@ -556,7 +579,7 @@ impl ServiceInvoker {
                         .then(|| {
                             v.iter()
                                 .copied()
-                                .filter(|v| (FIRST_VERSION..VERSION).contains(v))
+                                .filter(|v| (FIRST_VERSION..VERSION).contains(v) && *v != UNSPOKEN)
                                 .max()
                         })
                         .flatten()
@@ -785,7 +808,33 @@ impl ServiceInvoker {
         // one is left and admin-con's invocation slot is freed (contract
         // section 8.12).
         let reading = READS.contains(&verb);
+        // **A replay's frames wait for its `started`** (section 8.21), then
+        // each for the `fed` before it.
+        let mut frames = match &sent {
+            Sent::Replay { bytes, .. } => bytes.chunks(replay::FRAME_BYTES),
+            _ => [].chunks(replay::FRAME_BYTES),
+        }
+        .zip(1..);
+        let mut due = None;
         let asked = match sent {
+            Sent::Replay {
+                named,
+                bytes: _,
+                principal,
+            } => {
+                let named = named.clone();
+                conn.ask(&Ask::Replay {
+                    frames: named.frames(),
+                    source: named.source,
+                    session: named.session,
+                    go_on: named.go_on,
+                    elect: named.elect,
+                    bytes: named.bytes,
+                    sha256: named.sha256,
+                    principal: principal.clone(),
+                })
+                .await
+            }
             Sent::Verb(principal) => {
                 conn.ask(&Ask::Verb {
                     verb: verb.to_owned(),
@@ -896,21 +945,15 @@ impl ServiceInvoker {
                 };
                 conn.ask_with_bytes(&ask, bytes).await
             }
-            Sent::LaySchema {
-                sha256,
-                version,
-                origin,
-                bytes,
-                principal,
-            } => {
+            Sent::LaySchema { lay, principal } => {
                 let ask = Ask::LaySchema {
-                    length: bytes.len() as u64,
-                    sha256: sha256.to_owned(),
-                    version,
-                    origin: origin.to_owned(),
+                    length: lay.bytes().len() as u64,
+                    sha256: lay.sha256().to_owned(),
+                    version: lay.version(),
+                    origin: lay.origin().to_owned(),
                     principal: principal.clone(),
                 };
-                conn.ask_with_bytes(&ask, bytes).await
+                conn.ask_with_bytes(&ask, lay.bytes()).await
             }
             Sent::InstallState {
                 sha256,
@@ -968,6 +1011,10 @@ impl ServiceInvoker {
             match line {
                 Ok(Some(ControlLine::Started { run })) if dropped.run.is_none() => {
                     dropped.run = Some(run);
+                    due = send_next(&mut conn, &mut frames).await;
+                }
+                Ok(Some(ControlLine::Fed { n })) if due == Some(n) => {
+                    due = send_next(&mut conn, &mut frames).await;
                 }
                 Ok(Some(ControlLine::Ran(ran))) => return Ok(self.ended(agent, Final::Ran(ran))),
                 Ok(Some(ControlLine::Fault(fault))) => {
@@ -1845,51 +1892,24 @@ impl ServiceInvoker {
     }
 
     /// **The agent's schema, laid** (Spec 7.5; the contract's section
-    /// 8.16): `bytes`, the schema file whose digest the server named as
-    /// `sha256`, with the server's `version` for it and its `origin`, to the
-    /// service's `lay_schema`. Checked first, before a byte is written:
-    /// bytes whose digest is not `sha256`, or a file, version or origin
-    /// outside their rules (`admin_service::check_schema`), are
-    /// `not_started` with nothing sent. Then it is a verb ask by
-    /// `lay-schema` in everything. The root program judges the file again.
+    /// 8.16) to the service's `lay_schema`, a verb ask by `lay-schema` in
+    /// everything. **It was judged where its frame arrived** and is not judged
+    /// again here: a [`SchemaLay`] cannot be had otherwise. The root program
+    /// judges the file again.
     pub async fn lay_schema(
         &self,
         agent: &str,
-        sha256: &str,
-        version: u64,
-        origin: &str,
-        bytes: &[u8],
+        lay: &SchemaLay,
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
         const VERB: &str = "lay-schema";
-        let refuse = |message: String| {
-            Err(VerbFault {
-                kind: VerbFault::NOT_STARTED.into(),
-                message,
-            })
-        };
-        let digest = admin_service::sha256_hex(bytes);
-        if digest != sha256 {
-            return refuse(format!(
-                "the schema's digest is {digest}, not the {sha256} the server named; {VERB} was not asked and did not run"
-            ));
-        }
-        if let Err(why) = admin_service::check_schema(bytes, version, origin) {
-            return refuse(format!(
-                "the schema's frame is refused: {why}; {VERB} was not asked and did not run"
-            ));
-        }
         tracing::info!(
-            "{agent}: asking the service lay_schema, {} bytes of sha256 {sha256}, version {version}, for {principal:?}",
-            bytes.len()
+            "{agent}: asking the service lay_schema, {} bytes of sha256 {}, version {}, for {principal:?}",
+            lay.bytes().len(),
+            lay.sha256(),
+            lay.version()
         );
-        let sent = Sent::LaySchema {
-            sha256,
-            version,
-            origin,
-            bytes,
-            principal,
-        };
+        let sent = Sent::LaySchema { lay, principal };
         match self.ask_verb(agent, VERB, sent).await {
             Ok(done) => done,
             Err(dropped) => self.after_drop(agent, VERB, dropped).await,
@@ -2103,6 +2123,49 @@ impl ServiceInvoker {
         );
         let sent = Sent::InstallTables {
             sha256,
+            bytes,
+            principal,
+        };
+        match self.ask_verb(agent, VERB, sent).await {
+            Ok(done) => done,
+            Err(dropped) => self.after_drop(agent, VERB, dropped).await,
+        }
+    }
+
+    /// **A finished run replayed** (`weaver-link-Spec` section 5; the
+    /// contract's section 8.21): the service's `replay`, a verb ask by the
+    /// line of that name, its stream sent in the contract's frames. admin-con
+    /// judges the stream's digest as its parts come, and the root program
+    /// judges it again.
+    pub async fn replay(
+        &self,
+        agent: &str,
+        named: &replay::Named,
+        bytes: &[u8],
+        principal: &Principal,
+    ) -> Result<VerbOutcome, VerbFault> {
+        const VERB: &str = "replay";
+        let wrong = named.judge().err().or_else(|| {
+            (bytes.len() as u64 != named.bytes)
+                .then(|| "the stream is not of the length its ask names".to_owned())
+        });
+        if let Some(why) = wrong {
+            return Err(VerbFault {
+                kind: VerbFault::NOT_STARTED.into(),
+                message: format!("{why}; {VERB} was not asked and did not run"),
+            });
+        }
+        // **The log names the source, the cut, the size and the digest**, and
+        // nothing of what was said.
+        tracing::info!(
+            "{agent}: asking the service {VERB} of run {:?} through turn {}, {} bytes of sha256 {}, for {principal:?}",
+            named.source.run,
+            named.source.through,
+            named.bytes,
+            named.sha256
+        );
+        let sent = Sent::Replay {
+            named,
             bytes,
             principal,
         };
@@ -2332,13 +2395,10 @@ impl Invoker for ServiceInvoker {
     async fn lay_schema(
         &self,
         agent: &str,
-        sha256: &str,
-        version: u64,
-        origin: &str,
-        bytes: &[u8],
+        lay: &SchemaLay,
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
-        ServiceInvoker::lay_schema(self, agent, sha256, version, origin, bytes, principal).await
+        ServiceInvoker::lay_schema(self, agent, lay, principal).await
     }
 
     async fn install_state(
@@ -2355,6 +2415,22 @@ impl Invoker for ServiceInvoker {
     /// 9** (the contract's sections 8.17 and 8.18), read as `move` is.
     fn speaks_hold(&self) -> bool {
         self.version().is_some_and(|v| v >= HOLD_VERSION)
+    }
+
+    /// **`replay` is stated where the grants' connection opened at version
+    /// 13** (`weaver-link-Spec` section 5.1), read as `move` is.
+    fn speaks_replay(&self) -> bool {
+        self.version().is_some_and(|v| v >= REPLAY_VERSION)
+    }
+
+    async fn replay(
+        &self,
+        agent: &str,
+        named: &replay::Named,
+        bytes: &[u8],
+        principal: &Principal,
+    ) -> Result<VerbOutcome, VerbFault> {
+        ServiceInvoker::replay(self, agent, named, bytes, principal).await
     }
 
     /// **`conversation` is stated beside `hold`** (the contract's section
@@ -2520,8 +2596,8 @@ impl Invoker for ServiceInvoker {
 
     /// **The ceiling is exactly what the service's grants answer names**,
     /// among the eight verbs (Spec 7.2, 8): a refusal or a line of another
-    /// shape is an error naming why, so the hello declares the empty
-    /// ceiling with its entry. The caller bounds the whole ask.
+    /// shape is an error naming why, so no hello is said and the ask is
+    /// made again. The caller bounds the whole ask.
     async fn grants(&self) -> anyhow::Result<Vec<String>> {
         let mut conn = match self.control().await? {
             Opened::Open(conn) => conn,

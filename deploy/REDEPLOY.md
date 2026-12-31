@@ -404,6 +404,20 @@ spelled one way and not `/`, and is over no system tree, the admin base or the a
 directory (below); it need not stand yet. Leaving the option out writes no key,
 and each new agent's root names `/mnt/weaver/models`.
 
+**An agent's sudo rule is written once, by `create-agent.sh`, and no update writes it
+anew.** So an agent made before a verb came has no grant for it, and the service refuses
+an ask of that verb `not_granted`. The operator adds the verb by hand, for `replay`:
+
+```bash
+sudo visudo -f /etc/sudoers.d/weaver-<name>
+#   at the end of the line that begins with weaver-admin, add
+#   , /opt/weaver/bin/weaver-admin replay <name>
+sudo -n -l -U weaver-admin | grep -c 'weaver-admin replay <name>'    # 1
+```
+
+`visudo` checks the file before it replaces it. An agent that is taken down and made
+again needs none of this.
+
 **An agent made before the models root was configurable** has no `models-root` key and now
 reads `/mnt/weaver/models`, where its `check-model` read the fixed mount
 `/mnt/weaver/model` before. An agent whose artifact lies under `<prefix>/models` is
@@ -895,7 +909,26 @@ thing the next box will hit first.
 
 `deploy/selinux-record.py` says whether each program runs in its own SELinux domain and
 what those domains would refuse (`weaver-admin-Spec` section 12.7). No install lays it.
-Copy it and `deploy/selinux.sh` into one folder on the machine, and run it there as root:
+Copy it and `deploy/selinux.sh` into one folder on the machine.
+
+**First set auditd so that it survives a full disk.** Fedora's own setting suspends it
+for good. In `/etc/audit/auditd.conf`, with the spaces, since auditd does not start on a
+line without them:
+
+```text
+admin_space_left_action = rotate
+disk_full_action = rotate
+```
+
+auditd reads the file at its start or when it is told to. Tell it, and see that it took the
+file, which is a `DAEMON_CONFIG` record of this moment that ends in `res=success`:
+
+```bash
+sudo auditctl --signal reload
+sudo ausearch --input-logs -m DAEMON_CONFIG -ts recent
+```
+
+Then run the script there as root:
 
 ```bash
 sudo python3 -I selinux-record.py check <agent>    # with the agent loaded
@@ -908,15 +941,6 @@ sudo python3 -I selinux-record.py stop <new folder>
 off until `stop`, and a reboot does not turn them on again. After a reboot run `stop` all
 the same. A list that says `NOT WHOLE` is not used: the trial runs again. Nobody runs
 `semodule -B` meanwhile, which turns those rules on unseen.
-
-**First set auditd so that it survives a full disk.** Fedora's own setting suspends it
-for good. In `/etc/audit/auditd.conf`, with the spaces, since auditd does not start on a
-line without them:
-
-```text
-admin_space_left_action = rotate
-disk_full_action = rotate
-```
 
 ## 6. The hypervisor, where it differs
 

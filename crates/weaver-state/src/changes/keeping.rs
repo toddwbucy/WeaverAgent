@@ -44,8 +44,10 @@ pub struct Keeping<'a> {
     /// Files that stand and are not written: each goes once a save point is
     /// proved.
     older: Vec<String>,
-    /// This run's file. **It is begun at the first change**, so a run that
-    /// changes nothing leaves none.
+    /// This run's file. **It is begun before the member answers its load**, so
+    /// that no question waits on its making, and [`Keeping::leave`] removes
+    /// one that holds no finished turn. After a save point it is begun at the
+    /// next change.
     writer: Option<(String, ChangesWriter)>,
     /// Whether this run's file holds the end of a turn.
     turn_ended: bool,
@@ -123,11 +125,18 @@ impl<'a> Keeping<'a> {
             }
         }
         keeping.older = numbers.into_iter().map(self::name).collect();
+        // **Here and not at the first change**: the load's answer is waited
+        // for long enough for a slow drive's syncs, and the questions after
+        // the first change are not.
+        if wanted.keep && keeping.writer.is_none() {
+            keeping.begin();
+        }
         Ok(keeping)
     }
 
     /// One change landed in memory: it joins the queue. Nothing here waits
-    /// for the drive but the first change's file being made.
+    /// for the drive but the first change after a save point, whose file is
+    /// made here.
     ///
     /// **Answers `false` where more landed since a save point was taken than
     /// may be held for it**: its acknowledgement never came, so the save point
@@ -153,14 +162,7 @@ impl<'a> Keeping<'a> {
             return;
         }
         if self.writer.is_none() {
-            let name = name(self.number + 1);
-            match ChangesWriter::begin(self.room, &name, self.follows) {
-                Ok(writer) => {
-                    self.number += 1;
-                    self.writer = Some((name, writer));
-                }
-                Err(fault) => return self.stop(fault.to_string()),
-            }
+            self.begin();
         }
         let Some((_, writer)) = &self.writer else {
             return;
@@ -170,6 +172,19 @@ impl<'a> Keeping<'a> {
             self.stop(why.unwrap_or_else(|| "the writer stopped".into()));
         } else {
             self.turn_ended |= ends_a_turn;
+        }
+    }
+
+    /// Make this run's next file. One that cannot be made stops the writing
+    /// and says so, and the run goes on.
+    fn begin(&mut self) {
+        let name = name(self.number + 1);
+        match ChangesWriter::begin(self.room, &name, self.follows) {
+            Ok(writer) => {
+                self.number += 1;
+                self.writer = Some((name, writer));
+            }
+            Err(fault) => self.stop(fault.to_string()),
         }
     }
 

@@ -732,11 +732,12 @@ pub fn child() -> bool {
         .division
         .clone()
         .expect("a GGUF residency carries its division");
-    let template_sha256 = resident
-        .header
-        .chat_template
-        .as_ref()
-        .map(|t| format!("{:x}", sha2::Sha256::digest(t.as_bytes())));
+    let template_sha256 = match resident.header.chat_templates.reading() {
+        weaver_spu::family::TemplateReading::One(text) => {
+            Some(weaver_spu::family::template_digest(text))
+        }
+        _ => None,
+    };
     assert_eq!(
         identity.is_some(),
         adapted,

@@ -12,7 +12,8 @@
 //! relaying every event with its position, replaying from the acknowledged
 //! position at every opening of the door and marking every discontinuity.
 //! It declares its ceiling in the hello, exactly what
-//! its invoker's `grants` answers; and it answers verb asks through that
+//! its invoker's `grants` answers, and says no hello until it has that
+//! answer; and it answers verb asks through that
 //! invoker, one at a time, each answer placed in the stream at its
 //! invocation.
 //!
@@ -44,6 +45,9 @@ use crate::link::frames::{
 };
 pub use crate::link::frames::{TRACE_FULL_BOUND, VERB_QUEUE};
 use crate::link::relay::{self, Dial, Read};
+use crate::link::replay;
+use crate::link::replay_parts::{Collecting, Held, Taken};
+use crate::link::schema_lay::SchemaLay;
 use crate::link::service_invoker;
 use crate::traceview::{TraceEvent, parse_line};
 use futures::StreamExt;
@@ -51,6 +55,7 @@ use serde::Deserialize;
 use std::collections::{BTreeSet, VecDeque};
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -400,16 +405,12 @@ pub trait Invoker: Send + Sync + 'static {
         false
     }
     /// **Lay the agent's schema** (Spec 7.5; the contract's section 8.16),
-    /// a verb ask by `lay-schema` in everything, its frame already checked
-    /// by admin-con against `sha256`, the file's grammar and the members'
-    /// rules. An invoker that carries no lay answers `not_started`.
+    /// a verb ask by `lay-schema` in everything, its schema already judged
+    /// against its digest, the file's grammar and the members' rules. An invoker that carries no lay answers `not_started`.
     fn lay_schema(
         &self,
         _agent: &str,
-        _sha256: &str,
-        _version: u64,
-        _origin: &str,
-        _bytes: &[u8],
+        _lay: &SchemaLay,
         _principal: &Principal,
     ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
         std::future::ready(Err(VerbFault {
@@ -474,6 +475,28 @@ pub trait Invoker: Send + Sync + 'static {
         std::future::ready(Err(VerbFault {
             kind: VerbFault::NOT_STARTED.into(),
             message: "this invoker carries no tables' install; install-tables did not run".into(),
+        }))
+    }
+    /// **Whether the hello states `replay`** (`weaver-link-Spec` section 5.1):
+    /// read after [`Invoker::grants`], true only where the service the grants
+    /// were read from speaks the operator contract's version 13 and the
+    /// invoker carries a replay. One that says no is never sent the frames.
+    fn speaks_replay(&self) -> bool {
+        false
+    }
+    /// **Replay a finished run** (the contract's section 8.21), a verb ask by
+    /// `replay` in everything, its stream whole and judged by admin-con. An
+    /// invoker that carries no replay answers `not_started`.
+    fn replay(
+        &self,
+        _agent: &str,
+        _named: &replay::Named,
+        _bytes: &[u8],
+        _principal: &Principal,
+    ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
+        std::future::ready(Err(VerbFault {
+            kind: VerbFault::NOT_STARTED.into(),
+            message: "this invoker carries no replay; replay did not run".into(),
         }))
     }
     /// **Whether the hello states `conversation`** (Spec 7.12): read after
@@ -689,6 +712,10 @@ pub struct AdminConConfig {
     /// member: settable in code so a test can reach it.
     #[serde(skip)]
     pub transfer_pace: crate::link::setup_pull::Pace,
+    /// How long a replay's parts are waited for (`weaver-link-Spec` section
+    /// 5.4). Not a config member: settable in code so a test can reach it.
+    #[serde(skip)]
+    pub replay_waits: replay::Waits,
 }
 
 fn default_backfill() -> u64 {
@@ -2036,6 +2063,9 @@ pub async fn run<I: Invoker>(
         Some(entries.clone()),
     );
     let hello_entries = entries.clone();
+    // Whether the last `grants` ask failed, so that one stretch of failures
+    // is one entry, however many attempts it holds.
+    let grants_failing = Arc::new(AtomicBool::new(false));
     let transfers = Arc::new(crate::link::transfer_box::TransferSlot::paced(
         cfg.models_dir.clone(),
         cfg.transfer_pace,
@@ -2054,6 +2084,7 @@ pub async fn run<I: Invoker>(
         stop_grace: cfg.stop_grace,
         slot: slot.clone(),
         transfers: transfers.clone(),
+        replay_waits: cfg.replay_waits,
     };
     let grants_bound = cfg.grants_bound;
     let socket = reach;
@@ -2076,63 +2107,56 @@ pub async fn run<I: Invoker>(
             let invoker = hello_invoker.clone();
             let socket = socket.clone();
             let entries = hello_entries.clone();
+            let failing = grants_failing.clone();
             // **The transfer is offered where the models place stands as
             // admin-con's own** (Spec 8.3), read at each hello, so a place
             // the kit hands over later is offered at the next.
             let offered = hello_transfers.at_hello(link);
             async move {
-                // **The ceiling is exactly what `grants` answers** (Spec 8);
-                // an ask that fails declares nothing rather than guessing.
-                // **The ask is bounded**, by the hello's own bound: an
-                // invoker that never answers declares the empty ceiling and
-                // the hello goes on, so a hung `grants` cannot hold the
-                // link down.
-                let mut loops = false;
-                let mut gates = false;
-                let mut prompts = false;
-                let mut checks = false;
-                let mut seeds = false;
-                let mut moves = false;
-                let mut holds = false;
-                let mut conversations = false;
-                let mut named = false;
-                let mut feed = false;
-                let ceiling: BTreeSet<String> =
-                    match tokio::time::timeout(grants_bound, invoker.grants()).await {
-                        Ok(Ok(verbs)) => {
-                            loops = invoker.speaks_loop();
-                            gates = invoker.speaks_gate();
-                            prompts = invoker.speaks_prompt();
-                            checks = invoker.speaks_check();
-                            seeds = invoker.speaks_seed();
-                            moves = invoker.speaks_move();
-                            holds = invoker.speaks_hold();
-                            conversations = invoker.speaks_conversation();
-                            named = invoker.speaks_named();
-                            feed = invoker.speaks_feed();
-                            verbs.into_iter().collect()
-                        }
-                        Ok(Err(e)) => {
-                            tracing::warn!(
-                                "the grants ask failed ({e:#}); declaring an empty ceiling"
-                            );
+                // **The ceiling is exactly what `grants` answers** (Spec 8),
+                // and an empty list is an answer. **An ask that fails is
+                // not one**: a hello sent without it would declare that
+                // nothing is granted, and the server would hold that for
+                // the whole connection, with the agent not to be loaded and
+                // nothing to say why. So the attempt fails, and
+                // `client::run` tries again on its backoff. **The ask is
+                // bounded**, by the hello's own bound: a `grants` that
+                // hangs holds the link down on purpose, and the bound ends
+                // that ask so that the next can be made.
+                let answered = match tokio::time::timeout(grants_bound, invoker.grants()).await {
+                    Ok(Ok(verbs)) => Ok(verbs),
+                    Ok(Err(e)) => Err(format!("the grants ask failed ({e:#})")),
+                    Err(_) => Err(format!("the grants ask passed its {grants_bound:?} bound")),
+                };
+                let ceiling: BTreeSet<String> = match answered {
+                    Ok(verbs) => {
+                        failing.store(false, Ordering::Relaxed);
+                        verbs.into_iter().collect()
+                    }
+                    Err(why) => {
+                        // The entry reaches the server once the link is up.
+                        if !failing.swap(true, Ordering::Relaxed) {
                             entries.failure(
                                 "ceiling_not_read",
-                                format!("the grants ask failed ({e:#}); the hello declares an empty ceiling"),
+                                format!("{why}; no hello is said until the ask is answered"),
                             );
-                            BTreeSet::new()
                         }
-                        Err(_) => {
-                            tracing::warn!(
-                                "the grants ask passed its {grants_bound:?} bound; declaring an empty ceiling"
-                            );
-                            entries.failure(
-                                "ceiling_not_read",
-                                format!("the grants ask passed its {grants_bound:?} bound; the hello declares an empty ceiling"),
-                            );
-                            BTreeSet::new()
-                        }
-                    };
+                        return Err(why);
+                    }
+                };
+                let speaks = Speaks {
+                    loops: invoker.speaks_loop(),
+                    gates: invoker.speaks_gate(),
+                    prompts: invoker.speaks_prompt(),
+                    checks: invoker.speaks_check(),
+                    seeds: invoker.speaks_seed(),
+                    moves: invoker.speaks_move(),
+                    holds: invoker.speaks_hold(),
+                    conversations: invoker.speaks_conversation(),
+                    named: invoker.speaks_named(),
+                    replays: invoker.speaks_replay(),
+                    feed: invoker.speaks_feed(),
+                };
                 // **The hello reports the door, and an open door's boundary**
                 // (Spec 7.2): an opening taken now, before any verb of this
                 // connection, its boundary measured at the header's length
@@ -2145,7 +2169,7 @@ pub async fn run<I: Invoker>(
                 // the feed's connection opens only once the server has named
                 // the instance and the next number, which it does after the
                 // hello's answer, and no relay is measured.
-                let opened = if feed {
+                let opened = if speaks.feed {
                     None
                 } else {
                     match measure(&socket, &from, backfill, boundary_bound).await {
@@ -2159,8 +2183,8 @@ pub async fn run<I: Invoker>(
                 let tail = opened.as_ref().map(|o| o.boundary.clone());
                 shared.prepared = Some(Prepared {
                     ceiling: ceiling.clone(),
-                    moves,
-                    feed,
+                    moves: speaks.moves,
+                    feed: speaks.feed,
                     opened,
                     measured: tokio::time::Instant::now(),
                 });
@@ -2180,21 +2204,7 @@ pub async fn run<I: Invoker>(
                     // 6, `move` where it speaks 8 and `hold` where it speaks
                     // 9; **`transfer` only where the models place stands**
                     // (Spec 8.3).
-                    capabilities: Some(capabilities(
-                        Speaks {
-                            loops,
-                            gates,
-                            prompts,
-                            checks,
-                            seeds,
-                            moves,
-                            holds,
-                            conversations,
-                            named,
-                            feed,
-                        },
-                        offered.is_ok(),
-                    )),
+                    capabilities: Some(capabilities(speaks, offered.is_ok())),
                     no_transfer: offered.err().map(str::to_owned),
                     uid: None,
                 })
@@ -2267,6 +2277,7 @@ struct ServeOptions {
     slot: Arc<Slot>,
     /// **The one transfer** (Spec 8.3).
     transfers: Arc<crate::link::transfer_box::TransferSlot>,
+    replay_waits: replay::Waits,
 }
 
 /// **admin-con's invocation slot, one per process** (Spec 7.2): held from
@@ -2280,6 +2291,9 @@ pub(super) struct Slot {
     permit: Arc<tokio::sync::Semaphore>,
     /// The verb that holds the slot, for the stop's log.
     running: std::sync::Mutex<Option<String>>,
+    /// **The one replay admin-con holds**, collected, waiting or running
+    /// (`weaver-link-Spec` section 5.4), across connections as the slot is.
+    replay: Arc<tokio::sync::Semaphore>,
 }
 
 impl Slot {
@@ -2287,6 +2301,7 @@ impl Slot {
         Self {
             permit: Arc::new(tokio::sync::Semaphore::new(1)),
             running: std::sync::Mutex::new(None),
+            replay: Arc::new(tokio::sync::Semaphore::new(1)),
         }
     }
 
@@ -2365,14 +2380,8 @@ enum AskKind {
         sha256: String,
         bytes: Vec<u8>,
     },
-    /// The agent's schema laid: the file's digest, the server's version for
-    /// it, its origin and the bytes, checked when the frame came.
-    LaySchema {
-        sha256: String,
-        version: u64,
-        origin: String,
-        bytes: Vec<u8>,
-    },
+    /// The agent's schema laid, judged when the frame came.
+    LaySchema(SchemaLay),
     /// The agent's state installed: as a seed's, checked when it came.
     InstallState {
         sha256: String,
@@ -2391,6 +2400,9 @@ enum AskKind {
         sha256: String,
         bytes: Vec<u8>,
     },
+    /// A finished run replayed: its ask and its whole stream, judged as the
+    /// parts came.
+    Replay(Held),
 }
 
 /// **The bound on an ask** (Spec 7.2): the model's check has its own, one
@@ -2428,6 +2440,8 @@ const INSTALL_TABLES: &str = "install-tables";
 const REMOVE_LOOP: &str = "remove-loop";
 /// The line of a `set_conversation`, which answers in a `verb` frame.
 const SET_CONVERSATION: &str = "set-conversation";
+/// The line of a `replay`, which answers in a `verb` frame.
+const REPLAY: &str = "replay";
 /// The line of a `read_prompt`, which answers in a `prompt` frame of its own.
 const READ_PROMPT: &str = "read-prompt";
 /// The line of the save points, asked in a `verb` frame and sent to the
@@ -2465,17 +2479,42 @@ struct Asks {
     /// the ceiling must carry beside `seed`: `install-state` where the hello
     /// stated `move`, `seed` where not (the contract's section 8.16).
     prompt_line: &'static str,
+    /// **A replay's stream as its parts come** (`weaver-link-Spec` section
+    /// 5.3), this connection's alone, so it goes with it.
+    collecting: Option<Collecting>,
+    /// The permit of the one replay, and how long its parts are waited for.
+    replay_one: Arc<tokio::sync::Semaphore>,
+    replay_waits: replay::Waits,
 }
 
 impl Asks {
-    fn new(moves: bool) -> Self {
+    fn new(moves: bool, replay_one: Arc<tokio::sync::Semaphore>, waits: replay::Waits) -> Self {
         Self {
             waiting: VecDeque::new(),
             landed: Vec::new(),
             feed: Vec::new(),
             trace_full: None,
             prompt_line: if moves { INSTALL_STATE } else { SEED },
+            collecting: None,
+            replay_one,
+            replay_waits: waits,
         }
+    }
+
+    /// When the wait for a replay's next part ends, where one is collected.
+    fn replay_by(&self) -> Option<tokio::time::Instant> {
+        self.collecting.as_ref().map(Collecting::by)
+    }
+
+    /// **The bound on ordinary asks waiting is met**: a `show` the server
+    /// asked is not counted, since it is what completes an admission or an
+    /// opening and the server asks at most one for each.
+    fn full(&self) -> bool {
+        self.waiting
+            .iter()
+            .filter(|ask| !ask.served_during_the_replay())
+            .count()
+            >= VERB_QUEUE
     }
 
     /// The next ask to serve: during the replay a `show` the server asked,
@@ -2608,7 +2647,7 @@ async fn take_opening(
     let measured = loop {
         tokio::select! {
             measured = &mut read => break measured,
-            incoming = conn.recv() => {
+            incoming = hear(conn, queue.replay_by()) => {
                 if let Some(end) = handle(incoming, conn, queue, ceiling, &opts.agent, &opts.transfers).await {
                     return Err(end);
                 }
@@ -2643,7 +2682,7 @@ async fn take_opening(
         loop {
             tokio::select! {
                 verified = &mut check => break verified,
-                incoming = conn.recv() => {
+                incoming = hear(conn, queue.replay_by()) => {
                     if let Some(end) = handle(incoming, conn, queue, ceiling, &opts.agent, &opts.transfers).await {
                         return Err(end);
                     }
@@ -2753,7 +2792,7 @@ async fn relay<I: Invoker>(
         }
         None => door.close(false),
     }
-    let mut queue = Asks::new(moves);
+    let mut queue = Asks::new(moves, opts.slot.replay.clone(), opts.replay_waits);
     // **`trace_full` goes beside the slot** (Spec 7.11), on a connection
     // whose hello stated `feed`.
     let _trace_full = match (feeds, conn.sender()) {
@@ -2994,13 +3033,8 @@ async fn relay<I: Invoker>(
                                 .seed_state(&agent, &sha256, &bytes, &principal)
                                 .await
                                 .map(Done::Verb),
-                            AskKind::LaySchema {
-                                sha256,
-                                version,
-                                origin,
-                                bytes,
-                            } => invoker
-                                .lay_schema(&agent, &sha256, version, &origin, &bytes, &principal)
+                            AskKind::LaySchema(lay) => invoker
+                                .lay_schema(&agent, &lay, &principal)
                                 .await
                                 .map(Done::Verb),
                             AskKind::InstallState { sha256, bytes } => invoker
@@ -3013,6 +3047,12 @@ async fn relay<I: Invoker>(
                                 .map(Done::Verb),
                             AskKind::InstallTables { sha256, bytes } => invoker
                                 .install_tables(&agent, &sha256, &bytes, &principal)
+                                .await
+                                .map(Done::Verb),
+                            // The one replay's permit goes with `held`, once
+                            // its run has ended.
+                            AskKind::Replay(held) => invoker
+                                .replay(&agent, &held.named, &held.bytes, &principal)
                                 .await
                                 .map(Done::Verb),
                         };
@@ -3069,7 +3109,7 @@ async fn relay<I: Invoker>(
                         return Ended::Lost(why);
                     }
                 }
-                incoming = conn.recv() => {
+                incoming = hear(conn, queue.replay_by()) => {
                     if let Some(end) = handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await {
                         return end;
                     }
@@ -3105,7 +3145,15 @@ async fn relay<I: Invoker>(
                                         return;
                                     }
                                 }
-                                incoming = conn.recv() => {
+                                incoming = hear(conn, queue.replay_by()) => {
+                                    let incoming = match incoming {
+                                        Some(incoming) => match begin_nothing(incoming, conn).await {
+                                            Some(incoming) => Some(incoming),
+                                            None => continue,
+                                        },
+                                        // A replay's next part is late, for `handle` to say.
+                                        None => None,
+                                    };
                                     if handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers)
                                         .await
                                         .is_some()
@@ -3179,7 +3227,7 @@ async fn relay<I: Invoker>(
                             }
                         }
                     }
-                    incoming = conn.recv() => {
+                    incoming = hear(conn, queue.replay_by()) => {
                         if let Some(end) = handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await {
                             return end;
                         }
@@ -3213,7 +3261,7 @@ async fn relay<I: Invoker>(
             // the connection and the stop still heard.
             tokio::select! {
                 step = door.read() => outbox.extend(step_outs(step)),
-                incoming = conn.recv() => {
+                incoming = hear(conn, queue.replay_by()) => {
                     if let Some(end) = handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await {
                         return end;
                     }
@@ -3302,7 +3350,7 @@ async fn relay<I: Invoker>(
                     Err(end) => return end,
                 }
             }
-            incoming = conn.recv() => {
+            incoming = hear(conn, queue.replay_by()) => {
                 if let Some(end) = handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await {
                     return end;
                 }
@@ -3500,6 +3548,11 @@ fn answer(id: u64, verb: &str, invocation: Invocation, bound: Duration) -> FromC
 /// asked again, which a verb lost with the link, whose outcome is unknown,
 /// cannot be (Spec 7.2). The whole stop stays under `serve`'s one grace.
 async fn decline_waiting(conn: &Connection, queue: &mut Asks) {
+    if let Some(collecting) = queue.collecting.take()
+        && conn.send(not_started(collecting.id, REPLAY)).await.is_err()
+    {
+        return;
+    }
     for ask in queue.waiting.drain(..) {
         if conn.send(not_started(ask.id, &ask.verb)).await.is_err() {
             return;
@@ -3511,6 +3564,35 @@ async fn decline_waiting(conn: &Connection, queue: &mut Asks) {
 /// answered as the waiting ones are.
 async fn decline(conn: &Connection, ask: &Ask) {
     let _ = conn.send(not_started(ask.id, &ask.verb)).await;
+}
+
+/// **An ask that would begin at once, met by a stop** that waits for a verb:
+/// a `trace_full` goes to its worker and a transfer to its task without a
+/// place in the queue, so neither is among those that [`decline_waiting`]
+/// answers. Each is answered here and not begun. Every other frame is given
+/// back, for [`handle`] to take.
+async fn begin_nothing(incoming: Incoming, conn: &Connection) -> Option<Incoming> {
+    let answer = match incoming {
+        Incoming::Frame(ToClient::TraceFull { id, .. }) => FromClient::TraceFull {
+            id,
+            answer: None,
+            refused: None,
+            error: Some(VerbFault {
+                kind: VerbFault::NOT_STARTED.into(),
+                message: "admin-con is stopping; trace_full was not asked".to_owned(),
+            }),
+        },
+        Incoming::Frame(ToClient::Transfer { transfer, .. }) => FromClient::TransferDone {
+            transfer,
+            outcome: "failed".to_owned(),
+            reason: Some("admin-con is stopping; the transfer was not begun".to_owned()),
+            files: Vec::new(),
+        },
+        other => return Some(other),
+    };
+    // A connection that is gone is the next read's to say.
+    let _ = conn.send(answer).await;
+    None
 }
 
 /// The `not_started` frame for an ask never invoked.
@@ -3671,7 +3753,7 @@ async fn take_incoming(
     loop {
         let incoming = tokio::select! {
             biased;
-            incoming = conn.recv() => incoming,
+            incoming = hear(conn, queue.replay_by()) => incoming,
             _ = std::future::ready(()) => return None,
         };
         if let Some(end) = handle(incoming, conn, queue, ceiling, agent, transfers).await {
@@ -3711,14 +3793,7 @@ async fn admit(
                 }
             ),
         })
-    } else if !(verb == "show" && principal == Principal::Server)
-        && queue
-            .waiting
-            .iter()
-            .filter(|ask| !ask.served_during_the_replay())
-            .count()
-            >= VERB_QUEUE
-    {
+    } else if !(verb == "show" && principal == Principal::Server) && queue.full() {
         // **The bound is on ordinary asks**: a `show` the server asked is
         // never answered `busy`, since it is what completes an admission or
         // an opening and the server asks at most one for each, so the
@@ -3748,12 +3823,6 @@ async fn admit(
     }
 }
 
-/// **The capabilities admin-con's hello states** (Spec 8): `close_show`
-/// always, `transfer` where the models place stands (Spec 8.3), `loop`
-/// where its service speaks the operator contract's version 2 or later,
-/// `gate` where it speaks version 3, `prompt` where it speaks version 4,
-/// `check` where it speaks version 5, `seed` where it speaks version 6 and
-/// `move` where it speaks version 8 (Spec 7.4, 7.5).
 /// **What the service the grants came from speaks**, read just after them,
 /// each a capability word of the hello.
 struct Speaks {
@@ -3767,8 +3836,13 @@ struct Speaks {
     conversations: bool,
     named: bool,
     feed: bool,
+    replays: bool,
 }
 
+/// **The capabilities admin-con's hello states** (Spec 8): `close_show`
+/// always, `transfer` where the models place stands (Spec 8.3), and a word for
+/// each thing [`Speaks`] holds, where the service speaks the version that
+/// brought it (Spec 7.4, 7.5; `weaver-link-Spec` section 5.1 for `replay`).
 fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     let Speaks {
         loops,
@@ -3781,6 +3855,7 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
         conversations,
         named,
         feed,
+        replays,
     } = speaks;
     let mut names = vec![capability::CLOSE_SHOW.to_owned()];
     if transfer {
@@ -3816,18 +3891,144 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     if feed {
         names.push(capability::FEED.to_owned());
     }
+    if replays {
+        names.push(capability::REPLAY.to_owned());
+        names.push(capability::PLAY_ON.to_owned());
+    }
     names
 }
 
-/// One frame from the server.
+/// **The connection read, and a replay's next part waited for**: `None` where
+/// that wait ends. What has come is taken first, so a part that waited unread
+/// behind admin-con's own work is not late.
+async fn hear(conn: &mut Connection, by: Option<tokio::time::Instant>) -> Option<Incoming> {
+    tokio::select! {
+        biased;
+        incoming = conn.recv() => Some(incoming),
+        () = async {
+            match by {
+                Some(by) => tokio::time::sleep_until(by).await,
+                None => std::future::pending().await,
+            }
+        } => None,
+    }
+}
+
+/// A `replay` answered and not run, in its `verb` frame.
+async fn no_replay(
+    conn: &Connection,
+    agent: &str,
+    id: u64,
+    kind: &str,
+    why: String,
+) -> Option<Ended> {
+    tracing::warn!("{agent}: replay {id} answered {kind} and not run: {why}");
+    let fault = VerbFault {
+        kind: kind.into(),
+        message: format!("{why}; replay did not run"),
+    };
+    conn.send(fault_frame(id, REPLAY, fault))
+        .await
+        .err()
+        .map(Ended::Lost)
+}
+
+/// **A replay's ask judged before any part** (`weaver-link-Spec` section 5.3,
+/// step 2): the ceiling, each member, and that admin-con holds no other. It
+/// answers `replay_held` with 0, or the `verb` frame.
+async fn begin_replay(
+    conn: &Connection,
+    queue: &mut Asks,
+    ceiling: &BTreeSet<String>,
+    agent: &str,
+    id: u64,
+    principal: Principal,
+    named: replay::Named,
+) -> Option<Ended> {
+    if !ceiling.contains(REPLAY) {
+        let why = "replay is outside the ceiling admin-con declared".to_owned();
+        return no_replay(conn, agent, id, VerbFault::OUTSIDE_CEILING, why).await;
+    }
+    if let Err(why) = named.judge() {
+        let why = format!("the replay frame was malformed: {why}");
+        return no_replay(conn, agent, id, VerbFault::NOT_STARTED, why).await;
+    }
+    let Ok(one) = queue.replay_one.clone().try_acquire_owned() else {
+        let why = "admin-con holds another replay, collected, waiting or running".to_owned();
+        return no_replay(conn, agent, id, VerbFault::BUSY, why).await;
+    };
+    tracing::info!(
+        "{agent}: replay {id} of run {:?} through turn {} asked: {} bytes of sha256 {}",
+        named.source.run,
+        named.source.through,
+        named.bytes,
+        named.sha256
+    );
+    queue.collecting = Some(Collecting::begin(
+        id,
+        principal,
+        named,
+        queue.replay_waits,
+        one,
+    ));
+    conn.send(FromClient::ReplayHeld { id, n: 0 })
+        .await
+        .err()
+        .map(Ended::Lost)
+}
+
+/// **A replay's part** (section 5.3, steps 3 and 4). One of no ask that is
+/// collected is dropped with no answer: it was on its way when its ask was
+/// refused, or is past the last. With the last the ask waits its turn as
+/// every verb ask does.
+async fn take_part(
+    conn: &Connection,
+    queue: &mut Asks,
+    agent: &str,
+    id: u64,
+    n: u64,
+    bytes: &WireBytes,
+) -> Option<Ended> {
+    let collecting = queue.collecting.take_if(|c| c.id == id)?;
+    let held = match collecting.take(n, bytes) {
+        Err(why) => return no_replay(conn, agent, id, VerbFault::NOT_STARTED, why).await,
+        Ok(Taken::More(collecting, held)) => {
+            queue.collecting = Some(collecting);
+            held
+        }
+        Ok(Taken::Whole(_)) if queue.full() => {
+            let why = format!("admin-con holds {VERB_QUEUE} asks waiting, its bound");
+            return no_replay(conn, agent, id, VerbFault::BUSY, why).await;
+        }
+        Ok(Taken::Whole(whole)) => {
+            queue.waiting.push_back(Ask {
+                id: whole.id,
+                verb: REPLAY.to_owned(),
+                principal: whole.principal,
+                kind: AskKind::Replay(whole.replay),
+            });
+            whole.parts
+        }
+    };
+    conn.send(FromClient::ReplayHeld { id, n: held })
+        .await
+        .err()
+        .map(Ended::Lost)
+}
+
+/// One frame from the server, or the end of the wait for a replay's part.
 async fn handle(
-    incoming: Incoming,
+    incoming: Option<Incoming>,
     conn: &Connection,
     queue: &mut Asks,
     ceiling: &BTreeSet<String>,
     agent: &str,
     transfers: &crate::link::transfer_box::TransferSlot,
 ) -> Option<Ended> {
+    let Some(incoming) = incoming else {
+        let late = queue.collecting.take()?;
+        return no_replay(conn, agent, late.id, VerbFault::NOT_STARTED, late.late()).await;
+    };
     match incoming {
         // **A transfer asked** (Spec 8.3): run beside the relay, in a task
         // of its own, its frames on this connection's write path.
@@ -3894,6 +4095,29 @@ async fn handle(
                 None => None,
             }
         }
+        Incoming::Frame(ToClient::Replay {
+            id,
+            principal,
+            source,
+            session,
+            go_on,
+            elect,
+            bytes,
+            sha256,
+        }) => {
+            let named = replay::Named {
+                source,
+                session,
+                go_on,
+                elect,
+                bytes,
+                sha256,
+            };
+            begin_replay(conn, queue, ceiling, agent, id, principal, named).await
+        }
+        Incoming::Frame(ToClient::ReplayPart { id, n, bytes }) => {
+            take_part(conn, queue, agent, id, n, &bytes).await
+        }
         Incoming::Frame(ToClient::Landed { id }) => {
             queue.landed.push(id);
             None
@@ -3934,6 +4158,7 @@ async fn handle(
                 INSTALL_TABLES,
                 REMOVE_LOOP,
                 SET_CONVERSATION,
+                REPLAY,
             ]
             .contains(&verb.as_str())
             {
@@ -4222,19 +4447,15 @@ async fn handle(
             // (Spec 7.5; the contract's section 8.16): bytes that do not
             // decode, do not match the digest, or are not a file the schema
             // grammar admits within its bound, or a version or origin
-            // outside their rules (`admin_service::check_schema`), are the
-            // server's defect, answered `not_started` and never written to
-            // the service.
-            let checked = bytes.decode().map_err(String::from).and_then(|bytes| {
-                if crate::link::admin_service::sha256_hex(&bytes) != sha256 {
-                    Err("its bytes are not the digest it names".to_owned())
-                } else {
-                    crate::link::admin_service::check_schema(&bytes, version, &origin)
-                        .map(|()| bytes)
-                }
-            });
-            match checked {
-                Ok(bytes) => {
+            // outside their rules (`SchemaLay::judged`), are the server's
+            // defect, answered `not_started` and never written to the
+            // service.
+            let judged = bytes
+                .decode()
+                .map_err(String::from)
+                .and_then(|bytes| SchemaLay::judged(sha256, version, origin, bytes));
+            match judged {
+                Ok(lay) => {
                     admit(
                         conn,
                         queue,
@@ -4243,12 +4464,7 @@ async fn handle(
                         id,
                         LAY_SCHEMA.to_owned(),
                         principal,
-                        AskKind::LaySchema {
-                            sha256,
-                            version,
-                            origin,
-                            bytes,
-                        },
+                        AskKind::LaySchema(lay),
                     )
                     .await
                 }

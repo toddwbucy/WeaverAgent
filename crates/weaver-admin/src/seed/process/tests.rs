@@ -150,6 +150,7 @@ fn a_replaced_cgroup_record_is_left_untouched_and_refused() {
         dev: 1,
         ino: 2,
         run: "seed-one".into(),
+        unmarked: false,
     };
     let mut replacement = expected.clone();
     replacement.run = "seed-two".into();
@@ -206,6 +207,7 @@ fn a_member_already_exited_zero_is_refused_before_channel_close() {
                 dev: 1,
                 ino: 2,
                 run: "unrecorded-test".into(),
+                unmarked: false,
             },
         },
         _run_lock: &run_lock,
