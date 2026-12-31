@@ -1947,6 +1947,7 @@ impl Harness {
                 ports.line_came_by(crate::authorship::crossing(&exchange));
                 ports.line_names(request.conversation, request.person);
                 ports.line_changes(run.play_on.as_ref().and_then(feed::PlayOn::change));
+                ports.goes_on(run.play_on.as_ref().map(feed::PlayOn::source));
                 // **The line's mark**: the operator's own where the gate read
                 // the operator's uid at the dialer, the world's for any other
                 // (`state-management-spec-15` VB-ORIGIN).

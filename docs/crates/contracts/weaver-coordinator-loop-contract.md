@@ -168,7 +168,10 @@ by nothing. Version 7's rows 14 to 18 are answered by a `return` as well (sectio
   presence by hand.
 - **A recalled event** is `{"kind": s, "run": s, "turn": s or null, "sequence": s,
   "pairs": [[key, value], ...]}`, the members of `Recalled` (`state.rs`). The pairs keep
-  the member's order, and each value is the member's string unchanged.
+  the member's order, and each value is the member's string unchanged. In a run that
+  plays on, the source's turns carry this run's `run`, and `first_turn` is `false` where
+  a turn was fed (`weaver-coordinator-Spec` section 6.1). `turn` is still unique within
+  a `run`, and `sequence` is not.
 - **The runs of a shape** keep the member's order, the order custody first saw them, and
   each run's kinds keep theirs.
 - **`flush` is valid between decodes** as well as before the first: the loop may cut the
