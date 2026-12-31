@@ -152,7 +152,7 @@ fn refused(why: &str) -> serde_json::Value {
 fn notes(custody: &mut Custody<'_>) -> Vec<String> {
     let answers = exchange(custody, &[r#"{"ask":{"replay":{}}}"#.into()], None);
     let events = answers[0]["answer"]["replay"].to_string();
-    ["one", "two", "three", "aside"]
+    ["one", "two", "three", "four", "aside"]
         .iter()
         .filter(|note| {
             events.contains(&format!("\"{note}\"")) || events.contains(&format!("\\\"{note}\\\""))
@@ -181,32 +181,42 @@ fn descriptor(point: &SavePoint, scratch: &Scratch) -> OwnedFd {
 fn a_fork_serves_alone_and_leaves_nothing() {
     let (scratch, laid, election) = (scratch("fork"), laid(), election());
     let room = Room::open(&scratch.0).expect("opens");
-    let mut held = store(&laid);
-    let mut run = serving(&mut held, &room, &laid, &election, Restored::Empty);
+    let mut held_store = store(&laid);
+    let mut run = serving(&mut held_store, &room, &laid, &election, Restored::Empty);
     drain(&mut run, &noting("r-1", 1, 1, "one"));
+    let digest = save(&mut run, 1);
+    let point = held(&scratch, &digest);
     drain(&mut run, &noting("r-1", 2, 4, "two"));
+    drain(&mut run, &noting("r-1", 3, 7, "three"));
     let before = holdings(run.store);
-    let on_drive = || std::fs::read(scratch.0.join("changes-1")).expect("the file");
+    let in_room = files(&scratch);
+    let changes = in_room.iter().find(|name| name.starts_with("changes-"));
+    let changes = changes.expect("the file").clone();
+    let on_drive = || std::fs::read(scratch.0.join(&changes)).expect("the file");
     assert_eq!(
-        exchange(&mut run, &[from_member(1, None)], None),
-        [forked(3, 3)]
+        exchange(
+            &mut run,
+            &[from_member(2, Some(&digest))],
+            Some(descriptor(&point, &scratch))
+        ),
+        [forked(6, 3)]
     );
     let file = on_drive();
-    assert_eq!(notes(&mut run), ["one"]);
+    assert_eq!(notes(&mut run), ["one", "two"]);
 
-    let mut said = noting("r-side", 2, 1, "aside");
-    said.push(r#"{"ask":{"snapshot":{"ask":1,"files":null}}}"#.into());
+    let mut said = noting("r-side", 3, 1, "aside");
+    said.push(r#"{"ask":{"snapshot":{"ask":2,"files":null}}}"#.into());
     assert!(exchange(&mut run, &said, None).is_empty(), "no save point");
-    assert_eq!(notes(&mut run), ["one", "aside"]);
+    assert_eq!(notes(&mut run), ["one", "two", "aside"]);
     assert_eq!(holdings(run.store), before, "the first set is untouched");
     assert_eq!(on_drive(), file, "and so is its file");
-    assert_eq!(files(&scratch), ["changes-1"]);
+    assert_eq!(files(&scratch), in_room);
 
     let ended = serde_json::json!({"answer": {"end_fork": {"ended": "r-side"}}});
     assert_eq!(exchange(&mut run, &[end()], None), [ended]);
-    assert_eq!(notes(&mut run), ["one", "two"]);
-    drain(&mut run, &noting("r-1", 3, 7, "three"));
     assert_eq!(notes(&mut run), ["one", "two", "three"]);
+    drain(&mut run, &noting("r-1", 4, 10, "four"));
+    assert_eq!(notes(&mut run), ["one", "two", "three", "four"]);
     save(&mut run, 2);
     crash(run);
 }
@@ -220,22 +230,26 @@ fn a_fork_serves_alone_and_leaves_nothing() {
 fn a_line_lands_in_its_own_runs_set_or_nowhere() {
     let (scratch, laid, election) = (scratch("fork-lines"), laid(), election());
     let room = Room::open(&scratch.0).expect("opens");
-    let mut held = store(&laid);
-    let mut run = serving(&mut held, &room, &laid, &election, Restored::Empty);
+    let mut held_store = store(&laid);
+    let mut run = serving(&mut held_store, &room, &laid, &election, Restored::Empty);
     drain(&mut run, &noting("r-1", 1, 1, "one"));
-    exchange(&mut run, &[from_member(1, None)], None);
+    let digest = save(&mut run, 1);
+    let point = held(&scratch, &digest);
+    let given = || Some(descriptor(&point, &scratch));
+    let ask = [from_member(1, Some(&digest))];
+    assert_eq!(exchange(&mut run, &ask, given()), [forked(3, 0)]);
     exchange(&mut run, &[end()], None);
     drain(&mut run, &noting("r-side", 2, 1, "aside"));
     assert_eq!(notes(&mut run), ["one"], "a late line of the fork's");
     assert_eq!(run.unlanded, None);
 
-    exchange(&mut run, &[from_member(1, None)], None);
+    assert_eq!(exchange(&mut run, &ask, given()), [forked(3, 0)]);
     drain(&mut run, &noting("r-1", 2, 4, "two"));
     assert_eq!(notes(&mut run), ["one"]);
     exchange(&mut run, &[end()], None);
     assert_eq!(notes(&mut run), ["one"]);
     let snapshot = Ask::Snapshot {
-        ordinal: 1,
+        ordinal: 2,
         files: None,
     };
     answer_frame(&snapshot, &mut run).expect_err("the first set has a hole");

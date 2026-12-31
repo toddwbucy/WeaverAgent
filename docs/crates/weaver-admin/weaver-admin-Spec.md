@@ -4102,7 +4102,8 @@ No run is `OutOfOrder`.
 3. **Hold the declared model and context against the record**, as a replay does.
 4. **Find the save point.** Where the second stream is sent, it is the one that the ask
    names. Where the member makes the tables, it is the one that its file follows: the
-   manifest's newest of this run, or else the one that the run was loaded from.
+   manifest's newest of this run, or else the one that the run was loaded from. None in
+   either form is `NoSavePoint`.
 5. **Judge the room.** Three times the save point's bytes, and once those of the lines
 or of the changes file, against `MemAvailable` and `SwapFree` of `/proc/meminfo`
    together. Less is `ForkRefused` naming `memory`, with both numbers.

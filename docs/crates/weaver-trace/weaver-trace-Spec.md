@@ -2801,19 +2801,33 @@ the payload is well-formed as octets. The interior of a message is the coordinat
 loop's, and a recorder that parsed one would have taken a judgment the charter denies
 it.
 
-**A fork's two lines, and `beside` on a `load`**, on the operator's approval of
+**A fork's lines, and `beside` on a `load`**, on the operator's approval of
 2026-12-31 (`weaver-admin-operator-contract` section 8.23). They join the kinds and
 their count with their code and with the charter's rows, and until then the count above
 stands.
 
 - **`fork.opened`**, on the real run's trace, under no turn: `run`, the side run's name,
   and `source` with `session`, `run` and `through`.
-- **`fork.closed`**, on the real run's trace, under no turn: `run`; `outcome`, spelled
-  as `replay.fed`'s, and `stopped` where the feeding did not end; and `lost`, how many
-  of the side run's lines were not written. Every other line of the real run after it
-  stands over a new context, so the `model.context` that follows names it.
+- **`fork.closed`**, on the real run's trace, under no turn: `run`; `outcome`; and
+  `lost`, how many of the side run's lines were not written. `outcome` is spelled as
+  `replay.fed`'s and has two words more: `stopped`, where the feeding did not end, and
+  **`context_kept`, where the fork failed before the real run's old context was dropped.
+  It stands in no other case.**
+- **A `flush` between the two, once the real run's new context stands.** It is the line
+  that every reader goes by when it asks what the context holds. `keep` is 0,
+  `resident_before` the old context's count, as its last answer gave it,
+  `resident_after` the prompt's, as the new one's making answered it, and `scale` the
+  load's. The rules of a `flush` above hold for it, and no cut was asked of the SPU.
+- **Where that `flush` is absent:** beside `context_kept`; where no turn of the run had
+  asked the model since the load, since no line then says what the context held; and
+  where the run ends with the fork, since no new context is made. **So in every other
+  record a turn that follows `fork.closed` has the `flush` before it.**
+- **No `model.context` tells of the new context**, which is the load's own at the same
+  scale. One at another scale is gone too, and is told when an ask opens it again.
 - **`load` gains `beside`**, optional: the run whose model a side run uses. A record
-  without it is no side run's. `lineage.built_from` stands beside it always.
+  without it is no side run's. `lineage` stands beside it always and whole, with
+  `built_from` in it, and `changes` as at a run that plays on: the run and the sequence
+  of the last line landed over the save point, and how many landed.
 
 **A side run is written by a recorder of its own**, on its own sink, with its own
 numbers from 1. The two share nothing.

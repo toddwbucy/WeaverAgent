@@ -256,8 +256,8 @@ fn settle(custody: &mut Custody<'_>) -> Option<String> {
     Some(frame(&answer))
 }
 
-/// **The second set as the save point has it**, or empty, on the schema and
-/// the election that the first one stands on.
+/// **The second set as the save point has it**, on the schema and the election
+/// that the first one stands on.
 fn begin(
     custody: &Custody<'_>,
     run: String,
@@ -287,7 +287,6 @@ fn begin(
         "save-point"
     };
     let restored = match (digest, handed) {
-        (None, None) => Restored::Empty,
         (Some(digest), Some(handed)) => {
             let held = weaver_state::save_point::read_handed(handed)
                 .map_err(|e| refuse(&e.to_string()))?;
@@ -303,7 +302,7 @@ fn begin(
             }
         }
         (Some(_), None) => return Err(refuse("no descriptor came with the ask")),
-        (None, Some(_)) => return Err(refuse("a descriptor came and the ask names none")),
+        (None, _) => return Err(refuse("the ask names none")),
     };
     Ok(Side {
         run,
@@ -348,7 +347,7 @@ fn over_the_members_file(
         Restored::Lineage { digest, .. } => {
             Follows::SavePoint(digest_bytes(digest).ok_or("save-point")?)
         }
-        _ => Follows::None,
+        _ => return Err("save-point"),
     };
     let read = |change: &[u8]| std::str::from_utf8(change).ok().and_then(parse_distillate);
     let read_to = keeping.read_to(

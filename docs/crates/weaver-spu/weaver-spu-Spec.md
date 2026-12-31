@@ -1694,8 +1694,8 @@ are dropped first, the load's and each one made at a scale, and then `open_sessi
 `open_scaled_session` where the load holds an adapter, makes a new one as the first open
 did, with the same capacity and elections. **A new context is made, and the old one is
 not cleared**: a cleared context is a second way to the same state, and only the first
-way is the one that a fresh load takes. The measurement of the new context goes on the
-record as the first one's does.
+way is the one that a fresh load takes. The answer is an open's, and what of it goes on
+which record is `weaver-coordinator-Spec` section 6.3's to say.
 
 **What must hold is that nothing of the old context is in the new one**, by the tokens.
 The instrument is the card's: in one load a long session, a `Reopen`, and then a
