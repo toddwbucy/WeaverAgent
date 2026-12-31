@@ -1457,6 +1457,9 @@ stand. Everything of sections 8.5.1 to 8.5.5 holds for it but what stands here.
   intake for the next one is answered `busy` until the one before has its `end`.
 - **Root alone opens its intake**, by the purpose `side-intake`, while the agent's own
   intake stands. It hands the connection to the worker with the fork's directive.
+- **A restart of the connector changes nothing of it.** The feed is the service's, so a
+  side connection that opens again finds the same instance, while the fork stands and
+  after it, and goes on from the number that it asks for, as the main one does.
 - **Before the first fork** a side connection reads `idle` with `next` 1, as an agent
   with no feed does. The side feed's number is fixed when that connection opens.
 
@@ -4468,6 +4471,18 @@ be written, `SIDE_DRAIN_BOUND`. Past that the rest are counted in `lost`, the si
 | `end_fork` | the end, at rest. During a turn `ActivityNotAtRest` |
 | `unload` | a turn of the side run finishes first. Then the fork is cut: its set is dropped and no context is made again. The leave takes its save point from the real state and runs no wind-down turn |
 | `force-unload` | the side run's turn is cut and its set dropped, no context is made again, and the forced leave goes its way from the real state |
+
+**A leave that cut a fork says so in its answer**, by the member `fork_cut`, absent
+where no fork stood:
+
+```json
+"fork_cut":{"run":"<the side run>","lost":0}
+```
+
+It stands beside whatever else an `unload` or a `force-unload` answers, a refusal at the
+leave's end among them, and `lost` is `end_fork`'s. **The worker says it**, so a force
+that ended a worker which answered nothing can not carry it. The side feed says it then:
+its run has an `end` and no `unload` before it.
 
 `weaver-coordinator-Spec` section 6.3 holds the states, and what each death does.
 
