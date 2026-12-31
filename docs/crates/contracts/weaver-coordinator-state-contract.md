@@ -747,6 +747,23 @@ is what tells the coordinator loop the rows that follow it landed.
 A further ask name, or a further message such as `acknowledge`, is a change under
 section 7 and does not exist until it merges there.
 
+**Two asks make and drop a fork's tables**, `fork` and `end_fork`, on the operator's
+approval of 2026-12-31 (`weaver-state-Spec` section 3.3). They join the closed
+vocabulary above with their code.
+
+- **`fork`** names the side run, its session, the cut's run and turn, and `from`:
+  `member`, or `lines` with their `count`. The save point's descriptor crosses with it,
+  and none does where the agent's own file follows none. The announced lines follow the
+  ask, and the answer comes after the last of them. It is `forked`, with the run and the
+  number of the last line landed and how many landed, or `refused` with one word:
+  `cut` where the file does not reach it, `changes` where it has stopped, `save-point`,
+  or `landing`.
+- **`end_fork`** names the side run. Its answer, `ended`, says that the second set is
+  gone. **The coordinator loop sends no line of the real run before it.**
+
+Between the two answers every distillate and every ask is the side run's, and `snapshot`
+answers a refusal.
+
 ## 3. What the coordinator loop owes
 
 - **The election applied faithfully.** Every event matching the election crosses, whole

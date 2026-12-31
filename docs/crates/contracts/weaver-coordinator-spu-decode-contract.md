@@ -150,6 +150,16 @@ the operator with this act. The SPU renders through the family library,
 establishes the resident session with the prefix resident, and answers
 opened, or refuses, typed.
 
+**Reopen the session.** Opened by the coordinator loop at rest, on the operator's
+approval of 2026-12-31 (`weaver-admin-operator-contract` section 8.23). It carries what
+an open carries. The SPU drops the session and every context made beside it, makes a new
+one on the weights that stand, seats the prefix, and answers as it answers an open.
+**The old context is gone before the new one is made**, since a card may not hold both.
+So a refusal that needs no card is judged first and leaves the old session standing, and
+a failure after the drop is the session's death: the SPU reports the fault and exits. It
+is refused `NotOpen` before the first open, and `OutOfOrder` during a generation. It is
+one more exchange than the count above, which it joins with its code.
+
 **Append and generate.** Opened by the coordinator loop, one per generation - a turn
 running as many generations as its tool rounds, per `weaver-spu-PRD` section 13.8's
 derivation, so a tool round's result re-feeds as its own append - carrying the turn's

@@ -1436,6 +1436,33 @@ KiB of the read that carried it, until the line fits. **This is a real limit of 
 trace with no disk**, and it is the operator's choice. Weaver Web shortens it by taking
 lines promptly.
 
+#### 8.5.6 The side feed (version 15)
+
+**A side run has a feed of its own** (section 8.23), on the operator's approval of
+2026-12-31. Two open runs in one feed would break the chain on which a catcher's checks
+stand. Everything of sections 8.5.1 to 8.5.5 holds for it but what stands here.
+
+- **It has an instance number of its own**, and its first line names the main one:
+  `{"feed":{"agent":"a1","instance":"<16 hex>","beside":"<16 hex>"}}`. The `open` answer
+  of a side connection names the side feed's number.
+- **It is opened by a purpose of its own**, `side-trace`, at version 15 or later. One
+  side connection stands for each agent beside the one trace connection, and in each of
+  the two the newest replaces the older. **A connector that does not know side feeds
+  never asks for one**, and its own feed holds no line of a side run.
+- **Its buffer is its own**, of the agent's size and with the agent's full-buffer
+  setting, and it is taken when the first fork begins. A side run that nobody takes
+  holds up the side run and never the real one.
+- **One side feed stands for each instance of the service**, and one run at a time in
+  it. Its numbers go on over later side runs, each between its `run` and its `end`. An
+  intake for the next one is answered `busy` until the one before has its `end`.
+- **Root alone opens its intake**, by the purpose `side-intake`, while the agent's own
+  intake stands. It hands the connection to the worker with the fork's directive.
+- **Before the first fork** a side connection reads `idle` with `next` 1, as an agent
+  with no feed does. The side feed's number is fixed when that connection opens.
+
+What section 8.5.5 loses, it loses of a side feed too. The service's stop ends the real
+run and the side run alike.
+
 ### 8.6 The log
 
 On a log connection, the service sends each line appended to the agent's `admin.log`
@@ -4339,6 +4366,136 @@ answer with `keep` and `marks`; and a number out of its range refused `ask_malfo
 **Not opened by version 14:** a save point removed by its name; a save point's bytes; a
 number of days in place of a number of save points; a bound on the bytes that they take;
 and a second rule for many save points that count as one.
+
+### 8.23 A fork in the loaded agent (version 15)
+
+**Version 15 adds two control asks, `fork` and `end_fork`, and a second feed**, on the
+operator's approval of 2026-12-31. A person goes back to an earlier turn and talks on
+from there, while the agent stays loaded. The model stays on its card. **Nothing that is
+said in the fork reaches the agent's real state**, and at the fork's end the real talk
+goes on.
+
+**Words.** The **real run** is the one that stood when the fork was asked for. The
+**side run** is the fork's. **Source**, **cut** and **stream** are section 8.21's. The
+**second set** is the side run's own tables in the state member (`weaver-state-Spec`
+section 3.3).
+
+**A fork is a playing on** (section 8.21.1) in everything that this section does not say
+otherwise: the feeding is certified, tools are `off`, `change` names the next message,
+and the side run's name ends in `-play-on`.
+
+**The ask is `replay`'s line under the name `fork`**, with `go_on` always an object, and
+`go_on.state` one of two:
+
+| `go_on.state` | Where the tables at the cut come from | When |
+| --- | --- | --- |
+| `{"from":"member"}` | the member's own save point and changes file, up to the end of the cut's turn | the source is the real run, and the cut is not before its last save point |
+| the object of section 8.21.1 | the save point that it names, and the lines of the second stream | every other cut |
+
+**A talk that is still open can be forked** at any turn that has closed. The member
+holds the messages and not the tokens, so the first stream is sent there too. Each token
+of it is compared, so a wrong one keeps the talk from being served.
+
+**The caller chooses the form.** The trace shows it where the real run's last save point
+stands. A cut that the member's file does not reach is refused naming `cut`, and nothing
+switches to the other form by itself.
+
+**`end_fork` holds the principal alone:**
+
+```json
+{"end_fork":{"principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
+```
+
+Both are verb asks, by the verbs `fork` and `end-fork`: grant, machine A, `busy`,
+`started`, `ran` or `fault`. The grants' twenty-sixth and twenty-seventh are
+`weaver-admin fork <agent>` and `weaver-admin end-fork <agent>`. An operator's rule
+grants both, and an observer's grants neither. Below version 15 each is `ask_unknown`.
+
+**What a fork needs before it begins.** Each is judged while the real talk still stands
+whole, in this order:
+
+| Needed | Else |
+| --- | --- |
+| the ask, its frames and its streams judge as section 8.21 has it | `fork_refused` with that section's cause |
+| a side connection of this agent stands (section 8.5.6) | the service refuses `side_feed_closed` before it runs the root line |
+| a run stands that serves, and no fork stands in it | `OutOfOrder` |
+| no turn runs, and none is held | `ActivityNotAtRest`: the caller waits, or sends `stop` first |
+| the real run's changes file is being written | `fork_refused` naming `changes` |
+| the save point still stands | `NoSavePoint` |
+| the machine has room | `fork_refused` naming `memory`, with `needed` and `free` in bytes |
+| the last side run's lines are read to their end | the service answers `busy` |
+
+**The room is judged roughly, and only a clear lack refuses.** `needed` is three times
+the save point's bytes and once those of the lines over it, since the member holds up to
+three copies for a moment. `free` is the machine's available memory and its free swap.
+
+**No save point is taken before a fork.** It would end the changes file that the fork is
+made from, and that file already covers the real talk through a crash.
+
+**The answer** comes when the model's new context stands, and the feeding goes on after
+it. `ran` at exit 0 carries:
+
+```json
+{"kind":"forking","run":"<the side run>","beside":"<the real run>","source":{"session":"s-a1","run":"<run>","through":12},"turns":12}
+```
+
+**`show` gains the member `fork`** on every version while one stands: `run`, `source`,
+`turns`, `done` and `outcome`, as `replay` has them.
+
+**`end_fork` answers** once the real run serves again:
+
+```json
+{"kind":"fork_ended","run":"<the side run>","outcome":{"kind":"certified"},"lost":0}
+```
+
+- `outcome` is the feeding's, `stopped` where it had not ended.
+- **`lost` is how many lines of the side run's trace were not written**, and the real
+  run's own line says the same number. A page tells the person where it is not 0.
+
+**The end never waits for a reader.** The side run's last lines have **10 seconds** to
+be written, `SIDE_DRAIN_BOUND`. Past that the rest are counted in `lost`, the side run's
+`end` comes with no `unload` before it, and the real run goes on.
+
+**While a fork stands,** each ask of the agent is answered so:
+
+| Ask | Answer |
+| --- | --- |
+| a line at the gate, from any caller | while turns are fed, or where the feeding was not certified, refused with the reason `the agent stands in a fork`. Else a turn of the side run. **No caller reaches the real run**, and the page must say so |
+| `stop` | the turn of the side run, as in any run. While turns are fed, the feeding ends as `stopped` |
+| `fork`, `save-point`, `restore`, `load`, `replay` and every verb that needs the agent down | refused as in any run that serves, and `save-point` as `OutOfOrder` |
+| `set-conversation` | kept, and it is the real run's. The side run does not hear it |
+| `end_fork` | the end, at rest. During a turn `ActivityNotAtRest` |
+| `unload` | the fork is ended as by `end_fork`, a turn of it finished first, and the leave then goes its way |
+| `force-unload` | the side run's turn is cut and its set dropped, no context is made again, and the forced leave goes its way from the real state |
+
+`weaver-coordinator-Spec` section 6.3 holds the states, and what each death does.
+
+**What the real talk is after it.** The tables are as they stood before the fork. The
+model's context is a new one that holds the prompt alone, and the loop reads its last
+turns back at the next message, as it does after a flush. So the next answer may differ
+from the one that the old context would have given.
+
+**What stands on the two traces.** The real run gets two lines, `fork.opened` and
+`fork.closed` (`weaver-trace-Spec` section 3), and no other while the fork stands. The
+side run is a run of its own on the side feed, with a `run` line, a numbering and an
+`end` of its own, and it shares none of them. From its first line on:
+
+- its `load` names `lineage.built_from`, by which a reader rebuilds the right state;
+- and `beside`, the real run whose model it uses.
+
+**No later `load` of the agent names the side run** as the run that it came from. The
+marker stays the real run's, and a side run takes no save point, keeps no changes file
+and counts for nothing in `idle_since`.
+
+**The transcript gains these lines** (section 8.10) in the act that builds it: the
+version 15 control opening and its `open`; a `grants` answer at version 15; a side
+connection opened, its first line and one run; a granted `fork` of each form answered
+`started`, `fed` and `ran`; a `show` with `fork`; one refused `side_feed_closed`, one
+`memory`, one `cut`; an `end_fork` with `lost` 0 and one with more; and a `fork` on a
+version 14 connection refused `ask_unknown`.
+
+**Not opened by version 15:** two forks at once; a fork of a fork; tools in a fork;
+keeping what a fork did as the agent's state; and the exact old context after a fork.
 
 ## 9. What this document changes elsewhere
 

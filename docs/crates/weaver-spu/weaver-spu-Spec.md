@@ -1687,6 +1687,21 @@ from: weaver-spu
 to: spu-terminator-on-every-path
 ```
 
+**A session is opened again on the same residency** by `Reopen`
+(`weaver-coordinator-spu-decode-contract` section 2), on the operator's approval of
+2026-12-31. The weights are not read again and no hash is taken. The session's contexts
+are dropped first, the load's and each one made at a scale, and then `open_session`, or
+`open_scaled_session` where the load holds an adapter, makes a new one as the first open
+did, with the same capacity and elections. **A new context is made, and the old one is
+not cleared**: a cleared context is a second way to the same state, and only the first
+way is the one that a fresh load takes. The measurement of the new context goes on the
+record as the first one's does.
+
+**What must hold is that nothing of the old context is in the new one**, by the tokens.
+The instrument is the card's: in one load a long session, a `Reopen`, and then a
+recorded run that must come out token for token. A test with no card holds the order:
+the drop before the making, and the refusals.
+
 ### 4.3 The turn, and the cancel
 
 **Append and generate is one call with a token-boundary check.** The delta is rendered

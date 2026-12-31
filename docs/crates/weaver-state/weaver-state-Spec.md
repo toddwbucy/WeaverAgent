@@ -1106,6 +1106,40 @@ trace holds them, as the changes file held them.
 The member writes none of them to the drive. Its instruments are the tests of
 `tests/changes.rs`.
 
+### 3.3 The second set, for a fork
+
+On the operator's approval of 2026-12-31 (`weaver-admin-operator-contract` section
+8.23). While a side run stands, the member holds two sets of tables. The first is the
+agent's own, and nothing touches it. The second is the side run's, in memory alone.
+
+**How it is made.** It begins as the save point whose descriptor the ask brings, judged
+as at a load, or empty where the agent's own file follows none. Over it land, by the
+code of section 3.1 and 3.2, one of two:
+
+- **the member's own changes file**, up to the last change of the cut's turn. The file
+  is read and never written for this. It must follow that save point, must not have
+  stopped, and must hold the end of that turn;
+- or **the lines that the coordinator sends**, as in section 3.2.
+
+**It is made whole or not at all.** A failure drops it, answers the ask with the reason,
+and changes nothing of the first set or its file.
+
+**Both sets stand on one laid schema.** What the schema forbids for the first set it
+forbids for the second, a table's `access` among it: a write to a table marked `read` is
+refused in a fork as in the real run.
+
+**One switch decides where a line goes.** From the answer to `fork` until `end_fork`,
+every line and every ask is the second set's. **The line's own run is held against it**:
+a line that does not name the side run then, or that names it at any other time, lands
+nowhere, is said on standard error, and is answered as a lost landing at the next ask.
+The rules' outcomes and the appends' are held apart for each set.
+
+**The second set is never written to the drive.** It joins no changes file, `snapshot`
+over it is refused, and `end_fork` drops it. The member's end drops it too.
+
+**Memory.** For a moment the member holds the first set and up to three copies of the
+save point. Admin judges the room for it before (`weaver-admin-Spec` section 4.3).
+
 ## 4. The ingest and the serve
 
 The seam's traffic is the contract's `election` opener, its `distillate`

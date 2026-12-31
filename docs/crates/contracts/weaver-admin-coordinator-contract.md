@@ -418,6 +418,23 @@ serving enter. `land_changes` is false, and no `acts` and no `reset` are named. 
 answers it before a gate stands and before anything is fed (`weaver-coordinator-Spec`
 section 6.1).
 
+**Fork beside the run, and end it.** Two directives of admin's, `Fork` and `EndFork`, on
+the operator's approval of 2026-12-31 (`weaver-admin-operator-contract` section 8.23).
+
+- **`Fork`** names the side run, `replay` as an enter that plays on carries it, whether
+  the tables come from the member or from the second stream, and the lineage with
+  `built_from` in it. Its descriptors are, in this order, the side run's sink, the
+  sealed memfd of the streams, and the save point where there is one. The coordinator
+  loop answers `Forking` once the new context stands, and feeds after it. It refuses
+  `ActivityNotAtRest` in a turn, `OutOfOrder` in a run that does not serve or that has a
+  fork, and `ForkRefused` with its cause. A refusal leaves the run as it was.
+- **`EndFork`** carries nothing. `ForkEnded` answers it with the side run, the feeding's
+  outcome and `lost`, once the run serves again. It refuses `OutOfOrder` where no fork
+  stands, and `ActivityNotAtRest` in a turn.
+
+`Observe` answers `fork` beside its state while one stands. The states are
+`weaver-coordinator-Spec` section 6.3's.
+
 **Enter the run.** Opened by admin. Admin directs the coordinator loop to enter,
 supplying the session identity, the run reference, the kind of the binding, the trace
 sink handle, which is the record's intake (`weaver-admin-Spec` section 5), the state

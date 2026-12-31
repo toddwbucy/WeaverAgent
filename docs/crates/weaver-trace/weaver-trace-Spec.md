@@ -2801,6 +2801,23 @@ the payload is well-formed as octets. The interior of a message is the coordinat
 loop's, and a recorder that parsed one would have taken a judgment the charter denies
 it.
 
+**A fork's two lines, and `beside` on a `load`**, on the operator's approval of
+2026-12-31 (`weaver-admin-operator-contract` section 8.23). They join the kinds and
+their count with their code and with the charter's rows, and until then the count above
+stands.
+
+- **`fork.opened`**, on the real run's trace, under no turn: `run`, the side run's name,
+  and `source` with `session`, `run` and `through`.
+- **`fork.closed`**, on the real run's trace, under no turn: `run`; `outcome`, spelled
+  as `replay.fed`'s, and `stopped` where the feeding did not end; and `lost`, how many
+  of the side run's lines were not written. Every other line of the real run after it
+  stands over a new context, so the `model.context` that follows names it.
+- **`load` gains `beside`**, optional: the run whose model a side run uses. A record
+  without it is no side run's. `lineage.built_from` stands beside it always.
+
+**A side run is written by a recorder of its own**, on its own sink, with its own
+numbers from 1. The two share nothing.
+
 ## 4. The working structure
 
 **An append-only log of rendered lines, with an index over the envelope fields a

@@ -4089,6 +4089,39 @@ the missing clean unload. After a killed one, `show` answers `Unloaded`. A plain
 does too, and publishes what the dead run had left in the room, as it does for any agent
 that is down.
 
+### 4.3 `fork` and `end-fork`, an earlier turn beside the run that stands
+
+On the operator's approval of 2026-12-31. `weaver-admin-operator-contract` section 8.23
+is the authority for the asks and the answers.
+
+**`fork`'s input is section 4.2's**, with `go_on` always an object. Its steps:
+
+1. **Read and judge the whole input, before a lock**, as section 4.2 has it.
+2. **Take the invocation lock.** The run lock is the standing run's and stays with it.
+No run is `OutOfOrder`.
+3. **Hold the declared model and context against the record**, as a replay does.
+4. **Find the save point.** Where the second stream is sent, it is the one that the ask
+   names. Where the member makes the tables, it is the one that its file follows: the
+   manifest's newest of this run, or else the one that the run was loaded from.
+5. **Judge the room.** Three times the save point's bytes, and once those of the lines
+or of the changes file, against `MemAvailable` and `SwapFree` of `/proc/meminfo`
+   together. Less is `ForkRefused` naming `memory`, with both numbers.
+6. **Open the side intake** (section 5) under the purpose `side-intake`.
+7. **Send `Fork`** with the descriptors, and answer what it answers. Where it refuses,
+the sink is closed.
+
+**`end-fork` reads nothing**, takes the invocation lock, sends `EndFork` and answers
+what it answers. Its wait is the load's bound, since the way back makes a context anew.
+
+**Neither writes the marker, `conversations`, the manifest or the member's room**, so
+the next `load` knows of no fork. Each takes its line in `admin.log`, with the side run
+and the source, and nothing of what was said.
+
+**The lifecycle's table** (section 3.0) gains no state of its own: a fork stands inside
+S2 and S3, and `weaver-coordinator-Spec` section 6.3 divides them. Both verbs are
+answered there alone. In S0 and S0d they refuse `OutOfOrder`, and where another
+invocation holds the lock `InvocationInFlight`.
+
 ## 5. The sink: the intake
 
 **The record's sink is a connection to the weaver-admin service, which is the trace's

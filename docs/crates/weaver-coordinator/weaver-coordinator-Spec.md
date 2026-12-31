@@ -4629,6 +4629,101 @@ from: weaver-coordinator
 to: harness-idle-report-authors-without-a-turn
 ```
 
+### 6.3 A fork beside the run
+
+On the operator's approval of 2026-12-31 (`weaver-admin-operator-contract` section
+8.23). A run that serves is set aside, a side run plays on from a cut on the same model,
+and the real run then goes on.
+
+**What stands through a fork:** the worker, the SPU with its weights, the classifier,
+the gate's process with its door, and the state member. **What the side run has of its
+own:** its recorder and sink, its session's name and numbering, the second set of
+tables, the decode context, and the loop's process.
+
+**A loop's process never spans the two.** It lives as long as its run and may hold
+values of its own between two turns. So the real run's is ended when it is set aside, a
+new one stands for the side run, and a new one stands again for the real run.
+
+**The states.** The real run is `Entered` in all of them.
+
+| # | State | Real run | Tables that lines reach | Decode context | Loop |
+|---|---|---|---|---|---|
+| F0 | No fork | serves | the real ones | its own | its own |
+| F1 | Making: judged, nothing dropped yet | set aside | the real ones | its own | its own, at rest |
+| F2 | Feeding | set aside | the second set | the side run's | none |
+| F3 | Side run at rest | set aside | the second set | the side run's | the side run's |
+| F4 | Side run in a turn | set aside | the second set | the side run's | the side run's |
+| F5 | Shut: not certified, or a door that did not stand | set aside | the second set | the side run's | none |
+| F6 | Ending | set aside | the second set, then the real ones | dropped, then the real run's new one | ended, then the real run's new one |
+
+**The steps of F1**, each before anything of the real run is lost:
+
+1. The directive's streams are judged as a play-on's are (section 6.1).
+2. The member makes the second set (`weaver-coordinator-state-contract` section 2,
+   `fork`). A refusal of it is the directive's.
+3. The prompt that the second set seats is the one in the stream, by its digests.
+4. `fork.opened` is written on the real run's trace.
+5. The side run's recorder opens on its sink and writes `load`.
+6. The real run's loop is ended, and `Reopen` gives the side run a new context
+   (`weaver-coordinator-spu-decode-contract` section 2). **This is the first step that
+   cannot be undone**, and F2 begins with its answer.
+
+A failure of steps 1 to 5 leaves F0. Where `fork.opened` was written, `fork.closed`
+follows it, so the trace never shows a fork that stays open.
+
+**The steps of F6:** the side run's loop is ended; its `unload` is written and its sink
+drained within `SIDE_DRAIN_BOUND`, 10 seconds; the member drops the second set and
+answers that it did; `Reopen` gives the real run a new context with the prompt that its
+own tables seat; `fork.closed` is written; and the real run's loop stands.
+
+**The events.** A cell names the next state. An event that a state does not show is
+answered as in a run that serves.
+
+| Event | F1 | F2 | F3 | F4 | F5 | F6 |
+|---|---|---|---|---|---|---|
+| A line at the gate | waits | refused | F4 | waits | refused | waits |
+| The feeding ends `certified` and the loop stands | - | F3 | - | - | - | - |
+| It ends otherwise, or the loop does not stand | - | F5 | - | - | - | - |
+| The turn closes | - | - | - | F3 | - | - |
+| `Stop` | F0, refused | F5, outcome `stopped` | nothing to stop | the turn is cancelled, F3 | nothing to stop | nothing to stop |
+| `EndFork` | `OutOfOrder` | the feeding is cancelled, F6 | F6 | `ActivityNotAtRest` | F6 | `OutOfOrder` |
+| `Leave`, graceful | F0, then the leave | F6, then the leave | F6, then the leave | the turn ends, F6, then the leave | F6, then the leave | F6 ends, then the leave |
+| `Leave`, forced, or a join | F0, then the leave | the cut (below) | the cut | the turn is cancelled, the cut | the cut | the cut |
+| `SavePoint` | `OutOfOrder` | the same | the same | the same | the same | the same |
+| The side sink fails | F0, refused | F6 | F6 | the turn ends in a fault, F6 | F6 | goes on, the rest is `lost` |
+| The real run's sink fails | service ends, as in every run | the same | the same | the same | the same | the same |
+| The loop's process dies | F0's rule for its own | - | F5 | the turn ends broken, F5 | - | goes on |
+| The gate dies | F0's rule | service ends by the cut | the same | the same | the same | the same |
+| The SPU dies | F0's rule | service ends by the cut | the same | the same | the same | the same |
+| The member dies | F0's rule | service ends by the cut, with no save point | the same | the same | the same | the same |
+| The worker dies | the next load restores the last save point and lands the real run's changes file | the same | the same | the same | the same | the same |
+
+**The cut** is a fork's end with no way back: the side run's turn and loop are ended,
+its `unload` is written and drained within the same 10 seconds, the member drops the
+second set, `fork.closed` is written, and no context is made. The leave then takes its
+save point from the real tables.
+
+**A `Reopen` that fails in F6 ends service** as the SPU's death does, and the leave
+takes its save point: the real talk is whole, and only the model's context is gone.
+
+**The invariants.**
+
+- FK1. From `fork`'s answer to `end_fork`'s, no line and no ask reaches the real tables
+  or the real run's changes file.
+- FK2. No save point is taken of a second set, and none at all while one stands.
+- FK3. The side run writes nothing on the real run's sink, and the real run writes its
+  two lines alone.
+- FK4. The real run's numbers, its `idle_since` and its conversations are after the fork
+  what they were before it.
+- FK5. A side run serves only after `certified`.
+- FK6. Every `fork.opened` has one `fork.closed`, but where the worker itself dies.
+- FK7. No process, context or value of the loop's crosses from one run to the other.
+
+**The instruments** come with the code. Each invariant has a test that fails where it is
+broken, and each row of the table a case. That a context made after another gives the
+same tokens as a first one is proved on a real card alone: in one load a long talk, a
+new context, and then a source that must be `certified`.
+
 ## 7. The failure vocabulary
 
 ```rust
