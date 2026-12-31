@@ -40,12 +40,37 @@ table = "notes"
 takes = ["note"]
 "#;
 
+/// A rule beside those tables, which copies two members of a finished call.
+const RULE: &str = r#"
+[[table]]
+name = "crossed"
+key = "id"
+column = [
+  { name = "id", type = "integer", required = true },
+  { name = "v", type = "integer", required = false },
+  { name = "big", type = "text", required = false },
+  { name = "event_run", type = "text", required = true },
+  { name = "event_sequence", type = "text", required = true },
+  { name = "origin", type = "text", required = true },
+]
+
+[[rule]]
+name = "calls"
+kind = "tool.call.completed"
+table = "crossed"
+copy = [{ column = "v", path = "v" }, { column = "big", path = "big" }]
+"#;
+
 fn laid() -> LaidSchema {
+    laid_as(SCHEMA)
+}
+
+fn laid_as(schema: &str) -> LaidSchema {
     use sha2::Digest;
-    let digest = sha2::Sha256::digest(SCHEMA.as_bytes());
+    let digest = sha2::Sha256::digest(schema.as_bytes());
     LaidSchema {
         sha256: digest.iter().map(|byte| format!("{byte:02x}")).collect(),
-        bytes: SCHEMA.into(),
+        bytes: schema.into(),
     }
 }
 
@@ -294,6 +319,67 @@ fn a_fork_over_a_save_point_is_the_same_by_both_ways() {
     assert_eq!(notes(&mut run), ["one"]);
     exchange(&mut run, &[end()], None);
     assert_eq!(notes(&mut run), ["one", "two", "three"]);
+    crash(run);
+}
+
+/// **What a rule copied stands in a fork as in the run that it left**, by both
+/// ways: a member that crossed for the rule alone (`carried`), one that the
+/// line does not hold, and one that the tee left out for its size (`elided`),
+/// whose row is refused in both. The side run's own lines fill the table on.
+///
+/// Perturbations: write the changes file without `carried`, and the values are
+/// null; without `elided`, and the fork has a row that the run has not.
+#[test]
+fn a_rules_rows_stand_in_a_fork_as_in_the_run() {
+    let laid = laid_as(&format!("{SCHEMA}{RULE}"));
+    let (scratch, election) = (scratch("fork-rule"), election());
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut held_store = store(&laid);
+    let mut run = serving(&mut held_store, &room, &laid, &election, Restored::Empty);
+    let call = |run: &str, turn: u64, sequence: u64, more: &str| {
+        let more = format!(r#""pairs":{{}},{more}"#);
+        line(run, Some(turn), "tool.call.completed", sequence, &more)
+    };
+    let crossed = |store: &dyn Store| -> Vec<String> {
+        let held = holdings(store).into_iter();
+        held.filter(|row| row.starts_with("crossed ")).collect()
+    };
+    let bare = |run: &str, turn: u64, kind: &str, sequence: u64| {
+        line(run, Some(turn), kind, sequence, r#""pairs":{}"#)
+    };
+    drain(&mut run, &noting("r-1", 1, 1, "one"));
+    let digest = save(&mut run, 1);
+    let point = held(&scratch, &digest);
+    let second = [
+        bare("r-1", 2, "turn.started", 4),
+        call("r-1", 2, 5, r#""carried":{"v":7,"big":"seven"}"#),
+        call("r-1", 2, 6, r#""carried":{"v":8}"#),
+        call("r-1", 2, 7, r#""carried":{"v":9},"elided":["big"]"#),
+        bare("r-1", 2, "turn.closed", 8),
+    ];
+    drain(&mut run, &second);
+    let at_the_cut = crossed(run.store);
+    assert_eq!(at_the_cut.len(), 2, "{at_the_cut:?}");
+    assert!(at_the_cut[0].contains("Integer(7)") && at_the_cut[0].contains("seven"));
+    assert!(at_the_cut[1].contains("Integer(8)") && at_the_cut[1].contains("Null"));
+    let third = call("r-1", 3, 10, r#""carried":{"v":10}"#);
+    drain(&mut run, &[bare("r-1", 3, "turn.started", 9), third]);
+    drain(&mut run, &[bare("r-1", 3, "turn.closed", 11)]);
+
+    let mut by_lines = vec![ask_of(2, Some(&digest), r#""from":"lines","count":5"#)];
+    by_lines.extend(second);
+    for ask in [vec![from_member(2, Some(&digest))], by_lines] {
+        let given = Some(descriptor(&point, &scratch));
+        assert_eq!(exchange(&mut run, &ask, given), [forked(8, 5)]);
+        assert_eq!(crossed(fork::second(&run)), at_the_cut);
+        let aside = call("r-side", 3, 2, r#""carried":{"v":11}"#);
+        drain(&mut run, &[bare("r-side", 3, "turn.started", 1), aside]);
+        let after = crossed(fork::second(&run));
+        assert_eq!(after.len(), 3, "{after:?}");
+        assert!(after[2].contains("Integer(11)") && after[2].contains("r-side"));
+        exchange(&mut run, &[end()], None);
+    }
+    assert_eq!(crossed(run.store).len(), 3, "the run's own are untouched");
     crash(run);
 }
 

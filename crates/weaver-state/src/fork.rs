@@ -433,6 +433,18 @@ impl Side {
     }
 }
 
+/// The second set that stands, for a test that reads its tables.
+#[cfg(test)]
+pub(super) fn second<'a>(custody: &'a Custody<'_>) -> &'a dyn Store {
+    custody
+        .fork
+        .side
+        .as_ref()
+        .expect("a fork stands")
+        .store
+        .as_ref()
+}
+
 /// **Where a line of the tee's goes**: `true` where it was dealt with here, and
 /// `false` where it is the first set's to land. A line lands in the set of its
 /// own run or nowhere.
