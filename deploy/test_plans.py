@@ -8216,8 +8216,10 @@ esac
                    + shell_function(text, "answered_state")
                    + 'unload_verified m1')
         env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
-        env.update(BIN_DIR=str(admin.parent), ADMIN_BASE=str(self.config), UNLOAD_TIMEOUT="1")
-        for case, delay, ended_by in (("quick", 0, "unload"), ("slow", 4, "force-unload")):
+        env.update(BIN_DIR=str(admin.parent), ADMIN_BASE=str(self.config))
+        # The quick one answers at once, and a loaded machine is slow to start it.
+        for case, bound, delay, ended_by in (("quick", "10", 0, "unload"),
+                                             ("slow", "1", 4, "force-unload")):
             with self.subTest(case=case):
                 calls.unlink(missing_ok=True)
                 admin.write_text(
@@ -8226,8 +8228,8 @@ esac
                     f"[ \"$1\" = unload ] && sleep {delay}\n"
                     "echo '{\"kind\":\"state\",\"state\":\"unloaded\"}'\n")
                 admin.chmod(0o755)
-                ran = subprocess.run(["bash", "-c", program], env=env, text=True,
-                                     capture_output=True, timeout=30)
+                ran = subprocess.run(["bash", "-c", program], env={**env, "UNLOAD_TIMEOUT": bound},
+                                     text=True, capture_output=True, timeout=30)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
                 self.assertIn(f"  m1: unloaded by {ended_by}", ran.stdout)
                 verbs = calls.read_text().split()
@@ -8885,6 +8887,56 @@ esac
                     self.assertIn(f"show after the verify load answered {shown}, not a run with its constituents named",
                                   result.stderr)
                     self.assertNotIn("the box is at", result.stdout)
+
+    def test_an_update_removes_no_save_point_that_nobody_could_mark(self):
+        """**The number is set before the verify's load** (weaver-admin-Spec
+        section 4, the save points kept): over an admin that does not know
+        `keep-save-points`, an agent that lists ten or more is told one more
+        than it lists, at most 1000, and the plan says so. A refusal rolls the
+        install back with nothing loaded. An admin that knows the verb, a
+        number somebody set, and nine save points ask nothing. Perturbations:
+        set it after the load, and the order fails; leave the installed admin
+        unread, and a known one is asked; take any answer, and the refusal
+        reports the box current."""
+        kept = '{"kind":"save_points_kept","keep":24,"marks":[]}'
+        territory = self.existing_territory.resolve()
+        manifest = territory / "save-points" / "save-points.manifest"
+        named = territory / "save-points.kept"
+        old = self.root / "installed" / "weaver-admin"
+        for case, lines, knows, answer, asked in (
+                ("set", 23, False, kept, 24), ("ten", 10, False, kept, 11), ("nine", 9, False, kept, None),
+                ("the most", 1200, False, kept, 1000), ("known", 23, True, kept, None),
+                ("somebody's", 23, False, kept, None), ("refused", 23, False, '{"kind":"busy"}', 24)):
+            with self.subTest(case=case):
+                said = self.root / "keep-said"
+                said.unlink(missing_ok=True)
+                self.window_admin(extra='if [ "$1" = keep-save-points ]; then echo "keep $2" >> "$ADMIN_CALLS"; '
+                                        f"cat > '{said}'; echo '{answer}'; exit 0; fi\n")
+                old.write_text("an admin that knows keep-save-points\n" if knows else "an older admin\n")
+                manifest.parent.mkdir(mode=0o750, exist_ok=True)
+                manifest.write_text("a line\n" * lines)
+                named.unlink(missing_ok=True)
+                if case == "somebody's":
+                    named.write_text('{"keep":5,"marks":[]}')
+                result = self.run_script("update-stack.sh", "--install")
+                verbs = [v.split()[0] for v in self.admin_calls.read_text().splitlines()]
+                if asked is None:
+                    self.assertNotIn("keep", verbs)
+                    self.assertNotIn("holds ten save points or more", result.stdout)
+                else:
+                    self.assertEqual(said.read_text(), '{"keep":%d}\n' % asked)
+                    self.assertIn("  existing     holds ten save points or more", result.stdout)
+                    self.assertEqual("copy its oldest save points aside first" in result.stdout, asked == 1000)
+                if case == "refused":
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn('existing: keep-save-points answered {"kind":"busy"}', result.stderr)
+                    self.assertNotIn("load", verbs)
+                    self.assertNotIn("the box is at", result.stdout)
+                    continue
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("the box is at", result.stdout)
+                if asked is not None:
+                    self.assertLess(verbs.index("keep"), verbs.index("load"))
 
     def test_stack_updates_a_box_with_no_agent(self):
         """**A stack with no agent root is updated all the same** (#39): the

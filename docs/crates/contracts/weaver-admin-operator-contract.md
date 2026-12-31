@@ -578,8 +578,13 @@ agent needs and that is not there yet refuses `NotReady`**, on the operator's ap
 of 2026-12-30: a disk, the card's driver or a card, named in `missing`, with `needed`
 and `found` beside `card` (`weaver-admin-Spec-vm-environment` section 1). Nothing was
 started, and the same ask may go through once the part is there. A reader made before it
-meets a refusal of a kind that it does not know. A declaration that still names
-`trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
+meets a refusal of a kind that it does not know. **A further model that the declaration
+names and that does not stand refuses `ConsultRefused`**: `name` is its entry under
+`consults` and `reason` the refusal that the same failure of the decoder gives, as
+`{"kind":"consult_refused","name":"second","reason":{"kind":"device_cannot_admit"}}`.
+The load is rolled back, and a reader made before it meets an unknown kind as well. A
+declaration that still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`.
+An `unload` or a
 `force-unload` that finds the run lock held by no process of the agent's scope signals
 nothing and refuses `LockHolderUnknown`, saying on standard error how root finds the
 holder, and one whose worker still holds the run lock after the escalation refuses
@@ -1312,12 +1317,17 @@ connection was sent, so a catcher on a new connection sends `from` and receives 
 before its first `taken`. Otherwise a `taken` at or below the agent's last `taken` frees
 nothing and is ignored.
 
-**While nothing is sent for 5 seconds, the service sends `idle`**, naming the number the
-next line will take:
+**When nothing was sent for 250 milliseconds, the service sends `idle`**, naming the
+number the next line will take:
 
 ```json
 {"idle":{"next":18}}
 ```
+
+While still nothing is sent, it sends one more every 5 seconds. A line or a `gone` it
+sends, and a `from` it reads, start the 250 milliseconds again. So a verb that waits for
+the `idle` waits for no longer than it must, and the lines of one act, which come close
+together, bring one `idle` after the last of them and none between.
 
 A connector that reads `idle` with `next` one past the last line it holds is caught up.
 An agent with no feed yet reads `idle` with `next` 1. The service judges the name by
@@ -1572,7 +1582,7 @@ service:
 | A connector's line on a trace connection | 4096 bytes with its newline | `refused` `ask_malformed`, closed |
 | A line of the feed (section 8.5.1) | the worker's line at most 16,777,216 bytes without its newline, with the three members around it | a longer line is recorded `malformed`, its bytes not carried |
 | A line the service sends on a trace connection | written whole within 10 seconds of its first byte | the connection closed. The feed keeps every line held |
-| `idle` on a trace connection | after 5 seconds with nothing sent | none |
+| `idle` on a trace connection | after 250 milliseconds with nothing sent, then every 5 seconds while nothing is | none |
 | An agent's buffer of untaken lines | Weaver Web's size for the agent, at least 32 MiB and at most the ceiling, `--trace-buffer`, which is 64 MiB where it is not set, at least 32 MiB and at most 1 GiB; the ceiling where Weaver Web has set none (sections 8.5.2 and 8.5.4) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
 | The service's own lines in an agent's buffer | 64 KiB above the size (section 8.5.2) | an intake, or an `on_full` change, that would pass it refused `buffer_full` |
 | A log line carried | 8 KiB | the `oversized` marker |
@@ -1705,7 +1715,7 @@ the M events.
 | K7 | V: 10 seconds pass from `open` with no `from` | K9, `refused` `ask_malformed` |
 | K7, K11 | C: a line that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent | K9, `refused` `ask_malformed` |
 | K11 | V: a line of the feed numbered, or held and not yet sent | K11, the line sent whole, in number order |
-| K11 | V: 5 seconds pass with nothing sent | K11, `idle` naming the next number |
+| K11 | V: 250 milliseconds pass with nothing sent, or 5 seconds since the last `idle` | K11, `idle` naming the next number |
 | K11 | C: a `from` naming a number no higher than the next line's | K11. The line being written finishes, then the lines from the number named, `gone` first where it is below the oldest held |
 | K11 | C: a `taken` naming a number no higher than the highest line sent | K11. The lines through its number are freed for the agent, a number below the last `taken` ignored |
 | K7, K11 | V: a newer trace connection of the agent opens | K9, closed once the line being written finishes, within 10 seconds |
@@ -4120,6 +4130,7 @@ program's travel in `ran` at exit 1:
 | the same, `go_on` | `go_on` is out of its shape, does not fit the source, or asks what is not built, such as `tools` `on` (section 8.21.1). `stderr` names the member | shows it. The replay alone is still possible |
 | `AgentRunning` | a run stands | asks the person first, unloads, and asks again |
 | `InvocationInFlight` | another command holds the agent | asks again once it ends |
+| `ConfigInvalid` naming `spu-instruction.consults` | the declaration names a further model, and an agent that has one is not replayed yet. No model was loaded | says so, and offers no replay for this agent |
 | a load's refusal | as section 5 has it | shows it |
 
 **The grant.** Version 13's list is version 11's twenty-three and `replay`. An
@@ -4198,7 +4209,9 @@ notes stood as rows. **Three things are needed for it:**
 - **The whole rule, `carried` among it.** The rule on a `load` has three members,
   `all_kinds`, `keys` and `carried`, and a line may have `carried` and `elided` beside
   its `pairs` (`weaver-trace-Spec` section 11). A sender that leaves `carried` out fills
-  short the tables that the operator's rules fill.
+  short the tables that the operator's rules fill. The stream ends with the close of the
+  cut's turn, so a line after it is not in state: Chat's table `exchange` has no row for
+  the end of the last kept reply, and answers it as not known.
 - **The laid schema that the run had.** The state member refuses a save point of another
   schema, as at every load, so a playing on after the schema changed is refused. The
   trace names the schema by its digest and does not hold it.
@@ -4451,6 +4464,7 @@ whole, in this order:
 | the ask, its frames and its streams judge as section 8.21 has it | `fork_refused` with that section's cause |
 | a side connection of this agent stands (section 8.5.6) | the service refuses `side_feed_closed` before it runs the root line |
 | a run stands that serves, and no fork stands in it | `OutOfOrder` |
+| the declaration names no further model, since nothing feeds one again | `ConfigInvalid` naming `spu-instruction.consults` |
 | no turn runs, and none is held | `ActivityNotAtRest`: the caller waits, or sends `stop` first |
 | the real run's changes file is being written | `fork_refused` naming `changes` |
 | a save point stands: the one that the ask names, or the one that the member's file follows | `NoSavePoint` |

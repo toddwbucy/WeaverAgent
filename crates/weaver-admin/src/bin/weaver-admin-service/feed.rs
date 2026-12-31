@@ -1125,12 +1125,14 @@ impl Service {
 // ---------------------------------------------------------------------------
 
 /// One trace connection's place: where it sends from, the highest line it
-/// sent, whether its reader has ended, and the writer both sides share, so
-/// a refusal never lands inside a line.
+/// sent, whether its reader has ended, whether the last thing it sent was an
+/// `idle` that still answers its reader, and the writer both sides share, so a
+/// refusal never lands inside a line.
 struct Place {
     cursor: u64,
     highest: u64,
     ended: bool,
+    rested: bool,
 }
 
 struct Conn {
@@ -1255,6 +1257,7 @@ pub(super) fn trace(
             cursor: from,
             highest: 0,
             ended: false,
+            rested: false,
         }),
         out: Mutex::new(out),
     });
@@ -1289,7 +1292,11 @@ pub(super) fn trace(
                 // reads the cursor and waits under it, so a write between its
                 // read and its wait would lose the wake below.
                 let _agents = service.lock_agents();
-                conn.place.lock().unwrap_or_else(|p| p.into_inner()).cursor = n;
+                // A `from` that leaves nothing to send is answered by an
+                // `idle`, and as soon as a line would be.
+                let mut place = conn.place.lock().unwrap_or_else(|p| p.into_inner());
+                place.cursor = n;
+                place.rested = false;
             }
             Some(Line::Taken(n)) => {
                 if !service.taken(at, &conn, n) {
@@ -1400,7 +1407,8 @@ enum Next {
 
 /// **The feed sent** from the connection's place: each line held from there,
 /// whole within the send's bound, `gone` first where the place is below the
-/// oldest line held, and `idle` after 5 seconds with nothing sent.
+/// oldest line held, and `idle` after [`EARLY_IDLE`] with nothing sent, then
+/// every 5 seconds for as long as nothing is.
 fn send_feed(service: &Service, conn: &Conn, at: At<'_>, generation: u64) {
     let bound = service.timing.send;
     let mut last = Instant::now();
@@ -1418,6 +1426,7 @@ fn send_feed(service: &Service, conn: &Conn, at: At<'_>, generation: u64) {
                 let (oldest, next) = feed.map_or((1, 1), |f| (f.oldest(), f.next));
                 if place.cursor < oldest {
                     place.cursor = oldest;
+                    place.rested = false;
                     break Next::Said(message("gone", &[("oldest", oldest.to_string())]));
                 }
                 if place.cursor < next
@@ -1426,10 +1435,17 @@ fn send_feed(service: &Service, conn: &Conn, at: At<'_>, generation: u64) {
                     let n = place.cursor;
                     place.cursor += 1;
                     place.highest = place.highest.max(n);
+                    place.rested = false;
                     break Next::Line(Arc::clone(&feed.held[(n - oldest) as usize]));
                 }
-                let left = service.timing.idle.saturating_sub(last.elapsed());
+                let quiet = if place.rested {
+                    service.timing.idle
+                } else {
+                    service.timing.early_idle
+                };
+                let left = quiet.saturating_sub(last.elapsed());
                 if left.is_zero() {
+                    place.rested = true;
                     break Next::Said(message("idle", &[("next", next.to_string())]));
                 }
                 drop(place);

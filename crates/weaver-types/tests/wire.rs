@@ -1011,6 +1011,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
                 column_permission: false,
                 tunable_values: Default::default(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -1363,7 +1364,7 @@ fn whole_shell_con_grant() -> serde_json::Value {
 
 /// **A shell-con grant that lacks a member refuses, the clock maximum among
 /// them** (`weaver-types-Spec` section 2, the operator's approval of
-/// 2026-12-24): the harness clocks shell-con's calls by `clock-max-seconds`,
+/// 2026-12-24): the coordinator loop clocks shell-con's calls by `clock-max-seconds`,
 /// so a grant from an admin that does not author it never reaches a raise, and
 /// admin, the worker and the gate change together.
 ///
@@ -2774,6 +2775,41 @@ fn the_leave_bound_grows_by_the_files_bound() {
     assert_eq!(weaver_types::leave_bound_ms(true), 270_000);
 }
 
+/// **A request line may name the run it is meant for**, per
+/// `weaver-gate-world-contract` section 2: 1 to 128 bytes, and any other value,
+/// `null` included, refuses naming the member. Perturbations: read a `null` as
+/// absent, and its line parses as one for whichever run stands; drop the
+/// bound, and the name one byte too long parses.
+#[test]
+fn a_request_line_names_the_run_it_is_meant_for() {
+    let parse = |line: &str| weaver_types::TurnRequest::parse(line.as_bytes());
+    assert_eq!(parse(r#"{"text":"hi"}"#).expect("a bare line").run, None);
+    let longest = "r".repeat(weaver_types::LINE_RUN_BOUND);
+    for run in ["r-1", "2026-12-31T10:00:00Z-play-on", longest.as_str()] {
+        let request = parse(&format!(r#"{{"run":"{run}","text":"hi"}}"#)).expect("admitted");
+        assert_eq!(request.run, Some(weaver_types::RunId(run.into())));
+    }
+    let too_long = format!("\"{longest}r\"");
+    for value in [
+        too_long.as_str(),
+        "\"\"",
+        "null",
+        "5",
+        "true",
+        r#"["r"]"#,
+        "{}",
+    ] {
+        let line = format!(r#"{{"text":"hi","run":{value}}}"#);
+        let reason = parse(&line).expect_err(&line);
+        assert!(
+            reason.starts_with("a request's run member is "),
+            "{line}: {reason}"
+        );
+    }
+    let twice = parse(r#"{"text":"hi","run":"a","run":"b"}"#).expect_err("a repeated member");
+    assert!(twice.contains("duplicate field"), "{twice}");
+}
+
 /// **`not_ready` names what is missing**, and the counts of cards stand only
 /// where they are given. Perturbation: drop `skip_serializing_if` and the disk
 /// rows carry two nulls.
@@ -2814,4 +2850,21 @@ fn a_not_ready_refusal_names_the_missing_part() {
             refusal
         );
     }
+}
+
+/// **`consult_refused` names the further model and carries the decoder's
+/// reason.** Perturbation: rename the case or a member and the line differs.
+#[test]
+fn a_consult_refusal_names_the_further_model_and_its_reason() {
+    let refusal = LifecycleRefusal::ConsultRefused {
+        name: "second".into(),
+        reason: Box::new(LifecycleRefusal::DeviceCannotAdmit),
+    };
+    let wire =
+        r#"{"kind":"consult_refused","name":"second","reason":{"kind":"device_cannot_admit"}}"#;
+    assert_eq!(serde_json::to_string(&refusal).unwrap(), wire);
+    assert_eq!(
+        serde_json::from_str::<LifecycleRefusal>(wire).unwrap(),
+        refusal
+    );
 }

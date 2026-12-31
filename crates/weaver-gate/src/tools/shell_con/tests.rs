@@ -218,7 +218,7 @@ impl Bench {
         }
     }
 
-    /// One call on a fresh channel pair, the harness's end kept for `harness`.
+    /// One call on a fresh channel pair, the coordinator loop's end kept for `harness`.
     fn call_with(
         &self,
         execution: &ToolExecution,
@@ -232,7 +232,7 @@ impl Bench {
         let answer = self
             .dial()
             .call(execution, Supervision::new(&near, &exchange()), &exchange());
-        let _far = worker.join().expect("the harness thread ends");
+        let _far = worker.join().expect("the far thread ends");
         answer
     }
 
@@ -517,7 +517,10 @@ fn a_cancel_or_an_interrupt_sends_one_cancel_line_for_every_call() {
         else {
             panic!("killed expected, got {outcome:?}");
         };
-        assert_eq!(answered, by, "the harness's own cause names the kill");
+        assert_eq!(
+            answered, by,
+            "the coordinator loop's own cause names the kill"
+        );
         assert!(partial.is_some_and(|text| text.contains("\"wall_ms\":60")));
     }
 }
@@ -699,7 +702,7 @@ fn with_no_grant_each_tool_refuses_by_name() {
 
 // --- The review round of 2026-12-21 ---------------------------------------------
 
-/// Send one control on the harness's end at once.
+/// Send one control on the coordinator loop's end at once.
 fn send_control(far: &crate::channel::Channel, payload: Payload) {
     far.send(&OrganEnvelope {
         exchange: exchange(),
@@ -796,7 +799,7 @@ fn an_answer_that_repeats_a_key_is_a_loss() {
 
 /// **A `killed` by `cancel` or `unload` must match the cancel line sent**
 /// (section 8.2): with no line sent neither word is one, and with one sent the
-/// other word is not. Perturbation: key the check on the harness's cause
+/// other word is not. Perturbation: key the check on the coordinator loop's cause
 /// instead of the line, and a flow failure's `unload` is a loss; drop the
 /// match, and each case is carried.
 #[test]
@@ -1064,7 +1067,7 @@ fn a_shell_con_that_never_accepts_is_lost_within_the_wait() {
 }
 
 /// **A cause heard while the connect retries ends the call at once**:
-/// `Killed` by the harness's own cause with no partial, nothing sent,
+/// `Killed` by the coordinator loop's own cause with no partial, nothing sent,
 /// nothing killed, for either tool. Perturbation: retry without reading the
 /// channel, and each call waits out its clock and the wait, answering
 /// `shell_con_lost`.
@@ -1110,7 +1113,7 @@ use super::super::delivery_tests::assert_delivers;
 use super::super::fit::tests::{assert_sends, longest_message};
 
 /// The bytes an outcome's text takes as the JSON string the number counts,
-/// with the longest words the harness may set before any but a result.
+/// with the longest words the coordinator loop may set before any but a result.
 fn as_counted(outcome: &ToolOutcome) -> usize {
     let (text, lead) = match outcome {
         ToolOutcome::Result { content } => (content, 0),
@@ -1148,7 +1151,7 @@ fn object_of(kind: &str, room: usize) -> String {
 /// default, through the dial. What passes fits its message and crosses it.
 ///
 /// Perturbations: judge the fit with `<`, and the exact one is a loss; leave
-/// the harness's words out of a kind's room, and its longer object passes;
+/// the coordinator loop's words out of a kind's room, and its longer object passes;
 /// write the object again, and its spacing is gone.
 #[test]
 fn an_answer_of_the_room_passes_and_one_byte_more_is_a_loss() {

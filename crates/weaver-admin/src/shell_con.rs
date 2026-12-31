@@ -363,7 +363,7 @@ pub fn judge_store(territory: BorrowedFd<'_>, account: Account) -> Result<OwnedF
 /// elects, the socket in the run directory's `shell-con/`, the account's uid,
 /// `python` where the judged shell-con holds the tool's tree, with the limits
 /// of `[shell-con.python]` as resolved, and the declaration's
-/// clock maximum as resolved, which the harness reads. `answer_bytes` is
+/// clock maximum as resolved, which the coordinator loop reads. `answer_bytes` is
 /// `tool-answer-bytes` as resolved, which the gate reads too and the shell's
 /// grant carries.
 pub fn grant(

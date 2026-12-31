@@ -77,14 +77,25 @@ impl GateError {
     }
 }
 
-/// The request line for a turn, refused before any dial where it passes
-/// the gate's bound: weaver-web's own defect, never sent.
-pub fn request_line(text: &str) -> Result<String, GateError> {
-    #[derive(Serialize)]
-    struct Request<'a> {
-        text: &'a str,
-    }
-    let line = serde_json::to_string(&Request { text }).expect("string serialization cannot fail");
+/// **What a request line holds** (`weaver-gate-world-contract` section 2):
+/// the text, and each name that the caller gave. The gate refuses a member
+/// that is `null`, so a name that was not given is left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Request {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+}
+
+/// The request line for a turn, its names in it, refused before any dial
+/// where the whole of it passes the gate's bound: weaver-web's own defect,
+/// never sent.
+pub fn request_line(request: &Request) -> Result<String, GateError> {
+    let line = serde_json::to_string(request).expect("string serialization cannot fail");
     if line.len() > LINE_BOUND {
         return Err(GateError::LineTooLong(line.len()));
     }
@@ -132,8 +143,8 @@ impl GateAdapter {
     }
 
     /// One turn: dial, write one line, read one line, drop.
-    pub async fn turn(&self, text: &str) -> Result<GateClose, GateError> {
-        let line = request_line(text)?;
+    pub async fn turn(&self, request: &Request) -> Result<GateClose, GateError> {
+        let line = request_line(request)?;
 
         let stream = UnixStream::connect(&self.socket)
             .await

@@ -4,14 +4,14 @@
   {
    "name": "a hello",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/6\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/8\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
    "verdict": "valid",
    "ends": false
   },
   {
    "name": "a hello with white space",
    "phase": "hello",
-   "text": " { \"kind\" : \"hello\" , \"wires_sha256\" : \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" , \"version\" : \"weaver-loop/6\" } ",
+   "text": " { \"kind\" : \"hello\" , \"wires_sha256\" : \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" , \"version\" : \"weaver-loop/8\" } ",
    "verdict": "valid",
    "ends": false
   },
@@ -19,55 +19,69 @@
    "name": "a hello of another version",
    "phase": "hello",
    "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/1\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
-   "verdict": "a hello whose version is not \"weaver-loop/6\"",
+   "verdict": "a hello whose version is not \"weaver-loop/8\"",
    "ends": false
   },
   {
    "name": "a hello of version 2, out of step with this relay",
    "phase": "hello",
    "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/2\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
-   "verdict": "a hello whose version is not \"weaver-loop/6\"",
+   "verdict": "a hello whose version is not \"weaver-loop/8\"",
    "ends": false
   },
   {
    "name": "a hello of version 3, out of step with this relay",
    "phase": "hello",
    "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/3\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
-   "verdict": "a hello whose version is not \"weaver-loop/6\"",
+   "verdict": "a hello whose version is not \"weaver-loop/8\"",
    "ends": false
   },
   {
    "name": "a hello of version 4, out of step with this relay",
    "phase": "hello",
    "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/4\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
-   "verdict": "a hello whose version is not \"weaver-loop/6\"",
+   "verdict": "a hello whose version is not \"weaver-loop/8\"",
    "ends": false
   },
   {
    "name": "a hello naming version 5",
    "phase": "hello",
    "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/5\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
-   "verdict": "a hello whose version is not \"weaver-loop/6\"",
+   "verdict": "a hello whose version is not \"weaver-loop/8\"",
+   "ends": false
+  },
+  {
+   "name": "a hello of version 6, out of step with this relay",
+   "phase": "hello",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/6\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "verdict": "a hello whose version is not \"weaver-loop/8\"",
+   "ends": false
+  },
+  {
+   "name": "a hello of version 7, out of step with this relay",
+   "phase": "hello",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/7\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "verdict": "a hello whose version is not \"weaver-loop/8\"",
    "ends": false
   },
   {
    "name": "a hello of another digest",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/6\",\"wires_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/8\",\"wires_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
    "verdict": "a hello whose digest is not the wire file's",
    "ends": false
   },
   {
    "name": "a hello with a member more",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/6\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"x\":1}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/8\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"x\":1}",
    "verdict": "a member outside the hello frame's: \"x\"",
    "ends": false
   },
   {
    "name": "a hello missing its digest",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/6\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/8\"}",
    "verdict": "the hello frame lacks its member \"wires_sha256\"",
    "ends": false
   },
@@ -95,7 +109,7 @@
   {
    "name": "a hello with a member named twice",
    "phase": "hello",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/6\",\"version\":\"weaver-loop/6\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/8\",\"version\":\"weaver-loop/8\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
    "verdict": "a member named twice in one object",
    "ends": false
   },
@@ -307,20 +321,20 @@
    "name": "a pass from the loop",
    "phase": "pass",
    "text": "{\"kind\":\"pass\",\"pass\":1,\"text\":\"x\"}",
-   "verdict": "the pass frame came from the loop, and only the harness sends it",
+   "verdict": "the pass frame came from the loop, and only the coordinator sends it",
    "ends": false
   },
   {
    "name": "a return from the loop",
    "phase": "pass",
    "text": "{\"kind\":\"return\",\"pass\":1,\"tag\":0,\"value\":null}",
-   "verdict": "the return frame came from the loop, and only the harness sends it",
+   "verdict": "the return frame came from the loop, and only the coordinator sends it",
    "ends": false
   },
   {
    "name": "a second hello",
    "phase": "pass",
-   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/6\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "text": "{\"kind\":\"hello\",\"version\":\"weaver-loop/8\",\"wires_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
    "verdict": "a second hello",
    "ends": false
   },
@@ -1519,6 +1533,118 @@
    "phase": "pass",
    "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"fullness\",\"scale\":{}}",
    "verdict": "a scale that is neither null nor a number of at least 0, finite as an f32",
+   "ends": false
+  },
+  {
+   "name": "the ask consult",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null}",
+   "verdict": "valid",
+   "ends": false
+  },
+  {
+   "name": "the ask consult with a system message and a sampling",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[{\"role\":\"system\",\"content\":[{\"type\":\"text\",\"text\":\"s\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{\"temperature\":0,\"seed\":7}}",
+   "verdict": "valid",
+   "ends": false
+  },
+  {
+   "name": "the ask consult of a name no declaration could hold",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null}",
+   "verdict": "valid",
+   "ends": false
+  },
+  {
+   "name": "a consult with no name",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null}",
+   "verdict": "the ask frame lacks its member \"name\"",
+   "ends": false
+  },
+  {
+   "name": "a consult with no messages",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"sampling\":null}",
+   "verdict": "the ask frame lacks its member \"messages\"",
+   "ends": false
+  },
+  {
+   "name": "a consult with no sampling",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}]}",
+   "verdict": "the ask frame lacks its member \"sampling\"",
+   "ends": false
+  },
+  {
+   "name": "a consult with an adapter",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null,\"adapter\":null}",
+   "verdict": "a member outside the ask frame's: \"adapter\"",
+   "ends": false
+  },
+  {
+   "name": "a consult whose name is null",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":null,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null}",
+   "verdict": "the ask frame's \"name\" is not a string",
+   "ends": false
+  },
+  {
+   "name": "a consult whose name is a number",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":1,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null}",
+   "verdict": "the ask frame's \"name\" is not a string",
+   "ends": false
+  },
+  {
+   "name": "a consult of no message",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[],\"sampling\":null}",
+   "verdict": "a delta that is not a list of at least one message",
+   "ends": false
+  },
+  {
+   "name": "a consult whose messages are a string",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":\"a\",\"sampling\":null}",
+   "verdict": "a delta that is not a list of at least one message",
+   "ends": false
+  },
+  {
+   "name": "a consult message with a member more",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}],\"x\":1}],\"sampling\":null}",
+   "verdict": "a delta message that is not exactly role and content",
+   "ends": false
+  },
+  {
+   "name": "a consult message of the assistant",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":null}",
+   "verdict": "a delta role other than system or user: \"assistant\"",
+   "ends": false
+  },
+  {
+   "name": "a consult message of no block",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[{\"role\":\"user\",\"content\":[]}],\"sampling\":null}",
+   "verdict": "a delta message whose content is not a list of at least one block",
+   "ends": false
+  },
+  {
+   "name": "a consult block that is no text",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image\",\"text\":\"a\"}]}],\"sampling\":null}",
+   "verdict": "a delta block that is not exactly the type text and a string text",
+   "ends": false
+  },
+  {
+   "name": "a consult with an empty sampling",
+   "phase": "pass",
+   "text": "{\"kind\":\"ask\",\"pass\":1,\"tag\":0,\"ask\":\"consult\",\"name\":\"second\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"}]}],\"sampling\":{}}",
+   "verdict": "a sampling that is neither null nor an object of one or both of temperature and seed",
    "ends": false
   }
  ]

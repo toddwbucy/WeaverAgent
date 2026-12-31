@@ -112,6 +112,8 @@ impl Talk {
                     turn_context: _,
                     operator: _,
                     spu: _,
+                    // None in a fork: `make_fork` refuses a run that has one.
+                    consults: _,
                     tools: _,
                     shell_con: _,
                     leave_anchor: _,
@@ -530,9 +532,6 @@ impl Coordinator {
             return Err(LifecycleRefusal::OutOfOrder);
         };
         let run = &mut **run;
-        if run.turn_in_flight.is_some() || run.held_frames.iter().any(is_frame) {
-            return Err(LifecycleRefusal::ActivityNotAtRest);
-        }
         let serves = run.diagnostic.is_none()
             && !run.seeding
             && !run.enter_refused
@@ -543,6 +542,14 @@ impl Coordinator {
             && !run.gate_lowered;
         if !serves || run.state.as_ref().is_none_or(|seam| seam.dead()) {
             return Err(LifecycleRefusal::OutOfOrder);
+        }
+        // A further model is not fed again, so a run that plays on takes none
+        // (section 3), and a fork is a playing on.
+        if !run.consults.is_empty() {
+            return Err(consults::not_replayed());
+        }
+        if run.turn_in_flight.is_some() || run.held_frames.iter().any(is_frame) {
+            return Err(LifecycleRefusal::ActivityNotAtRest);
         }
         let Asked {
             cause,

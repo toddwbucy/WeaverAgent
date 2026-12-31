@@ -30,10 +30,10 @@ byte could be compared with Weaver Web's:
   of `crates/weaver-types/tests/fixtures/`.
 - `tests/fixtures/weaver_board.py` is an older `loop-runner/weaver_board.py`, pinned by
   its digest.
-- `src/schema_file/schema-file-4c7d4f68.md` is a copy of section 2.1 of
-  `weaver-types-Spec`, read at the commit that its first line names. Its forty-four
-  trace kinds hold `tool.files`, which no rule names. A server built before the kind
-  refuses a rule that names it until it is built anew.
+- `src/schema_file/schema-file-cd6dc8fc.md` is a copy of section 2.1 of
+  `weaver-types-Spec`, read at the commit that its first line names. Its forty-six trace
+  kinds hold `tool.files`, which no rule names. A server built before the kind refuses a
+  rule that names it until it is built anew.
 
 ## 3. The lock file
 
@@ -250,7 +250,49 @@ The tests prove each: the capability stated at version 14 and not below; each of
 three forms carried to the service and answered; none, two and a value out of shape
 answered with nothing sent; and a service of version 13 opened at 13 and sent no ask.
 
-## 7. The feed of a fork
+## 7. The names on a line at the gate
+
+This section is new text. It replaces, in section 8 of `weaver-web-Spec`, that a hello
+on the gate plane states no capability.
+
+**gate-con states the capability `line_names`**: the agent's gate takes `conversation`,
+`person` and `run` on a request line, and the report of a delivered reply
+(`weaver-gate-world-contract` section 2). It is the one capability of the gate plane.
+
+```json
+{"svc":"hello","agent":"karl","plane":"gate","capabilities":["line_names"],"uid":975}
+```
+
+**The server sends none of these to an agent whose gate-con does not state it.**
+Such a gate would refuse the whole line. Where it is stated, a page sends `run` with
+every message that a person writes to a run on the screen, so that the words reach that
+run or none.
+
+**It speaks for the build that gate-con came with**, and gate-con cannot see which build
+serves: the gate's socket holds request lines and nothing else. After an update a run
+may stand that the older build serves. Its gate refuses a line with a member that it
+does not know, no turn opens, and the server shows the refusal as any.
+
+**The `turn` frame carries the three beside its text**, each optional and left out where
+there is none. gate-con puts each that it was given into the line at the gate as it
+stands, and the bound of a line holds for the whole of it. What a name may hold is the
+gate's to judge.
+
+```json
+{"svc":"turn","id":7,"text":"hi","conversation":"garden","person":"pe-0123456789abcdef","run":"r-1"}
+```
+
+**No frame carries the report of a delivered reply yet.** The agent's gate takes one, and
+the link has no way to bring it there.
+
+A server that does not know the word ignores it.
+
+The tests prove that gate-con states the word and nothing of the admin plane's; that the
+hello above parses; that all three names go from the frame to the line at the gate, and
+that a frame without them makes the line that holds the text alone; and that the bound
+is judged with the names in the line.
+
+## 8. The feed of a fork
 
 This section is new text and replaces no section of `weaver-web-Spec`. It says how the
 feed of an agent's forks crosses beside the agent's own, on the operator's approval of
@@ -298,7 +340,7 @@ not state it; the instance and `beside` before the first side line; one count ov
 connections; a `feed_stored` of each instance taken on its own connection; and the
 agent's own line first where both wait.
 
-## 8. A fork, from a page
+## 9. A fork, from a page
 
 This section is new text and replaces no section of `weaver-web-Spec`. It says how a
 page's fork reaches the service, on the operator's approval of 2026-12-31. What a fork
@@ -329,7 +371,7 @@ service's and come before anything ran, each with its reason in `message`:
 
 | `error` | When | What the server does |
 | --- | --- | --- |
-| `not_started`, naming `side_feed_closed` | no side connection stands at the service | waits for the side feed (section 7) and asks again |
+| `not_started`, naming `side_feed_closed` | no side connection stands at the service | waits for the side feed (section 8) and asks again |
 | `busy`, naming no run | lines of the last side run are not all taken | takes them, and asks again |
 
 The tests prove each: the capability stated at version 15 and not below; a stream of two

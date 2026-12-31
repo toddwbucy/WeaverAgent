@@ -675,6 +675,27 @@ fn a_fork_refuses_what_it_has_no_place_for() {
     assert_eq!(forks(&mut stand), 1, "the trace says nothing of it");
 }
 
+/// **A run that has a further model is not forked**, since nothing feeds one
+/// again: the refusal names the declaration's own table, and the trace says
+/// nothing.
+///
+/// Perturbation: drop the check in `make_fork`, and the fork stands.
+#[test]
+fn a_run_with_a_further_model_is_not_forked() {
+    let mut stand = stand();
+    stand.run().consults.push(ConsultArm::idle("second"));
+    let said = stand.ask_fork(Asks::default());
+    let named = weaver_types::FieldName("spu-instruction.consults".into());
+    let field = Some(named);
+    assert_eq!(
+        said,
+        Said::Refusal(LifecycleRefusal::ConfigInvalid { field })
+    );
+    stand.run().consults.clear();
+    let real = stand.real();
+    assert!(!Stand::kinds(&real).contains(&"fork.opened"));
+}
+
 /// **A side run whose feeding does not come out again is shut** (FK5): no loop
 /// stands, a line is refused by the fork's own words, and the end still puts
 /// the real run back.

@@ -889,7 +889,10 @@ fn turn_required(kind: Kind) -> bool {
         | Kind::StateChange
         | Kind::StateRemove
         // It names what the turn that opened changed.
-        | Kind::ReplayChanged => true,
+        | Kind::ReplayChanged
+        // A consult is an ask of a pass, which falls inside its turn.
+        | Kind::ConsultRequest
+        | Kind::ConsultOutput => true,
         // **`turn.path` takes its rule from its state** in `admit`, and the
         // two run-level kinds of `state-management-spec-15` carry no turn,
         // nor does `state.filtered`, which follows a turn's close.
@@ -921,7 +924,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, forty-four kinds and thirty-eight
+/// The total kind-to-payload mapping, forty-six kinds and forty
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -935,10 +938,9 @@ pub struct Pressure {
 /// `state-management-spec-15` carry their five own, `state.filtered`
 /// carries `StateFiltered`, and `state.change` and `state.remove` carry
 /// `RowWrite`, each under its own variant, and `reply.ended` carries
-/// `ReplyEnded`, `replay.fed` `ReplayFed` and `replay.changed`
-/// `ReplayChanged`, `fork.opened` `ForkOpened` and `fork.closed`
-/// `ForkClosed`, and `tool.files` carries `Deferred` as the tool bracket
-/// does.
+/// `ReplyEnded`, `replay.fed` `ReplayFed`, `replay.changed`
+/// `ReplayChanged`, and the two consult kinds and the two fork kinds their
+/// own. `tool.files` carries `Deferred` as the tool bracket does.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
@@ -989,6 +991,8 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
             | (Kind::ReplyEnded, Some(Payload::ReplyEnded(_)))
             | (Kind::ReplayFed, Some(Payload::ReplayFed(_)))
             | (Kind::ReplayChanged, Some(Payload::ReplayChanged(_)))
+            | (Kind::ConsultRequest, Some(Payload::ConsultRequest(_)))
+            | (Kind::ConsultOutput, Some(Payload::ConsultOutput(_)))
             | (Kind::ForkOpened, Some(Payload::ForkOpened(_)))
             | (Kind::ForkClosed, Some(Payload::ForkClosed(_)))
             | (

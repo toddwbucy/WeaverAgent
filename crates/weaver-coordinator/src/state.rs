@@ -609,6 +609,12 @@ impl StateSeam {
         Some(seam)
     }
 
+    /// Whether the member's end is closed, which a late answer's is not.
+    pub(crate) fn hung_up(&self) -> bool {
+        use std::os::fd::AsFd;
+        crate::lifecycle::hung_up(self.channel.as_fd())
+    }
+
     /// Whether the seam has retired on a failure, the member found dead.
     pub(crate) fn dead(&self) -> bool {
         self.dead

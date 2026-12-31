@@ -1,12 +1,13 @@
 # weaver-coordinator / the loop - contract
 
-**Status:** MERGED. Version 6 of the loop seam, `weaver-loop/6`, on the operator's
+**Status:** MERGED. Version 8 of the loop seam, `weaver-loop/8`, on the operator's
 rulings of 2026-12-02 (Loop Page v0.3, amendment 2, with the answers to its survey), for
 the state write, the planning seat's acceptance of 2026-12-03 of act 4's plan, for the
 adapter's scale, the operator's approval of 2026-12-15
 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-0 and SCL-1), for the named query, the
 operator's rulings of 2026-12-11, and, for the change of a row, the operator's approval
-of 2026-12-28 (section 0). Version 7, the loops by source and the vocabulary's asks, is
+of 2026-12-28, and, for the ask of a further model, the operator's approval of
+2026-12-30 (section 0). Version 7, the loops by source and the vocabulary's asks, is
 drafted here ahead of its code on the operator's rulings of 2026-12-16 (section 2.5). It
 governs the loop seam: how the operator's wires ask the coordinator loop, one socket,
 one closed list of asks, and who ends a turn. Merged on the operator's call like every
@@ -53,29 +54,32 @@ holds no exchange of its own with admin or with any organ, and the organ envelop
 not cross here. The one piece of organ channel mechanics it takes, the segment series,
 is stated in section 2.4 as its own.
 
-**What builds against version 6:** version 2's turn split (the bracket per pass and the
+**What builds against version 8:** version 2's turn split (the bracket per pass and the
 decode port), its relay with the record of every ask, and its board client and runner,
 version 3's state write and read (`write` and `read` in section 2.2), and version 4's
 adapter scale, `decode`, `flush` and `fullness` each carrying `scale` (section 2.2, the
 adapter scale amendment, SCL-1), all of which stand. Then the named query (`query` in
 section 2.2): the query port, the relay's row 10, the member's ask and the board's
 method, which version 5 took. Then the change of a row (`change_state` in section 2.2),
-which version 6 takes: the change port, the relay's row 13, the member's `prepare` ask,
-the two kinds that record a change and a remove, and the board's method. **The version
-is the runner's and the relay's, not the wire file's.** The runner sends the `hello`
-with its own version (section 7), and a wire file names none. A runner of another
-version does not run under this relay: its `hello` names the other version and the load
-refuses it (section 3.1), so a runner and a relay installed out of step are refused at
-the load and not broken in a pass. **An agent that stands loaded keeps the runner and
-the worker it was loaded with**, and meets the new ones at its next load. A copy of its
-loop started after the runner under it was replaced names the new version to the old
-relay and is refused (invariant 10), so the operator unloads an agent before its
-binaries are replaced. A wire file written for version 2, 3, 4 or 5 runs under version
-6's runner unchanged: every ask of those versions keeps its row's meaning, and the board
-sends `scale` `null`, the declared scale, on `decode`, `flush` and `fullness` where the
-wire file names none (section 7). A frame written for version 3 sends those three asks
-without `scale`, and breaks (section 4), so a frame fixture carried forward adds
-`"scale": null` to each of the three.
+which version 6 took: the change port, the relay's row 13, the member's `prepare` ask,
+the two kinds that record a change and a remove, and the board's method. Then the ask of
+a further model (`consult` in section 2.2), which version 8 takes: the consult port, the
+relay's row 19, the two kinds that record a consult, and the board's method. Version 7
+is drafted in section 2.5 and is not built. **The version is the runner's and the
+relay's, not the wire file's.** The runner sends the `hello` with its own version
+(section 7), and a wire file names none. A runner of another version does not run under
+this relay: its `hello` names the other version and the load refuses it (section 3.1),
+so a runner and a relay installed out of step are refused at the load and not broken in
+a pass. **An agent that stands loaded keeps the runner and the worker it was loaded
+with**, and meets the new ones at its next load. A copy of its loop started after the
+runner under it was replaced names the new version to the old relay and is refused
+(invariant 10), so the operator unloads an agent before its binaries are replaced. A
+wire file written for version 2, 3, 4, 5 or 6 runs under version 8's runner unchanged:
+every ask of those versions keeps its row's meaning, and the board sends `scale` `null`,
+the declared scale, on `decode`, `flush` and `fullness` where the wire file names none
+(section 7). A frame written for version 3 sends those three asks without `scale`, and
+breaks (section 4), so a frame fixture carried forward adds `"scale": null` to each of
+the three.
 
 **The relay names only what it can see.** Every break in section 4 is one the relay
 observes on its own end, and each has a test that fails when the relay stops refusing
@@ -123,7 +127,7 @@ decodes to a lone surrogate is a break.
 | `return` | coordinator loop to loop | `pass`, `tag`, `value` | answers one ask |
 | `refuse` | loop to coordinator loop | `pass` | ends a pass, its turn closing stopped by the loop |
 
-- **`hello`:** `version` is `"weaver-loop/6"`. `wires_sha256` is the lowercase hex
+- **`hello`:** `version` is `"weaver-loop/8"`. `wires_sha256` is the lowercase hex
   sha256 of the bytes the runner read and compiled, 64 characters. The relay compares it
   with the digest admin handed the worker for the laid wire file.
 - **`pass`:** `pass` is an integer, counting up from 1 within one load. `text` is the
@@ -138,9 +142,10 @@ a break, though each is a known kind with valid members.
 
 ### 2.2 The closed list of asks
 
-A pass asks in whatever order its wires choose. Rows 1 to 10 and row 13 are answered by
-a `return`. Row 11, `end`, and the frame `refuse`, row 12, end the pass and are answered
-by nothing. Version 7's rows 14 to 18 are answered by a `return` as well (section 2.5).
+A pass asks in whatever order its wires choose. Rows 1 to 10, row 13 and row 19 are
+answered by a `return`. Row 11, `end`, and the frame `refuse`, row 12, end the pass and
+are answered by nothing. Version 7's rows 14 to 18 are answered by a `return` as well
+(section 2.5), and row 19 is numbered past them.
 
 | # | `ask` | Arguments | `Ports` call | `value` | Events the call authors |
 | --- | --- | --- | --- | --- | --- |
@@ -157,6 +162,7 @@ by nothing. Version 7's rows 14 to 18 are answered by a `return` as well (sectio
 | 11 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the coordinator loop closes the turn | no return, it ends the pass | `turn.closed` |
 | 12 | the frame `refuse`, not an ask | none | none, the coordinator loop closes the turn | no return, it ends the pass | `turn.closed`, stopped by the loop |
 | 13 | `change_state` | `name`: a string; `values`: an object (below); both present always | `change_state(name, values)` | `null`, `{"landed": true}` or `{"refused": r}` | `state.append`, `state.change` or `state.remove` where the member would run it, then `loop.ask` |
+| 19 | `consult` | `name`: a string; `messages`: a list in the form of `delta` (below); `sampling`: `null` or an object (below); each present always | `consult(name, messages, sampling)` | a consult's answer, or a halt, a cap or a refusal (below) | `consult.request` and `consult.output`, or `refusal` or `fault`, then `loop.ask` |
 
 - **Every ask that is answered is recorded**, on the operator's ruling of 2026-12-02
   ("Each ask writes an event with its name and what it returned"): one `loop.ask` event
@@ -164,10 +170,10 @@ by nothing. Version 7's rows 14 to 18 are answered by a `return` as well (sectio
   carrying the ask, its tag, its arguments and the value returned, per
   `weaver-trace-Spec` section 3. `end` and `refuse` author no `loop.ask`: the turn's
   close records them.
-- **`fullness`, `flush`, `recall`, `decode` and `end` carry their arguments either
-  way.** `scale`, `last_turns`, `sampling`, `adapter` or `reply` absent is a break. A
-  derive over an `Option` takes a missing member as `None`, so the relay checks their
-  presence by hand.
+- **`fullness`, `flush`, `recall`, `decode`, `end` and `consult` carry their arguments
+  either way.** `scale`, `last_turns`, `sampling`, `adapter` or `reply` absent is a
+  break. A derive over an `Option` takes a missing member as `None`, so the relay checks
+  their presence by hand.
 - **A recalled event** is `{"kind": s, "run": s, "turn": s or null, "sequence": s,
   "pairs": [[key, value], ...]}`, the members of `Recalled` (`state.rs`). The pairs keep
   the member's order, and each value is the member's string unchanged. In a run that
@@ -325,6 +331,42 @@ generations (`weaver-coordinator-Spec` section 6). The version stays 5, and a
 wire file that asks within its cap never meets `{"capped": n}`. **The shared rounds can
 reach a loop inside its cap**: where an earlier decode of the turn used all 32, a later
 decode that asks for a tool ends at that ask, with no call run.
+
+**A consult** asks a further model of the declaration (`spu-instruction.consults`,
+`weaver-types-Spec` section 2) by its name, on the operator's approval of 2026-12-30.
+`messages` is a delta's form with the same breaks, an empty list included, and
+`sampling` a step's, laid over that model's own six values. `name` is any string: one
+the load did not start is refused, not a break. **The answer is the loop's alone.** No
+message event records it, no tool schema is sent with the ask, a call spelled in the
+answer is not run, and nothing of it enters the decoder's context or a later recall. It
+has no place in a reply's `{"decode": n}`; a loop that wants it delivered ends with its
+own text.
+
+**Each consult starts empty.** Before every ask, the first included, the coordinator loop flushes
+that model's context to nothing but its identity prefix
+(`weaver-coordinator-spu-contract` section 2), so no consult reads an earlier one.
+
+The value is one of these, with no other member:
+
+- `{"text": s, "finish": f}`: the model's answer and how its generation ended, `f`
+  spelled as a generation's `finish`.
+- `{"halted": h}`: the pass is halted, `h` as a halt's `r` above. A stop or an unload
+  cancels the running consult on that model's own channel, the partial answer standing
+  in the record with `finish` `"stopped"`.
+- `{"capped": n}`: the pass had asked its `n` consults, and nothing ran.
+- `{"refused": r}`: `r` is `"unknown_name"`, `"lost"`, or the kind of the model's own
+  refusal as the wire spells it (`weaver-types-Spec`, `TokenRefusal`).
+
+**A refused consult does not halt the pass.** The model that talks is well, and what
+follows is the loop's matter. **A further model that dies, or whose channel faults, is
+`"lost"`**: one `fault` of the case `organ_death_observed` inside the turn, and every
+later consult of it answers `"lost"` with no new fault (`weaver-coordinator-Spec`
+section 3). A fault its SPU reports is recorded as a decode's is, and answers `"lost"`.
+
+**A pass asks at most 8 consults**, `CONSULTS_DEFAULT` in `weaver-types`, over all the
+names together, and no setting changes it yet. A consult past it reaches no seat, counts
+among the pass's asks, is recorded by its `loop.ask`, and leaves the pass open. It is
+not the decode cap, and a pass that met it closes as any other pass does.
 
 **A reply** names what the dialer receives at the pass's close. `{"decode": n}` names a
 decode of this pass that returned a generation, and the dialer receives its `text`,
@@ -858,6 +900,10 @@ names both.
 | `Halted(N, a, d, r)` | an `ask` of row 10, as above | loop | `Halted(N, a+1, d, r)` | asks the member nothing, authors `loop.ask` with `null`, sends `return` `null` |
 | `Open(N, a, d)` | an `ask` of row 13 (`change_state`), as above | loop | `Open(N, a+1, d)` | calls `change_state(name, values)`, its time counted toward the pass's bound (section 5), which authors the change's record where the member would run it; authors `loop.ask`, sends `return` |
 | `Halted(N, a, d, r)` | an `ask` of row 13, as above | loop | `Halted(N, a+1, d, r)` | asks the member nothing and records no change, authors `loop.ask` with `null`, sends `return` `null` |
+| `Open(N, a, d)` | an `ask` of row 19 (`consult`), as above, below the consult cap | loop | `Open(N, a+1, d)` | calls `consult(name, messages, sampling)`, which authors the consult's events; authors `loop.ask`, sends `return` |
+| `Open(N, a, d)` | an `ask` of row 19, at the consult cap | loop | `Open(N, a+1, d)` | calls no port, authors `loop.ask`, sends `{"capped": n}` |
+| `Open(N, a, d)` | an `ask` of row 19, and a stop or an unload is heard while it runs, or a channel of the coordinator loop's own is lost | loop, coordinator or an organ | `Halted(N, a+1, d, r)` | authors `loop.ask`, sends `{"halted": r}` |
+| `Halted(N, a, d, r)` | an `ask` of row 19, as above | loop | `Halted(N, a+1, d, r)` | asks no SPU, authors `loop.ask`, sends `{"halted": r}` |
 | `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
 | `Open(N, a, d)`, `d` at the loop's cap | an `ask` of row 7, as above | loop | `Open(N, a+1, d)` | calls no port, authors `loop.ask`, sends `{"capped": n}` (2.2) |
 | `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7, as above, and the seat does not complete it | loop, coordinator loop or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
@@ -920,7 +966,7 @@ cannot be authored, and the pass breaks by the row above.
    and any frame of it that follows is found by the next pass's look or read.
 6. **At most one reply reaches the dialer per pass, at its close,** and none where the
    pass halted or broke.
-7. **A halted pass runs no generation and asks the seat nothing that reaches the SPU.**
+7. **A halted pass runs no generation and asks the seat nothing that reaches an SPU.**
    Its close is its halt's, whatever the loop asks.
 8. The relay calls no `Ports` method outside section 2.2, and calls each listed method
    with the arguments the ask carried, `decode` with the ask's `tag` beside them, which
@@ -975,7 +1021,8 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 - A frame with no `kind` that is not exactly the preamble, or a series that breaks 2.4.
 - An unknown `kind`, or a `pass` or `return` from the loop.
 - A member outside its kind's, a member missing, or a member of the wrong type, the
-  arguments `fullness`, `flush`, `recall`, `decode` and `end` carry either way included.
+  arguments `fullness`, `flush`, `recall`, `decode`, `end` and `consult` carry either
+  way included.
 - An integer outside 0 to 2^64 - 1, or written with a sign, a fraction or an exponent, a
   temperature out of section 2's form, or a lone surrogate in a string.
 - A `hello` with another version or another digest, a frame before the `hello`, or a
@@ -983,13 +1030,13 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 - A frame standing on the socket when a pass opens.
 - A frame naming a pass other than the open one.
 - A tag used twice in one pass, or a 65th ask in one pass.
-- An ask outside the closed list of 2.2, a delta outside its form, a sampling object
-  outside its form or range, an adapter that is neither `null` nor a string of 1 to
-  255 bytes, a scale outside section 2's form (below 0, or not finite once narrowed), a
-  reply outside its form or naming no generation of the pass, a key or a
-  written value outside its form, the value's spelling past 61,440 bytes included, or a
-  query's `name` or `params`, or a change's `name` or `values`, outside the shape the
-  relay judges (section 2.2).
+- An ask outside the closed list of 2.2, a delta or a consult's `messages` outside its
+  form, a consult's `name` that is not a string, a sampling object outside its form or
+  range, an adapter that is neither `null` nor a string of 1 to 255 bytes, a scale
+  outside section 2's form (below 0, or not finite once narrowed), a reply outside its
+  form or naming no generation of the pass, a key or a written value outside its form,
+  the value's spelling past 61,440 bytes included, or a query's `name` or `params`, or a
+  change's `name` or `values`, outside the shape the relay judges (section 2.2).
 - The pass's bound expiring in a read or a send, or what the operator's stop left of it.
 - End of file, a failed read, or a send that fails or does not finish.
 
@@ -999,14 +1046,15 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 one pass, reads and sends together, the slices of a series included, are summed, and the
 pass breaks when the sum passes 10 seconds. The coordinator loop's time inside a `Ports`
 call, a decode's generations and tool rounds among them, is not the loop's and is not
-counted, except a query's and a change's: the relay adds the time its `query` or
-`change_state` call took, from the call to its return, whatever the call returned, a
-late or malformed answer's wait included, so the queries and changes of one pass share
-its 10 seconds, and a pass whose calls took the sum past them breaks at its next read or
-send, as a slow loop does. The member's time bound holds each query far inside them
-(section 2.2), and a change waits at most two seconds on each of its two asks. A loop
-that stops reading in the middle of a segmented `return`, or a slice that never comes,
-meets the bound like silence does.
+counted, nor is a consult's generation, which is a model's time as a decode's is, except
+a query's and a change's: the relay adds the time its `query` or `change_state` call
+took, from the call to its return, whatever the call returned, a late or malformed
+answer's wait included, so the queries and changes of one pass share its 10 seconds, and
+a pass whose calls took the sum past them breaks at its next read or send, as a slow
+loop does. The member's time bound holds each query far inside them (section 2.2), and a
+change waits at most two seconds on each of its two asks. A loop that stops reading in
+the middle of a segmented `return`, or a slice that never comes, meets the bound like
+silence does.
 
 **The `hello` has its own 10 seconds**, from the moment the relay's making begins.
 
@@ -1187,6 +1235,10 @@ never a field to add after the fact. Adding a step or a field is a change of thi
   by default, sent as `null`, the declared scale (the adapter scale amendment, SCL-1).
   The board checks a number by section 2's form before it sends, and never sends a
   non-finite scale as `null`.
+- **The board's `consult`**, `board.consult(name, messages, sampling=None)`, asks
+  `consult` and returns its value parsed, one of section 2.2's four. It checks the name,
+  the messages and the sampling by the rules of section 2.2 before it sends, an empty
+  list of messages included.
 - **The board's `write`**, `board.write(key, value)`, asks `write` and returns its
   `true` or `false`. It checks the key, the value's form and the spelling's bound by
   the rules of section 2.2 before it sends, measuring the spelling it sends, which is
@@ -1467,7 +1519,10 @@ the bytes serde wrote.
 - **Query:** one ask of `query`: a named query of the agent's laid schema, run by the
   state member over the declared tables, read only, its answer bounded and recorded
   whole.
-- **Cap:** the most decodes one pass of a loop may run, its `max_decodes`.
+- **Consult:** one ask of row 19: a further model's answer, returned to the loop and
+  recorded as no message.
+- **Cap:** the most decodes one pass of a loop may run, its `max_decodes`, and apart
+  from it the most consults.
 - **Halt:** a decode the seat did not complete, after which the pass runs no
   generation and its close is the halt's.
 - **Node:** a Python function in the wire file that makes asks. `on_turn(board, text)`
@@ -1476,6 +1531,16 @@ the bytes serde wrote.
 - **Relay:** the coordinator loop's function that answers the entry by the loop.
 
 ## 10. What this document changes elsewhere
+
+Version 8 lands with these, in the same act:
+
+- `weaver-coordinator-Spec` sections 3 and 6: the consult port, and the further models
+  asked.
+- `weaver-coordinator-spu-contract` section 2: who flushes a further model's context to
+  nothing.
+- `weaver-trace-Spec` section 3: `consult.request` and `consult.output`.
+- `weaver-types-Spec` sections 2 and 4: the two kinds a rule may name, and the
+  consult's refusal record.
 
 Version 2 lands with these, in the same act:
 

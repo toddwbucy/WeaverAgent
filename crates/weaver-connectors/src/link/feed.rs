@@ -4,7 +4,7 @@
 //! service answers `open` naming its instance, admin-con sends `from`, and
 //! the service sends the agent's feed: numbered, chained lines, a `gone`
 //! where the number asked is below the oldest it holds, and an `idle` while
-//! nothing is sent for 5 seconds. admin-con reports `taken` for lines the
+//! nothing is sent. admin-con reports `taken` for lines the
 //! server has stored.
 //!
 //! **The bytes are the record** (contract section 8.5.1): a line is handed

@@ -17,13 +17,13 @@
 //! set before the connection is closed, so no gate exchange outlives the
 //! link that asked for it.
 
-use crate::adapters::gate::{self, GateAdapter, GateError};
+use crate::adapters::gate::{self, GateAdapter, GateError, Request};
 use crate::link::client::{
     self, Backoff, Connection, Ended, Incoming, Link, LinkConfig, LinkStatus,
 };
 use crate::link::entries::Entries;
 pub use crate::link::frames::TURN_NOT_STARTED as NOT_STARTED;
-use crate::link::frames::{FromClient, Plane, ToClient, TurnFault};
+use crate::link::frames::{FromClient, Plane, ToClient, TurnFault, capability};
 use serde::Deserialize;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -206,7 +206,11 @@ pub async fn run(
                 tail: None,
                 ceiling: None,
                 door: None,
-                capabilities: None,
+                // **What the gate of this build takes on a line.** gate-con
+                // cannot ask the gate, whose socket holds request lines and
+                // nothing else, so an older one that still serves refuses
+                // such a line, and no turn opens.
+                capabilities: Some(vec![capability::LINE_NAMES.to_owned()]),
                 no_transfer: None,
                 uid: Some(own_uid()),
             }))
@@ -243,7 +247,7 @@ async fn serve(
     mut shutdown: watch::Receiver<bool>,
 ) -> Ended {
     let mut in_flight: JoinSet<FromClient> = JoinSet::new();
-    let mut waiting: VecDeque<(u64, String)> = VecDeque::new();
+    let mut waiting: VecDeque<(u64, Request)> = VecDeque::new();
     let ended = relay(
         &mut conn,
         &adapter,
@@ -326,7 +330,7 @@ async fn relay(
     waiting_bound: usize,
     shutdown: &mut watch::Receiver<bool>,
     in_flight: &mut JoinSet<FromClient>,
-    waiting: &mut VecDeque<(u64, String)>,
+    waiting: &mut VecDeque<(u64, Request)>,
 ) -> Ended {
     loop {
         // **A stop is checked before any waiting turn is promoted**: a turn
@@ -340,10 +344,10 @@ async fn relay(
         // order.** The gate serializes turns for the agent anyway; the
         // bound is this process's protection against an unbounded task set.
         while in_flight.len() < bound
-            && let Some((id, text)) = waiting.pop_front()
+            && let Some((id, request)) = waiting.pop_front()
         {
             let adapter = adapter.clone();
-            in_flight.spawn(async move { answer(id, adapter.turn(&text).await) });
+            in_flight.spawn(async move { answer(id, adapter.turn(&request).await) });
         }
         // **Biased, the stop first**: ready together with a completion or
         // a frame, the stop wins, so the next pass cannot promote a turn
@@ -364,10 +368,22 @@ async fn relay(
                 }
             }
             incoming = conn.recv() => match incoming {
-                Incoming::Frame(ToClient::Turn { id, text }) => {
+                Incoming::Frame(ToClient::Turn {
+                    id,
+                    text,
+                    conversation,
+                    person,
+                    run,
+                }) => {
+                    let request = Request {
+                        text,
+                        conversation,
+                        person,
+                        run,
+                    };
                     // An ask past the gate's bound is answered at once and
                     // never queued, so a waiting entry costs one gate line.
-                    if let Err(e) = gate::request_line(&text) {
+                    if let Err(e) = gate::request_line(&request) {
                         if let Err(end) = send(conn, answer(id, Err(e)), shutdown).await {
                             return end;
                         }
@@ -388,7 +404,7 @@ async fn relay(
                             return end;
                         }
                     } else {
-                        waiting.push_back((id, text));
+                        waiting.push_back((id, request));
                     }
                 }
                 Incoming::Frame(other) => {

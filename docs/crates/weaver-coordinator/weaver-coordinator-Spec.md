@@ -85,6 +85,7 @@ spine of the deliverable rather than its leftovers.
     src/channel.rs     organ-channel I/O and descriptor custody, section 2
     src/spawn.rs       the organ fork's six calls, section 2.2
     src/lifecycle.rs   the harness type, the run state, the fan-out, section 3
+    src/lifecycle/consults.rs  the further models' SPUs, section 3
     src/authorship.rs  trace authorship, section 4
     src/assembly.rs    prompt assembly's deterministic floor, section 5
     src/tools.rs       the granted tool result, section 6
@@ -433,7 +434,9 @@ by `SOCK_CLOEXEC` in the `socketpair` call rather than by a later `fcntl`.**
 This crate creates five pairs across a serving run, the residency and decode
 pairs in one act before the SPU fork, the classify pair before the classify fork,
 the gate pair before the gate fork, and the loop pair before the launcher's fork
-(section 2.5), and the rule is the same at each. It creates
+(section 2.5), and the rule is the same at each. Each further model the declaration names
+has a residency and a decode pair of its own, created as the decoder's are (section 3).
+It creates
 four where the agent declares no classifier, that submodule being optional by
 presence per `weaver-spu-PRD` section 15.3, and the rule does not change with
 the count.
@@ -665,7 +668,8 @@ what the environment carries is the agent's and not a value this crate chose to 
 with the one exception below.
 
 **A device organ's launch sets its device visibility**, per the device pair amendment
-PAIR-1 (`weaver-spu-device-pair-Spec-amendment`). The SPU's fork and the classify
+PAIR-1 (`weaver-spu-device-pair-Spec-amendment`). Each SPU's fork, a further model's
+included, and the classify
 organ's fork set `CUDA_DEVICE_ORDER` to `PCI_BUS_ID` and `CUDA_VISIBLE_DEVICES` to their
 binding's ordinals in binding order, comma-separated, replacing any inherited value. The
 worker reads only the ordinals, which it already holds in the load payload's SPU
@@ -718,6 +722,39 @@ reader tees the first 16 KiB, ends them with a newline, drops the rest of
 the line without holding it, and keeps no word of it, the word staying the
 last line that was whole. The reader reads bytes, so a line that is not
 UTF-8 is teed and read past and never ends the reader.
+
+**The account says how the part ended, as far as that is known.** A part that the kernel
+or a person kills has no last word, so its death read the same as any other. Two members
+say more, each absent where it is not known:
+
+- `signal`, the signal that ended the process, by its name (`SIGKILL`, `SIGSEGV`).
+- `memory`, beside a `SIGKILL` alone and only where the kernel's count of kills for lack
+  of memory rose since the load: one sentence, which ends "probably this one".
+
+| Part | Where it is said |
+| --- | --- |
+| The SPU, the gate | In the account of each death, at rest, in a turn, in a leave and in a release. Where service ends on a fault, under `ended`, by the organ's name |
+| The classifier | In the fault of one that did not stand at a load, and of a leg lost while serving |
+| The loop | At the end of the reason that `loop_broken` gives, which is one line |
+| The state member | `memory` alone, in `state_lost`, and only where its end is closed. Admin stood it, so it is no child of the worker and its signal is not read |
+
+**The agent's own count is read where it stands**: `oom_kill` in `memory.events` of the
+agent's cgroup, which counts every process of the agent and no other's. Its tools and
+its loop are among them, and the count names no process, so the sentence says "probably"
+here too. Where that file does not read, the memory controller being off there, the
+count is the machine's, in `/proc/vmstat`, and the sentence says so. The worker reads
+the count once as it begins, which is the load, and again at a death.
+
+**The look takes nothing, and comes before any kill of the worker's own.** The status is
+read with `waitid` and `WNOWAIT`, so the process is reaped where it always was. An organ
+that the worker kills at a bound, or in a leave, forced or not, is asked before that
+kill and not after it. So such a kill is never read as a lack of memory. A process whose
+end closed and that is not gone within one second says nothing.
+
+Instruments: `src/ending/tests.rs`, `src/lifecycle/ending_tests.rs` and
+`a_break_says_how_the_loop_ended`. Perturbations: ask after the worker's kill; say the
+memory with no rise, or beside another signal; read the machine's count first; reap in
+the look.
 
 **The write end travels clear of descriptor 2, and the parent is where it
 is made to.** The placement is a `dup2` onto 2, and a `dup2` whose two
@@ -823,7 +860,7 @@ inside the agent's runtime directory, and listens, before any directive can
 arrive. It runs before the serving loop because an admin invocation dials
 immediately after starting the worker and a name not yet bound is the race the
 ordering exists to prevent, admin's bounded retry covering what remains.
-`Coordinator::adopt` becomes `Coordinator::listen`, taking the bound listener rather
+`Harness::adopt` became `Coordinator::listen`, taking the bound listener rather
 than a handed end, and the earlier declared-open route retires with the party
 that placed it.
 
@@ -903,6 +940,29 @@ edge: grounds
 from: harness-coordination-accept-refuses-non-root
 to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
+
+**An accept that fails ends the run only where the listener itself failed.**
+
+| `accept4` answers | What follows |
+| --- | --- |
+| `EINTR` | It is called again |
+| `ECONNABORTED`: one caller went away before it was taken | The next caller is taken, where one waits. With none the loop goes back to its wait |
+| `EMFILE`, `ENFILE`, `ENOBUFS`, `ENOMEM`: the process or the machine is short for the moment | The listener is left alone for 100 milliseconds, then it is tried again, for as long as the shortage lasts |
+| Any other error | The listener failed: service ends, and the run's `fault` is `listener_lost` |
+
+**A shortage holds up nothing but the caller.** The caller stays in the backlog, so the
+socket stays readable, and a wait on it would come back at once. For those 100
+milliseconds every wait polls a timer in the socket's place, so no wait spins, and the
+turn, the gate and the decode channel are served meanwhile. The timer is made at the
+bind, since a process with no descriptor left could not make one. The first try that
+meets a shortage writes one line, `accept_short` with the error's name, to the worker's
+log, and the next is written only after a caller was taken. A leave's sweep of the
+backlog waits for no pause: a dial it does not take meets the end of the run, as one
+that comes after the sweep does.
+
+Instruments: `src/lifecycle/accept_tests.rs`, each error planted beneath the accept.
+Perturbations: read a shortage as the listener's end; let the waits poll the socket
+through the pause; accept with nobody there; pass over an error of the listener.
 
 **The worker's hygiene is performed as sets and not checks, and it survives the
 inversion unchanged in substance.** The composition root clears the process's
@@ -1001,6 +1061,9 @@ untouched: this is the syscall those runtimes wrap, not the runtime that
 section refuses. A rotation of timed non-blocking peeks was weighed and
 declined, a pause between peeks being latency added to every streamed token
 and a walk that lengthens with every organ the body grows.
+
+**`timerfd` joins it for one timer**, the pause after a shortage at the accept (section
+2.3): a descriptor that a `poll` can stand on, so no wait takes a bound of its own.
 
 ```graph
 node: harness-os-surface-nix
@@ -1379,13 +1442,13 @@ the gate, and an operator who never returns leaves an agent running, which is
 what a supervisor that exits after each verb means.
 
 **Service also ends on a fault, and the two endings take different halves of the
-result.** A listener that fails, an envelope that does not decode, and a read
-truncated against the envelope bound each end service through the error half,
-unwinding a standing run on the way out. Leave is what ends it through the
-answer half. So the outcome type carries the ordinary endings and there is
-exactly one, which is why it has one case: a second would be a case nothing
-constructs, and a value nobody can produce is the reserved slot apex section 7
-forbids in data as firmly as in an interface.
+result.** A listener that fails (section 2.3), an envelope that does not decode, and a
+read truncated against the envelope bound each end service through the error half,
+unwinding a standing run on the way out. Leave is what ends it through the answer half.
+So the outcome type carries the ordinary endings and there is exactly one, which is why
+it has one case: a second would be a case nothing constructs, and a value nobody can
+produce is the reserved slot apex section 7 forbids in data as firmly as in an
+interface.
 
 **Construction fails only when a set fails, and a failed set refuses
 construction.** A hygiene call that errors leaves the worker attachable or the
@@ -1639,6 +1702,44 @@ edge: asserts
 from: weaver-coordinator
 to: harness-diagnostic-enter-forks-no-gate
 ```
+
+**The further models.** A declaration may name models beside the decoder, under
+`spu-instruction.consults` (`weaver-types-Spec` section 2). A serving load starts one SPU
+process for each, from the same SPU program with the same arguments, and the unload ends
+each. The operator's loop asks one by its name (section 6, the consult port).
+`src/lifecycle/consults.rs` holds them.
+
+They stand once the decoder's session is open and the carried set stands, and before the
+classify arm. They stand in the order of their names, each one whole (fork, admit, open)
+before the next begins, since the next one's room is judged by what the driver then says
+is free. Each stands as the decoder's arm does, on the devices of its own binding. Its
+admit carries an instruction whose `decoder` is built from the entry: the model binding,
+no election and no permission, and the tunable values less the six sampling names, with
+no `classify` and no `consults`. Its open carries the run's session, no message and no
+column ask. The arm keeps the name, the channels, an exchange ordinal of its own, the
+contexts and the generation limit as its `Opened` answered them, and the six sampling
+defaults read from its tunable values. The decoder's admit carries no `consults`.
+
+**One that does not stand refuses the load whole**, as `ConsultRefused` with its name and
+the refusal that the same failure of the decoder gives, a death at the admit read from
+the process's exit status. The process is ended at once, no later one is started, and
+the rollback ends what stands. Before the refusal the coordinator loop authors one turnless
+`fault` of the case `organ_death_observed`, whose account is
+`{"organ":"consult","name":"<name>","death":"<step>: <reason>","last_word":<its last
+line, where it spoke one>}`. The step is `not started`, `not admitted` or `its session
+did not open`, and the reason is the refusal as the wire spells it.
+
+**A diagnostic binding and a run that plays on take no further model.** Nothing replays
+such an agent yet. An enter of either whose instruction names one is refused before the
+`load` event, `ConfigInvalid` naming `spu-instruction.consults`. A `Seeding` run has no
+SPU instruction and starts none. **A fork is a playing on too** (section 6.3): a run that
+has a further model refuses `fork` by the same words, before anything is written.
+
+**A further model's death while the run serves is not watched.** It is found at the next
+consult of it, which writes the fault (section 6) and leaves the unload's release
+nothing to write, or else at the unload, where its release does not land. The account of
+the service's end names the further models' last words under `consults`, by name, where
+one spoke. `lifecycle::tests::consults` holds this paragraph and the four before it.
 
 **The gate's socket is the path admin hands the worker, and passing it on is the whole
 of this crate's part in it.** Per `weaver-gate-PRD` section 2 the pathname is the
@@ -2862,7 +2963,8 @@ alone.
 by WeaverWeb), since the load's refusal, `NoResidency`, reads the same as a model's. The
 coordinator loop kills and reaps it, and then authors one turnless `fault` of the case
 `organ_death_observed`, before the rollback. Its account is `{"organ":"classify",
-"death":"<how>","last_word":<its last line, where it spoke one>}`. The death is one of
+"death":"<how>","last_word":<its last line, where it spoke one>}`, with how it ended
+(section 2.2). The death is one of
 five: it refused its start, with its reason; it answered another thing than its
 readiness; it sent a frame that is no answer of its seam; it was not ready in its time;
 its channel closed before it was ready. A diagnostic setup writes the same before its
@@ -2998,6 +3100,45 @@ answers**: each `decode`, `query`, `read` and `recall` the relay recorded, with 
 and its sequence, and what the decodes' tool calls returned, all dropped at the close.
 Its time counts toward the pass's bound, as the query's does, and a halted pass calls it
 not at all. Like the write, it is the loop seam's alone.
+
+**The seat carries the consult port, 2026-12-30, with `weaver-coordinator-loop-contract`
+version 8**, on the operator's approval of 2026-12-30. `Ports` grows one call,
+`consult(name, messages, sampling)`, the loop contract's row 19: one generation of a
+further model the declaration names. It answers the text and the finish, the pass's
+halt, or a refusal by name that leaves the pass open: `unknown_name`, `lost`, or the
+model's own SPU's refusal by its kind. The arms are lent to the seat by the frame that
+runs a pass of the operator's loop, so no other pass knows a name.
+
+**Each consult starts empty.** It sends the arm `Flush` with `keep` 0 and no scale and
+reads `Flushed`, authoring no `flush` event, since that kind speaks of the decoder. It
+then sends `AppendAndGenerate` on the arm's own decode channel: the pass's turn key, the
+asked messages as the delta, no tool schemas, the arm's six defaults with the ask's
+sampling laid over them, the arm's generation limit, and no scale. No tool call of the
+answer is parsed or run, no message is authored, and the decoder's context and its
+accounts are not touched. When the generation closes it authors `consult.request` and
+then `consult.output` (`weaver-trace-Spec` section 3).
+
+**A stop or an unload ends a consult as it ends a decode**, by `Cancel` on the arm's
+channel, never the decoder's. The partial answer is recorded with finish `stopped` and
+the pass halts with the halt a decode gives. A consult that completed before the cancel
+reached it answers its text, and the pass is halted all the same.
+
+**A further model that is gone** answers `lost`: its process died, its channel failed,
+or it sent a frame that no exchange here expects. The coordinator loop authors one `fault` of the
+case `organ_death_observed` inside the turn, `{"organ":"consult","name":"<name>",
+"death":"<what was seen>"}` with its last word where it spoke one, marks the arm, and
+answers `lost` from then on with no new fault. The unload still ends the process and
+writes no second one. A `Fault` report from its SPU is authored as a decode's is, marks
+the arm and answers `lost`. A refusal is authored as `refusal` with
+`RefusalRecord::Consult`, which names the model, and the arm stays.
+
+**For the origin a consult's answer is held as a decode's is**
+(`state-management-spec-15` VB-ORIGIN): `model`, or `external` where the pass's decodes
+have returned a tool's words, so a row that copies it is never held as the loop's own.
+
+**A replay refuses a record that holds a consult.** The walk names `consult.request` or
+`consult.output` and its sequence and certifies nothing, since an agent with a further
+model is not replayed yet.
 
 **The loop these ports serve is state management**, per the operator's rulings of
 2026-10-02 on issue #1 and `weaver-agent-PRD` section 5.5. **The loop is the wire file
@@ -3226,7 +3367,13 @@ served.
    first: the SPU by its `Release`, answered `Released` (`Confirmed`) or not
    (`Unconfirmed`), an SPU that dies in it authored as a `fault` per
    `weaver-coordinator-spu-contract` section 5, the classify arm, where one stands, having
-   been released before either by closing its seam and reaping it; the member by closing
+   been released before either by closing its seam and reaping it. Each further model's
+   SPU is released after the classify arm and before the grant surface is read, in the
+   reverse of the order they stood in, as the SPU is: its decode end closed, then
+   `Release`, then the reap, under the shared deadline. A release that is not confirmed
+   goes on, and one whose channel is lost writes the SPU's fault with `"organ":"consult"`
+   and the `name`. The `unload` record's `release.spu` speaks of the decoder alone. The
+   member is released by closing
    this crate's ask end of
    the state seam, it having no release exchange and retiring on its own once the tee's
    end closes with the writer, so `unload` still crosses the tee and state holds the run's
@@ -4522,7 +4669,8 @@ interval is closed.
 **The frame's parse is loop 0's, at the seat's threshold, and it refuses rather than
 faults.** A frame's member decodes per the election of `weaver-types-Spec` section 4.1,
 and the octets parse as one JSON value against the request shape `weaver-gate-Spec`
-section 4 fixes: one object with its `text`, at most `conversation` and `person` beside
+section 4 fixes: one object with its `text`, at most `conversation`, `person` and `run`
+beside
 it, and nothing else: a `role` member, of any value and from any dialer, is a refused
 turn, on the operator's ruling of 2026-12-02 (section 6.1). What parses becomes the
 turn's text, handed to the loop as the pass's `text`, roles never the client's to name.
@@ -4934,7 +5082,7 @@ paths, not one per row.
 
 **Enforced by compile-fail tests, because the property is an absence.**
 
-- One constructor: code constructing a `Coordinator` other than through `adopt`
+- One constructor: code constructing a `Coordinator` other than through `listen`
   fails to compile, the fields being private and no second path existing.
 - No path-taking surface: doctests handing `channel.rs` a `&str`, a `String`,
   and a `PathBuf` where it takes owned descriptors each fail to compile,

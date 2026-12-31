@@ -9,15 +9,16 @@ use std::collections::HashMap;
 use candle_core::{DType, Device, Tensor};
 use candle_nn::{VarBuilder, VarMap};
 use candle_transformers::models::modernbert as engine;
-use weaver_spu::family::modernbert::engine::Classifier;
+use weaver_spu::family::modernbert::engine::{Classifier, ClassifyFault};
 
 /// Two words and the unknown one, split at the space.
 const TOKENIZER: &str = r#"{"version":"1.0","added_tokens":[],"normalizer":null,
     "pre_tokenizer":{"type":"Whitespace"},"post_processor":null,"decoder":null,
     "model":{"type":"WordLevel","vocab":{"[UNK]":0,"good":1,"day":2},"unk_token":"[UNK]"}}"#;
 
-/// Perturbation: apply a softmax to the engine's answer once more, and each
-/// row fails.
+/// Perturbations: apply a softmax to the engine's answer once more, and each
+/// row fails; hold a text to the model's own positions in place of the declared
+/// bound, and the three words pass the bound of 2.
 #[test]
 fn the_classifier_answers_what_the_engines_head_says() {
     for count in [2, 3, 7] {
@@ -70,6 +71,16 @@ fn the_classifier_answers_what_the_engines_head_says() {
 
         let classifier = Classifier::admit(&dir, Device::Cpu, 32).unwrap();
         let scores = classifier.classify("good day there").unwrap();
+        // The declared bound holds below the model's own, which is 32.
+        let bounded = Classifier::admit(&dir, Device::Cpu, 2).unwrap();
+        assert!(bounded.classify("good day").is_ok());
+        assert!(matches!(
+            bounded.classify("good day there"),
+            Err(ClassifyFault::Oversized {
+                requested: 3,
+                bound: 2
+            })
+        ));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(scores.len(), count);
         for (index, ((label, score), said)) in scores.iter().zip(&answer).enumerate() {

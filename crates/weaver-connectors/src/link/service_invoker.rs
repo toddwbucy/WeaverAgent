@@ -2263,7 +2263,7 @@ impl ServiceInvoker {
         }
     }
 
-    /// **The fork ended** (`weaver-link-Spec` section 8; the contract's
+    /// **The fork ended** (`weaver-link-Spec` section 9; the contract's
     /// section 8.23): the service's `end_fork`, a verb ask by `end-fork`.
     pub async fn end_fork(
         &self,
@@ -2537,7 +2537,7 @@ impl Invoker for ServiceInvoker {
     }
 
     /// **`fork` is stated where the grants' connection opened at version 15**
-    /// (`weaver-link-Spec` section 8), read as `replay` is.
+    /// (`weaver-link-Spec` section 9), read as `replay` is.
     fn speaks_fork(&self) -> bool {
         self.version().is_some_and(|v| v >= SIDE_VERSION)
     }

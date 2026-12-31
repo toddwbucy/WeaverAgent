@@ -385,6 +385,7 @@ fn entered_run_on(
                 pid: nix::unistd::Pid::from_raw(1),
                 last_word: crate::spawn::LastWord::quiet(),
             }),
+            consults: Vec::new(),
             gate: None,
             tools: None,
             shell_con: None,
@@ -617,6 +618,7 @@ fn the_declared_election_reaches_the_tee() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -729,6 +731,7 @@ fn loop_enter(
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding,
         state_store: weaver_types::StateStore::default(),
@@ -1809,6 +1812,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -2001,6 +2005,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                     column_permission: false,
                     tunable_values: crate::lifecycle::test_tunable_values(),
                 },
+                consults: std::collections::BTreeMap::new(),
             }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {
@@ -2159,6 +2164,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -2323,21 +2329,28 @@ fn the_sampling_defaults_are_judged_whole_before_the_load() {
     assert!(at_depth.is_empty());
 }
 
-/// **The admit carries the instruction less the six sampling names and
-/// nothing else changed** (`weaver-coordinator-spu-contract` section 2): the
+/// **The decoder's admit carries the instruction less the six sampling names
+/// and the further models** (`weaver-coordinator-spu-contract` section 2): the
 /// session parameters still ride the admit and the classify instruction is
 /// untouched, so the values reach the SPU by one route, the generation.
 ///
-/// Perturbation: return the instruction unchanged from
-/// `admitted_instruction` and the six names stand in the admit.
+/// Perturbations: return the instruction unchanged from
+/// `admitted_instruction` and the six names stand in the admit; hand
+/// `consults` on and the further models ride it.
 #[test]
 fn the_admit_carries_no_sampling_name() {
     let mut values = test_tunable_values();
     values.insert("context-capacity".to_string(), 4096.0);
     values.insert("max-tokens-per-turn".to_string(), 128.0);
+    let decoder = sampling_decoder(values, Some(40));
+    let consult = weaver_types::ConsultInstruction {
+        model_binding: decoder.model_binding.clone(),
+        tunable_values: [("context-capacity".to_string(), 8192.0)].into(),
+    };
     let instruction = weaver_types::SpuInstruction {
-        decoder: sampling_decoder(values, Some(40)),
+        decoder,
         classify: None,
+        consults: [("second".to_string(), consult)].into(),
     };
     let admitted = admitted_instruction(&instruction);
     assert_eq!(
@@ -2346,6 +2359,7 @@ fn the_admit_carries_no_sampling_name() {
         "only the session parameters ride the admit"
     );
     let mut expected = instruction.clone();
+    expected.consults.clear();
     expected
         .decoder
         .tunable_values
@@ -2393,6 +2407,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: sampling_decoder(values, None),
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -2689,6 +2704,7 @@ fn enter_against_a_member_filtering(
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: if diagnostic {
             weaver_types::EnterBinding::Diagnostic
@@ -4415,6 +4431,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -4533,6 +4550,7 @@ fn the_declared_elections_reach_the_load_record() {
                     column_permission: false,
                     tunable_values: crate::lifecycle::test_tunable_values(),
                 },
+                consults: std::collections::BTreeMap::new(),
             }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {
@@ -4744,6 +4762,7 @@ fn the_diagnostic_enter_forks_no_gate() {
                 .into_iter()
                 .collect(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Diagnostic,
         state_store: weaver_types::StateStore::default(),
@@ -4895,6 +4914,7 @@ fn the_turn_rehearses_on_the_device() {
                     values
                 },
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -11066,9 +11086,10 @@ fn gate_walk(granted: bool) {
         &stand_in,
         format!(
             // Every descriptor but the shell's own of this script, which bash
-            // opens at 255 and dash at 10. The pipe is for dash, which holds
-            // its saved output at 11 while it redirects its own.
-            "#!/bin/sh\n{{ find /proc/$$/fd -mindepth 1 ! -lname '*/gate' -printf '%f\\n'; readlink /proc/$$/fd/4; readlink /proc/$$/fd/5; }} | cat > {tmp}\nmv {tmp} {report}\n",
+            // opens at 255 and dash at 10. The output is turned to the file
+            // for good: a shell that redirects one command holds its saved
+            // output meanwhile, and one that pipes may still hold the pipe.
+            "#!/bin/sh\nexec > {tmp}\nfind /proc/$$/fd -mindepth 1 ! -lname '*/gate' -printf '%f\\n'\nreadlink /proc/$$/fd/4\nreadlink /proc/$$/fd/5\nmv {tmp} {report}\n",
             tmp = quote(&format!("{}.tmp", report.display())),
             report = quote(&report.display().to_string())
         ),
@@ -11862,6 +11883,12 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
     }
 }
 
+#[path = "accept_tests.rs"]
+mod accept;
+
+#[path = "ending_tests.rs"]
+mod ending;
+
 #[path = "seated_tests.rs"]
 mod seated;
 
@@ -11882,8 +11909,14 @@ mod feed;
 #[path = "fork_tests.rs"]
 mod fork;
 
+#[path = "consults_tests.rs"]
+mod consults;
+
 #[path = "cap_tests.rs"]
 mod cap;
+
+#[path = "consult_ask_tests.rs"]
+mod consult_ask;
 
 #[path = "seeding_tables_tests.rs"]
 mod seeding_tables;
@@ -12733,6 +12766,41 @@ fn a_line_that_opens_no_turn_leaves_its_case_and_its_exchange() {
         let record = crate::scratch::read_sink(&sink_path).expect("the sink");
         assert!(!record.contains("SECRET"), "the line's text stays out");
     }
+}
+
+/// **A line that names another run opens no turn of this one**
+/// (`weaver-gate-world-contract` section 2): it is refused by a word of its
+/// own, whatever else the run lacks, and the record names the case and never
+/// the text or the run it named. One that names this run goes on as a line that
+/// names none does, here to the refusal of a run with no loop. Perturbations:
+/// drop the check, and the first line meets the loop's refusal; refuse every
+/// line that names a run, and the second gets the first one's word.
+#[test]
+fn a_line_meant_for_another_run_opens_no_turn_of_this_one() {
+    let (run, gate_peer, _spare, sink_path) = run_with_a_gate();
+    let own = run.run.0.clone();
+    let turns = run.turn_ordinal;
+    let (mut harness, _dir) = harness_entered(run);
+    let to = |run: &str| serde_json::json!({"text": "SECRET", "run": run}).to_string();
+    let other = say_line(&mut harness, &gate_peer, 5, to("r-another").as_bytes());
+    assert_eq!(other["kind"], "refused", "{other}");
+    assert_eq!(other["reason"], "the line is meant for another run");
+    assert_eq!(other["exchange"]["ordinal"], 5, "{other}");
+    assert!(other["turn"].is_null(), "{other}");
+    let this = say_line(&mut harness, &gate_peer, 6, to(&own).as_bytes());
+    assert_eq!(this["reason"], "no loop stands for this run", "{this}");
+    let ChannelState::Entered(run) = &harness.state else {
+        panic!("the run stands");
+    };
+    assert_eq!(run.turn_ordinal, turns, "no turn opened");
+    drop(harness);
+    let cases: Vec<_> = refusals_in(&sink_path)
+        .iter()
+        .map(|refusal| refusal["payload"]["case"].clone())
+        .collect();
+    assert_eq!(cases, ["other_run", "no_loop"]);
+    let record = crate::scratch::read_sink(&sink_path).expect("the sink");
+    assert!(!record.contains("SECRET") && !record.contains("r-another"));
 }
 
 /// **A client that sends unreadable lines without end cannot fill the record**

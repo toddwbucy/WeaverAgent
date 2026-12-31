@@ -1,4 +1,4 @@
-//! **The feed of a fork on the link** (`weaver-link-Spec` section 7), against
+//! **The feed of a fork on the link** (`weaver-link-Spec` section 8), against
 //! the fake service and a fake server. No test reaches a service or an agent.
 
 use super::admin_con_rig::*;

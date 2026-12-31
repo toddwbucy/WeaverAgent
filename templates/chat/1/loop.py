@@ -1,5 +1,5 @@
 """The loop of the Chat template, which is the /remember loop of the loop library
-(weaver-harness-loop-contract section 8). A line "/remember REST" or "Examine your
+(weaver-coordinator-loop-contract section 8). A line "/remember REST" or "Examine your
 memory for REST" searches the record of earlier conversations (query search_said,
 queries.toml) and leads the request with what it finds; where nothing is found, or the
 search does not run, the pass ends with a plain sentence and no decode. Every other line
@@ -8,7 +8,7 @@ flushed, and the last of this conversation is read back from the record into the
 request, as it is where a stop left the context empty. The lines "/find", "/add",
 "/change" and "/remove" list, open and search the earlier conversations, and keep the
 notes and the working data, in the loop's own words, with no decode.
-crates/weaver-harness/tests/recorded_loops.rs holds it to its cases."""
+crates/weaver-coordinator/tests/recorded_loops.rs holds it to its cases."""
 import json
 import re
 
@@ -739,7 +739,7 @@ def converse(board, texts):
         empty = resident == full["prefix"]
         if not empty and (resident + tokens(texts)) * 4 > capacity * 3:
             flushed = board.flush(0)
-            # A flush the harness does not confirm leaves the pass as it was.
+            # A flush the coordinator loop does not confirm leaves the pass as it was.
             if flushed is not None:
                 empty = True
                 resident = flushed["resident_after"]

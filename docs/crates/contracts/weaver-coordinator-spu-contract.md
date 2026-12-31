@@ -149,6 +149,19 @@ directive on the residency seam.
 
 Two, and no others in this pass. Both are opened by the coordinator loop.
 
+**One SPU process serves one model.** The coordinator loop forks one for the decoder and
+one for each further model the declaration names under `spu-instruction.consults`, each
+from the same program on a residency channel of its own, and every clause of this
+document binds each channel. A further model's admit carries an SPU instruction that the
+coordinator loop builds from its entry: its model binding and, as `decoder`, its tunable
+values less the six sampling names, with no election, no permission, no `classify` and
+no `consults`. The decoder's admit carries no `consults`, so no sampling value of a
+further model reaches an SPU at admit either.
+
+**The coordinator loop alone flushes a further model's context**, to nothing but its
+identity prefix, before every ask it makes of it: `Flush` with `keep` 0 and no scale. No
+loop names that model in a `flush`, and no rule of the decoder's context governs it.
+
 **Admit the model.** Opened by the coordinator loop during the enter fan-out, carrying
 the SPU instruction admin supplied in the enter directive, the model binding and the
 readout election together. The SPU resolves the binding, reads what the artifact
@@ -247,16 +260,16 @@ this list.
 directive, and the directive to release.
 
 **The coordinator loop guarantees** that the instruction it sends is the instruction
-admin sent it, unaltered and uninterpreted, because a coordinator loop that adjusted one
-would put a second reading of the agent's configuration between the operator's
-declaration and the device. It guarantees that it opens no exchange this document does
-not enumerate. It guarantees that it creates this seam's channel and passes its handle
-across the child it creates, and that every handle it holds on another party's behalf is
-withheld from children at that moment, per section 1. It guarantees that its own end of
-this channel is withheld from children from the pair's creation, per section 1, so that
-no process it forks for the life of this seam inherits it. It guarantees that it does
-not treat a confirmation as authorization for anything beyond the exchange that produced
-it.
+admin sent it, unaltered and uninterpreted but for the sampling names and the further
+models that section 2 states, because a coordinator loop that adjusted one further would
+put a second reading of the agent's configuration between the operator's declaration and
+the device. It guarantees that it opens no exchange this document does not enumerate. It
+guarantees that it creates this seam's channel and passes its handle across the child it
+creates, and that every handle it holds on another party's behalf is withheld from
+children at that moment, per section 1. It guarantees that its own end of this channel
+is withheld from children from the pair's creation, per section 1, so that no process it
+forks for the life of this seam inherits it. It guarantees that it does not treat a
+confirmation as authorization for anything beyond the exchange that produced it.
 
 **The SPU supplies** its confirmation of residency, its confirmation of release, and its
 refusal with the reason.

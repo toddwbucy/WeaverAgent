@@ -338,10 +338,12 @@ its closure.
 | `reply.ended` | what became of a reply that went to the gate: `delivered`, on the world's own report, or `failed`, where the send failed |
 | `replay.fed` | the turns of an earlier run that the model was fed again before a run that plays on: how many, and whether every token came out again |
 | `replay.changed` | what a run that plays on changed at its first turn, by the digest of the message before and after |
+| `consult.request` | what the loop asked a further model: its name, the messages as rendered, the sampling and the seed |
+| `consult.output` | what the further model answered: its name, the text, how it ended, its resident count and capacity, and its measurement |
 | `fork.opened` | a side run was opened beside this one: its name, and what it goes on from |
 | `fork.closed` | that side run has ended: how its feeding came out, and how many of its lines were lost |
 
-Forty-four kinds. Adding one is an edit to this charter and to every contract whose
+Forty-six kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -405,6 +407,11 @@ forty-second**, on the operator's approval of 2026-12-29 of shell-con
 files is on the record, and the model is told the count alone. Each was named in
 `weaver-trace-Spec` section 3 with its emitter before this table caught up with it, the
 gap this edit closes. `weaver-trace-Spec` section 3 argues each shape.
+
+**`consult.request` and `consult.output` are the forty-third and forty-fourth**, on the
+operator's approval of 2026-12-30 that an agent's loop can ask a further model by its
+name. Neither is a message: the answer goes to the loop, and nothing of it reaches the
+context of the model that talks.
 
 **What crosses the gate is named on the record by its exchange ID**, on the same
 approval. The ID stands on the lines that a crossing already makes and on `reply.ended`,
@@ -685,7 +692,9 @@ the record of which prompt was in force is the turnless `message.system` event t
 coordinator loop authors in the seed's run, where the prompt entered, and a save point
 carries it. A load authors no prefix, on the operator's
 ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are
-not tied together once the agent is unloaded, and records its seating as the `recall` of
+not tied together once the agent is unloaded, but for one tie since his ruling of
+2026-12-29: a pack of old traces names the save point it ends at, and the agent keeps
+that one, and records its seating as the `recall` of
 the identity ask beside the lineage the `load` event names, so a reader of one run
 reaches the prefix through the save point the run started from. The `load` event names
 the declaration by digest and no prompt. Absence means a record older than the act and
@@ -1280,7 +1289,11 @@ the operator's ruling of 2026-12-02 the prompt enters the agent's state through
 admin's `seed` verb, as the turnless `message.system` of a run under the
 `Seeding` binding, and that event is the prefix's one appearance on the trace.
 **A load records its seating and not the text**,
-on the operator's ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are not tied together once the agent is unloaded: the `load` event's lineage names the save point the
+on the operator's
+ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are
+not tied together once the agent is unloaded, but for one tie since his ruling of
+2026-12-29: a pack of old traces names the save point it ends at, and the agent keeps
+that one: the `load` event's lineage names the save point the
 session started from, the `recall` of the identity ask names the events the
 member handed back, and the text stands in that save point and in its seed's
 run. This retires the rule of 2026-09-04 that each run's record carries its

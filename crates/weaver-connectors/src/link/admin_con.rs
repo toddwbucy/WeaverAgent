@@ -499,7 +499,7 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no replay; replay did not run".into(),
         }))
     }
-    /// **Whether the hello states `fork`** (`weaver-link-Spec` section 8):
+    /// **Whether the hello states `fork`** (`weaver-link-Spec` section 9):
     /// read after [`Invoker::grants`], true only where the service the grants
     /// were read from speaks the operator contract's version 15. One that says
     /// no is sent neither a `fork`, which [`Invoker::replay`] carries by its
@@ -3938,7 +3938,7 @@ struct Speaks {
 /// always, `transfer` where the models place stands (Spec 8.3), and a word for
 /// each thing [`Speaks`] holds, where the service speaks the version that
 /// brought it (Spec 7.4, 7.5; `weaver-link-Spec` section 5.1 for `replay` and
-/// section 6 for `keep` and section 8 for `fork`).
+/// section 6 for `keep` and section 9 for `fork`).
 fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     let Speaks {
         loops,

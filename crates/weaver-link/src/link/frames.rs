@@ -167,7 +167,7 @@ pub mod capability {
     /// as section 7.2 has it.
     pub const FEED: &str = "feed";
     /// **The connector carries the feed of the agent's forks beside it**
-    /// (`weaver-link-Spec` section 7): stated only where its service opened
+    /// (`weaver-link-Spec` section 8): stated only where its service opened
     /// at the operator contract's version 15 (its section 8.5.6), with
     /// `feed`. The server sends the `feed_next` with `side` to no other, and
     /// a server that never sends one is never sent a side line.
@@ -188,8 +188,14 @@ pub mod capability {
     /// connector whose service speaks an earlier one is never sent it. Its
     /// line is `keep-save-points`.
     pub const KEEP: &str = "keep";
+    /// **On the gate plane: the agent's gate takes `conversation`, `person`
+    /// and `run` on a request line** (`weaver-link-Spec` section 7, for
+    /// `weaver-gate-world-contract` section 2). gate-con states it for the
+    /// build that it came with, so the server sends the three to that agent
+    /// alone.
+    pub const LINE_NAMES: &str = "line_names";
     /// **The connector takes the `fork` and `end_fork` frames**
-    /// (`weaver-link-Spec` section 8): stated only where its service opened
+    /// (`weaver-link-Spec` section 9): stated only where its service opened
     /// at the operator contract's version 15 (its section 8.23), beside
     /// `side_feed`. Their lines are `fork` and `end-fork`.
     pub const FORK: &str = "fork";
@@ -655,9 +661,9 @@ pub enum FromClient {
         /// grant its user. Absent on the gate plane, which declares none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ceiling: Option<Vec<String>>,
-        /// **On the admin plane, the capabilities admin-con states**
-        /// ([`capability`], Spec 8): absent from a connector built before
-        /// the first, and read as none. Absent on the gate plane.
+        /// **The capabilities the connector states** ([`capability`], Spec
+        /// 8): absent from a connector built before the first, and read as
+        /// none. On the gate plane there is one, [`capability::LINE_NAMES`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         capabilities: Option<Vec<String>>,
         /// **On the admin plane, why no transfer is offered** ([`no_transfer`],
@@ -1040,9 +1046,19 @@ pub enum ToClient {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         acknowledged: Option<Position>,
     },
+    /// **One line for the agent's gate** (`weaver-link-Spec` section 7). The
+    /// three names go only to a gate-con that stated
+    /// [`capability::LINE_NAMES`], and gate-con puts each that it was given
+    /// into the line.
     Turn {
         id: u64,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conversation: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<String>,
     },
     Verb {
         id: u64,
@@ -1082,10 +1098,7 @@ pub enum ToClient {
     /// version 10): sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `read-loop`, the
     /// list's line; answered by a `loop` frame carrying `loops`.
-    ListLoops {
-        id: u64,
-        principal: Principal,
-    },
+    ListLoops { id: u64, principal: Principal },
     /// **One laid loop, removed** (Spec 7.12; the contract's section 8.9,
     /// version 10): sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `remove-loop`; the
@@ -1128,10 +1141,7 @@ pub enum ToClient {
     /// **Gate-con's key and request, made on the box** (Spec 7.4): sent only
     /// to an admin-con that stated `gate` and whose ceiling carries
     /// `gate-request`; answered by a `verb` frame.
-    GateRequest {
-        id: u64,
-        principal: Principal,
-    },
+    GateRequest { id: u64, principal: Principal },
     /// **The console's answer, adopted into gate-con's config** (Spec 7.4),
     /// under the same conditions with `gate-adopt`: the answer's bytes in
     /// base64, at most 65,536 decoded, which admin-con checks against
@@ -1231,7 +1241,7 @@ pub enum ToClient {
         sha256: String,
     },
     /// **An earlier turn talked on from beside the run that stands**
-    /// (`weaver-link-Spec` section 8), sent only to an admin-con that stated
+    /// (`weaver-link-Spec` section 9), sent only to an admin-con that stated
     /// [`capability::FORK`] and whose ceiling carries `fork`. It is a
     /// `replay` in everything of the link, its `go_on` always an object.
     Fork {
@@ -1246,24 +1256,14 @@ pub enum ToClient {
     },
     /// **The fork ended and the real run served again**, under the same
     /// conditions with `end-fork`. Answered by a `verb` frame.
-    EndFork {
-        id: u64,
-        principal: Principal,
-    },
+    EndFork { id: u64, principal: Principal },
     /// **A piece of the stream** a `replay` or a `fork` named, `n` from 1: 1048576 bytes
     /// in base64, the last what remains. Sent after the `replay_held` before
     /// it.
-    ReplayPart {
-        id: u64,
-        n: u64,
-        bytes: WireBytes,
-    },
+    ReplayPart { id: u64, n: u64, bytes: WireBytes },
     /// **The prompt the next load seats, read back** (Spec 7.4), under the
     /// same conditions with `read-prompt`; answered by a `prompt` frame.
-    ReadPrompt {
-        id: u64,
-        principal: Principal,
-    },
+    ReadPrompt { id: u64, principal: Principal },
     /// **The save point the next load restores, named** (Spec 7.4), under
     /// the same conditions with `restore`: a published name or a 64-hex
     /// digest, 1 to 255 bytes with no control character; answered by a
@@ -1276,9 +1276,7 @@ pub enum ToClient {
         save_point: String,
     },
     /// The position the server has landed through.
-    Ack {
-        position: Position,
-    },
+    Ack { position: Position },
     /// **The server landed the observation of a `show` it asked itself**,
     /// at an admission or at an opening (Spec 7.2): sent only after the
     /// store took it, so a `show` whose landing fails, stalls or carries no
@@ -1286,9 +1284,7 @@ pub enum ToClient {
     /// gets none either. admin-con's hold on ordinary asks ends here, at
     /// the landing of any `show` it served under the hold, and nowhere else
     /// but the connection's end.
-    Landed {
-        id: u64,
-    },
+    Landed { id: u64 },
     /// **The feed's next line, as the catch holds it** (Spec 7.11): the
     /// instance it last held for the agent, none where it holds none, and
     /// the next number it needs, at each opening of the plane and in
@@ -1306,18 +1302,12 @@ pub enum ToClient {
     /// **Ask again from `n`** (Spec 7.11): the server's alone, after a
     /// skip or when a full catch has room again; admin-con sends `from` on
     /// a trace connection of that instance alone.
-    FeedFrom {
-        instance: String,
-        n: u64,
-    },
+    FeedFrom { instance: String, n: u64 },
     /// **The highest line of the instance written and synced with every
     /// line below it** (Spec 7.11): admin-con reports it `taken` by the
     /// rule of section 7.11, and drops one of an instance it no longer
     /// carries.
-    FeedStored {
-        instance: String,
-        n: u64,
-    },
+    FeedStored { instance: String, n: u64 },
     /// **The full-buffer setting and the buffer's size** (Spec 7.11, 8),
     /// the server's own ask, sent only to a connection whose hello stated
     /// [`capability::FEED`]: each member where the store sets it, neither
@@ -1332,14 +1322,9 @@ pub enum ToClient {
     },
     /// **The server took the connector's entries of the run through the
     /// sequence** (Spec 2.14): logged, or met before as a resend.
-    EntryAck {
-        run: String,
-        seq: u64,
-    },
+    EntryAck { run: String, seq: u64 },
     /// Typed, before the connection closes.
-    Refusal {
-        reason: Refusal,
-    },
+    Refusal { reason: Refusal },
     /// **`setup describe`'s answer** (Spec 8.3), before the close.
     Described {
         /// Boxed, so every other frame stays small.
@@ -1694,6 +1679,19 @@ mod shape {
                 capabilities: Some(c),
                 ..
             } if c == ["close_show", "a_later_one"]
+        ));
+        // On the gate plane too, as a gate-con spells it (`weaver-link-Spec`
+        // section 7).
+        let gates = r#"{"svc":"hello","agent":"karl","plane":"gate","capabilities":["line_names"],"uid":975}"#;
+        assert!(matches!(
+            serde_json::from_str::<FromClient>(gates).unwrap(),
+            FromClient::Hello {
+                plane: Plane::Gate,
+                door: None,
+                ceiling: None,
+                capabilities: Some(c),
+                ..
+            } if c == [capability::LINE_NAMES]
         ));
         let older =
             r#"{"svc":"hello","agent":"karl","plane":"admin","door":false,"ceiling":["show"]}"#;

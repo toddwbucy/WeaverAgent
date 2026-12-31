@@ -345,6 +345,11 @@ fn capture_codec_keeps_failed_run_evidence_separate_from_success_and_retired_mem
         json!({"kind":"organ_refused","organ":"state", "reason":{"kind":"save_point_not_taken","missed":"member_dead"}}),
     );
     assert!(decode(&nested, CaptureSender::Coordinator).is_err());
+    let consulted = final_answer(
+        "refusal",
+        json!({"kind":"consult_refused","name":"second", "reason":{"kind":"save_point_not_taken","missed":"member_dead"}}),
+    );
+    assert!(decode(&consulted, CaptureSender::Coordinator).is_err());
     let value = final_answer(
         "refusal",
         json!({

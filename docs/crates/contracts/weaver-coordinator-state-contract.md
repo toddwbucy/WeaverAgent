@@ -693,8 +693,8 @@ ask is `state-management-spec-16` TF-RECORD's.
 
 **The `behind` ask answers how far behind the drive is in writing state's changes**
 (`weaver-state-Spec` section 3.1), on the operator's approval of 2026-12-29. The
-coordinator asks `{"ask":"behind","ordinal":K}`, `K` its number of the ask on this
-channel from 1. The member answers
+coordinator loop asks `{"ask":"behind","ordinal":K}`, `K` its number of the ask on
+this channel from 1. The member answers
 `{"answer":{"behind":{"ordinal":K,"changes":{"bytes":B,"count":N,"oldest_ms":A,"stopped":"..."}}}}`:
 
 - `bytes` and `count` are those of the changes not yet synced to the drive.
@@ -702,7 +702,7 @@ channel from 1. The member answers
 - `stopped` is why the writer stopped, and is absent where it has not.
 - `changes` is absent where the member keeps no changes file.
 
-**The coordinator asks it only between turns**, to answer an `Observe`
+**The coordinator loop asks it only between turns**, to answer an `Observe`
 (`weaver-admin-coordinator-contract` section 3), and awaits the answer inside two
 seconds. A missed answer retires nothing, as a missed `filtered` answer does, and a late
 one is dropped by its number.

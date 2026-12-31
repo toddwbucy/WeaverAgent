@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 use weaver_coordinator::{
-    Decoded, Halt, LoopArm, LoopLaunch, PassEnd, Seat, StartRefused, StepSampling, TurnError,
-    TurnOutcome,
+    Consulted, Decoded, Halt, LoopArm, LoopLaunch, PassEnd, Seat, StartRefused, StepSampling,
+    TurnError, TurnOutcome,
 };
 use weaver_types::{TurnKey, WiresElection};
 
@@ -58,7 +58,7 @@ sys.stderr.write(json.dumps(r) + "\n")
 sys.stderr.flush()
 digest = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/6", "wires_sha256": digest},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/8", "wires_sha256": digest},
                   separators=(",", ":")).encode())
 while s.recv(65536):
     pass
@@ -71,7 +71,7 @@ import json, socket, sys, time
 sys.stderr.write(json.dumps({"loop": "start", "reason": "the stuck probe"}) + "\n")
 sys.stderr.flush()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/6", "wires_sha256": "0" * 64},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/8", "wires_sha256": "0" * 64},
                   separators=(",", ":")).encode())
 time.sleep(3600)
 "#;
@@ -82,7 +82,7 @@ const DEAF: &str = r#"
 import hashlib, json, socket, sys, time
 digest = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/6", "wires_sha256": digest},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/8", "wires_sha256": digest},
                   separators=(",", ":")).encode())
 time.sleep(3600)
 "#;
@@ -357,6 +357,14 @@ impl Seat for Recording {
             decode: 1,
             halted: Halt::Unlicensed,
         }
+    }
+    fn consult(
+        &mut self,
+        _name: &str,
+        _messages: Vec<weaver_traits::Message>,
+        _sampling: Option<StepSampling>,
+    ) -> Consulted {
+        Consulted::Refused("unknown_name".into())
     }
     fn close_pass(&mut self, _end: PassEnd) -> Result<TurnOutcome, TurnError> {
         if self.halted {

@@ -272,6 +272,14 @@ fn input_refusal_does_not_change_existing_refusal_shapes() {
             },
             r#"{"seam":"classify","refusal":{"kind":"not_ready"}}"#,
         ),
+        (
+            RefusalRecord::Consult {
+                name: "second".into(),
+                asked: TokenAsk::Open,
+                refusal: TokenRefusal::NotOpen,
+            },
+            r#"{"seam":"consult","name":"second","asked":{"ask":"open"},"refusal":{"kind":"not_open"}}"#,
+        ),
     ];
     for (record, expected) in cases {
         assert_eq!(serde_json::to_string(&record).unwrap(), expected);
@@ -1041,6 +1049,7 @@ fn a_refused_line_names_its_case_and_its_exchange() {
         (WorldRefusal::NoModel, "no_model"),
         (WorldRefusal::NoLoop, "no_loop"),
         (WorldRefusal::PromptHole, "prompt_hole"),
+        (WorldRefusal::OtherRun, "other_run"),
         (WorldRefusal::ReportOtherRun, "report_other_run"),
         (WorldRefusal::ReportUnknown, "report_unknown"),
         (WorldRefusal::More, "more"),

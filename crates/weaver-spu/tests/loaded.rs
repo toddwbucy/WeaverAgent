@@ -397,6 +397,7 @@ mod seam_success {
                         .into_iter()
                         .collect(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 },
             },
         );
@@ -488,6 +489,7 @@ mod seam_success {
                         .into_iter()
                         .collect(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 },
             },
         );
@@ -599,6 +601,7 @@ mod seam_success {
                         .into_iter()
                         .collect(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 },
             },
         );
@@ -747,6 +750,7 @@ mod seam_success {
                         .into_iter()
                         .collect(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 },
             },
         );
@@ -904,6 +908,7 @@ mod seam_success {
                         .into_iter()
                         .collect(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 },
             },
         );
@@ -1211,6 +1216,7 @@ mod seam_success {
                         .into_iter()
                         .collect(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 },
             },
         );
@@ -1464,6 +1470,7 @@ mod seam_success {
                         .into_iter()
                         .collect(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 },
             },
         );
@@ -1616,6 +1623,7 @@ mod seam_success {
                         .into_iter()
                         .collect(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 },
             },
         );
@@ -1856,6 +1864,7 @@ mod seam_success {
                 .into_iter()
                 .collect(),
             },
+            consults: std::collections::BTreeMap::new(),
         };
         let stand = |name: &str, permission: bool| {
             let (lifecycle, child_lifecycle) = seqpacket_pair();
@@ -2181,6 +2190,7 @@ mod seam_success {
                         .into_iter()
                         .collect(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 },
             },
         );
@@ -2327,6 +2337,7 @@ mod seam_success {
                 .into_iter()
                 .collect(),
             },
+            consults: std::collections::BTreeMap::new(),
         };
 
         // **Arm one, across the seam**: the ask against no permission.

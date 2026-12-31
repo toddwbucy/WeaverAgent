@@ -194,6 +194,8 @@ fn registry_is_closed_and_covers_every_merged_kind() {
         "replay.fed",
         "replay.changed",
         "tool.files",
+        "consult.request",
+        "consult.output",
         "fork.opened",
         "fork.closed",
     ];

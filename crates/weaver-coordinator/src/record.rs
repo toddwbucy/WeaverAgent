@@ -458,6 +458,9 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::ReplayChanged
         // Nor a call's list of changed files.
         | Kind::ToolFiles
+        // Nor a consult's two: an agent with a further model is not replayed.
+        | Kind::ConsultRequest
+        | Kind::ConsultOutput
         // Nor a fork's two: a replay alone has none beside it.
         | Kind::ForkOpened
         | Kind::ForkClosed => {
@@ -628,6 +631,8 @@ fn convert_shared(
         // Nor what a run that plays on says.
         | K::ReplayFed
         | K::ReplayChanged
+        | K::ConsultRequest
+        | K::ConsultOutput
         // Serving recall has no legacy RecallAccount payload variant.
         | K::Recall
         | K::ToolReturnRejected

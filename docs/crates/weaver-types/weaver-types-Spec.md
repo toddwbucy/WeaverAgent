@@ -268,11 +268,17 @@ pub enum BindingKind {
 pub struct SpuInstruction {
     pub decoder: DecoderInstruction,
     pub classify: Option<ClassifyInstruction>,
+    pub consults: BTreeMap<String, ConsultInstruction>,
 }
 
 pub struct ClassifyInstruction {
     pub max_tokens: Option<u64>,
     pub model_binding: ModelBinding,
+}
+
+pub struct ConsultInstruction {
+    pub model_binding: ModelBinding,
+    pub tunable_values: BTreeMap<String, f64>,
 }
 
 pub struct DecoderInstruction {
@@ -469,6 +475,67 @@ side of apex section 9. The no-defaulting argument below survives the nesting un
 every field of a present section is required but those that the shape marks optional,
 absence of a required field refuses the load, and the depth at which a field sits
 changes nothing about what its absence means.
+
+**A declaration may name further models beside the decoder**, on the operator's
+approval of 2026-12-30: the optional table `consults`, each entry a model under a name.
+The decoder stays the one that talks. An absent table names none, and an empty one is
+written as no key, so a declaration and a line that name none are the bytes they were.
+An entry requires `model-binding` and `tunable-values`, and takes no other key. Its
+values mean what the decoder's mean: the context, the token limit and the six sampling
+values. A serving load starts one SPU process for each (`weaver-coordinator-Spec`
+section 3). The operator's loop asks one by its name (`weaver-coordinator-loop-contract`
+section 2.2).
+
+```toml
+[spu-instruction.consults.second.model-binding]
+artifact = "<GGUF>"
+devices = [1]
+sha256 = "<64 lowercase hex>"
+file-type = "q8_0"
+
+[spu-instruction.consults.second.tunable-values]
+context-capacity = 8192
+max-tokens-per-turn = 1024
+temperature = 0.5
+top-k = 20
+top-p = 0.9
+repetition-penalty = 1.1
+repetition-window = 64
+seed = 7
+```
+
+**The parse does not ask for `context-capacity` or `max-tokens-per-turn`**, as it does
+not for the decoder. Without either, that model's SPU refuses its admission and the load
+is refused `ConsultRefused`.
+
+The parse judges the table, and the serving grammar by the same judgments. In the
+refusals below `<c>` is `spu-instruction.consults.<name>`, and each is `BadValue` but
+where the row says otherwise.
+
+| The declaration | Field named |
+| --- | --- |
+| a name that is not 1 to 32 of `a-z`, `0-9` and `-`, beginning with a letter | `spu-instruction.consults`, the name not echoed |
+| more than 8 entries (`CONSULTS_BOUND`) | `spu-instruction.consults` |
+| a diagnostic binding with any entry | `spu-instruction.consults` |
+| an empty `devices` | `<c>.model-binding.devices` |
+| an `adapter` | `<c>.model-binding.adapter` |
+| no `sha256` or no `file-type` (`MissingField`) | `<c>.model-binding.<member>` |
+| a `sha256` or `file-type` out of its shape, as the decoder's | `<c>.model-binding.<member>` |
+| an empty `artifact`, or one with a control character | `<c>.model-binding.artifact` |
+| a tunable value that is not finite | `<c>.tunable-values.<key>` |
+| a sampling value missing or out of its range, by the decoder's rules | `<c>.tunable-values.<key>` |
+| a card shared as below | `<c>.model-binding.devices` |
+
+**A card is shared only after a GGUF with no adapter.** Where an entry and the decoder
+name one device, the decoder declares no `adapter` and its artifact's name ends in
+`.gguf`. Such a decoder is the one that takes no more of the card after its load. Any
+other would make the room judged for the second model at its admission wrong. The
+entries load after the decoder in the order of their names, so where two share a card
+the name of the first one's artifact ends in `.gguf` too, and the refusal names the
+second.
+
+**`check-model` confirms the decoder's binding alone.** An entry's `sha256` and
+`file-type` are judged here for shape and not confirmed against its artifact for now.
 
 **The identity is state, and no declaration carries it**, on the operator's rulings of
 2026-10-06 (#1) and 2026-12-02. The operator enters the prompt through admin's
@@ -1644,7 +1711,7 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the forty-four spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the forty-six spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -1654,8 +1721,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
   `state.remove`, `reply.ended`, `replay.fed`, `replay.changed`,
-  `tool.files`, `fork.opened` and `fork.closed`. Weaver Web checks a rule against this
-  list before it lays one. The floor
+  `tool.files`, `consult.request`, `consult.output`, `fork.opened` and
+  `fork.closed`. Weaver Web checks a rule against this list before it lays one. The floor
   links no trace crate, so a test in `weaver-coordinator`, which links both, pins the
   list to the trace's kinds, and the coordinator loop judges each rule's kind again at
   the enter (`weaver-coordinator-Spec`
@@ -2287,13 +2354,13 @@ pub struct TurnRequest {
     pub role: Option<serde_json::Value>,
     pub conversation: Option<String>,
     pub person: Option<String>,
-    pub run: Option<String>,
+    pub run: Option<RunId>,
 }
 
 /// One line of the world's, by its one form or the other.
 pub enum WorldLine {
     Request(TurnRequest),
-    Delivered { run: RunId, exchange: ExchangeId },
+    Report(DeliveryReport),
 }
 ```
 
@@ -2316,9 +2383,10 @@ entering state through admin's `install-state` verb (`weaver-admin-Spec`).
 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, the rule of
 `set_conversation`'s name, and any other value, `null` included, refuses the line by the
 member's name. **`run` names the run that the line is meant for**, on the operator's
-approval of 2026-12-31: a string of 1 to 128 bytes, `LINE_RUN_BOUND`, and the
-coordinator loop refuses the line where that run would not take it. **`WorldLine` is the
-line in either form**: an object with a `delivered`
+approval of 2026-12-31: a string of 1 to 128 bytes, `LINE_RUN_BOUND`, and any other value
+refuses by the member's name. The coordinator loop compares it, refuses the line where
+that run would not take it, and keeps it nowhere. **`WorldLine` is the line in either
+form**: an object with a `delivered`
 member and no other is the report, which carries `run` and `exchange` and nothing else,
 and every other object is read as a request, so a line that mixes the two refuses. The
 parse is `TurnRequest::parse`, which refuses a line that does not open an object before
@@ -3004,6 +3072,10 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   it needs is not there yet: `missing` is `models_disk`, `state_disk`, `driver` or
   `card`. `needed` and `found` count cards and stand beside `card` alone
   (`weaver-admin-Spec-vm-environment` section 1).
+- **`ConsultRefused`** refuses a load where a further model named under
+  `spu-instruction.consults` did not stand: `name` is its entry and `reason` the refusal
+  that the same failure of the decoder gives, boxed as `OrganRefused`'s is
+  (`weaver-coordinator-Spec` section 3).
 - **`conversations`** on the enter is every channel's current conversation as admin
   keeps it, in `channel` order, at most 64 lines, `[]` where none is set. Each
   **`ConversationLine`** carries the `channel`, the `conversation` and the `uid` that
@@ -3080,6 +3152,7 @@ pub enum LifecycleRefusal {
     WorkerWouldNotExit,
     Unanswered,
     OrganRefused { organ: RefusingOrgan, reason: Box<LifecycleRefusal> },
+    ConsultRefused { name: String, reason: Box<LifecycleRefusal> },
     ActivityNotAtRest,
     SavePointNotTaken { missed: SavePointLeg },
     Unloading,
@@ -4051,6 +4124,7 @@ pub enum RefusalRecord {
     },
     Classify { refusal: LabelRefusal },
     World { case: WorldRefusal, exchange: ExchangeId },
+    Consult { name: String, asked: TokenAsk, refusal: TokenRefusal },
 }
 
 /// Why a line of the world's was refused before any turn opened.
@@ -4183,6 +4257,10 @@ The record is not lossless about the ask and does not claim to be: it is
 complete about the ask's identity and about the values that would otherwise
 be lost.
 
+**A consult's refusal is a variant of its own**, `Consult`, on the seam `consult`: it
+names the further model beside the ask and the refusal, so a reader of the decoder's
+refusals never takes one for the decoder's. Its `asked` follows the decode seam's rule.
+
 **Classify carries no ask at all**, which is the same rule at its limit. Its
 directive is the content, `classify.request` holds it under its own kind,
 and nothing of the ask would otherwise be lost.
@@ -4207,12 +4285,13 @@ which the reason sent back quotes in part. `unreadable` is a line that is neithe
 request nor a report, a `role` among them. `load_refused`, `no_model` and `no_loop` are
 the agent's state. `prompt_hole` stands beside the fault that names the hole. `more` is
 the last that a run records (`weaver-coordinator-Spec` section 6.2).
-`report_other_run` and `report_unknown` are the refused reports
-(`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). `other_run` is a line whose `run`
-is not the run that would take it, and `in_fork` a line that came while a fork was fed
-or stood shut (`weaver-coordinator-Spec` section 6.3). **`Lifecycle` carries `exchange`
+`other_run` is a line whose `run` is not the run that would take it
+(`weaver-gate-world-contract` section 2), and `in_fork` a line that came while a fork was
+fed or stood shut (`weaver-coordinator-Spec` section 6.3). `report_other_run` and
+`report_unknown` are the refused reports
+(`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). **`Lifecycle` carries `exchange`
 where the refusal answered a line**, the unload's refusals of waiting lines, and leaves
-it absent elsewhere. **Specified, not yet built:** the two reports' cases.
+it absent elsewhere.
 
 **The three arms before it are the seams that produce typed refusals**, per the
 inventory of 2026-08-22: the decode seam, the lifecycle seams which share

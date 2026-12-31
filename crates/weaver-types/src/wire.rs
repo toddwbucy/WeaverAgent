@@ -1197,6 +1197,13 @@ pub enum LifecycleRefusal {
         organ: RefusingOrgan,
         reason: Box<LifecycleRefusal>,
     },
+    /// **A further model that the declaration names did not stand**, so the
+    /// load refuses whole: `name` is its entry under `consults`, and `reason`
+    /// what the same failure of the decoder gives.
+    ConsultRefused {
+        name: String,
+        reason: Box<LifecycleRefusal>,
+    },
     ActivityNotAtRest,
     /// **The leave or the save point on demand did not finish its save
     /// point**, as of A3.2 on the operator's ruling of 2026-10-06 on #1 (A3.0
@@ -2188,8 +2195,8 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 
 /// A request line as the harness parses it, per `weaver-gate-world-contract`
 /// section 2 and `weaver-gate-Spec` section 4: one JSON object carrying `text`,
-/// a string, and at most `role`, `conversation` and `person` beside it, each
-/// member once. **Typed rather than read as a value**, because a value's map
+/// a string, and at most `role`, `conversation`, `person` and `run` beside it,
+/// each member once. **Typed rather than read as a value**, because a value's map
 /// collapses a repeated member to its last spelling; the typed decode refuses a repeated member, an
 /// unknown member and a missing `text` by name. `role` is carried as whatever
 /// the line wrote, `null` included, so the harness refuses every value of it,
@@ -2197,7 +2204,8 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 /// refused, the system prompt entering state through admin's `seed` alone.
 /// `conversation` and `person` are names by one rule
 /// (`weaver-gate-world-contract` section 2), and only [`TurnRequest::parse`]
-/// makes one of these from a line, so none holds a name outside it.
+/// makes one of these from a line, so none holds a name outside it. `run` is
+/// the run the line is meant for, by the same section.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnRequest {
     pub text: String,
@@ -2225,7 +2233,7 @@ impl TurnRequest {
             Some(b'{') => {}
             _ => return Err("a request is one JSON object".into()),
         }
-        // The line as written, before the two names are judged.
+        // The line as written, before the names are judged.
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Written {
@@ -3135,6 +3143,14 @@ pub struct InputRefusal {
 #[serde(tag = "seam", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RefusalRecord {
     Decode {
+        asked: TokenAsk,
+        refusal: TokenRefusal,
+    },
+    /// A further model's refusal of an ask made for one consult, under the
+    /// name the declaration gives it, apart from the decoder's so a reader
+    /// of decode refusals never takes it for one.
+    Consult {
+        name: String,
         asked: TokenAsk,
         refusal: TokenRefusal,
     },

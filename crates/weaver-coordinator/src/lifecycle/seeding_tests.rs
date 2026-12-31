@@ -537,6 +537,7 @@ fn an_enter_whose_instruction_disagrees_with_its_binding_refuses_malformed() {
             column_permission: false,
             tunable_values: crate::lifecycle::test_tunable_values(),
         },
+        consults: std::collections::BTreeMap::new(),
     });
     let seeded = seed(carrying, true);
     assert_eq!(seeded.refusal, Some(LifecycleRefusal::Malformed));

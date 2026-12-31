@@ -293,8 +293,11 @@ struct Timing {
     judge_cut: Duration,
     /// A trace connection's `from`, from its `open`: 10 seconds (section 8.7).
     trace_from: Duration,
-    /// A trace connection's `idle`, after this long with nothing sent: 5
-    /// seconds (section 8.5.3).
+    /// A trace connection's first `idle` after anything it sent, after this
+    /// long with nothing sent: [`EARLY_IDLE`] (section 8.5.3).
+    early_idle: Duration,
+    /// Each `idle` after that one, while still nothing is sent: 5 seconds
+    /// (section 8.5.3).
     idle: Duration,
     /// The stop's wait for the connector to take every line held: 30 seconds
     /// (`weaver-admin-Spec` section 5).
@@ -325,10 +328,16 @@ struct Timing {
     log_stall: Duration,
 }
 
+/// **How soon the service says that a reader has caught up.** A verb waits for
+/// that word, so a person waits with it. It is longer than the time between the
+/// lines of one act, so a running answer does not bring one after each line.
+const EARLY_IDLE: Duration = Duration::from_millis(250);
+
 const PRODUCTION: Timing = Timing {
     opening: Duration::from_secs(10),
     judge_cut: Duration::from_secs(8),
     trace_from: Duration::from_secs(10),
+    early_idle: EARLY_IDLE,
     idle: Duration::from_secs(5),
     stop_wait: Duration::from_secs(30),
     intake_wait: Duration::from_secs(5),

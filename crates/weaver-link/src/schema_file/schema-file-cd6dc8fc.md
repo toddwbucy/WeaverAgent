@@ -1,4 +1,4 @@
-Read from toddwbucy/WeaverAgent at 4c7d4f68256881e23525b857a7f13ffcaae0ae25, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
+Read from toddwbucy/WeaverAgent at cd6dc8fc0d4b0e02504a6cfc3cb2b915f60d4114, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
 
 ### 2.1 The schema file
 
@@ -542,8 +542,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
   `state.remove`, `reply.ended`, `replay.fed`, `replay.changed`,
-  `tool.files`, `fork.opened` and `fork.closed`. Weaver Web checks a rule against this
-  list before it lays one. The floor
+  `tool.files`, `consult.request` and `consult.output`. Weaver Web checks a rule against
+  this list before it lays one. The floor
   links no trace crate, so a test in `weaver-coordinator`, which links both, pins the
   list to the trace's kinds, and the coordinator loop judges each rule's kind again at
   the enter (`weaver-coordinator-Spec`

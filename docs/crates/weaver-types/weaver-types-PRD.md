@@ -193,6 +193,12 @@ per `weaver-admin-PRD` section 2 and ruling C of 2026-07-31, and the SPU judges
 the devices it was assigned at admission, per `weaver-spu-PRD` section 4.1.
 Nothing selects.
 
+**The file may name further models beside the one that talks**, on the operator's
+approval of 2026-12-30. Each stands under a name of the operator's choice, with a
+binding and sampling values of its own, and the agent's loop asks it by that name. All
+of them are loaded with the agent and stay loaded. A file that names none means what it
+meant before.
+
 **The field election joins the file 2026-08-21**, on `weaver-spu-PRD`
 section 13.11. It is the operator's election of the probability field at a
 declared depth, optional in the file because the election is what makes
@@ -539,9 +545,10 @@ The declaration has twelve top-level keys: `session`, `spu-instruction`, `tool-s
 `state-schema`, `state-store`, `lifecycle`, `turn-context` and `shell-con`
 (`weaver-types-Spec` section 2). `spu-instruction` is the SPU's declaration moving as
 one thing, and this section names four settings inside it: the model binding, the
-residual-readout election, the field election and the surprisal election. Those four and
-the other eleven keys are the fifteen fields. `session` names the session a run belongs
-to. `tool-answer-bytes` bounds what the model is given of one tool answer, and
+residual-readout election, the field election and the surprisal election. A further
+model is a model binding again and counts as no field of its own. Those four and the
+other eleven keys are the fifteen fields. `session` names the session a run belongs to.
+`tool-answer-bytes` bounds what the model is given of one tool answer, and
 `turn-tool-seconds` the time one turn's tool calls take together. `state-schema` binds
 the laid schema file, and `state-store` elects the store the state member stands on.
 `lifecycle` bounds the graceful unload and `shell-con` bounds shell-con. `turn-context`

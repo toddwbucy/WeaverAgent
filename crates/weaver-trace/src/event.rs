@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The forty-four event kinds, exhaustive, matching the charter's section 3.1
+/// The forty-six event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of forty-four checked against an
+/// is pinned in `tests/kinds.rs`**, an array of forty-six checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -307,11 +307,19 @@ pub enum Kind {
     /// `exchange` and opens no pair of its own. No model is given it.
     #[serde(rename = "tool.files")]
     ToolFiles,
-    /// A fork began beside this run, per section 3's forty-third kind, on the
+    /// What a further model was asked, per section 3's forty-third kind. No
+    /// message, so nothing of it reaches the context. Turned.
+    #[serde(rename = "consult.request")]
+    ConsultRequest,
+    /// What a further model answered, per section 3's forty-fourth kind.
+    /// Turned.
+    #[serde(rename = "consult.output")]
+    ConsultOutput,
+    /// A fork began beside this run, per section 3's forty-fifth kind, on the
     /// operator's approval of 2026-12-31. Turnless: the run is set aside.
     #[serde(rename = "fork.opened")]
     ForkOpened,
-    /// That fork ended and the run goes on, per section 3's forty-fourth kind,
+    /// That fork ended and the run goes on, per section 3's forty-sixth kind,
     /// on the same approval. Turnless.
     #[serde(rename = "fork.closed")]
     ForkClosed,
@@ -372,7 +380,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, forty-four kinds and thirty-eight
+/// The kind-to-payload mapping is total, forty-six kinds and forty
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -522,6 +530,10 @@ pub enum Payload {
     ReplayFed(ReplayFed),
     /// What a run that plays on changed, per section 3.
     ReplayChanged(ReplayChanged),
+    /// A further model's request, per section 3.
+    ConsultRequest(ConsultRequest),
+    /// A further model's answer, per section 3.
+    ConsultOutput(ConsultOutput),
     /// A fork that began beside this run, per section 3.
     ForkOpened(ForkOpened),
     /// That fork's end, per section 3.
@@ -593,6 +605,30 @@ pub struct ReplayChanged {
     pub what: String,
     pub from_sha256: String,
     pub to_sha256: String,
+}
+
+/// `consult.request`'s payload, per `weaver-trace-Spec` section 3: the further
+/// model's name in the declaration, and its SPU's own request block spliced as
+/// `model.request` splices the decoder's.
+#[derive(Debug, Clone, Serialize)]
+pub struct ConsultRequest {
+    pub name: String,
+    pub request: Box<RawValue>,
+}
+
+/// `consult.output`'s payload, per `weaver-trace-Spec` section 3: the members
+/// of `model.output` under the model's name, and its SPU's measurement
+/// spliced, since no `model.measurement` speaks of it.
+#[derive(Debug, Clone, Serialize)]
+pub struct ConsultOutput {
+    pub name: String,
+    pub emission: String,
+    pub finish: Finish,
+    pub resident: u64,
+    pub capacity: u64,
+    pub measurement: Box<RawValue>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub invalid_utf8: Vec<InvalidUtf8>,
 }
 
 /// `fork.opened`'s payload, per `weaver-trace-Spec` section 3: the side run's
