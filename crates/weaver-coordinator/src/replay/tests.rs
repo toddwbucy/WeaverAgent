@@ -1350,6 +1350,26 @@ fn any_other_event_of_the_seeding_run_refuses() {
     }
 }
 
+/// **A record that asked a further model refuses by name**, at either of its
+/// two kinds: an agent with one is not replayed yet.
+///
+/// Perturbation: let the walk pass the kinds by, as it does a kind it does not
+/// read, and the holdings certify.
+#[test]
+fn a_record_that_asked_a_further_model_refuses() {
+    for kind in ["consult.request", "consult.output"] {
+        let consulted = format!(
+            r#"{{"envelope":{{"kind":"{kind}","run":"r-1","turn":"t-1","sequence":"5"}},"pairs":{{}}}}"#
+        );
+        let detail = refused_over(&[consulted, generation("t-1", 6, 8)]);
+        assert!(
+            detail.contains(&format!("the holdings carry a {kind} at sequence 5"))
+                && detail.contains("a further model is not replayed yet"),
+            "{detail}"
+        );
+    }
+}
+
 /// The source's `load` event as the holdings carry it, naming `turn_context`
 /// where `elected` is given and carrying no such pair where it is not.
 fn load_event(elected: Option<&str>) -> String {

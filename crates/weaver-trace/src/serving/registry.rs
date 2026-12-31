@@ -79,6 +79,9 @@ vocabulary!(Kind {
     // The legacy record's forty-second kind, the files a call changed, which
     // stands inside the call's pair.
     ToolFiles => "tool.files",
+    // The legacy record's forty-third and forty-fourth kinds, carried by name
+    // as `admin.act` is.
+    ConsultRequest => "consult.request", ConsultOutput => "consult.output",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -149,7 +152,9 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::ReplyEnded
         | K::ReplayFed
         | K::ReplayChanged
-        | K::ToolFiles => S::None,
+        | K::ToolFiles
+        | K::ConsultRequest
+        | K::ConsultOutput => S::None,
     }
 }
 
@@ -187,7 +192,9 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::StateAppend
         | K::StateChange
         | K::StateRemove
-        | K::ReplayChanged => T::Required,
+        | K::ReplayChanged
+        | K::ConsultRequest
+        | K::ConsultOutput => T::Required,
         K::Load
         | K::Unload
         | K::SessionClosed

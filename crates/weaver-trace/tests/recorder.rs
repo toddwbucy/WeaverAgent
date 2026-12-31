@@ -1431,6 +1431,54 @@ fn the_classify_pair_is_turn_optional_and_pairing_enforced() {
     );
 }
 
+/// **A consult's two kinds are turned and take their own payloads**, the
+/// SPU's blocks spliced as they were spelled.
+///
+/// Perturbations: leave either out of the turn-required list, or license
+/// either under the other's payload.
+#[test]
+fn the_consult_pair_is_turned_and_pairing_enforced() {
+    let (mut r, _path) = recorder();
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    let block = r#"{"b":1,"a":2}"#;
+    let request = || {
+        Some(Payload::ConsultRequest(weaver_trace::ConsultRequest {
+            name: "second".into(),
+            request: raw_payload(block).unwrap(),
+        }))
+    };
+    let output = || {
+        Some(Payload::ConsultOutput(weaver_trace::ConsultOutput {
+            name: "second".into(),
+            emission: "an answer".into(),
+            finish: weaver_trace::Finish::Completed,
+            resident: 3,
+            capacity: 9,
+            measurement: raw_payload(block).unwrap(),
+            invalid_utf8: Vec::new(),
+        }))
+    };
+    r.submit(event(Kind::ConsultRequest, Some("t-1"), request()))
+        .expect("inside a turn");
+    r.submit(event(Kind::ConsultOutput, Some("t-1"), output()))
+        .expect("inside a turn");
+    for (kind, payload) in [
+        (Kind::ConsultRequest, request()),
+        (Kind::ConsultOutput, output()),
+    ] {
+        assert!(r.submit(event(kind, None, payload)).is_err(), "{kind:?}");
+    }
+    assert!(
+        r.submit(event(Kind::ConsultRequest, Some("t-1"), output()))
+            .is_err()
+    );
+    assert!(
+        r.submit(event(Kind::ConsultOutput, Some("t-1"), request()))
+            .is_err()
+    );
+}
+
 /// The system kind is real since its act, and turn-optional since the
 /// prefix act: it admits under the message payload inside a turn, admits
 /// with no turn because the seated identity prefix belongs to none, and the

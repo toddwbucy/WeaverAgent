@@ -515,6 +515,23 @@ fn a_frame_sent_during_a_save_waits_on_the_shelf() {
     assert_eq!(fixture.run().held_frames.len(), 1);
 }
 
+/// **A frame that a full shelf lets go is on the record**, as at a call.
+/// Perturbation: drop it in silence, and there is no fault.
+#[test]
+fn a_frame_past_the_shelf_at_a_save_is_recorded() {
+    let mut fixture = fixture(&[Reply::FrameThenSaved]);
+    for _ in 0..crate::engine::MAX_HELD_FRAMES {
+        fixture.run().held_frames.push_back(late_list());
+    }
+    fixture.save_point();
+    assert_eq!(
+        fixture.run().held_frames.len(),
+        crate::engine::MAX_HELD_FRAMES
+    );
+    let fault = fixture.event("fault").expect("the drop is recorded");
+    assert!(fault.to_string().contains("held-frames-bound"), "{fault}");
+}
+
 /// **A gate's death at rest ends service where its last word says shell-con is
 /// lost**, and as before where it says nothing. No cgroup handle stands here,
 /// so only the word can end it.
@@ -534,11 +551,18 @@ fn a_gates_last_word_ends_service_only_for_a_lost_shell_con() {
 }
 
 /// **A turn that lost such a gate names the word and ends service**; another
-/// death's account is as it was, with no last word. Perturbation: put every
-/// gate's last word on the account.
+/// death's account is as it was, with no last word. **A leave's wind-down goes
+/// on forced**, though the leave being carried out is not the run's to show.
+/// Perturbations: put every gate's last word on the account; ask the run
+/// alone whether a leave stands; force for a dead SPU alone.
 #[test]
 fn a_turn_that_lost_the_gate_to_the_loss_ends_service() {
-    for (line, lost) in [(LOST_LINE, true), (r#"{"gate_death":"x"}"#, false)] {
+    use crate::tools_cgroup::Context;
+    for (line, context, lost, ends) in [
+        (LOST_LINE, Context::Serving, true, true),
+        (LOST_LINE, Context::Leave, true, false),
+        (r#"{"gate_death":"x"}"#, Context::Serving, false, false),
+    ] {
         let mut fixture = fixture(&[]);
         let run = fixture.run();
         let (gate_near, gate_far) = OrganChannel::pair().expect("gate pair");
@@ -546,8 +570,10 @@ fn a_turn_that_lost_the_gate_to_the_loss_ends_service() {
         let gate = run.gate.as_mut().unwrap();
         gate.channel = gate_near;
         gate.last_word.speak(line);
-        let closed = close_turn_on_death(run, crate::tools_cgroup::Context::Serving);
-        assert_eq!(closed.is_err(), lost, "{line}");
+        let closed = close_turn_on_death(run, context);
+        assert_eq!(closed.is_err(), ends, "{line} {context:?}");
+        assert!(run.spu.is_some());
+        assert_eq!(wind_down_cannot_run(run), lost, "{line} {context:?}");
         let fault = fixture.event("fault").expect("the death is recorded");
         assert_eq!(fault.to_string().contains("last_word"), lost, "{fault}");
     }

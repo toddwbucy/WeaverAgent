@@ -13,8 +13,9 @@ use weaver_types::state_flow::{
 };
 use weaver_types::{
     AccessRule, AdapterBinding, AgentConfig, BaseDigest, BindingKind, ClassifyInstruction,
-    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding, PythonBounds,
-    ServingDeclaration, ShellConBounds, SpuInstruction, StateStore, StoreEngine, TurnContext,
+    ConsultInstruction, DecoderInstruction, FieldElection, GateInstruction, Lifecycle,
+    ModelBinding, PythonBounds, ServingDeclaration, ShellConBounds, SpuInstruction, StateStore,
+    StoreEngine, TurnContext,
 };
 
 #[derive(Debug)]
@@ -263,7 +264,11 @@ impl Writer {
     }
 
     fn spu(&mut self, value: &SpuInstruction) -> Result<(), RenderError> {
-        let SpuInstruction { decoder, classify } = value;
+        let SpuInstruction {
+            decoder,
+            classify,
+            consults,
+        } = value;
         let DecoderInstruction {
             model_binding,
             residual_readout_election,
@@ -285,18 +290,7 @@ impl Writer {
         self.boolean(&format!("{PREFIX}.surprisal-election"), *surprisal_election);
         self.boolean(&format!("{PREFIX}.refeed-permission"), *refeed_permission);
         self.boolean(&format!("{PREFIX}.column-permission"), *column_permission);
-        if tunable_values.is_empty() {
-            self.line(&format!("{PREFIX}.tunable-values"), "{}");
-        } else {
-            for (key, value) in tunable_values {
-                // Quoted components retain dots, quotes and control characters as
-                // part of the parameter name, not a nested table path.
-                self.line(
-                    &format!("{PREFIX}.tunable-values.{}", quote(key)?),
-                    &finite_float(*value)?,
-                );
-            }
-        }
+        self.tunables(&format!("{PREFIX}.tunable-values"), tunable_values)?;
         if let Some(ClassifyInstruction {
             max_tokens,
             model_binding,
@@ -306,6 +300,32 @@ impl Writer {
                 self.line("spu-instruction.classify.max-tokens", &limit.to_string());
             }
             self.model("spu-instruction.classify.model-binding", model_binding)?;
+        }
+        // In the order of the names, which the floor admits as bare keys.
+        for (name, consult) in consults {
+            let ConsultInstruction {
+                model_binding,
+                tunable_values,
+            } = consult;
+            let prefix = format!("spu-instruction.consults.{name}");
+            self.model(&format!("{prefix}.model-binding"), model_binding)?;
+            self.tunables(&format!("{prefix}.tunable-values"), tunable_values)?;
+        }
+        Ok(())
+    }
+
+    fn tunables(
+        &mut self,
+        prefix: &str,
+        values: &std::collections::BTreeMap<String, f64>,
+    ) -> Result<(), RenderError> {
+        if values.is_empty() {
+            self.line(prefix, "{}");
+        }
+        for (key, value) in values {
+            // Quoted components retain dots, quotes and control characters as
+            // part of the parameter name, not a nested table path.
+            self.line(&format!("{prefix}.{}", quote(key)?), &finite_float(*value)?);
         }
         Ok(())
     }

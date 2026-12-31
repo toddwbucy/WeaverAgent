@@ -33,7 +33,7 @@ const DIGEST: &str = "ab";
 /// the last one: the turns to be fed, under a session of their own, and the
 /// state's lines, `prompt` being what the first one says was seated. A `cut`
 /// is a flush after the last turn, and what it kept.
-fn streams(prompt: &str, paths: &[u32], cut: Option<u64>) -> (EnterReplay, Vec<u8>) {
+pub(super) fn streams(prompt: &str, paths: &[u32], cut: Option<u64>) -> (EnterReplay, Vec<u8>) {
     let through = paths.len() as u64;
     let event = |session: &str, turn: Option<usize>, kind: &str, sequence: usize, pairs| {
         let mut envelope = serde_json::json!({

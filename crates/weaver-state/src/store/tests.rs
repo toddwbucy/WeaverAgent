@@ -56,7 +56,7 @@ fn the_numbered_snapshot_frames_parse_whole_or_not_at_all() {
         r#"{"acknowledge":{"snapshot":{"ask":2,"digest":"ab","extra":1}}}"#,
         r#"{"acknowledge":{"snapshot":{"ask":2,"digest":"ab"},"other":{}}}"#,
         r#"{"acknowledge":{"snapshot":{"ask":2,"digest":"ab"}},"ask":{"shape":{}}}"#,
-        r#"{"ask":{"snapshot":{"ask":2,"extra":1}}}"#,
+        r#"{"ask":{"snapshot":{"ask":2,"files":null,"extra":1}}}"#,
         r#"{"acknowledge":{"snapshot":{"ask":"2","digest":"ab"}}}"#,
     ] {
         assert_eq!(parse_ask(frame), None, "{frame}");

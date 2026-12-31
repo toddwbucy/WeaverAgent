@@ -338,8 +338,10 @@ its closure.
 | `reply.ended` | what became of a reply that went to the gate: `delivered`, on the world's own report, or `failed`, where the send failed |
 | `replay.fed` | the turns of an earlier run that the model was fed again before a run that plays on: how many, and whether every token came out again |
 | `replay.changed` | what a run that plays on changed at its first turn, by the digest of the message before and after |
+| `consult.request` | what the loop asked a further model: its name, the messages as rendered, the sampling and the seed |
+| `consult.output` | what the further model answered: its name, the text, how it ended, its resident count and capacity, and its measurement |
 
-Forty-two kinds. Adding one is an edit to this charter and to every contract whose
+Forty-four kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -403,6 +405,11 @@ forty-second**, on the operator's approval of 2026-12-29 of shell-con
 files is on the record, and the model is told the count alone. Each was named in
 `weaver-trace-Spec` section 3 with its emitter before this table caught up with it, the
 gap this edit closes. `weaver-trace-Spec` section 3 argues each shape.
+
+**`consult.request` and `consult.output` are the forty-third and forty-fourth**, on the
+operator's approval of 2026-12-30 that an agent's loop can ask a further model by its
+name. Neither is a message: the answer goes to the loop, and nothing of it reaches the
+context of the model that talks.
 
 **What crosses the gate is named on the record by its exchange ID**, on the same
 approval. The ID stands on the lines that a crossing already makes and on `reply.ended`,

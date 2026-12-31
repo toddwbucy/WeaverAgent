@@ -1939,14 +1939,20 @@ two names, each once, refuses `ConfigInvalid` naming `tool-set`, and a grant wit
 nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
 held.
 
-**The grant names seven facts, each authored by admin** (contract section 9): the
-shell-con tools `tool-set` elects, above; shell-con's socket, `shell-con.sock` in
-`shell-con/` in the agent's run directory (contract section 1); shell-con's uid,
-`weaver-<agent>-shellcon`'s; the pinned interpreter's path and its tree's manifest
-sha256, which this crate does not use; the declaration's `tool-answer-bytes`, from which
-this crate derives the answer bound and the room each answer is judged by (below); and
-the declared clock maximum, which the coordinator loop reads to clock shell-con's calls
-and this crate does not use. This crate reads no admin root, so the seven reach it here
+**The grant names seven facts, each authored by admin** (contract section 9):
+
+- the shell-con tools `tool-set` elects, above.
+- shell-con's socket, `shell-con.sock` in `shell-con/` in the agent's run directory
+  (contract section 1).
+- shell-con's uid, `weaver-<agent>-shellcon`'s.
+- the pinned interpreter's path and its tree's manifest sha256, which this crate does
+  not use.
+- the declaration's `tool-answer-bytes`, from which this crate derives the answer bound
+  and the room each answer is judged by (below).
+- the declared clock maximum, which the coordinator loop reads to clock shell-con's
+  calls and this crate does not use.
+
+This crate reads no admin root, so the seven reach it here
 or nowhere, as the shell's paths do.
 
 **The call's arguments are not this crate's to read** (the operator's approval of
@@ -2028,7 +2034,8 @@ loss that quotes the caller's or shell-con's text quotes at most 256 bytes of it
 the floor's `echoed` (`weaver-types-Spec` section 4): a key shell-con's object repeats.
 
 **The answer bound and the room.** One answer line as this crate reads it is at most the
-grant's `tool-answer-bytes` and 1,024 bytes (contract section 4). The object in it is at
+grant's `tool-answer-bytes` plus 1,024 bytes (contract section 4). The object in it is
+at
 most its room, counted as `weaver-coordinator-gate-contract` section 2 states and
 measured as section 8 measures the shell's: the number less the string's two quotes, and
 for every kind but a `result` less the coordinator loop's 100 bytes. shell-con builds

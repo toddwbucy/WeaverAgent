@@ -17,6 +17,10 @@ pub const NAME_BOUND: usize = 64;
 /// **The decode cap a loop laid without one takes**, `max_decodes` absent.
 pub const DECODES_DEFAULT: u8 = 8;
 
+/// **The most times a pass consults the further models**, counted over all of
+/// them.
+pub const CONSULTS_DEFAULT: u8 = 8;
+
 /// **The largest decode cap a loop may declare.**
 pub const DECODES_MAX: u8 = 63;
 

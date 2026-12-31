@@ -292,11 +292,13 @@ substance.** A refusal reaching the coordinator loop before any device work has 
 is a refusal the enter fan-out can unwind cheaply, and a load that fails after any
 device is taken is the case section 5 is written for, whether one was taken or several.
 
-**Exactly one model is admitted, because exactly one binding crosses.** The agent's
-configuration file carries a model binding, singular, per `weaver-types-PRD` section
-2.1, and the enter directive carries what admin was handed. Whether the domain later
-admits more than one, which is what an encoder beside a decoder would mean, arrives with
-the members and is not settled by this workflow admitting one.
+**One process admits exactly one model, because exactly one binding crosses to it.** The
+agent's configuration file names the model that talks, and it may name further models
+beside it, on the operator's approval of 2026-12-30. The coordinator loop starts one
+process of this crate for each and hands it one binding. So each process judges the room
+for its own model alone, after the ones before it stand, and frees it alone. Whether one
+process later admits more than one, which is what an encoder beside a decoder would
+mean, arrives with the members and is not settled here.
 
 **Idempotence has no subject here.** The old tree allowed a model load to be
 idempotent for an identical resident model request, which was a real property of a

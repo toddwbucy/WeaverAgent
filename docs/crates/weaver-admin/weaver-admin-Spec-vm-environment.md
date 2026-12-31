@@ -89,8 +89,8 @@ not come up is a mount all the same, and is not caught.
 **The driver and the cards are asked too, and are not written in that file.** The
 declaration says what they are:
 
-- the need is the highest number in any model's `devices`, the classifier's among them,
-  plus one;
+- the need is the highest number in any model's `devices`, the classifier's and each
+  `consults` entry's among them, plus one;
 - the driver is there where `/proc/driver/nvidia` holds `version`, and the cards are the
   folders in its `gpus`. The root's `driver-folder` names another place for a machine
   with a stand-in;

@@ -1374,7 +1374,7 @@ grep -qx 'quota=project' "$S/w/clean/root/var/lib/weaver-setup/disk-state" && ! 
     && ok "  and the state disk's record says so, and the models disk's does not" || bad "the disks' records of project quotas: $(tr '\n' ' ' <"$S/w/clean/root/var/lib/weaver-setup/disk-state")"
 [ "$(python3 -I -c 'import json, sys; print([(d["role"], d["project_quota"]) for d in json.load(open(sys.argv[1]))["drives"]])' "$S/w/clean/root/etc/weaver/survey.json" 2>&1)" = "[('state', True), ('models', False)]" ] \
     && ok "  and the survey reads project_quota true for the state drive, false for the models drive" || bad "the survey's project_quota"
-lacks "  and the walk says nothing of shell-con's tools where the state disk has project quotas" clean-pass 'project quotas|shell-con'
+lacks "  and the walk says nothing of project quotas where the state disk has them" clean-pass 'project quotas|shell-con'
 [ -d "$S/w/clean/root/mnt/weaver/state" ] && [ -d "$S/w/clean/root/mnt/weaver/models" ] && [ "$(wc -l <"$S/w/clean/mounts")" = 2 ] \
     && ok "both places made under the scratch root and mounted" || bad "the places or mounts"
 grep -qx 'state=/mnt/weaver/state' "$S/w/clean/root/var/lib/weaver-setup/directories" && grep -qx 'models=/mnt/weaver/models' "$S/w/clean/root/var/lib/weaver-setup/directories" \
@@ -1395,7 +1395,7 @@ lacks "  and asks for no disk" rerun-done 'Which disk is'
 [ "$(calls clean2 mkfs.ext4)" = 2 ] && ok "  and formats nothing more" || bad "a set-up machine was formatted again"
 grep -q 'defaults,nofail,prjquota 0 2$' "$S/clean2-fstab" && cmp -s "$S/clean2-fstab" "$S/w/clean2/root/etc/fstab" && [ "$(calls clean2 mount)" = "$n" ] \
     && ok "  and the state disk's line with prjquota is matched as it stands: fstab is not written again, and nothing is mounted" || bad "a set-up machine's fstab or mounts changed on a rerun"
-lacks "  and says nothing of shell-con's tools" rerun-done 'project quotas|shell-con'
+lacks "  and says nothing of project quotas" rerun-done 'project quotas|shell-con'
 # The same machine as the setup before project quotas left it: the state disk's line and
 # record without them. The line is matched as that setup wrote it. Nothing is written,
 # formatted or mounted again, and the walk says what the machine lacks.
@@ -1405,7 +1405,7 @@ rm -f "$S/w/clean2/disks/sdb/project"; cp "$S/w/clean2/root/etc/fstab" "$S/clean
 rc=$(rc_of walk root clean2 rerun-earlier-setup "The walk run again on a machine an earlier setup made, whose state disk has no project quotas." < <(printf %s "$NETY"))
 want "a machine an earlier setup made, its state disk without project quotas, is found set up and told what it lacks" rerun-earlier-setup 1 "$rc" 'The disks were set up before' \
     '^State here has no project quotas: setup gives them only to a state disk it formats\.$' \
-    "^So this machine's agents cannot use shell-con's tools\\. Setup goes on\\.\$" "Type its address on the management network"
+    "^Only a limit on an agent's home folder needs them\\. Setup goes on\\.\$" "Type its address on the management network"
 lacks "  and asks for no disk and no place" rerun-earlier-setup 'Which disk is|will be mounted at'
 cmp -s "$S/clean2-fstab" "$S/w/clean2/root/etc/fstab" && [ "$(calls clean2 mount)" = "$n" ] && [ "$(calls clean2 mkfs.ext4)" = 2 ] \
     && ! grep -q '^quota=' "$S/w/clean2/root/var/lib/weaver-setup/disk-state" \
@@ -1929,12 +1929,12 @@ want "W4: with no spare disk, both uses go in folders on the system's own disk" 
 [ "$(stat -c %a "$S/w/wfp/root/srv/weaver-state")" = 755 ] && ok "  and the state folder is 0755, as the models step leaves it alone" || bad "W4: the state folder's mode: $(stat -c %a "$S/w/wfp/root/srv/weaver-state")"
 want "W4: state in a folder on the system's own disk is told once that it has no project quotas" no-disk 1 "$rc" \
     '^State here has no project quotas: setup gives them only to a state disk it formats\.$' \
-    "^So this machine's agents cannot use shell-con's tools\\. Setup goes on\\.\$" "Type its address on the management network"
+    "^Only a limit on an agent's home folder needs them\\. Setup goes on\\.\$" "Type its address on the management network"
 [ "$(grep -c '^State here has no project quotas' "$T/no-disk.txt")" = 1 ] && ok "  and says it once" || bad "W4: the count of the folder's line on project quotas"
 rc=$(rc_of walk root wfp no-disk-again "The walk again, after both folders are mounted: the cards confirmed again." < <(printf %s "$NETY"))
 want "W4: a walk resumed after the folders finds them set up" no-disk-again 1 "$rc" '^The disks were set up before\. State is at /mnt/weaver/state, the models at /mnt/weaver/models\.$'
 block "  and says again, after that line, that state has no project quotas" no-disk-again '^The disks were set up before\.' \
-    'State here has no project quotas: setup gives them only to a state disk it formats.' "So this machine's agents cannot use shell-con's tools. Setup goes on."
+    'State here has no project quotas: setup gives them only to a state disk it formats.' "Only a limit on an agent's home folder needs them. Setup goes on."
 [ "$(calls wfp 'mount --bind')" = 2 ] && ok "  and binds nothing again" || bad "W4: the folders were bound again: $(calls wfp 'mount --bind')"
 world wfq; rm -rf "$S/w/wfq/disks/sdb" "$S/w/wfq/disks/sdc"; echo $((5 * GIB)) >"$S/w/wfq/system-avail"
 rc=$(rc_of walk root wfq state-folder-small "State in a folder on a system disk with 5 GiB free: warned, and passed." < <(printf %s "$NETY"$'1\ngo on\nfolder\n'))
@@ -2090,7 +2090,7 @@ want "W4: a kept state disk with an agent's folder is kept, not formatted" kept-
 # quotas, whatever the disk holds, and the walk says once what the machine lacks.
 want "W4: a kept state disk is told once that it has no project quotas, and the walk goes on" kept-state-disk 1 "$rc" \
     '^State here has no project quotas: setup gives them only to a state disk it formats\.$' \
-    "^So this machine's agents cannot use shell-con's tools\\. Setup goes on\\.\$"
+    "^Only a limit on an agent's home folder needs them\\. Setup goes on\\.\$"
 [ "$(grep -c '^State here has no project quotas' "$T/kept-state-disk.txt")" = 1 ] && ok "  and says it once" || bad "W4: the count of the line on project quotas: $(grep -c '^State here has no project quotas' "$T/kept-state-disk.txt")"
 grep -qx 'UUID=2222cccc-0000-4000-8000-000000000002 /mnt/weaver/state auto defaults,nofail 0 2' "$S/w/w4h/root/etc/fstab" \
     && grep -qx "mount -- UUID=2222cccc-0000-4000-8000-000000000002 $S/w/w4h/root/mnt/weaver/state" "$S/w/w4h/calls" \

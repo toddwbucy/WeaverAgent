@@ -88,6 +88,8 @@ the gate has no part in it:
 - **After each turn the coordinator loop asks state what the rules wrote**, and records it
   as `state.filtered`. The next message waits for that answer, two seconds at most.
 - After a crash the table is as the last save point held it. The trace holds the rest.
+- **In a talk that is played on, the end of the last kept reply is not known**: its line
+  stands after the close of its turn, where the kept part ends.
 - **A request's row names the person who sent the message**, as the client named them, and
   `exchanges` answers it beside the run and the turn. State holds them nowhere else.
 

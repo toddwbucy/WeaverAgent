@@ -192,6 +192,7 @@ fn record_one_turn_through_the_binary() {
                     column_permission: false,
                     tunable_values,
                 },
+                consults: std::collections::BTreeMap::new(),
             },
         },
     );

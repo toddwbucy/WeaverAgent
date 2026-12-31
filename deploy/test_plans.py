@@ -1469,7 +1469,7 @@ elif name == 'sudo':
         # **Root's look for a folder of ours** (label_selinux), a path of the
         # box's own: answered by FIXTURE_SELINUX_STANDS, never by the box.
         sys.exit(0 if rest[-1] in os.environ.get('FIXTURE_SELINUX_STANDS', '').split(':') else 1)
-    elif op in ('head', 'tail') or (op == 'test' and not identity):
+    elif op in ('cat', 'head', 'tail') or (op == 'test' and not identity):
         # A look made as root, or the state log read as the member: run on
         # the scratch file.
         file = pathlib.Path(mapped(rest[-1]))
@@ -8722,9 +8722,9 @@ esac
                     self.assertIn(f"the verify load answered {answer}, not the idle state", result.stderr)
                     self.assertNotIn("the box is at", result.stdout)
 
-    def save_points_fixture(self, *versions, show_fails=False, restores=True):
-        """An agent whose manifest names one save point of each version, and an
-        admin whose unload after a load takes one of version 3."""
+    def save_points_fixture(self, *versions, show_fails=False, restores=True, ends=""):
+        """An agent whose manifest names one save point of each version and then
+        `ends`, and an admin whose unload after a load takes one of version 3."""
         territory = self.existing_territory.resolve()
         (territory / "agent.toml").write_text('[state-store]\nengine = "sqlite"\n' + SAMPLING)
         (self.root / "installed").mkdir(exist_ok=True)
@@ -8733,9 +8733,9 @@ esac
         names = [f"20261230T00000{at}Z-{format(at, 'x') * 64}.save-point" for at in range(len(versions) + 1)]
         for name, version in zip(names, (*versions, 3)):
             (points / name).write_text(json.dumps({"weaver-save-point": version}) + "\n{}\nimage")
-        line = lambda name: json.dumps({"ordinal": 1, "name": name})
+        line = lambda name: json.dumps({"ordinal": names.index(name) + 1, "name": name})
         manifest = points / "save-points.manifest"
-        if versions: manifest.write_text("".join(line(name) + "\n" for name in names[:-1]))
+        if versions: manifest.write_text("".join(line(name) + "\n" for name in names[:-1]) + ends)
         loaded, asked = self.root / "admin-loaded", self.root / "restored"
         for left in (loaded, asked): left.unlink(missing_ok=True)
         admin = self.root / "fixture-admin"
@@ -8772,6 +8772,18 @@ esac
         self.assertIn(f"existing goes back to its save point {names[1]}", said)
         self.assertLess(said.index("goes back to its save point"), said.index("rolling the binaries back"))
         self.assertNotIn("RESTORE INCOMPLETE", said)
+
+    def test_the_latest_save_point_is_the_one_admin_loads(self):
+        """**The manifest is read as admin reads it**: an empty line at its end
+        is passed over and the highest ordinal is the latest, wherever it
+        stands. Perturbations: read the last line alone, and the agent has none
+        before; take the last line that is not empty, and the older is named."""
+        older = json.dumps({"ordinal": 0, "name": "20261229T000000Z-old.save-point"})
+        for ends in ("\n", older + "\n"):
+            with self.subTest(ends=ends):
+                names, asked, result = self.save_points_fixture(2, 2, show_fails=True, ends=ends)
+                self.assertIn(f"existing goes back to its save point {names[1]}", result.stderr)
+                self.assertEqual(json.loads(asked.read_text()), {"save_point": names[1]})
 
     def test_a_save_point_that_is_not_named_back_is_said(self):
         """Admin refused the name: the run says so and puts the files back all

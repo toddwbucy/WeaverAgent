@@ -344,15 +344,16 @@ impl Store {
             syncfs(&drive).map_err(store("syncfs"))?;
             step();
         }
-        while let Some((sha, (name, size))) = pending.copies.pop_first() {
+        // Each stays among the copies until it has its content's name, so that a
+        // save that fails at any step takes it back.
+        while let Some((&sha, (name, size))) = pending.copies.first_key_value() {
+            let size = *size;
             clock(deadline)?;
             let to = sha.to_string();
             let replaced = size_of(&self.files, to.as_str()).map_err(store("a content"))?;
-            if let Err(errno) = renameat(&self.files, name.as_str(), &self.files, to.as_str()) {
-                // Back, so that it is taken back with the others.
-                pending.copies.insert(sha, (name, size));
-                return Err(store("a content's name")(errno));
-            }
+            renameat(&self.files, name.as_str(), &self.files, to.as_str())
+                .map_err(store("a content's name"))?;
+            pending.copies.pop_first();
             pending.bytes -= size;
             self.held = self.held.saturating_sub(replaced.unwrap_or(0)) + size;
             self.sizes.insert(size);
@@ -702,6 +703,7 @@ impl Store {
             }
         }
         for name in going {
+            clock(deadline).map_err(|_| "the tidying stopped: its time is over".to_string())?;
             self.remove(false, &name)
                 .map_err(|errno| fault("a list", errno))?;
         }

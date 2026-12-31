@@ -68,7 +68,7 @@ pub(super) fn say(entered: &mut Entered, ordinal: u64, text: &str) -> serde_json
 }
 
 /// [`say`], with admin's connection open beside the turn.
-fn say_beside(
+pub(super) fn say_beside(
     entered: &mut Entered,
     ordinal: u64,
     text: &str,
@@ -100,9 +100,12 @@ fn say_beside(
 
 /// Admin's connection as the harness holds it, and a thread sending `directive`
 /// on it after `wait`. The thread answers when it sent and what came back.
-type Admin = std::thread::JoinHandle<(Instant, Option<weaver_types::Payload>)>;
+pub(super) type Admin = std::thread::JoinHandle<(Instant, Option<weaver_types::Payload>)>;
 
-fn dialed(wait: Duration, directive: LifecycleDirective) -> (Option<OrganChannel>, Admin) {
+pub(super) fn dialed(
+    wait: Duration,
+    directive: LifecycleDirective,
+) -> (Option<OrganChannel>, Admin) {
     let (verb, admin) = OrganChannel::pair().expect("admin pair");
     let admin = admin.into_channel();
     let sender = std::thread::spawn(move || {
@@ -120,7 +123,7 @@ fn dialed(wait: Duration, directive: LifecycleDirective) -> (Option<OrganChannel
     (Some(verb), sender)
 }
 
-fn stop() -> LifecycleDirective {
+pub(super) fn stop() -> LifecycleDirective {
     LifecycleDirective::Stop {
         cause: weaver_types::Cause { uid: 1000 },
     }

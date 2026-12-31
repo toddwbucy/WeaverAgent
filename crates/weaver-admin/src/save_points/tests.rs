@@ -3498,3 +3498,44 @@ fn the_manifest_names_the_list_the_stamp_names() {
     .unwrap();
     assert_eq!(lines[0].stamp.files.as_deref(), Some(list.as_str()));
 }
+
+/// **A first line that changed between the look and the copy is not
+/// published**: the look reads that line alone, and the manifest's line would
+/// be written of it, beside bytes that say otherwise. Perturbation: compare
+/// the digest alone, and the line names a run that the file does not.
+#[test]
+fn a_stamp_that_changed_after_the_look_is_left_for_the_next_verb() {
+    let (_scratch, room, dir, mine, _) = room_of_save_points("room-stamp", 0);
+    let true_bytes = save_point("r-1", 1, 0, 1_000_000_000, b"image");
+    let first_line = save_point("r-other", 1, 0, 1_000_000_000, b"image");
+    let at = room.join(format!("{}{SUFFIX}", judge(&true_bytes).unwrap().digest));
+    std::fs::write(&at, &first_line).unwrap();
+    let dir_fd = open_directory(&dir).unwrap();
+    let publish = |after_scan: &mut dyn FnMut()| {
+        publish_with(
+            open_directory(&room).unwrap().as_fd(),
+            mine.uid,
+            dir_fd.as_fd(),
+            (mine.uid, mine.gid),
+            mine,
+            &[],
+            &mut PublishHooks {
+                after_scan,
+                available: &mut available_bytes,
+                cap: PUBLISH_CAP,
+                room_bound: ROOM_SCAN_BOUND,
+                finished: None,
+                before_read_back: &mut |_, _| {},
+                removal_sync: &mut sync_directory,
+                removal: None,
+            },
+        )
+        .unwrap()
+    };
+    let (lines, deferred) = publish(&mut || std::fs::write(&at, &true_bytes).unwrap());
+    assert!(lines.is_empty() && deferred, "{lines:?}");
+    assert!(at.exists());
+    let (lines, deferred) = publish(&mut || {});
+    assert!(!deferred);
+    assert_eq!(lines[0].stamp.run, "r-1");
+}

@@ -86,6 +86,9 @@ pub enum Unanswered {
     Uncontained,
     /// shell-con is lost and its cgroup would not empty within its bound.
     ShellConUncontained,
+    /// shell-con is lost and contained, and the answer that says so did not
+    /// cross, for the reason held here.
+    ShellConLost(Box<Unanswered>),
 }
 
 /// Which retained answer could not cross the channel within the original bound.

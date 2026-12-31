@@ -35,7 +35,7 @@ pub const STATE_ELECTION_READ_AT: &str = "5ec7ecf8fe9cb37a45e2d65298a02fc395aa42
 /// **The kinds a row may name**: the canonical kinds in the enum's order,
 /// less `save_point`, `admin.act` and `tool.files`, which the tee never sends. A test holds
 /// them to the agent's own source beside this crate.
-pub const KINDS: [&str; 39] = [
+pub const KINDS: [&str; 41] = [
     "load",
     "unload",
     "session.closed",
@@ -75,6 +75,8 @@ pub const KINDS: [&str; 39] = [
     "reply.ended",
     "replay.fed",
     "replay.changed",
+    "consult.request",
+    "consult.output",
 ];
 
 /// The most paths one kind's row admits (the Planner, 2026-11-13).
