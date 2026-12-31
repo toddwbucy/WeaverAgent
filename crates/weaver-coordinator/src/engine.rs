@@ -417,6 +417,9 @@ pub struct Ports<'a> {
     /// The conversation that a run which plays on goes on with, lent by
     /// [`Ports::goes_on`]. `None` in every other run.
     source: Option<Source<'a>>,
+    /// The real run's facts and where the fork stands, lent to a side run's
+    /// seat: `show` tells the real run's (`weaver-coordinator-Spec` section 6.3).
+    fork: Option<InFork<'a>>,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
@@ -433,6 +436,13 @@ pub struct Ports<'a> {
 pub(crate) struct Source<'a> {
     pub(crate) run: &'a str,
     pub(crate) fed: bool,
+}
+
+/// What `show` tells while a side run's turn runs: the real run's facts, and
+/// where the fork stands.
+pub(crate) struct InFork<'a> {
+    pub(crate) load: &'a weaver_types::LoadFacts,
+    pub(crate) standing: Box<weaver_types::replay_stream::ForkStanding>,
 }
 
 /// An open pass's state, per `weaver-coordinator-loop-contract` section 3.1's
@@ -845,6 +855,7 @@ impl<'a> Ports<'a> {
             line_person: None,
             line_changes: None,
             source: None,
+            fork: None,
             carried,
             pass: None,
         }
@@ -1537,6 +1548,25 @@ impl<'a> Ports<'a> {
     /// Lends what a run that plays on goes on with.
     pub(crate) fn goes_on(&mut self, source: Option<Source<'a>>) {
         self.source = source;
+    }
+
+    /// Lends a side run's seat what `show` tells of the fork.
+    pub(crate) fn stands_in(&mut self, fork: Option<InFork<'a>>) {
+        self.fork = fork;
+    }
+
+    /// `show`'s answer while a turn runs: the real run's facts, in a fork too.
+    fn observed(&self) -> weaver_types::LifecycleAnswer {
+        let load = self.fork.as_ref().map_or(self.load, |fork| fork.load);
+        weaver_types::LifecycleAnswer::State {
+            plan: None,
+            state: weaver_types::AgentState::Active,
+            load: Some(Box::new(load.clone())),
+            constituents: Vec::new(),
+            replay: None,
+            changes: None,
+            fork: self.fork.as_ref().map(|fork| fork.standing.clone()),
+        }
     }
 
     /// Whether this conversation has no turn yet, as the loop is told it. The
@@ -3281,6 +3311,7 @@ impl<'a> Ports<'a> {
                 // Read before the slot is borrowed: whether a leave is
                 // pending, and whether one is held here to join.
                 let in_transition = self.leave_held();
+                let observed = self.observed();
                 let joinable = self.leave.as_ref().is_some_and(|held| held.is_some());
                 let Some(slot) = self.pending.as_deref_mut() else {
                     return Ok(());
@@ -3369,17 +3400,7 @@ impl<'a> Ports<'a> {
                                 let _ = connection.send(&weaver_types::OrganEnvelope {
                                     exchange,
                                     position: weaver_types::Position::Close,
-                                    payload: weaver_types::Payload::Answer(
-                                        weaver_types::LifecycleAnswer::State {
-                                            plan: None,
-                                            state: weaver_types::AgentState::Active,
-                                            load: Some(Box::new(self.load.clone())),
-                                            constituents: Vec::new(),
-                                            replay: None,
-                                            changes: None,
-                                            fork: None,
-                                        },
-                                    ),
+                                    payload: weaver_types::Payload::Answer(observed),
                                 });
                             }
                             // **A leave heard mid-turn is held** (3.0, S3 x
@@ -3451,7 +3472,8 @@ impl<'a> Ports<'a> {
                             // meeting one falls to the arm below the same.
                             weaver_types::Payload::Directive(
                                 weaver_types::LifecycleDirective::Leave { .. }
-                                | weaver_types::LifecycleDirective::SavePoint { .. },
+                                | weaver_types::LifecycleDirective::SavePoint { .. }
+                                | weaver_types::LifecycleDirective::EndFork,
                             ) => {
                                 let _ = connection.send(&weaver_types::OrganEnvelope {
                                     exchange,
@@ -3921,6 +3943,7 @@ impl<'a> Ports<'a> {
                     if self.recorder.failed() {
                         return Err(TurnError::ChannelLost);
                     }
+                    let observed = self.observed();
                     let Some(slot) = self.pending.as_deref_mut() else {
                         continue;
                     };
@@ -3937,17 +3960,7 @@ impl<'a> Ports<'a> {
                                     let _ = connection.send(&weaver_types::OrganEnvelope {
                                         exchange,
                                         position: weaver_types::Position::Close,
-                                        payload: weaver_types::Payload::Answer(
-                                            weaver_types::LifecycleAnswer::State {
-                                                state: weaver_types::AgentState::Active,
-                                                load: Some(Box::new(self.load.clone())),
-                                                plan: None,
-                                                constituents: Vec::new(),
-                                                replay: None,
-                                                changes: None,
-                                                fork: None,
-                                            },
-                                        ),
+                                        payload: weaver_types::Payload::Answer(observed),
                                     });
                                 }
                                 weaver_types::Payload::Directive(_) => {

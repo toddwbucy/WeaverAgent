@@ -87,6 +87,20 @@ fn connected_stream(sink: std::os::fd::BorrowedFd<'_>) -> bool {
         && getpeername::<SockaddrStorage>(sink.as_raw_fd()).is_ok()
 }
 
+/// What a line is told that names a run which is not the one that serves
+/// (`weaver-gate-world-contract` section 2). It says no name of the run's.
+const OTHER_RUN: &str = "the line is meant for another run";
+
+/// What a report is told that names a run which is not the one that serves.
+const REPORT_OTHER_RUN: &str = "the report names another run of this agent";
+/// What every other refused report is told.
+const REPORT_UNKNOWN: &str = "no reply of this caller's awaits a report under that exchange";
+
+/// Whether a request names a run, and not this one.
+fn meant_for_another(request: &weaver_types::TurnRequest, serves: &weaver_types::RunId) -> bool {
+    request.run.as_ref().is_some_and(|named| named != serves)
+}
+
 /// What a line of the world's asks of the coordinator loop.
 enum Asked {
     /// A turn, over this request's text, under the names it carries.
@@ -302,20 +316,32 @@ pub(crate) const WORLD_REFUSALS_KEPT: u64 = 1024;
 /// (#116), which the answer reads. Past [`WORLD_REFUSALS_KEPT`] one event says
 /// that there are more, and the rest are answered alone.
 fn author_world_refusal(run: &mut Run, exchange: &ExchangeId, case: weaver_types::WorldRefusal) {
-    if run.world_refusals > WORLD_REFUSALS_KEPT {
+    let said = &mut run.world_refusals;
+    say_world_refusal(&run.author, &mut run.recorder, said, exchange, case);
+}
+
+/// [`author_world_refusal`], over the parts of a run that is lent out.
+fn say_world_refusal(
+    author: &Author,
+    recorder: &mut crate::record::Record,
+    said: &mut u64,
+    exchange: &ExchangeId,
+    case: weaver_types::WorldRefusal,
+) {
+    if *said > WORLD_REFUSALS_KEPT {
         return;
     }
-    let case = if run.world_refusals == WORLD_REFUSALS_KEPT {
+    let case = if *said == WORLD_REFUSALS_KEPT {
         weaver_types::WorldRefusal::More
     } else {
         case
     };
-    run.world_refusals += 1;
+    *said += 1;
     let record = weaver_types::RefusalRecord::World {
         case,
         exchange: exchange.clone(),
     };
-    let _ = run.author.author_refusal(&mut run.recorder, None, &record);
+    let _ = author.author_refusal(recorder, None, &record);
 }
 
 /// **How many replies a run keeps for their reports**
@@ -378,12 +404,7 @@ fn close_report(
 ) -> String {
     if report.run != run.run {
         author_world_refusal(run, exchange, weaver_types::WorldRefusal::ReportOtherRun);
-        return render_close(
-            "refused",
-            "reason",
-            "the report names another run of this agent",
-            None,
-        );
+        return render_close("refused", "reason", REPORT_OTHER_RUN, None);
     }
     let known = run.replies.iter().position(|reply| {
         report.exchange.opener == Opener::Gate
@@ -393,12 +414,7 @@ fn close_report(
     });
     let (Some(at), Some(reply)) = (known, crate::authorship::crossing(&report.exchange)) else {
         author_world_refusal(run, exchange, weaver_types::WorldRefusal::ReportUnknown);
-        return render_close(
-            "refused",
-            "reason",
-            "no reply of this caller's awaits a report under that exchange",
-            None,
-        );
+        return render_close("refused", "reason", REPORT_UNKNOWN, None);
     };
     let turn = run.replies[at].turn.clone();
     if run
@@ -672,6 +688,17 @@ struct Run {
     /// state, the identity answer carrying the newest run's turnless
     /// `message.system` events alone.
     held_prompt: Vec<String>,
+    /// **That prefix's messages**, which a new context of the run is opened
+    /// with after a fork (section 6.3), so nothing is asked of the member then.
+    prompt: Vec<weaver_traits::Message>,
+    /// **What the run's `load` elected**, which a side run beside it elects
+    /// too (section 6.3).
+    elections: Box<weaver_trace::Elections>,
+    /// **A fork beside this run** (section 6.3): while one stands, the fields
+    /// here are the side run's and the real run's wait in it.
+    fork: Option<Box<fork::Fork>>,
+    /// What a leave says of a fork that it, or a death before it, cut.
+    fork_cut: Option<weaver_types::replay_stream::ForkCut>,
     /// **The list of the agent's files that go with the run's state**
     /// (`weaver-shell-con-Spec` section 12.2): the one the load's
     /// `restored` answer named, none where the member stood empty. Every
@@ -1072,6 +1099,13 @@ fn judge_entries_memfd(
     Ok(entries)
 }
 
+/// Whom a replay's memfd was handed to.
+#[derive(Clone, Copy, PartialEq)]
+enum HandedTo {
+    Enter,
+    Fork,
+}
+
 /// **A replay's memfd, judged before anything is authored**
 /// (`weaver-coordinator-Spec` section 6.1): its four seals stand, it holds the
 /// bytes the enter names and digests to its `sha256`, and the stream in it
@@ -1080,10 +1114,14 @@ fn judge_entries_memfd(
 /// and is judged as admin judged it too, against what the enter says of it,
 /// and the first stream stands under a session of its own, the enter's being
 /// the source's.
+///
+/// **A fork's are judged by the same rules but for one**: the state's stream
+/// is absent where the member makes the tables from its own file.
 fn judge_replay_memfd(
     memfd: &OwnedFd,
     named: &weaver_types::replay_stream::EnterReplay,
     session: &str,
+    to: HandedTo,
 ) -> Result<HeldReplay, String> {
     use sha2::{Digest, Sha256};
     use weaver_types::replay_stream::{
@@ -1105,25 +1143,27 @@ fn judge_replay_memfd(
         return Err("the replay's bytes do not digest to the enter's sha256".into());
     }
     let (session, state) = match &named.go_on {
+        None if to == HandedTo::Fork => return Err("a fork names no change".into()),
         None => (session.to_owned(), None),
         Some(go_on) => {
             if session != named.source.session {
                 return Err("a run that plays on enters under another session".into());
             }
-            let Some(named_state) = &go_on.state else {
-                return Err("a run that plays on names no state's stream".into());
+            let state = match &go_on.state {
+                Some(named_state) => {
+                    if read_state_stream(of_state, &named.source).map_err(judged)? != *named_state {
+                        return Err("the state's stream is not the one the enter names".into());
+                    }
+                    Some(crate::state::HandedLines::of(of_state, named_state.lines))
+                }
+                None if to == HandedTo::Fork => None,
+                None => return Err("a run that plays on names no state's stream".into()),
             };
-            if read_state_stream(of_state, &named.source).map_err(judged)? != *named_state {
-                return Err("the state's stream is not the one the enter names".into());
-            }
             let fed = stream_session(bytes).map_err(judged)?;
             if fed == named.source.session {
                 return Err("the replay's stream stands under the source's own session".into());
             }
-            (
-                fed,
-                Some(crate::state::HandedLines::of(of_state, named_state.lines)),
-            )
+            (fed, state)
         }
     };
     let read = read_replay_stream(bytes, &session, &named.source).map_err(judged)?;
@@ -1540,9 +1580,16 @@ impl Coordinator {
                 self.unwind_if_entered(weaver_types::FaultCase::StreamWriteFailed, &fault);
                 return Err(fault);
             }
+            if let Err(fault) = self.fork_holds() {
+                self.unwind_if_entered(weaver_types::FaultCase::OrganDeathObserved, &fault);
+                return Err(fault);
+            }
             // **A run that plays on is fed before anything is waited on**, its
             // `Ready` answered. A leave that it heard is carried out here.
             if let Err(fault) = self.feed(&mut pending) {
+                if self.side_ends(&fault) {
+                    continue;
+                }
                 self.unwind_if_entered(weaver_types::FaultCase::OrganDeathObserved, &fault);
                 return Err(fault);
             }
@@ -1594,7 +1641,11 @@ impl Coordinator {
                             return Err(ChannelFault::Undecodable);
                         }
                     };
-                    let saving = matches!(directive, LifecycleDirective::SavePoint { .. });
+                    // What the gate sent meanwhile waits on the shelf.
+                    let shelved = matches!(
+                        directive,
+                        LifecycleDirective::SavePoint { .. } | LifecycleDirective::EndFork
+                    );
                     match self.dispatch_handed(
                         &connection,
                         exchange,
@@ -1610,9 +1661,10 @@ impl Coordinator {
                         // returns to the wait.
                         Ok(None) => {
                             pending = Some(connection);
-                            // What the gate sent while the files were saved
-                            // waits on the shelf, and no wake would serve it.
-                            if saving && let Err(fault) = self.serve_saved_shelf(&mut pending) {
+                            // What the gate sent while the files were saved, or
+                            // while a side run was held, waits on the shelf,
+                            // and no wake would serve it.
+                            if shelved && let Err(fault) = self.serve_saved_shelf(&mut pending) {
                                 self.unwind_if_entered(
                                     weaver_types::FaultCase::OrganDeathObserved,
                                     &fault,
@@ -1634,6 +1686,9 @@ impl Coordinator {
                 }
                 Ok(Wake::Gate) => {
                     if let Err(fault) = self.serve_gate_wake(&mut pending) {
+                        if self.side_ends(&fault) {
+                            continue;
+                        }
                         self.unwind_if_entered(weaver_types::FaultCase::OrganDeathObserved, &fault);
                         return Err(fault);
                     }
@@ -1645,6 +1700,9 @@ impl Coordinator {
                 }
                 Ok(Wake::Flow) => {
                     if let Err(fault) = self.serve_flow_wake(&mut pending) {
+                        if self.side_ends(&fault) {
+                            continue;
+                        }
                         self.unwind_if_entered(weaver_types::FaultCase::OrganDeathObserved, &fault);
                         return Err(fault);
                     }
@@ -1743,9 +1801,12 @@ impl Coordinator {
                     fds.push(PollFd::new(spu.decode.as_fd(), PollFlags::POLLIN));
                     wakes.push(Wake::Decode);
                 }
-                if let Some(wake) = run.flow.as_ref().and_then(crate::flow::Flow::wake_fd) {
-                    fds.push(PollFd::new(wake, PollFlags::POLLIN));
-                    wakes.push(Wake::Flow);
+                let aside = run.fork.as_ref().and_then(|fork| fork.flow());
+                for flow in [run.flow.as_ref(), aside].into_iter().flatten() {
+                    if let Some(wake) = flow.wake_fd() {
+                        fds.push(PollFd::new(wake, PollFlags::POLLIN));
+                        wakes.push(Wake::Flow);
+                    }
                 }
             }
             match poll(&mut fds, PollTimeout::NONE) {
@@ -1873,6 +1934,17 @@ impl Coordinator {
             // **A report asks for no turn**, so no state of the model, the
             // loop or the load refuses it.
             Ok(Asked::Report(report)) => close_report(run, &exchange, frame.dialer, &report),
+            // **A line meant for another run opens no turn here**
+            // (`weaver-gate-world-contract` section 2), judged now that its
+            // turn would open.
+            Ok(Asked::Turn(request)) if meant_for_another(&request, &run.run) => {
+                author_world_refusal(run, &exchange, weaver_types::WorldRefusal::OtherRun);
+                render_close("refused", "reason", OTHER_RUN, None)
+            }
+            _ if run.enter_refused && run.fork.is_some() => {
+                author_world_refusal(run, &exchange, weaver_types::WorldRefusal::InFork);
+                render_close("refused", "reason", fork::IN_A_FORK, None)
+            }
             _ if run.enter_refused => {
                 author_world_refusal(run, &exchange, weaver_types::WorldRefusal::LoadRefused);
                 render_close(
@@ -1893,7 +1965,13 @@ impl Coordinator {
             Ok(Asked::Turn(request)) => 'turn: {
                 // **A loop that is gone is replaced before the pass**, once
                 // for this message (`weaver-coordinator-loop-contract` section
-                // 3.3, invariant 10).
+                // 3.3, invariant 10). **In a fork none is**, and the side run
+                // is shut (section 6.3).
+                if run.fork.is_some() && loop_ended(run) {
+                    run.enter_refused = true;
+                    author_world_refusal(run, &exchange, weaver_types::WorldRefusal::InFork);
+                    break 'turn render_close("refused", "reason", fork::IN_A_FORK, None);
+                }
                 if !loop_stands(run, self.organs.loop_launch.as_ref()) {
                     author_world_refusal(run, &exchange, weaver_types::WorldRefusal::NoLoop);
                     break 'turn render_close("refused", "reason", LOOP_NOT_STARTED, None);
@@ -1994,6 +2072,11 @@ impl Coordinator {
                 ports.line_names(request.conversation, request.person);
                 ports.line_changes(run.play_on.as_ref().and_then(feed::PlayOn::change));
                 ports.goes_on(run.play_on.as_ref().map(feed::PlayOn::source));
+                ports.stands_in(fork::seen(
+                    run.fork.as_deref(),
+                    &run.run,
+                    run.play_on.as_ref(),
+                ));
                 // **The line's mark**: the operator's own where the gate read
                 // the operator's uid at the dialer, the world's for any other
                 // (`state-management-spec-15` VB-ORIGIN).
@@ -2224,8 +2307,13 @@ impl Coordinator {
             report_state_lost(run, |_| true);
             // **A turn whose loop broke is followed by the fresh copy**, the
             // dialer already answered. One that does not start leaves the
-            // agent loaded, and the next message tries once more.
-            loop_stands(run, self.organs.loop_launch.as_ref());
+            // agent loaded, and the next message tries once more. **A side
+            // run's is not replaced**: it is shut (section 6.3).
+            if run.fork.is_some() {
+                run.enter_refused |= loop_ended(run);
+            } else {
+                loop_stands(run, self.organs.loop_launch.as_ref());
+            }
         }
         Ok(())
     }
@@ -2371,7 +2459,8 @@ impl Coordinator {
         // its last `go` included, so a flag still set waits on a service that
         // is gone. No record of the run's would meet the latch, so nothing
         // else would end it.
-        let lost = held && flow.ended();
+        let lost =
+            held && flow.ended() || run.fork.as_mut().is_some_and(|fork| !fork.service_stands());
         self.record_holds()?;
         if lost {
             return Err(ChannelFault::Closed);
@@ -2394,6 +2483,9 @@ impl Coordinator {
         let ChannelState::Entered(run) = &mut self.state else {
             return Ok(());
         };
+        // **A fork ends by the cut** (section 6.3), and what follows is the
+        // real run's.
+        run.cut_fork();
         let event = match organ {
             OrganDeath::Gate => Event::GateDies,
             OrganDeath::Spu => Event::SpuDies,
@@ -2624,10 +2716,13 @@ impl Coordinator {
             && let ChannelState::Entered(run) = &mut self.state
         {
             drain_gate(run, &self.coordination, held.as_mut().expect("the leave"));
+            // **No wind-down follows a fork** (section 6.3): no context of the
+            // real run's stands to run it in.
+            let forked = run.fork.is_some();
             // **No wind-down over a latched record** (#116): its turn would
             // run a generation past a record already missing an event; the
             // leave goes on to its seal, which refuses.
-            if !forced_now(&held) && !run.recorder.failed() {
+            if !forced_now(&held) && !forked && !run.recorder.failed() {
                 self.wind_down(&mut held)?;
             }
         }
@@ -2639,6 +2734,10 @@ impl Coordinator {
             );
             return Ok(None);
         };
+        // **A fork is cut first** (section 6.3), so all that follows is the
+        // real run's.
+        run.cut_fork();
+        run.recorder.leaving();
         // **The gate is lowered before the leave's save point is
         // taken** (Codex on #94, round 12), per Spec section 6: a
         // turn the gate admitted while the snapshot ran would be
@@ -2773,6 +2872,7 @@ impl Coordinator {
                 return Err(ChannelFault::Undecodable);
             }
         };
+        let fork_cut = run.fork_cut.take();
         let left = leave_after(
             &mut run,
             Some(cause),
@@ -2786,7 +2886,7 @@ impl Coordinator {
             save_point,
             forced,
             no_state,
-            fork_cut: None,
+            fork_cut,
         });
         // Everything admitted did not reach the stream where the release
         // refused, so the answer says so rather than claiming a clean close.
@@ -2817,6 +2917,8 @@ impl Coordinator {
     fn unwind_if_entered(&mut self, case: weaver_types::FaultCase, fault: &ChannelFault) {
         if let ChannelState::Entered(run) = std::mem::replace(&mut self.state, ChannelState::Left) {
             let mut run = *run;
+            // A fork ends by the cut, so that the real run says why it ends.
+            run.cut_fork();
             // **A latched record names itself** (#116): service ending on a
             // record missing an event is `StreamWriteFailed`, whichever
             // reader met it, the account carrying the fault the reader
@@ -3038,12 +3140,18 @@ impl Coordinator {
                 } else {
                     weaver_types::AgentState::Idle
                 };
-                let load = run.load.clone();
-                let replay = run.play_on.as_ref().map(feed::PlayOn::standing);
+                let load = run.shown_load();
+                let fork = run.fork_standing();
+                let replay = run
+                    .play_on
+                    .as_ref()
+                    .filter(|_| fork.is_none())
+                    .map(feed::PlayOn::standing);
                 // **No turn waits for this figure**: it is asked between
                 // turns alone, and a member that does not answer leaves it out.
                 let changes = match state {
-                    weaver_types::AgentState::Idle => run
+                    // The figure is the real run's, which writes nothing now.
+                    weaver_types::AgentState::Idle if fork.is_none() => run
                         .state
                         .as_mut()
                         .and_then(crate::state::StateSeam::ask_behind)
@@ -3060,7 +3168,7 @@ impl Coordinator {
                         constituents: Vec::new(),
                         replay,
                         changes,
-                        fork: None,
+                        fork,
                     },
                 )?;
                 Ok(None)
@@ -3161,9 +3269,36 @@ impl Coordinator {
                 )?;
                 Ok(None)
             }
-            // The fork's arm comes with the fork.
-            (_, LifecycleDirective::Fork { .. } | LifecycleDirective::EndFork) => {
-                self.refuse(connection, &exchange, LifecycleRefusal::OutOfOrder)?;
+            // **A fork beside the run, and its end** (section 6.3).
+            (
+                ChannelState::Entered(_),
+                LifecycleDirective::Fork {
+                    cause,
+                    run,
+                    replay,
+                    lineage,
+                },
+            ) => {
+                let asked = fork::Asked {
+                    cause,
+                    run,
+                    replay: *replay,
+                    lineage,
+                };
+                let descriptors = fork::Descriptors {
+                    sink,
+                    streams: state_end,
+                    save_point: entries,
+                };
+                self.fork(connection, &exchange, asked, descriptors)?;
+                Ok(None)
+            }
+            (ChannelState::Entered(run), LifecycleDirective::EndFork) => {
+                if run.turn_in_flight.is_some() {
+                    self.refuse(connection, &exchange, LifecycleRefusal::ActivityNotAtRest)?;
+                } else {
+                    self.answer_end_fork(connection, &exchange)?;
+                }
                 Ok(None)
             }
             // Every other pairing is out of order for the position. The left
@@ -3238,7 +3373,9 @@ impl Coordinator {
                 let judged = replay_memfd
                     .as_ref()
                     .ok_or_else(|| "the enter names a replay and carries no memfd".to_string())
-                    .and_then(|memfd| judge_replay_memfd(memfd, named, &payload.session.0));
+                    .and_then(|memfd| {
+                        judge_replay_memfd(memfd, named, &payload.session.0, HandedTo::Enter)
+                    });
                 match judged {
                     Ok(held) => Some(held),
                     Err(why) => {
@@ -3708,7 +3845,7 @@ impl Coordinator {
             ),
             None => compiled,
         };
-        let mut elections = weaver_trace::Elections {
+        let mut elections = Box::new(weaver_trace::Elections {
             // **Every laid loop the enter carried**, in its order, which is
             // name order (`weaver-trace-Spec` section 3); none under a
             // diagnostic binding.
@@ -3734,23 +3871,7 @@ impl Coordinator {
             // deployment, the lineage present only where the load restored a
             // save point and the reset only where the last run stopped
             // unclean, the member having confirmed the lineage above.
-            lineage: payload.restore.as_ref().map(|lineage| {
-                Box::new(weaver_trace::Lineage {
-                    save_point: lineage.save_point.clone(),
-                    run: lineage.run.0.clone(),
-                    sequence: lineage.sequence,
-                    turn: lineage.turn,
-                    named_at_restore: lineage.named_at_restore,
-                    built_from: lineage
-                        .built_from
-                        .as_ref()
-                        .map(|branch| weaver_trace::Branch {
-                            parent: branch.parent.0.clone(),
-                            run: branch.run.0.clone(),
-                            through: branch.through,
-                        }),
-                })
-            }),
+            lineage: payload.restore.as_ref().map(trace_lineage).map(Box::new),
             // The member's answer below names it.
             files: None,
             // The member's answer below says what landed.
@@ -3819,7 +3940,7 @@ impl Coordinator {
             // copied from what admin authored and read from no deployment.
             runner: None,
             shell_con: shell_con_identity(&payload.binding),
-        };
+        });
         // **Every serving enter where the member stands asks `restored`
         // before it authors `load`**, per `weaver-coordinator-Spec` section 6.1
         // and `weaver-coordinator-state-contract` section 2 on the ruling of
@@ -3972,7 +4093,7 @@ impl Coordinator {
                     Kind::Load,
                     Subsystem::Coordinator,
                     None,
-                    Some(Payload::Elections(Box::new(elections))),
+                    Some(Payload::Elections(elections.clone())),
                 )
                 .map_err(|_| EnterFailure::BeforeLoad(LifecycleRefusal::Malformed))?;
             // **Admin's acts stand directly after `load`**, before anything
@@ -4031,6 +4152,10 @@ impl Coordinator {
             session,
             seated: false,
             held_prompt: Vec::new(),
+            prompt: Vec::new(),
+            elections,
+            fork: None,
+            fork_cut: None,
             files,
             seeded_entries: None,
             loaded,
@@ -4427,6 +4552,7 @@ impl Coordinator {
         // start marker the family's renderer puts in the prefix.
         run.seated = !identity.is_empty();
         run.held_prompt = crate::state::seated_digests(&identity);
+        run.prompt = identity.clone();
         // **What is fed must follow the prompt that it followed**: the prompt
         // in the state and the one in the stream are of one source, and two
         // that differ refuse the enter before a model stands.
@@ -4881,7 +5007,16 @@ impl Coordinator {
     /// tearing nothing down here.
     pub(crate) fn record_holds(&self) -> Result<(), ChannelFault> {
         match &self.state {
-            ChannelState::Entered(run) if run.recorder.failed() => Err(ChannelFault::Closed),
+            // In a fork the real run's is the one that ends service. A side
+            // run's that fails ends the fork ([`Self::serve_loop`]).
+            ChannelState::Entered(run)
+                if run
+                    .fork
+                    .as_ref()
+                    .map_or_else(|| run.recorder.failed(), |fork| fork.record_failed()) =>
+            {
+                Err(ChannelFault::Closed)
+            }
             _ => Ok(()),
         }
     }
@@ -5194,28 +5329,39 @@ fn decode_cap(
 /// A run that named no loop has none to replace, and answers true: its frame is
 /// refused where the arm is read.
 fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> bool {
-    let fault = |run: &mut Run, case, account: serde_json::Value| {
-        // Latched on a failure (#116), read before the dialer is answered.
-        let _ = run.author.author_fault(
-            &mut run.recorder,
-            Subsystem::Coordinator,
-            None,
-            &crate::authorship::harness_report(case, &account.to_string()),
-        );
-    };
-    if let Some(arm) = run.loop_arm.as_mut() {
-        let Some(reason) = arm.look() else {
-            return true;
-        };
-        if let Some(arm) = run.loop_arm.take() {
-            arm.kill();
-        }
-        fault(
-            run,
-            weaver_types::FaultCase::LoopBroken,
-            serde_json::json!({ "reason": reason }),
-        );
+    if run.loop_arm.is_some() && !loop_ended(run) {
+        return true;
     }
+    fresh_loop(run, launch)
+}
+
+/// **Whether the run's loop is gone**: one found broken here is ended and
+/// named by a turnless `loop_broken`. A run that named no loop has none to
+/// lose.
+fn loop_ended(run: &mut Run) -> bool {
+    let Some(arm) = run.loop_arm.as_mut() else {
+        return run.loop_wires.is_some();
+    };
+    let Some(reason) = arm.look() else {
+        return false;
+    };
+    if let Some(arm) = run.loop_arm.take() {
+        arm.kill();
+    }
+    let account = serde_json::json!({ "reason": reason }).to_string();
+    // Latched on a failure (#116), read before the dialer is answered.
+    let _ = run.author.author_fault(
+        &mut run.recorder,
+        Subsystem::Coordinator,
+        None,
+        &crate::authorship::harness_report(weaver_types::FaultCase::LoopBroken, &account),
+    );
+    true
+}
+
+/// Starts a fresh copy of the loop that the run names, as [`loop_stands`]
+/// says.
+fn fresh_loop(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> bool {
     let (Some(launch), Some(wires)) = (launch, run.loop_wires.clone()) else {
         return true;
     };
@@ -7021,6 +7167,25 @@ fn restored_agrees(
     }
 }
 
+/// A lineage as the record names it.
+fn trace_lineage(lineage: &weaver_types::Lineage) -> weaver_trace::Lineage {
+    weaver_trace::Lineage {
+        save_point: lineage.save_point.clone(),
+        run: lineage.run.0.clone(),
+        sequence: lineage.sequence,
+        turn: lineage.turn,
+        named_at_restore: lineage.named_at_restore,
+        built_from: lineage
+            .built_from
+            .as_ref()
+            .map(|branch| weaver_trace::Branch {
+                parent: branch.parent.0.clone(),
+                run: branch.run.0.clone(),
+                through: branch.through,
+            }),
+    }
+}
+
 /// **A row of `queries` that does not prove refuses by its name**
 /// (`state-management-spec-15` VB-QUERIES): `ConfigInvalid` naming
 /// `queries.<name>`, at a load and at an install alike. The member says why on
@@ -7359,6 +7524,8 @@ mod tests;
 pub(crate) mod diagnostic_admission;
 #[path = "lifecycle/feed.rs"]
 mod feed;
+#[path = "lifecycle/fork.rs"]
+mod fork;
 
 #[path = "lifecycle/diagnostic_setup.rs"]
 mod diagnostic_setup;

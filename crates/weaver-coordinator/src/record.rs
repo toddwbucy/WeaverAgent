@@ -91,7 +91,15 @@ impl Record {
     pub fn submit(&mut self, event: Event) -> Result<Sequence, RecordFailure> {
         // **Every kind counts but the save point's own**, so a kind that is
         // added later makes a run busy until somebody thinks of it.
-        if self.idle == Idle::Since && event.envelope.kind != Kind::SavePoint {
+        // **A fork's three lines on the real run's trace are nothing that the
+        // run did** (`weaver-coordinator-Spec` section 6.3, FK4). Its `flush`
+        // is the one that stands under no turn.
+        let beside = match event.envelope.kind {
+            Kind::SavePoint | Kind::ForkOpened | Kind::ForkClosed => true,
+            Kind::Flush => event.envelope.turn.is_none(),
+            _ => false,
+        };
+        if self.idle == Idle::Since && !beside {
             self.idle = Idle::No;
         }
         let submitted = match &mut self.arm {
@@ -318,6 +326,41 @@ impl Record {
             }
             Arm::Diagnostic(_) => false,
         }
+    }
+
+    /// The serving arm's tee, lent to a side run's record
+    /// (`weaver_trace::Recorder::lend_tee`).
+    pub(crate) fn lend_tee(&mut self) -> Option<weaver_trace::Tee> {
+        match &mut self.arm {
+            Arm::Serving(recorder) => recorder.lend_tee(),
+            Arm::Diagnostic(_) => None,
+        }
+    }
+
+    /// The tee as the side run's record gave it back, or none.
+    pub(crate) fn take_tee_back(&mut self, tee: Option<weaver_trace::Tee>) {
+        if let Arm::Serving(recorder) = &mut self.arm {
+            recorder.take_tee_back(tee);
+        }
+    }
+
+    /// **A side run's last lines, waited for no longer than `bound`**
+    /// (`weaver-coordinator-Spec` section 6.3): how many of its lines were not
+    /// written. A writer that is not done is abandoned with its queue.
+    pub(crate) fn end_by(&mut self, bound: std::time::Duration) -> u64 {
+        let Arm::Serving(recorder) = &mut self.arm else {
+            return 0;
+        };
+        let deadline = std::time::Instant::now() + bound;
+        if !matches!(
+            recorder.drain_by(deadline),
+            Ok(weaver_trace::Drained::Emptied)
+        ) {
+            recorder.abandon();
+        }
+        let boundary = recorder.boundary();
+        let lines = |sequence: Option<Sequence>| sequence.map_or(0, |last| last.0 + 1);
+        lines(boundary.admitted) - lines(boundary.committed)
     }
 
     /// **An event dropped before it reached the submit road is latched as

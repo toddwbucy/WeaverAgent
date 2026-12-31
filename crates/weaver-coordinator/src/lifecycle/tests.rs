@@ -304,36 +304,37 @@ fn entered_run_on(
         .expect("recorder"),
     );
     let author = Author::new(&session, &weaver_types::RunId("r-1".into()));
+    let elections = Box::new(weaver_trace::Elections {
+        beside: None,
+        loops: Vec::new(),
+        residual_readout: false,
+        field: None,
+        surprisal: false,
+        tee: Some(weaver_trace::Election::default()),
+        state_member: false,
+        declaration: Default::default(),
+        lineage: None,
+        reset: None,
+        stack: Default::default(),
+        boundary: None,
+        cause: weaver_trace::Cause { uid: 0 },
+        library_path: None,
+        state_store: Default::default(),
+        composer: weaver_trace::LoopIdentity::compiled("test"),
+        schema: None,
+        turn_context: weaver_trace::TurnContext::Continuous,
+        runner: None,
+        shell_con: None,
+        changes: None,
+        files: None,
+    });
     author
         .author(
             &mut recorder,
             Kind::Load,
             Subsystem::Coordinator,
             None,
-            Some(Payload::Elections(Box::new(weaver_trace::Elections {
-                beside: None,
-                loops: Vec::new(),
-                residual_readout: false,
-                field: None,
-                surprisal: false,
-                tee: Some(weaver_trace::Election::default()),
-                state_member: false,
-                declaration: Default::default(),
-                lineage: None,
-                reset: None,
-                stack: Default::default(),
-                boundary: None,
-                cause: weaver_trace::Cause { uid: 0 },
-                library_path: None,
-                state_store: Default::default(),
-                composer: weaver_trace::LoopIdentity::compiled("test"),
-                schema: None,
-                turn_context: weaver_trace::TurnContext::Continuous,
-                runner: None,
-                shell_con: None,
-                changes: None,
-                files: None,
-            }))),
+            Some(Payload::Elections(elections.clone())),
         )
         .expect("load");
     if let Some(turn) = turn {
@@ -370,6 +371,10 @@ fn entered_run_on(
             session,
             seated: false,
             held_prompt: Vec::new(),
+            prompt: Vec::new(),
+            elections,
+            fork: None,
+            fork_cut: None,
             files: None,
             seeded_entries: None,
             loaded: None,
@@ -11874,6 +11879,8 @@ mod stop;
 
 #[path = "feed_tests.rs"]
 mod feed;
+#[path = "fork_tests.rs"]
+mod fork;
 
 #[path = "cap_tests.rs"]
 mod cap;

@@ -99,6 +99,9 @@ fn seated_spu_child() {
     // the numbers `weaver-spu`'s `channel.rs` names.
     let lifecycle = unsafe { OwnedFd::from_raw_fd(3) };
     let decode = unsafe { OwnedFd::from_raw_fd(4) };
+    let raw = |value: serde_json::Value| {
+        serde_json::value::RawValue::from_string(value.to_string()).unwrap()
+    };
     let take = |fd: &OwnedFd| -> Option<Vec<u8>> {
         let mut bytes = vec![0; weaver_types::MAX_ENVELOPE_BYTES];
         match recv(fd.as_raw_fd(), &mut bytes, MsgFlags::empty()) {
@@ -129,6 +132,23 @@ fn seated_spu_child() {
         .unwrap(),
     );
 
+    let opened = |session: SessionId, messages: &[weaver_traits::Message]| {
+        let mut ids = vec![BOS];
+        ids.extend(messages.iter().map(|_| 9_u32));
+        let rendered = format!("<|begin_of_text|>{}", "x".repeat(messages.len()));
+        TokenAnswer::Opened(weaver_types::Opened {
+            session,
+            prefix_tokens: ids.len() as u64,
+            capacity: 100,
+            generation_limit: 7,
+            terminal_tokens: 1,
+            request: raw(serde_json::json!({ "rendered": rendered, "template": "llama" })),
+            measurement: raw(serde_json::json!({
+                "model": "m", "weights_hash": "h", "adapter": null, "engine": null, "device": null, "prefix_token_ids": ids,
+                "blocks": [{ "label": "identity-prefix", "start": 0, "end": rendered.len() }],
+            })),
+        })
+    };
     let TokenDirective::Open {
         session, messages, ..
     } = serde_json::from_slice(&take(&decode).expect("Open")).expect("Open parses")
@@ -140,28 +160,10 @@ fn seated_spu_child() {
         serde_json::to_vec(&messages).unwrap(),
     )
     .unwrap();
-    let mut ids = vec![BOS];
-    ids.extend(messages.iter().map(|_| 9_u32));
-    let rendered = format!("<|begin_of_text|>{}", "x".repeat(messages.len()));
-    let raw = |value: serde_json::Value| {
-        serde_json::value::RawValue::from_string(value.to_string()).unwrap()
-    };
-    let prefix = ids.len() as u64;
+    let prefix = 1 + messages.len() as u64;
     put(
         &decode,
-        serde_json::to_vec(&TokenAnswer::Opened(weaver_types::Opened {
-            session,
-            prefix_tokens: prefix,
-            capacity: 100,
-            generation_limit: 7,
-            terminal_tokens: 1,
-            request: raw(serde_json::json!({ "rendered": rendered, "template": "llama" })),
-            measurement: raw(serde_json::json!({
-                "model": "m", "weights_hash": "h", "adapter": null, "engine": null, "device": null, "prefix_token_ids": ids,
-                "blocks": [{ "label": "identity-prefix", "start": 0, "end": rendered.len() }],
-            })),
-        }))
-        .unwrap(),
+        serde_json::to_vec(&opened(session, &messages)).unwrap(),
     );
 
     let mut deltas = std::fs::File::create(root.join("deltas.ndjson")).unwrap();
@@ -297,6 +299,38 @@ fn seated_spu_child() {
                     _ => {}
                 }
                 put(&decode, serde_json::to_vec(&answer).unwrap());
+            }
+            // A fork's new context, and the real run's after it. A test that
+            // writes `reopen` says what becomes of the next one.
+            Ok(TokenDirective::Reopen {
+                session, messages, ..
+            }) => {
+                writeln!(
+                    deltas,
+                    "{}",
+                    serde_json::json!({ "reopened": session, "messages": messages.len() })
+                )
+                .unwrap();
+                let told = std::fs::read_to_string(root.join("reopen")).unwrap_or_default();
+                let _ = std::fs::remove_file(root.join("reopen"));
+                match told.as_str() {
+                    "refuses" => {
+                        let refusal = weaver_types::TokenRefusal::Overflow {
+                            resident: 0,
+                            requested: 20,
+                            capacity: 100,
+                        };
+                        put(&decode, serde_json::to_vec(&refusal).unwrap());
+                    }
+                    "dies" => return,
+                    _ => put(
+                        &decode,
+                        serde_json::to_vec(&opened(session, &messages)).unwrap(),
+                    ),
+                }
+            }
+            Ok(TokenDirective::Cancel { .. }) => {
+                put(&decode, serde_json::to_vec(&TokenAnswer::AtRest).unwrap());
             }
             _ => {}
         }

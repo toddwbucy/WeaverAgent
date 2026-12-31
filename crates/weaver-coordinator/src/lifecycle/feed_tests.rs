@@ -33,7 +33,7 @@ const DIGEST: &str = "ab";
 /// the last one: the turns to be fed, under a session of their own, and the
 /// state's lines, `prompt` being what the first one says was seated. A `cut`
 /// is a flush after the last turn, and what it kept.
-fn streams(prompt: &str, paths: &[u32], cut: Option<u64>) -> (EnterReplay, Vec<u8>) {
+pub(super) fn streams(prompt: &str, paths: &[u32], cut: Option<u64>) -> (EnterReplay, Vec<u8>) {
     let through = paths.len() as u64;
     let event = |session: &str, turn: Option<usize>, kind: &str, sequence: usize, pairs| {
         let mut envelope = serde_json::json!({
@@ -639,7 +639,7 @@ fn the_first_new_turn_says_what_was_changed() {
 }
 
 /// The Chat template's loop, which puts back the turns of the newest run alone.
-const CHAT: &str = concat!(
+pub(super) const CHAT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../templates/chat/1/loop.py"
 );
@@ -718,7 +718,7 @@ fn a_flush_puts_the_sources_turns_back() {
 fn the_two_streams_are_judged_as_the_enter_names_them() {
     let judge = |named: &EnterReplay, bytes: &[u8], session: &str| {
         let memfd = super::seeding::memfd_holding(bytes, super::seeding::every_seal());
-        judge_replay_memfd(&memfd, named, session)
+        judge_replay_memfd(&memfd, named, session, HandedTo::Enter)
     };
     let (named, whole) = streams("You are Karl.", &[3, 4], None);
     let held = judge(&named, &whole, "s-1").expect("both judge");

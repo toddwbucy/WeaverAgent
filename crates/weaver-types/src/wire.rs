@@ -2199,7 +2199,13 @@ pub struct TurnRequest {
     pub role: Option<serde_json::Value>,
     pub conversation: Option<String>,
     pub person: Option<String>,
+    /// The run the line is meant for, where it names one.
+    pub run: Option<RunId>,
 }
+
+/// **The longest name of a run that a line may carry**, in bytes
+/// (`weaver-gate-world-contract` section 2).
+pub const LINE_RUN_BOUND: usize = 128;
 
 impl TurnRequest {
     /// The one parse of a request line: **an object and nothing else**, then
@@ -2225,10 +2231,12 @@ impl TurnRequest {
             conversation: Option<serde_json::Value>,
             #[serde(default, deserialize_with = "present_as_written")]
             person: Option<serde_json::Value>,
+            #[serde(default, deserialize_with = "present_as_written")]
+            run: Option<serde_json::Value>,
         }
         let written = serde_json::from_slice::<Written>(octets).map_err(|error| {
             format!(
-                "a request is one JSON object carrying the text member, a string, and at most the role, conversation and person members beside it, each once: {}",
+                "a request is one JSON object carrying the text member, a string, and at most the role, conversation, person and run members beside it, each once: {}",
                 echoed(&error.to_string())
             )
         })?;
@@ -2237,7 +2245,22 @@ impl TurnRequest {
             role: written.role,
             conversation: line_name("conversation", written.conversation)?,
             person: line_name("person", written.person)?,
+            run: line_run(written.run)?,
         })
+    }
+}
+
+/// A request's `run`, absent or a string within [`LINE_RUN_BOUND`]. Which run
+/// it is, is judged where the line's turn would open.
+fn line_run(written: Option<serde_json::Value>) -> Result<Option<RunId>, String> {
+    match written {
+        None => Ok(None),
+        Some(serde_json::Value::String(run)) if (1..=LINE_RUN_BOUND).contains(&run.len()) => {
+            Ok(Some(RunId(run)))
+        }
+        Some(_) => Err(format!(
+            "a request's run member is a string of 1 to {LINE_RUN_BOUND} bytes"
+        )),
     }
 }
 
@@ -3178,6 +3201,10 @@ pub enum WorldRefusal {
     ReportOtherRun,
     /// A report of no reply that this account may report now.
     ReportUnknown,
+    /// The line names a run that is not the one that serves.
+    OtherRun,
+    /// The line would open a turn while a fork feeds, or stands shut.
+    InFork,
     /// The run has recorded as many of these as it keeps. This line, and
     /// each after it that opens no turn, was answered and is not recorded.
     More,

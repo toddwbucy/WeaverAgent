@@ -35,7 +35,8 @@ pub(super) struct PlayOn {
     /// Taken by the one feeding.
     events: Option<Vec<Recalled>>,
     standing: ReplayStanding,
-    binding: weaver_types::EnterBinding,
+    /// What the gate is raised by. A side run has none: the gate stands.
+    binding: Option<weaver_types::EnterBinding>,
     wires: Option<weaver_types::WiresElection>,
 }
 
@@ -46,10 +47,18 @@ impl PlayOn {
         wires: Option<&weaver_types::WiresElection>,
     ) -> PlayOn {
         PlayOn {
+            binding: Some(binding.clone()),
+            ..PlayOn::beside(held, wires)
+        }
+    }
+
+    /// A side run's (section 6.3), whose one door is its loop.
+    pub(super) fn beside(held: HeldReplay, wires: Option<&weaver_types::WiresElection>) -> PlayOn {
+        PlayOn {
             standing: ReplayStanding::begun(&held.named.source.session, &held.named),
             named: held.named,
             events: Some(held.events),
-            binding: binding.clone(),
+            binding: None,
             wires: wires.cloned(),
         }
     }
@@ -118,6 +127,14 @@ impl Coordinator {
             pending,
             leave: &mut run.leave,
             stop: None,
+            end_fork: None,
+            beside: run.fork.as_deref_mut().map(|fork| Beside {
+                fork,
+                gate: run.gate.as_ref().map(|gate| &gate.channel),
+                run: &run.run,
+                refusals: &mut run.world_refusals,
+                lost: None,
+            }),
             drain_bound: run.drain_bound,
             load: &run.load,
             author: &run.author,
@@ -135,16 +152,29 @@ impl Coordinator {
         let Feeding {
             ended,
             stop,
+            end_fork,
+            beside,
             tokens,
             overdue,
             ..
         } = seat;
+        let lost = beside.and_then(|beside| beside.lost);
         let (mut end, spelled) = ended.unzip();
         if driven.is_err() {
             end = None;
             use std::os::fd::AsFd;
+            let forked = run.fork.is_some();
             if hung_up(spu.decode.as_fd()) {
                 self.organ_died(OrganDeath::Spu)?;
+                if forked {
+                    // The fork is cut, and the run here is the real one.
+                    return self.after_a_fork(pending, stop, end_fork);
+                }
+            } else if run.recorder.failed()
+                && let Some(fork) = run.fork.as_mut()
+            {
+                // The serve loop ends the fork, whose trace takes no more.
+                fork.unsettled = true;
             } else if let (true, Some(leave)) = (overdue, run.leave.as_mut()) {
                 // An engine that does not answer a cancel is met by the
                 // leave's own bounds, which end in its kill.
@@ -183,9 +213,35 @@ impl Coordinator {
             other => other,
         };
         self.record_holds()?;
+        match lost {
+            Some(Lost::Service) => return Err(ChannelFault::Closed),
+            Some(Lost::Gate) => {
+                self.organ_died(OrganDeath::Gate)?;
+                return self.after_a_fork(pending, stop, end_fork);
+            }
+            None => {}
+        }
         if certified {
             self.open_doors();
             self.record_holds()?;
+        } else if let ChannelState::Entered(run) = &mut self.state
+            && run.fork.is_some()
+        {
+            run.enter_refused = true;
+        }
+        self.after_a_fork(pending, stop, end_fork)
+    }
+
+    /// The operator's asks that the feeding held, answered after it.
+    fn after_a_fork(
+        &mut self,
+        pending: &mut Option<OrganChannel>,
+        stop: Option<(OrganChannel, ExchangeId)>,
+        end_fork: Option<(OrganChannel, ExchangeId)>,
+    ) -> Result<(), ChannelFault> {
+        if let Some((connection, exchange)) = end_fork {
+            self.answer_end_fork(&connection, &exchange)?;
+            pending.get_or_insert(connection);
         }
         if let Some((connection, exchange)) = stop {
             self.answer(&connection, &exchange, LifecycleAnswer::AtRest)?;
@@ -204,7 +260,17 @@ impl Coordinator {
         };
         let play_on = run.play_on.as_ref().expect("it was fed");
         let (binding, wires) = (play_on.binding.clone(), play_on.wires.clone());
-        match self.stand_doors(&mut run, &binding, wires.as_ref()) {
+        let stood = match &binding {
+            Some(binding) => self.stand_doors(&mut run, binding, wires.as_ref()),
+            None if fresh_loop(&mut run, self.organs.loop_launch.as_ref()) => Ok(()),
+            // Its trace names the loop that did not start.
+            None => {
+                run.enter_refused = true;
+                self.state = ChannelState::Entered(run);
+                return;
+            }
+        };
+        match stood {
             Ok(()) => {
                 let play_on = run.play_on.as_mut().expect("it was fed");
                 play_on.standing.outcome = Some(ReplayEnd::Certified);
@@ -226,6 +292,10 @@ struct Feeding<'a> {
     leave: &'a mut Option<PendingLeave>,
     /// A stop that was heard, answered once the feeding has ended.
     stop: Option<(OrganChannel, ExchangeId)>,
+    /// An `EndFork` that was heard, carried out once the feeding has ended.
+    end_fork: Option<(OrganChannel, ExchangeId)>,
+    /// What a side run's feeding watches beside the operator and the engine.
+    beside: Option<Beside<'a>>,
     drain_bound: Option<u64>,
     load: &'a weaver_types::LoadFacts,
     author: &'a Author,
@@ -245,6 +315,24 @@ struct Feeding<'a> {
     overdue: bool,
 }
 
+/// **What stands through a fork and is met while a side run is fed**: the gate,
+/// whose lines are refused at once, and the real run's sink.
+struct Beside<'a> {
+    fork: &'a mut fork::Fork,
+    gate: Option<&'a OrganChannel>,
+    /// The side run, by which a line that names a run is judged.
+    run: &'a weaver_types::RunId,
+    refusals: &'a mut u64,
+    lost: Option<Lost>,
+}
+
+/// What ended service while a side run was fed.
+#[derive(Clone, Copy)]
+enum Lost {
+    Gate,
+    Service,
+}
+
 /// What a wait of the feeding met.
 #[derive(PartialEq)]
 enum Heard {
@@ -256,7 +344,75 @@ enum Heard {
 impl Feeding<'_> {
     /// Whether an unload or a stop has ended the feeding.
     fn interrupted(&self) -> bool {
-        self.stop.is_some() || self.leave.is_some()
+        self.stop.is_some()
+            || self.leave.is_some()
+            || self.end_fork.is_some()
+            || self
+                .beside
+                .as_ref()
+                .is_some_and(|beside| beside.lost.is_some())
+    }
+
+    /// **One message of the gate's while a side run is fed**
+    /// (`weaver-gate-world-contract` section 5): a line is refused at once, by
+    /// the same words as one that comes to a side run at rest.
+    fn hear_the_gate(&mut self) {
+        let Some(beside) = self.beside.as_mut() else {
+            return;
+        };
+        let Some(gate) = beside.gate else {
+            return;
+        };
+        let envelope = match gate.recv() {
+            Ok(envelope) => envelope,
+            Err(_) => {
+                beside.lost = Some(Lost::Gate);
+                return;
+            }
+        };
+        let frame = match envelope.payload {
+            weaver_types::Payload::Frame(frame) => frame,
+            weaver_types::Payload::Fault(report) => {
+                // Latched on a failure (#116), read at the walk's next step.
+                let _ = self
+                    .author
+                    .author_fault(self.recorder, Subsystem::Gate, None, &report);
+                return;
+            }
+            // Nothing else is owed an answer here.
+            _ => return,
+        };
+        let (case, reason) = match parse_line(&frame) {
+            Ok(Asked::Report(report)) if report.run != *beside.run => (
+                weaver_types::WorldRefusal::ReportOtherRun,
+                REPORT_OTHER_RUN.to_owned(),
+            ),
+            Ok(Asked::Report(_)) => (
+                weaver_types::WorldRefusal::ReportUnknown,
+                REPORT_UNKNOWN.to_owned(),
+            ),
+            Ok(Asked::Turn(request)) if meant_for_another(&request, beside.run) => {
+                (weaver_types::WorldRefusal::OtherRun, OTHER_RUN.to_owned())
+            }
+            Ok(Asked::Turn(_)) => (
+                weaver_types::WorldRefusal::InFork,
+                fork::IN_A_FORK.to_owned(),
+            ),
+            Err(reason) => (weaver_types::WorldRefusal::Unreadable, reason),
+        };
+        let exchange = envelope.exchange;
+        say_world_refusal(self.author, self.recorder, beside.refusals, &exchange, case);
+        if self.recorder.failed() {
+            return;
+        }
+        let close = render_close("refused", "reason", &reason, None);
+        let (close, _) = close_of(&close, &exchange);
+        // A gate that hung up is met at its next reading.
+        let _ = gate.send(&OrganEnvelope {
+            exchange,
+            position: Position::Close,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(close.as_bytes())),
+        });
     }
 
     /// **One wait on the operator, and on the engine where it owes an answer.**
@@ -279,22 +435,48 @@ impl Feeding<'_> {
             };
             let mut fds = vec![PollFd::new(operator, PollFlags::POLLIN)];
             let mut bound = PollTimeout::ZERO;
+            // A place in the set that holds nothing keeps its number.
+            let mut watched = [None; 3];
             if engine_owes {
+                watched[0] = Some(fds.len());
                 fds.push(PollFd::new(self.decode.as_fd(), PollFlags::POLLIN));
                 bound = poll_timeout_until(self.cancelled);
+            }
+            if let Some(beside) = self.beside.as_ref()
+                && beside.lost.is_none()
+            {
+                if let Some(gate) = beside.gate {
+                    watched[1] = Some(fds.len());
+                    fds.push(PollFd::new(gate.as_fd(), PollFlags::POLLIN));
+                }
+                if let Some(flow) = beside.fork.flow().and_then(crate::flow::Flow::wake_fd) {
+                    watched[2] = Some(fds.len());
+                    fds.push(PollFd::new(flow, PollFlags::POLLIN));
+                }
             }
             match poll(&mut fds, bound) {
                 Ok(_) | Err(nix::errno::Errno::EINTR) => {}
                 Err(_) => return Err(TurnError::ChannelLost),
             }
-            let ready = |at: usize| {
-                fds.get(at)
+            let ready = |at: Option<usize>| {
+                at.and_then(|at| fds.get(at))
                     .and_then(PollFd::revents)
                     .is_some_and(|revents| !revents.is_empty())
             };
-            let (operator, engine) = (ready(0), ready(1));
+            let operator = ready(Some(0));
+            let [engine, gate, service] = watched.map(ready);
             if operator {
                 self.hear()?;
+                return Ok(Heard::Operator);
+            }
+            if gate {
+                self.hear_the_gate();
+                return Ok(Heard::Operator);
+            }
+            if service && let Some(beside) = self.beside.as_mut() {
+                if !beside.fork.service_stands() {
+                    beside.lost = Some(Lost::Service);
+                }
                 return Ok(Heard::Operator);
             }
             if engine {
@@ -363,15 +545,29 @@ impl Feeding<'_> {
                 self.stop = Some((connection, exchange));
                 return Ok(());
             }
-            LifecycleDirective::Observe => weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
-                state: weaver_types::AgentState::Active,
-                load: Some(Box::new(self.load.clone())),
-                constituents: Vec::new(),
-                replay: Some(Box::new(self.standing.clone())),
-                changes: None,
-                fork: None,
-            }),
+            LifecycleDirective::EndFork if self.beside.is_some() && self.end_fork.is_none() => {
+                self.end_fork = Some((connection, exchange));
+                return Ok(());
+            }
+            LifecycleDirective::Observe => {
+                let fork = self
+                    .beside
+                    .as_ref()
+                    .map(|beside| Box::new(fork::standing(beside.run, self.standing)));
+                let load = self
+                    .beside
+                    .as_ref()
+                    .map_or(self.load, |beside| beside.fork.load());
+                weaver_types::Payload::Answer(LifecycleAnswer::State {
+                    plan: None,
+                    state: weaver_types::AgentState::Active,
+                    load: Some(Box::new(load.clone())),
+                    constituents: Vec::new(),
+                    replay: fork.is_none().then(|| Box::new(self.standing.clone())),
+                    changes: None,
+                    fork,
+                })
+            }
             LifecycleDirective::HeldTurn { run, turn, .. } => {
                 weaver_types::Payload::Refusal(LifecycleRefusal::NotHeld { run, turn })
             }
