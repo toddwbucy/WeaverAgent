@@ -2160,7 +2160,7 @@ impl<'a> Ports<'a> {
                 .author(
                     self.recorder,
                     Kind::ReplayChanged,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(&turn),
                     Some(Payload::ReplayChanged(weaver_trace::ReplayChanged {
                         at: change.at,
