@@ -905,7 +905,7 @@ impl Residency {
 
         // Step two. Read what the artifact declares about itself, without
         // loading it and without touching a device. Free.
-        let header = artifact::read_header(&mut pinned)
+        let header = artifact::read_header(&mut pinned, reference_kind)
             .map_err(|refusal| AdmitRefusal::on_artifact(refusal, &path, "header"))?;
         // **PAIR-4: the header read reaches every shard's tensor directory**,
         // still reading no tensor data and touching no device. A directory
@@ -953,8 +953,18 @@ impl Residency {
         // (template identity amendment TID-3), which is text the header read
         // already holds and no device query, so the cheapest-first ordering
         // is unchanged.
-        let declaration = family::select(&header.family, header.chat_templates.reading())
-            .map_err(AdmitRefusal::Family)?;
+        let declaration =
+            family::select(&header.family, header.chat_templates.reading()).map_err(|refusal| {
+                // TID-4: the refusal carries no detail, so the account of what
+                // to do goes to standard error as one typed line.
+                if header.container == artifact::Container::Safetensors
+                    && reference_kind == artifact::Reference::File
+                    && matches!(refusal, family::FamilyRefusal::TemplateAbsent(_))
+                {
+                    eprintln!("{}", file_binding_line(&path));
+                }
+                AdmitRefusal::Family(refusal)
+            })?;
         family::judge_width(declaration, binding.devices.len() as u32)
             .map_err(AdmitRefusal::Family)?;
 
@@ -1002,12 +1012,12 @@ impl Residency {
         // name a directory whose members beyond the container are part of the
         // artifact's identity.
         let reference = std::path::PathBuf::from(&binding.artifact.0);
-        let weights_hash = artifact::weights_hash(&reference, reference_kind, &mut pinned)
+        let weights_hash = artifact::weights_hash(&reference, reference_kind, &mut pinned, &header)
             .map_err(|refusal| AdmitRefusal::on_artifact(refusal, &reference, "hash"))?;
         // **The header is read again beside the hash** (TID-3): a chat form
         // that changed, appeared or went since it selected the entry would
         // leave a record that names another one, so the load refuses.
-        artifact::unchanged(&mut pinned, &header)
+        artifact::unchanged(&mut pinned, reference_kind, &header)
             .map_err(|refusal| AdmitRefusal::on_artifact(refusal, &path, "header"))?;
 
         if let Some(adapter) = &mut adapter {
@@ -1111,6 +1121,19 @@ fn judge_distinct(devices: &[DeviceOrdinal]) -> Result<(), AdmitRefusal> {
 fn layout_fault_line(shard: &Path, detail: &str) -> String {
     serde_json::json!({
         "layout_fault": {"shard": shard.display().to_string(), "detail": detail}
+    })
+    .to_string()
+}
+
+/// The typed standard-error line for a safetensors binding that names a file:
+/// what stands beside it is not read, and what to declare instead.
+fn file_binding_line(file: &Path) -> String {
+    serde_json::json!({
+        "file_binding": {
+            "file": file.display().to_string(),
+            "detail": "a safetensors model's chat form stands beside its weights and is read \
+                       only where the artifact names the directory: declare the directory",
+        }
     })
     .to_string()
 }

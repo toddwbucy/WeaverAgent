@@ -125,6 +125,24 @@ class Steps(unittest.TestCase):
         self.assertEqual(self.sh(standins.remove_step(self.sums, self.root)).returncode, 0)
         self.assertFalse(os.path.lexists(folder))
 
+    def test_a_version_changed_since_is_left_and_fails(self):
+        """Perturbation: remove `version` without reading it, and it is gone."""
+        folder = os.path.join(self.root, standins.DRIVER_FOLDER.lstrip("/"))
+        version = os.path.join(folder, "version")
+        self.assertEqual(self.sh(standins.place_step(self.sums, self.src, self.root)).returncode, 0)
+        for text in ("a real driver\n", "stand-in\n\n"):
+            with open(version, "w") as f:
+                f.write(text)
+            removed = self.sh(standins.remove_step(self.sums, self.root))
+            self.assertEqual(removed.returncode, 1)
+            self.assertIn("holds more than was placed", removed.stderr)
+            with open(version) as f:
+                self.assertEqual(f.read(), text)
+        os.remove(version)
+        os.symlink("elsewhere", version)
+        self.assertEqual(self.sh(standins.remove_step(self.sums, self.root)).returncode, 1)
+        self.assertTrue(os.path.islink(version))
+
     def test_place_lays_nothing_where_the_drivers_folder_stands(self):
         folder = os.path.join(self.root, standins.DRIVER_FOLDER.lstrip("/"))
         os.makedirs(folder)

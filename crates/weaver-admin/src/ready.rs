@@ -38,7 +38,9 @@ pub(crate) fn parse(text: &str) -> Result<Disks, String> {
             "models_disk" => &mut disks.models,
             _ => return Err(format!("holds the unknown word {word}")),
         };
-        let path = PathBuf::from(path);
+        // Its parts alone: an `open` of a path with a slash at its end mounts an
+        // automount that stands there, and the look must not.
+        let path: PathBuf = Path::new(path).components().collect();
         if !path.is_absolute() {
             return Err(format!("gives {word} a path that is not absolute"));
         }
@@ -88,7 +90,8 @@ fn judge_disk(path: Option<&Path>, missing: NotReadyPart) -> Result<(), Lifecycl
 /// **A disk is there where its path is the root of a mount**, and what is
 /// mounted there is not `autofs`, which stands in for a disk not yet up. A
 /// bind mount of a folder is a mount. One descriptor answers both questions,
-/// and opening it starts no automount.
+/// and opening it starts no automount at the path itself. A folder above it is
+/// walked as in any path.
 fn disk_stands(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::OpenOptionsExt;
     let at = std::fs::OpenOptions::new()

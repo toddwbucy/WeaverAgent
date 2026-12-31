@@ -89,7 +89,7 @@ const PHI3_SEP: Fixture = Fixture {
 
 fn header_of(path: &Path) -> artifact::ArtifactHeader {
     let mut pinned = artifact::pin(path).expect("the artifact pins");
-    artifact::read_header(&mut pinned).expect("the header reads")
+    artifact::read_header(&mut pinned, artifact::Reference::File).expect("the header reads")
 }
 
 /// **The case that opened #88 and closed as #175: an artifact declaring
