@@ -382,6 +382,37 @@ fn a_line_that_crossed_nothing_leaves_no_row() {
     );
 }
 
+/// Whether any column of any table holds the person that `opened` names.
+fn holds_the_person(agent: &Agent) -> Vec<String> {
+    let strings = |sql: &str| -> Vec<String> {
+        let mut all = agent.store.connection.prepare(sql).expect("prepares");
+        let rows = all.query_map([], |row| row.get(0)).expect("asks");
+        rows.collect::<Result<_, _>>().expect("reads")
+    };
+    let mut found = Vec::new();
+    for table in strings("SELECT name FROM sqlite_master WHERE type = 'table'") {
+        for column in strings(&format!("SELECT name FROM pragma_table_info('{table}')")) {
+            let held = format!("SELECT 'x' FROM \"{table}\" WHERE instr(\"{column}\", 'p-7') > 0");
+            if !strings(&held).is_empty() {
+                found.push(format!("{table}.{column}"));
+            }
+        }
+    }
+    found
+}
+
+/// **State holds no person of a message**: the line names one, and the tee
+/// carries none of it under the template's election.
+///
+/// Perturbation: elect `person` for `turn.started`, and a field row holds them.
+#[test]
+fn state_holds_no_person_of_a_message() {
+    let mut agent = Agent::new();
+    agent.opened("t-1", Some(gate(1)), Some("garden"));
+    assert_eq!(agent.exchanges(64).len(), 1);
+    assert!(holds_the_person(&agent).is_empty());
+}
+
 /// **The table comes back with the save point**, and the lines of the next run go
 /// on in it.
 ///

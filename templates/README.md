@@ -88,8 +88,8 @@ the gate has no part in it:
 - **After each turn the coordinator loop asks state what the rules wrote**, and records it
   as `state.filtered`. The next message waits for that answer, two seconds at most.
 - After a crash the table is as the last save point held it. The trace holds the rest.
-- The person of a message is not in the table. It stands in state beside the message's
-  `turn.started`.
+- The person of a message is not in the table, and state holds them nowhere else. The
+  trace's `turn.started` names them.
 
 ### The lines Chat answers itself
 
