@@ -8887,6 +8887,56 @@ esac
                                   result.stderr)
                     self.assertNotIn("the box is at", result.stdout)
 
+    def test_an_update_removes_no_save_point_that_nobody_could_mark(self):
+        """**The number is set before the verify's load** (weaver-admin-Spec
+        section 4, the save points kept): over an admin that does not know
+        `keep-save-points`, an agent that lists ten or more is told one more
+        than it lists, at most 1000, and the plan says so. A refusal rolls the
+        install back with nothing loaded. An admin that knows the verb, a
+        number somebody set, and nine save points ask nothing. Perturbations:
+        set it after the load, and the order fails; leave the installed admin
+        unread, and a known one is asked; take any answer, and the refusal
+        reports the box current."""
+        kept = '{"kind":"save_points_kept","keep":24,"marks":[]}'
+        territory = self.existing_territory.resolve()
+        manifest = territory / "save-points" / "save-points.manifest"
+        named = territory / "save-points.kept"
+        old = self.root / "installed" / "weaver-admin"
+        for case, lines, knows, answer, asked in (
+                ("set", 23, False, kept, 24), ("ten", 10, False, kept, 11), ("nine", 9, False, kept, None),
+                ("the most", 1200, False, kept, 1000), ("known", 23, True, kept, None),
+                ("somebody's", 23, False, kept, None), ("refused", 23, False, '{"kind":"busy"}', 24)):
+            with self.subTest(case=case):
+                said = self.root / "keep-said"
+                said.unlink(missing_ok=True)
+                self.window_admin(extra='if [ "$1" = keep-save-points ]; then echo "keep $2" >> "$ADMIN_CALLS"; '
+                                        f"cat > '{said}'; echo '{answer}'; exit 0; fi\n")
+                old.write_text("an admin that knows keep-save-points\n" if knows else "an older admin\n")
+                manifest.parent.mkdir(mode=0o750, exist_ok=True)
+                manifest.write_text("a line\n" * lines)
+                named.unlink(missing_ok=True)
+                if case == "somebody's":
+                    named.write_text('{"keep":5,"marks":[]}')
+                result = self.run_script("update-stack.sh", "--install")
+                verbs = [v.split()[0] for v in self.admin_calls.read_text().splitlines()]
+                if asked is None:
+                    self.assertNotIn("keep", verbs)
+                    self.assertNotIn("holds ten save points or more", result.stdout)
+                else:
+                    self.assertEqual(said.read_text(), '{"keep":%d}\n' % asked)
+                    self.assertIn("  existing     holds ten save points or more", result.stdout)
+                    self.assertEqual("copy its oldest save points aside first" in result.stdout, asked == 1000)
+                if case == "refused":
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn('existing: keep-save-points answered {"kind":"busy"}', result.stderr)
+                    self.assertNotIn("load", verbs)
+                    self.assertNotIn("the box is at", result.stdout)
+                    continue
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("the box is at", result.stdout)
+                if asked is not None:
+                    self.assertLess(verbs.index("keep"), verbs.index("load"))
+
     def test_stack_updates_a_box_with_no_agent(self):
         """**A stack with no agent root is updated all the same** (#39): the
         plan builds and plans, and --install installs, holds no rule,

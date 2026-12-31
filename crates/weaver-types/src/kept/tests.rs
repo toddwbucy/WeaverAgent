@@ -45,7 +45,7 @@ fn the_line_is_one_of_three() {
         named("mark", "tp-0123456789abcde"),
         named("mark", "tp-0123456789abcdef0"),
         named("forget", "person"),
-        named("mark", "person").replacen('a', "A", 2),
+        named("mark", "person").replace(&a, &"A".repeat(64)),
         named("mark", "person").replace("\"owner\"", "\"owners\""),
         " ".repeat(KEEP_INPUT_BOUND + 1),
     ] {

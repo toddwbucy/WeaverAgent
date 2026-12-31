@@ -319,6 +319,14 @@ impl Client {
             assert!(Instant::now() < until, "no line of the feed but idle");
         }
     }
+    /// The next line, which stands before `until` and is no close: a wait for
+    /// one line of many ends where the feed does, and where the line never comes.
+    fn line_before(&mut self, until: Instant) -> String {
+        let line = self.line();
+        assert!(!line.is_empty(), "the feed closed");
+        assert!(Instant::now() < until, "what is waited for never came");
+        line
+    }
     /// When the next line of the feed was read.
     fn fed_at(&mut self) -> Instant {
         self.fed();
@@ -2275,7 +2283,8 @@ fn a_rested_feed(name: &str) -> (Fixture, Client, Client) {
     });
     let worker = fx.intake();
     let mut feed = fx.feed_from(1);
-    while !feed.line().starts_with(r#"{"idle":"#) {}
+    let until = Instant::now() + Duration::from_secs(20);
+    while !feed.line_before(until).starts_with(r#"{"idle":"#) {}
     (fx, worker, feed)
 }
 
@@ -2328,11 +2337,14 @@ fn a_from_sent_again_is_answered_early() {
 /// **Lines that keep coming bring no `idle` between them, and one after the
 /// last** (section 8.5.3): fifteen lines, 200 milliseconds apart. A machine that
 /// lets the early wait pass between two of them says nothing of the rule, so
-/// that round is run again. Perturbation: say `idle` after 100 milliseconds,
-/// and one stands between two lines.
+/// that round is run again. **The time is the service's**: it sent no line
+/// before the worker wrote it, and holds the next one by the time the test
+/// sees it held, so a round where these two stand closer than the wait can
+/// hold no `idle` that is due. Perturbation: say `idle` after 100
+/// milliseconds, and one stands between two lines.
 #[test]
 fn lines_that_keep_coming_bring_no_idle_between_them() {
-    let (_fx, mut worker, mut feed) = a_rested_feed("feed-idle-between");
+    let (fx, mut worker, mut feed) = a_rested_feed("feed-idle-between");
     for round in 0..10 {
         let mut slow = false;
         let mut last = Instant::now();
@@ -2340,13 +2352,17 @@ fn lines_that_keep_coming_bring_no_idle_between_them() {
             if i > 0 {
                 std::thread::sleep(Duration::from_millis(200));
             }
+            let next = fx.seen().next;
+            let written = Instant::now();
             worker.send(&padded(round * 15 + i, 100));
+            eventually("the service holds the line", || fx.seen().next > next);
             slow |= i > 0 && last.elapsed() >= super::EARLY_IDLE;
-            last = Instant::now();
+            last = written;
         }
         let mut order = String::new();
+        let until = Instant::now() + Duration::from_secs(20);
         while order.matches('L').count() < 15 || !order.ends_with('i') {
-            order.push(if feed.line().starts_with(r#"{"idle":"#) {
+            order.push(if feed.line_before(until).starts_with(r#"{"idle":"#) {
                 'i'
             } else {
                 'L'

@@ -3075,6 +3075,11 @@ keeps its newest save points and beside them every marked one.
 - **A save point's files go after it.** The next load hands shell-con the lists that the
   lines left name, and shell-con removes the others from the store
   (`weaver-shell-con-Spec` section 12.7).
+- **An update removes none.** `update-stack.sh` ends its verify in a graceful unload,
+  and an agent made before `keep-save-points` could be told no number and laid no mark.
+  Where the admin that the update replaces does not know the verb, and such an agent
+  lists ten save points or more, the script sets the number first, one above what the
+  manifest lists and at most 1000, and names it in its plan.
 - **Nothing here refuses the unload**, which is done. `admin.log` takes one line for
   each file removed and one for what stopped the removal.
 
