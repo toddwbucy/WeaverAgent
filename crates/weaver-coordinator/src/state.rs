@@ -886,27 +886,38 @@ impl StateSeam {
     /// waits for room, each wait within the `restored` ask's bound. One that
     /// misses it retires the seam, as a missed ask does.
     pub(crate) fn hand(&mut self, lines: &HandedLines) -> bool {
-        use nix::poll::{PollFd, PollFlags, poll};
         let opening = format!("{{\"landing\":{{\"count\":{}}}}}\n", lines.count);
-        for mut bytes in [opening.as_bytes(), lines.text.as_bytes()] {
-            while !bytes.is_empty() && !self.dead {
-                match self.channel.write(bytes) {
-                    Ok(written) if written > 0 => bytes = &bytes[written..],
-                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                        let until = std::time::Instant::now()
-                            + std::time::Duration::from_millis(self.restored_answer_bound_ms);
-                        let wait = crate::lifecycle::poll_timeout_until(Some(until));
-                        let mut fds = [PollFd::new(self.channel.as_fd(), PollFlags::POLLOUT)];
-                        self.dead = !matches!(
-                            poll(&mut fds, wait),
-                            Err(nix::errno::Errno::EINTR) | Ok(1..)
-                        );
-                    }
-                    _ => self.dead = true,
+        self.send_as_room_comes(opening.as_bytes())
+            && self.send_as_room_comes(lines.text.as_bytes())
+    }
+
+    /// The bytes sent as the member makes room, each wait within the
+    /// `restored` ask's bound. A failure retires the seam.
+    fn send_as_room_comes(&mut self, mut bytes: &[u8]) -> bool {
+        while !bytes.is_empty() && !self.dead {
+            match self.channel.write(bytes) {
+                Ok(written) if written > 0 => bytes = &bytes[written..],
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    self.await_room();
                 }
+                _ => self.dead = true,
             }
         }
+        !self.dead
+    }
+
+    /// Waits until the channel takes bytes, or retires the seam.
+    fn await_room(&mut self) -> bool {
+        use nix::poll::{PollFd, PollFlags, poll};
+        let until = std::time::Instant::now()
+            + std::time::Duration::from_millis(self.restored_answer_bound_ms);
+        let wait = crate::lifecycle::poll_timeout_until(Some(until));
+        let mut fds = [PollFd::new(self.channel.as_fd(), PollFlags::POLLOUT)];
+        self.dead = !matches!(
+            poll(&mut fds, wait),
+            Err(nix::errno::Errno::EINTR) | Ok(1..)
+        );
         !self.dead
     }
 
@@ -1770,6 +1781,8 @@ fn parse_recalled_events(events: &[serde_json::Value]) -> Option<Vec<Recalled>> 
     }
     Some(recalled)
 }
+
+pub(crate) mod fork;
 
 #[cfg(test)]
 mod tests;
