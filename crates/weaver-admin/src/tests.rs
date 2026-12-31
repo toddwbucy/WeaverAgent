@@ -1515,6 +1515,7 @@ fn show_reads_the_lock_and_names_the_constituents() {
             load: None,
             constituents: Vec::new(),
             replay: None,
+            changes: None,
         }),
         "a free lock is no run"
     );
@@ -1575,6 +1576,7 @@ fn show_ladder_rung_0_to_iv() {
             load: None,
             constituents: Vec::new(),
             replay: None,
+            changes: None,
         })
     };
     // (case, the worker's answer or none for a wedged one, the answer for
@@ -1591,6 +1593,7 @@ fn show_ladder_rung_0_to_iv() {
                     load: None,
                     constituents: vec![pid],
                     replay: None,
+                    changes: None,
                 })
             },
         ),
@@ -1647,6 +1650,7 @@ pub(crate) fn unloaded() -> Result<LifecycleAnswer, LifecycleRefusal> {
         load: None,
         constituents: Vec::new(),
         replay: None,
+        changes: None,
     })
 }
 
@@ -1714,6 +1718,7 @@ fn a_force_on_a_run_never_entered_directs_the_leave_first() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
         ),
         (
@@ -2325,6 +2330,7 @@ fn concluded_by(
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Answer(left),
         ],
@@ -2526,6 +2532,7 @@ fn answers_past_the_seal() -> Vec<(weaver_types::Payload, LifecycleRefusal)> {
             load: None,
             constituents: Vec::new(),
             replay: None,
+            changes: None,
         }),
         LifecycleRefusal::Malformed,
     ));
@@ -2561,6 +2568,7 @@ fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
                     load: None,
                     constituents: Vec::new(),
                     replay: None,
+                    changes: None,
                 }),
                 payload,
             ],
@@ -2710,6 +2718,7 @@ fn idle_declaring(bounds: (Option<u64>, Option<u64>)) -> weaver_types::Payload {
         })),
         constituents: Vec::new(),
         replay: None,
+        changes: None,
     })
 }
 
@@ -3179,6 +3188,7 @@ fn accept_within(
 
 fn report() -> weaver_types::SavePointReport {
     weaver_types::SavePointReport {
+        idle_since: None,
         prompt: weaver_types::HeldPrompt::None,
         save_point: "ab".into(),
         name: "ab.save-point".into(),
@@ -3224,6 +3234,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
                 missed: weaver_types::SavePointLeg::Finished,
@@ -3273,6 +3284,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: None,
@@ -3289,6 +3301,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
             load: None,
             constituents: Vec::new(),
             replay: None,
+            changes: None,
         })
     );
     let directed = worker.join().unwrap();
@@ -3328,6 +3341,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: None,
@@ -3381,6 +3395,7 @@ fn a_refused_save_point_names_the_run_it_was_directed_at() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
                 missed: weaver_types::SavePointLeg::Finished,
@@ -3437,6 +3452,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report: report() }),
         ],
@@ -3497,6 +3513,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3569,6 +3586,7 @@ fn a_save_point_reported_for_another_run_publishes_as_recovered() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3623,6 +3641,7 @@ fn a_save_point_over_a_marker_that_does_not_read_refuses_and_publishes_nothing()
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3656,6 +3675,7 @@ fn a_force_refused_before_left_answers_without_the_wait() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::ActivityNotAtRest),
         ],
@@ -3817,6 +3837,7 @@ fn the_marker_where_the_run_already_ended() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable),
         ],
@@ -3901,6 +3922,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: Some(report()),
@@ -3931,6 +3953,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
     // The helper's own cases: a reported digest among the lines passes,
     // one missing or a refused publication names it, none reported passes.
     let line = save_points::ManifestLine {
+        idle_since: None,
         prompt: crate::save_points::LinePrompt::Absent,
         ordinal: 1,
         digest: "ab".into(),
@@ -3997,6 +4020,7 @@ pub(crate) fn territory_with_one_room_file(
         )))
     });
     let report = weaver_types::SavePointReport {
+        idle_since: None,
         save_point: digest.clone(),
         name: format!("{digest}.save-point"),
         ..report()
@@ -4642,6 +4666,7 @@ fn a_leave_ended_by_the_escalation_still_publishes_its_save_point() {
                     load: None,
                     constituents: Vec::new(),
                     replay: None,
+                    changes: None,
                 }),
                 weaver_types::Payload::Answer(LifecycleAnswer::Left {
                     save_point: Some(report.clone()),
@@ -4696,6 +4721,91 @@ fn a_leave_ended_by_the_escalation_still_publishes_its_save_point() {
         "the marker stays open for the next load's reset"
     );
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **Save points are removed at the end of a clean unload alone** (Spec
+/// section 4, the save points kept): with one kept and one older standing, a
+/// clean unload whose own save point is on the drive removes the older one,
+/// says it in one line of `admin.log` and answers unloaded. A forced one, one
+/// whose save point is another run's, one whose save point did not land, one
+/// that took none, and a seed's leave remove nothing. A file of marks that
+/// does not read removes nothing either, and the unload still answers
+/// unloaded.
+///
+/// Perturbations: drop each condition in turn, and its row loses the older
+/// one; refuse the unload on the marks, and the last row fails.
+#[test]
+fn only_a_clean_unload_removes_save_points() {
+    for (row, gone) in [
+        ("clean", true),
+        ("forced", false),
+        ("other-run", false),
+        ("not-landed", false),
+        ("none-taken", false),
+        ("seed", false),
+        ("broken-marks", false),
+    ] {
+        let (config, mut report, base) = territory_with_one_room_file(&format!("sweep-{row}"));
+        let room = config.territory.join(save_points::ROOM);
+        publish_from_room(&config, &AgentName("alpha".into()), &[]).unwrap();
+        let older = report.save_point.clone();
+        let bytes = save_points::tests::save_point("r-1", 9, 2, 2_000_000_000, b"newer");
+        report.save_point = save_points::judge(&bytes).unwrap().digest;
+        report.name = format!("{}.save-point", report.save_point);
+        if row != "not-landed" {
+            std::fs::write(room.join(&report.name), &bytes).unwrap();
+        }
+        // Two stand before this leave, so a removal would take the older.
+        if row == "none-taken" {
+            publish_from_room(&config, &AgentName("alpha".into()), &[]).unwrap();
+        }
+        if row == "other-run" {
+            report.event_run = weaver_types::RunId("r-0".into());
+        } else {
+            report.event_run = weaver_types::RunId("r-1".into());
+        }
+        let marks: &[u8] = match row {
+            "broken-marks" => b"{",
+            _ => b"{\"keep\":1,\"marks\":[]}\n",
+        };
+        let kept = config.territory.join(save_points::kept::FILE);
+        std::fs::write(&kept, marks).unwrap();
+        std::fs::set_permissions(&kept, std::os::unix::fs::PermissionsExt::from_mode(0o640))
+            .unwrap();
+        save_points::write_marker(
+            &config.root,
+            Some(&save_points::Marker::Open { run: "r-1".into() }),
+        )
+        .unwrap();
+        let forced = row == "forced";
+        let answered = conclude_answered_as(
+            &config,
+            if row == "seed" { "seed" } else { "unload" },
+            LeaveDirected::Graceful,
+            Some("r-1"),
+            &Left {
+                save_point: (row != "none-taken").then(|| report.clone()),
+                forced,
+                no_state: row == "none-taken",
+            },
+        );
+        assert_eq!(answered.is_ok(), row != "not-landed", "{row}: {answered:?}");
+        assert_eq!(
+            !manifest_digests(&config).contains(&older),
+            gone,
+            "{row}: {:?}",
+            manifest_digests(&config)
+        );
+        let log = std::fs::read_to_string(config.territory.join("admin.log")).unwrap_or_default();
+        let said = log.matches("removed the save point").count();
+        assert_eq!(said, usize::from(gone), "{row}: {log}");
+        assert_eq!(
+            log.contains("no save point is removed"),
+            row == "broken-marks",
+            "{row}: {log}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }
 
 /// **A retry on a run already ended publishes the room first** (the #94
@@ -4809,6 +4919,7 @@ fn a_leave_reporting_another_runs_save_point_leaves_the_marker_open() {
                         load: None,
                         constituents: Vec::new(),
                         replay: None,
+                        changes: None,
                     }),
                     weaver_types::Payload::Answer(LifecycleAnswer::Left {
                         save_point: Some(report.clone()),
@@ -5055,6 +5166,7 @@ fn unload_leaves_waits_and_escalates() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
         ),
         (
@@ -5083,6 +5195,7 @@ fn unload_leaves_waits_and_escalates() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             "{tag}"
         );
@@ -5141,6 +5254,7 @@ fn a_refused_leave_ends_nothing() {
                 load: None,
                 constituents: Vec::new(),
                 replay: None,
+                changes: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::ActivityNotAtRest),
         ],
@@ -5348,6 +5462,7 @@ fn unload_ends_a_run_that_never_entered() {
             load: None,
             constituents: Vec::new(),
             replay: None,
+            changes: None,
         })
     );
     let ended = ended_within(&mut holder, END_BOUND);
@@ -8086,6 +8201,7 @@ fn the_two_reads_take_no_lock_and_make_nothing() {
     assert_eq!(
         dispatch(&config, surface::Request::ListSavePoints(agent)),
         Ok(LifecycleAnswer::SavePoints {
+            keep: Some(10),
             lines: Vec::new(),
             cut: None
         })
@@ -8111,6 +8227,7 @@ fn the_two_reads_take_no_lock_and_make_nothing() {
 #[test]
 fn admin_log_counts_a_listing_and_copies_no_line() {
     let line = weaver_types::SavePointLine {
+        marks: Vec::new(),
         name: "20261204T010203Z-ab.save-point".into(),
         sha256: "a".repeat(64),
         ordinal: 7,
@@ -8120,6 +8237,7 @@ fn admin_log_counts_a_listing_and_copies_no_line() {
         loadable: weaver_types::Loadable::Yes,
     };
     let listed = LifecycleAnswer::SavePoints {
+        keep: None,
         lines: vec![line.clone(), line],
         cut: Some(3),
     };

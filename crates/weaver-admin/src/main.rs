@@ -471,7 +471,7 @@ fn dispatch_with_plan(
 /// the lines that read it read (Spec section 2): `install-loop`,
 /// `read-loop`, `remove-loop`, `gate-adopt`, `install-state`, `seed`,
 /// `install-tables`, `lay-schema`, the held turn's two, `set-conversation`,
-/// `restore` and `replay`.
+/// `keep-save-points`, `restore` and `replay`.
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
@@ -557,6 +557,10 @@ fn dispatch_said(
         surface::Request::SetConversation(_) => (
             "set-conversation",
             conversations::set(config, input).map(Said::from),
+        ),
+        surface::Request::KeepSavePoints(_) => (
+            "keep-save-points",
+            save_points::kept::keep(config, save_points::ROOT, input).map(Said::from),
         ),
         surface::Request::InstallTables(agent) => (
             "install-tables",
@@ -686,7 +690,7 @@ fn record_final(
 /// time.
 fn logged_answer(answer: &LifecycleAnswer) -> String {
     match answer {
-        LifecycleAnswer::SavePoints { lines, cut } => format!(
+        LifecycleAnswer::SavePoints { lines, cut, .. } => format!(
             "{{\"kind\":\"save_points\",\"listed\":{},\"cut\":{}}}",
             lines.len(),
             cut.unwrap_or(0)
@@ -706,6 +710,7 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
             plan,
             constituents,
             replay: Some(standing),
+            changes,
         } => {
             let ended = standing
                 .outcome
@@ -718,6 +723,7 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
                 plan: plan.clone(),
                 constituents: constituents.clone(),
                 replay: Some(standing.clone()),
+                changes: changes.clone(),
             })
             .expect("the floor's wire types render");
             rendered["replay"]["outcome"] = ended.unwrap_or_default();
@@ -750,6 +756,7 @@ fn dispatch_answer(
         | surface::Request::ReleaseTurn(_)
         | surface::Request::RefuseTurn(_)
         | surface::Request::SetConversation(_)
+        | surface::Request::KeepSavePoints(_)
         | surface::Request::Replay(_)
         | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
@@ -1083,6 +1090,7 @@ fn list_save_points(config: &ServiceConfig) -> Result<LifecycleAnswer, Lifecycle
         config.save_points_fd()?,
         config.file_owner(),
         save_points::ROOT,
+        &save_points::kept::read(config.territory_fd()?, config.access_gid)?,
     )
 }
 
@@ -2407,8 +2415,16 @@ fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
                 state,
                 load,
                 replay,
+                changes,
                 ..
-            }) => Ok(Observation::State(state, WorkerSaid { load, replay })),
+            }) => Ok(Observation::State(
+                state,
+                WorkerSaid {
+                    load,
+                    replay,
+                    changes,
+                },
+            )),
             // The harness's answer while a leave is pending, not a state.
             weaver_types::Payload::Answer(LifecycleAnswer::InTransition { .. }) => {
                 Ok(Observation::InTransition)
@@ -2436,11 +2452,12 @@ fn see_run(config: &ServiceConfig) -> Result<(verb_table::Seen, WorkerSaid), Lif
 }
 
 /// What a worker said of its run beside the agent's state: the load's facts,
-/// and where a replay stands.
+/// where a replay stands, and how far behind the drive is.
 #[derive(Debug, Default)]
 struct WorkerSaid {
     load: Option<Box<weaver_types::LoadFacts>>,
     replay: Option<Box<weaver_types::replay_stream::ReplayStanding>>,
+    changes: Option<Box<weaver_types::ChangesWaiting>>,
 }
 
 /// The worker's word as `verb_table` reads it, with what it said of its run.
@@ -2500,6 +2517,7 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
             load: None,
             constituents: Vec::new(),
             replay: None,
+            changes: None,
         }),
         Err(refusal) => {
             let (account, contained) = roll_back(config, &mut standing);
@@ -4240,7 +4258,14 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
             });
         }
     };
-    let (seen, WorkerSaid { load, replay }) = see_run(config)?;
+    let (
+        seen,
+        WorkerSaid {
+            load,
+            replay,
+            changes,
+        },
+    ) = see_run(config)?;
     // **The constituents are read after the run lock, so an empty read is
     // read against the lock again** (Codex on #126, round 4): the last
     // member or relay can let go during the observation's failed dial, and
@@ -4265,6 +4290,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     load,
                     constituents: constituents(&run_directory),
                     replay,
+                    changes,
                 },
                 Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
                     plan: None,
@@ -4272,6 +4298,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     load,
                     constituents: constituents(&run_directory),
                     replay,
+                    changes,
                 },
                 // A leave pending, the one other word the table answers.
                 _ => in_transition()?,
@@ -4357,7 +4384,7 @@ fn unload_within(
     let _invocation = if forced {
         match take_or_join(config, bounds)? {
             Taken::Sole(lock) => lock,
-            Taken::Joined(answer) => return Ok(answer),
+            Taken::Joined(answer) => return Ok(*answer),
         }
     } else {
         start::take_invocation_lock(&run_directory, verb_table::HolderVerb::Unload)?
@@ -4472,7 +4499,7 @@ fn leave_window(
 /// force, or an `unload`'s leave joined and ended.
 enum Taken {
     Sole(start::InvocationLock),
-    Joined(LifecycleAnswer),
+    Joined(Box<LifecycleAnswer>),
 }
 
 /// How often a join refused `OutOfOrder` is sent again, per Spec section 3.
@@ -4533,7 +4560,7 @@ fn take_or_join_reading(
                 // lock, where the conclusion or the escalation writes.
                 let run = noted_run(config).ok();
                 if let Some(answer) = join_within(config, bounds, &run)? {
-                    return Ok(Taken::Joined(answer));
+                    return Ok(Taken::Joined(Box::new(answer)));
                 }
             }
             _ => return Err(LifecycleRefusal::InvocationInFlight),
@@ -4851,6 +4878,7 @@ fn unloaded_answer() -> LifecycleAnswer {
         load: None,
         constituents: Vec::new(),
         replay: None,
+        changes: None,
     }
 }
 
@@ -5044,6 +5072,16 @@ fn conclude_answered_as(
         }
     };
     write_by_rule(config, Some(run), outcome.marker)?;
+    // **Save points are removed only here** (Spec section 4, the save points
+    // kept): at a clean unload whose own save point is on the drive, which is
+    // when the marker closes over a save point reported.
+    if verb == "unload"
+        && matches!(directed, LeaveDirected::Graceful)
+        && left.save_point.is_some()
+        && matches!(outcome.marker, conclusion::MarkerWrite::Closed)
+    {
+        remove_past_the_newest(config);
+    }
     match outcome.printed {
         conclusion::Printed::Unloaded => unloaded_by_ladder(config),
         conclusion::Printed::SavePointNotTakenPublished => {
@@ -5062,6 +5100,35 @@ fn conclude_answered_as(
         // The load's own row, never classified here.
         conclusion::Printed::LoadsOwnRefusal => Err(LifecycleRefusal::Malformed),
     }
+}
+
+/// **The save points past the newest ones, removed** (Spec section 4, the
+/// save points kept). The unload is done by then, so nothing here refuses it:
+/// what stopped the removal is one line of `admin.log`.
+fn remove_past_the_newest(config: &ServiceConfig) {
+    let mut said = |what: &str| record(config, "unload", what);
+    let opened = config.territory_fd().and_then(|territory| {
+        Ok((
+            save_points::kept::read(territory, config.access_gid)?,
+            config.save_points_fd()?,
+        ))
+    });
+    let (kept, directory) = match opened {
+        Ok(opened) => opened,
+        Err(refusal) => {
+            return said(&format!(
+                "no save point is removed: {}",
+                surface::render_refusal(&refusal)
+            ));
+        }
+    };
+    let owner = save_points::ROOT;
+    // #118: a test-only hook, kept beside the production code it observes.
+    #[cfg(test)]
+    let owner = TEST_PUBLICATION
+        .with(std::cell::Cell::get)
+        .map_or(owner, |(_, owner)| owner);
+    save_points::kept::remove_past_the_newest(directory, owner, &kept, &mut said);
 }
 
 /// **Section 4's marker-write rule**, for the writes that close a run: under

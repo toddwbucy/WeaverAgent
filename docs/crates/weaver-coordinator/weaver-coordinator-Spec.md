@@ -718,6 +718,39 @@ the line without holding it, and keeps no word of it, the word staying the
 last line that was whole. The reader reads bytes, so a line that is not
 UTF-8 is teed and read past and never ends the reader.
 
+**The account says how the part ended, as far as that is known.** A part that the kernel
+or a person kills has no last word, so its death read the same as any other. Two members
+say more, each absent where it is not known:
+
+- `signal`, the signal that ended the process, by its name (`SIGKILL`, `SIGSEGV`).
+- `memory`, beside a `SIGKILL` alone and only where the kernel's count of kills for lack
+  of memory rose since the load: one sentence, which ends "probably this one".
+
+| Part | Where it is said |
+| --- | --- |
+| The SPU, the gate | In the account of each death, at rest, in a turn, in a leave and in a release. Where service ends on a fault, under `ended`, by the organ's name |
+| The classifier | In the fault of one that did not stand at a load, and of a leg lost while serving |
+| The loop | At the end of the reason that `loop_broken` gives, which is one line |
+| The state member | `memory` alone, in `state_lost`, and only where its end is closed. Admin stood it, so it is no child of the worker and its signal is not read |
+
+**The agent's own count is read where it stands**: `oom_kill` in `memory.events` of the
+agent's cgroup, which counts every process of the agent and no other's. Its tools and
+its loop are among them, and the count names no process, so the sentence says "probably"
+here too. Where that file does not read, the memory controller being off there, the
+count is the machine's, in `/proc/vmstat`, and the sentence says so. The worker reads
+the count once as it begins, which is the load, and again at a death.
+
+**The look takes nothing, and comes before any kill of the worker's own.** The status is
+read with `waitid` and `WNOWAIT`, so the process is reaped where it always was. An organ
+that the worker kills at a bound, or in a leave, forced or not, is asked before that
+kill and not after it. So such a kill is never read as a lack of memory. A process whose
+end closed and that is not gone within one second says nothing.
+
+Instruments: `src/ending/tests.rs`, `src/lifecycle/ending_tests.rs` and
+`a_break_says_how_the_loop_ended`. Perturbations: ask after the worker's kill; say the
+memory with no rise, or beside another signal; read the machine's count first; reap in
+the look.
+
 **The write end travels clear of descriptor 2, and the parent is where it
 is made to.** The placement is a `dup2` onto 2, and a `dup2` whose two
 numbers are equal is defined as a no-op returning the number, so a write
@@ -903,6 +936,29 @@ from: harness-coordination-accept-refuses-non-root
 to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
 
+**An accept that fails ends the run only where the listener itself failed.**
+
+| `accept4` answers | What follows |
+| --- | --- |
+| `EINTR` | It is called again |
+| `ECONNABORTED`: one caller went away before it was taken | The next caller is taken, where one waits. With none the loop goes back to its wait |
+| `EMFILE`, `ENFILE`, `ENOBUFS`, `ENOMEM`: the process or the machine is short for the moment | The listener is left alone for 100 milliseconds, then it is tried again, for as long as the shortage lasts |
+| Any other error | The listener failed: service ends, and the run's `fault` is `listener_lost` |
+
+**A shortage holds up nothing but the caller.** The caller stays in the backlog, so the
+socket stays readable, and a wait on it would come back at once. For those 100
+milliseconds every wait polls a timer in the socket's place, so no wait spins, and the
+turn, the gate and the decode channel are served meanwhile. The timer is made at the
+bind, since a process with no descriptor left could not make one. The first try that
+meets a shortage writes one line, `accept_short` with the error's name, to the worker's
+log, and the next is written only after a caller was taken. A leave's sweep of the
+backlog waits for no pause: a dial it does not take meets the end of the run, as one
+that comes after the sweep does.
+
+Instruments: `src/lifecycle/accept_tests.rs`, each error planted beneath the accept.
+Perturbations: read a shortage as the listener's end; let the waits poll the socket
+through the pause; accept with nobody there; pass over an error of the listener.
+
 **The worker's hygiene is performed as sets and not checks, and it survives the
 inversion unchanged in substance.** The composition root clears the process's
 dumpable flag, the attach defense `weaver-admin-coordinator-contract` section 2
@@ -1000,6 +1056,9 @@ untouched: this is the syscall those runtimes wrap, not the runtime that
 section refuses. A rotation of timed non-blocking peeks was weighed and
 declined, a pause between peeks being latency added to every streamed token
 and a walk that lengthens with every organ the body grows.
+
+**`timerfd` joins it for one timer**, the pause after a shortage at the accept (section
+2.3): a descriptor that a `poll` can stand on, so no wait takes a bound of its own.
 
 ```graph
 node: harness-os-surface-nix
@@ -1378,13 +1437,13 @@ the gate, and an operator who never returns leaves an agent running, which is
 what a supervisor that exits after each verb means.
 
 **Service also ends on a fault, and the two endings take different halves of the
-result.** A listener that fails, an envelope that does not decode, and a read
-truncated against the envelope bound each end service through the error half,
-unwinding a standing run on the way out. Leave is what ends it through the
-answer half. So the outcome type carries the ordinary endings and there is
-exactly one, which is why it has one case: a second would be a case nothing
-constructs, and a value nobody can produce is the reserved slot apex section 7
-forbids in data as firmly as in an interface.
+result.** A listener that fails (section 2.3), an envelope that does not decode, and a
+read truncated against the envelope bound each end service through the error half,
+unwinding a standing run on the way out. Leave is what ends it through the answer half.
+So the outcome type carries the ordinary endings and there is exactly one, which is why
+it has one case: a second would be a case nothing constructs, and a value nobody can
+produce is the reserved slot apex section 7 forbids in data as firmly as in an
+interface.
 
 **Construction fails only when a set fails, and a failed set refuses
 construction.** A hygiene call that errors leaves the worker attachable or the
@@ -1770,6 +1829,13 @@ discipline of `weaver-admin-coordinator-contract` section 3. A stop at rest answ
 `AtRest`, a clean close and not a refusal. How the abort lands at the decoder is
 deferred with the decode seam, per section 8, and the trace semantics are settled either
 way, which is what `basic-inference-loop` section 7 already records.
+
+**An idle run's answer to `Observe` holds how far behind the drive is**
+(`weaver-state-Spec` section 3.1). This crate sends the `behind` ask of
+`weaver-coordinator-state-contract` section 2 as it answers and awaits it inside two
+seconds, so a frame that comes meanwhile waits that long at most. While a turn runs it
+asks nothing, and the answer has no `changes`. A miss leaves `changes` out and retires
+nothing: a late answer is dropped by its number, and at every other ask by its kind.
 
 **Observe answers from any position and authors nothing**, per
 `weaver-admin-coordinator-contract` section 3 as of 2026-09-04. During pending Diagnostic
@@ -2804,7 +2870,8 @@ alone.
 by WeaverWeb), since the load's refusal, `NoResidency`, reads the same as a model's. The
 coordinator loop kills and reaps it, and then authors one turnless `fault` of the case
 `organ_death_observed`, before the rollback. Its account is `{"organ":"classify",
-"death":"<how>","last_word":<its last line, where it spoke one>}`. The death is one of
+"death":"<how>","last_word":<its last line, where it spoke one>}`, with how it ended
+(section 2.2). The death is one of
 five: it refused its start, with its reason; it answered another thing than its
 readiness; it sent a frame that is no answer of its seam; it was not ready in its time;
 its channel closed before it was ready. A diagnostic setup writes the same before its
@@ -3155,6 +3222,15 @@ served.
    nothing unanswered for the lower to meet.
 5. **The leave's save point** (step 6): the four legs below, the `save_point` event
    authored on the finished answer.
+   **Its report names `idle_since` where the run did nothing** (`weaver-admin-Spec`
+   section 4, the save points kept): the sha256 of the save point that the enter named
+   to restore, where this crate authored nothing but `save_point` events between the
+   enter's end and the leave's beginning. The wind-down turn, and what the operator's
+   rules land of it, are the leave's own and are not counted. Every kind of event counts
+   but `save_point`, one that a later act adds among them. The member is absent for a
+   run that restored none, one over whose save point a crash's changes landed, one that
+   plays on from a replay, a `Seeding` run, and a run whose enter did not end. A save
+   point on demand is reported by the same rule.
 6. **The release, then `unload`** (step 7; S7): the SPU and the member are released
    first: the SPU by its `Release`, answered `Released` (`Confirmed`) or not
    (`Unconfirmed`), an SPU that dies in it authored as a `fault` per
@@ -3362,7 +3438,8 @@ member whose every snapshot outruns the bound never leaves the retry one answer 
 which a longer bound would not close, the race being one of order and not of time.
 **A snapshot-protocol frame is never another ask's answer**: one that lands past the
 drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`,
-`restored`, `read`, `query` or `filtered`, is dropped and said and the wait goes on
+`restored`, `read`, `query`, `filtered` or `behind`, is dropped and said and the wait
+goes on
 inside that ask's own bound, so a late save-point frame never misses the next ask and
 never retires the seam. A late `filtered` answer is dropped the same way (section 4).
 Only a line that is neither the awaited answer nor such a frame misses it. A
@@ -4023,6 +4100,12 @@ events, so no `recall` is authored. `show` reads the replay's place from this cr
 6. **The doors stand**, by the enter's own last arm, the gate and then the loop, where the
    feeding is certified and no leave is held.
 
+**To the loop, the run is the source's conversation gone on.** `first_turn` answers
+`false` where a turn was fed, though this run holds no message yet. `recall` hands the
+loop the source's turns under this run's name, since a loop takes another run's turns
+for another conversation, and an older run's stay under their own. The `recall` event
+names the run that wrote each line. The `loop.ask` beside it holds what the loop got.
+
 | The run is | Event | What this crate does |
 |---|---|---|
 | Feeding | Every token came out again | `replay.fed`, then the doors. Serving |
@@ -4441,7 +4524,8 @@ interval is closed.
 **The frame's parse is loop 0's, at the seat's threshold, and it refuses rather than
 faults.** A frame's member decodes per the election of `weaver-types-Spec` section 4.1,
 and the octets parse as one JSON value against the request shape `weaver-gate-Spec`
-section 4 fixes: one object with its `text`, at most `conversation` and `person` beside
+section 4 fixes: one object with its `text`, at most `conversation`, `person` and `run`
+beside
 it, and nothing else: a `role` member, of any value and from any dialer, is a refused
 turn, on the operator's ruling of 2026-12-02 (section 6.1). What parses becomes the
 turn's text, handed to the loop as the pass's `text`, roles never the client's to name.

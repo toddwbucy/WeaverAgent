@@ -2131,6 +2131,13 @@ fn a_judged_call_by(
     // A gate that is gone is gone before the turn starts.
     let gate_peer = if gate == GatePeer::Gone {
         assert!(gate_peer.join().expect("the gate peer finishes").is_none());
+        // A child that another test forks at this moment holds a copy of the
+        // far end until its exec, and a send would still succeed.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !crate::lifecycle::hung_up(std::os::fd::AsFd::as_fd(&gate_near)) {
+            assert!(std::time::Instant::now() < until, "the gate never closed");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         None
     } else {
         Some(gate_peer)

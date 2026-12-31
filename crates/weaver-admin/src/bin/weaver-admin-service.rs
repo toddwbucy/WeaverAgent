@@ -48,7 +48,10 @@
 //! them in RAM until the connector reports them taken, and sends them from the
 //! number the connector names; `trace_full` sets the full-buffer setting and
 //! the buffer's size, and its grants name the same twenty-three. At versions 1
-//! to 10 a trace opening is refused `relay_unreachable`. It runs the
+//! to 10 a trace opening is refused `relay_unreachable`. Version 13 adds
+//! `replay` (section 8.21), and version 14 `keep_save_points` (section 8.22),
+//! run as `keep-save-points` with its one line on standard input; their
+//! grants name twenty-four and twenty-five. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -88,7 +91,7 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it but [`UNSPOKEN`], each answered as it was written.
-const VERSION: u64 = 13;
+const VERSION: u64 = 14;
 
 /// **Version 12 is written ahead of its code** (section 8.20), so an opening
 /// that names it is refused as one past [`VERSION`] is (section 8.21).
@@ -96,6 +99,9 @@ const UNSPOKEN: u64 = 12;
 
 /// The first version that speaks `replay` (section 8.21).
 const REPLAY: u64 = 13;
+
+/// The first version that speaks `keep_save_points` (section 8.22).
+const KEEP: u64 = 14;
 
 /// The first version whose `ran` and `fault` carry the run's time,
 /// `started_ms` and `elapsed_ms` (section 8.15).
@@ -184,6 +190,12 @@ const NAMED_LINES: [&str; 1] = ["remove-loop"];
 /// name runs, a verb's run of machine A. It is no verb of the `verb` ask.
 const REPLAY_LINES: [&str; 1] = ["replay"];
 
+/// **Version 14's one line** (section 8.22), named after `replay` in a grants
+/// answer of a version 14 connection: `keep-save-points`, which
+/// `keep_save_points` runs, a verb's run of machine A. It is no verb of the
+/// `verb` ask.
+const KEEP_LINES: [&str; 1] = ["keep-save-points"];
+
 /// `read-loop`'s line for the list, the `loops` ask's.
 const LIST_LINE: &str = r#"{"list":{}}"#;
 
@@ -264,8 +276,11 @@ struct Timing {
     judge_cut: Duration,
     /// A trace connection's `from`, from its `open`: 10 seconds (section 8.7).
     trace_from: Duration,
-    /// A trace connection's `idle`, after this long with nothing sent: 5
-    /// seconds (section 8.5.3).
+    /// A trace connection's first `idle` after anything it sent, after this
+    /// long with nothing sent: [`EARLY_IDLE`] (section 8.5.3).
+    early_idle: Duration,
+    /// Each `idle` after that one, while still nothing is sent: 5 seconds
+    /// (section 8.5.3).
     idle: Duration,
     /// The stop's wait for the connector to take every line held: 30 seconds
     /// (`weaver-admin-Spec` section 5).
@@ -296,10 +311,16 @@ struct Timing {
     log_stall: Duration,
 }
 
+/// **How soon the service says that a reader has caught up.** A verb waits for
+/// that word, so a person waits with it. It is longer than the time between the
+/// lines of one act, so a running answer does not bring one after each line.
+const EARLY_IDLE: Duration = Duration::from_millis(250);
+
 const PRODUCTION: Timing = Timing {
     opening: Duration::from_secs(10),
     judge_cut: Duration::from_secs(8),
     trace_from: Duration::from_secs(10),
+    early_idle: EARLY_IDLE,
     idle: Duration::from_secs(5),
     stop_wait: Duration::from_secs(30),
     intake_wait: Duration::from_secs(5),
@@ -1570,6 +1591,28 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                     ("channel", channel.to_string()),
                     ("conversation", conversation),
                 ]),
+                principal,
+            })
+        }
+        // **`keep_save_points` runs `keep-save-points`** (section 8.22): the
+        // number, one mark or one mark lifted, spelled again as the root
+        // program takes it, on its standard input.
+        "keep_save_points" if version >= KEEP => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            let mut asked = body.clone();
+            asked.remove("principal");
+            let asked = serde_json::from_value(Value::Object(asked))
+                .ok()
+                .filter(weaver_types::kept::KeepAsk::admitted)
+                .ok_or_else(|| {
+                    malformed(
+                        "the ask is not one of keep, 1 to 1000, mark and unmark, each a save point's sha256 and its owner",
+                    )
+                })?;
+            Ok(Ask::Lined {
+                line: "keep-save-points",
+                said: serde_json::to_string(&asked).expect("the floor's words render"),
                 principal,
             })
         }
@@ -2947,7 +2990,8 @@ impl Service {
     /// those, at version 5 `check-model` after those, at version 8
     /// `lay-schema` and `install-state` after it, and at version 9
     /// `release-turn`, `refuse-turn`, `install-tables` and `set-conversation`
-    /// after those, and at version 10 `remove-loop` after those, all by 10
+    /// after those, at version 10 `remove-loop` after those, at version 13
+    /// `replay` and at version 14 `keep-save-points` after those, all by 10
     /// seconds from the
     /// ask, or `grants_unread`, never a shorter list.
     fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
@@ -2972,6 +3016,7 @@ impl Service {
         } else {
             &[]
         };
+        let keep_lines: &[&str] = if version >= KEEP { &KEEP_LINES } else { &[] };
         let replay_lines: &[&str] = if version >= REPLAY {
             &REPLAY_LINES
         } else {
@@ -2987,6 +3032,7 @@ impl Service {
             .chain(control_lines)
             .chain(named_lines)
             .chain(replay_lines)
+            .chain(keep_lines)
         {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
@@ -3110,6 +3156,7 @@ impl Service {
                     || CONTROL_LINES.contains(&verb)
                     || NAMED_LINES.contains(&verb)
                     || REPLAY_LINES.contains(&verb)
+                    || KEEP_LINES.contains(&verb)
                 {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {

@@ -37,4 +37,4 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 serde.workspace = true
 # TEMPLATES binds the compiled inventory to its exact canonical bytes at load.
 sha2 = "0.10"
-nix = { version = "0.31", features = ["socket", "fs", "process", "uio", "user", "poll", "signal"] }
+nix = { version = "0.31", features = ["socket", "fs", "process", "uio", "user", "poll", "signal", "time"] }
