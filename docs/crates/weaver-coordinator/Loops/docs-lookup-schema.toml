@@ -84,10 +84,11 @@ columns = ["name", "aliases", "body"]
 # Inside: the index ranks and keeps the best 20000, more than the names of any one
 # package, so an exact name is always among them. Then a row whose whole name
 # stands between double quotes in `q` comes first, then one with such an alias,
-# then one whose own last part, or an alias's, stands so, the shortest name first,
-# then the rest by rank.
+# then one whose name, or an alias, ends in a dot and such a quoted name, the
+# shortest name first, then the rest by rank. `term` holds the quoted names of `q`.
 # The index splits a name at its underscores, so `"drop"` matches `drop_duplicates`
-# too, and the third place is what puts `Index.drop` before it. An exact row answers
+# too, and the third place is what puts `Index.drop` before it, for `"Index.drop"` as
+# for `"drop"`. An exact row answers
 # more of its body than another.
 [[query]]
 name = "find_docs"
@@ -95,18 +96,20 @@ sql = """
 WITH hit AS MATERIALIZED (
   SELECT rowid AS id, rank AS score FROM docs_search
   WHERE docs_search MATCH :q ORDER BY rank LIMIT 20000),
+term AS MATERIALIZED (
+  SELECT '.' || value AS ending FROM json_each('[' || replace(json_quote(:q), '\\"',
+  '","') || ']') WHERE key % 2 = 1),
 placed AS (
   SELECT d.id AS id, hit.score AS score,
     CASE WHEN instr(:q, '"' || d.name || '"') > 0 THEN 0
          WHEN d.aliases IS NOT NULL AND EXISTS (
            SELECT 1 FROM json_each('["' || replace(d.aliases, ' ', '","') || '"]') AS a
            WHERE instr(:q, '"' || a.value || '"') > 0) THEN 1
-         WHEN instr(:q, '"' || substr(d.name,
-           length(rtrim(d.name, replace(d.name, '.', ''))) + 1) || '"') > 0 THEN 2
+         WHEN EXISTS (SELECT 1 FROM term
+           WHERE substr('.' || d.name, -length(ending)) = ending) THEN 2
          WHEN d.aliases IS NOT NULL AND EXISTS (
            SELECT 1 FROM json_each('["' || replace(d.aliases, ' ', '","') || '"]') AS a
-           WHERE instr(:q, '"' || substr(a.value,
-             length(rtrim(a.value, replace(a.value, '.', ''))) + 1) || '"') > 0) THEN 2
+           JOIN term ON substr('.' || a.value, -length(ending)) = ending) THEN 2
          ELSE 3 END AS place
   FROM hit JOIN docs d ON d.id = hit.id
   ORDER BY place, CASE place WHEN 2 THEN length(d.name) END, score, d.id LIMIT 5)

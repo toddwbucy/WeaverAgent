@@ -117,7 +117,8 @@ The documentation of the installed libraries for the names in that error:
 Answer the request again, whole and corrected.
 ```
 
-- **The reply's code** is the text of the reply's last closed code fence marked
+- **The reply's code** is the text of the reply's last closed code fence, of backticks
+  or of tildes and closed by the same mark at least as long, marked
   `python`, `python3` or `py`, or of its last closed one where none is so marked, or the
   whole reply where it has none, its first 6,144 bytes. An empty one leaves its two
   lines out. The loop does not hold the program the tool ran, which is an argument of
@@ -163,7 +164,9 @@ shape:
 - A name alone is sought first inside the package the line names, or, where it names
   none, inside the innermost library frame's package, and then everywhere.
 - A name that the reply's code defines with `def` or `class` is not sought, nor is a
-  member of a class that it defines.
+  member of a class that it defines. A definition begins its line, so a comment that
+  names one defines nothing. A line of a longer string that is written as a definition
+  counts as one.
 - After the line's names come the function of the innermost library frame and that of
   the outermost one, the call the program made, each inside its module. A name that
   begins with an underscore is passed over.
@@ -202,7 +205,8 @@ An operator's schema file takes them beside its own tables.
 - **`find_docs`** takes `q`, the index's own expression, and answers at most 5 rows of
   `name`, `kind`, `package`, `version`, `signature`, `aliases`, `body` and `exact`. A
   row whose whole name is quoted in `q` comes first, then one with such an alias, then
-  one whose name or alias ends in a quoted name, the shortest name first, then the rest
+  one whose name or alias ends in `.` and a quoted name, dotted or not, the shortest
+  name first, then the rest
   by rank. The loop reads the columns by name and passes over a row that lacks one it
   needs.
 - **The election carries `message.tool_result`'s `content`.** Without it the store holds

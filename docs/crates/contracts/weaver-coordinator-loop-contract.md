@@ -1417,7 +1417,9 @@ valid and broken, and a `weaver-loop/5` `hello` is refused as any other version 
 `Loops/docs-lookup-loop.md`. Each pass asks the bare loop's decode, then the named query
 `last_tool_result`. Where it shows that the turn's newest program failed, the pass asks
 `find_docs` for the names in the error, flushes, and asks one more decode, of the request
-with the reply's code, the end of the error and the documentation found. The control is
+with the reply's code, the end of the error and the documentation found. A pass whose
+first decode halted or was cut, or whose second flush is not confirmed, asks nothing
+more, and an error that names nothing asks for no documentation. The control is
 the same file but its docstring and one constant, and leaves the documentation out of
 that decode's message. Both need the two queries, which the example
 `Loops/docs-lookup-schema.toml` declares. No install lays them.

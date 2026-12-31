@@ -364,6 +364,15 @@ for line, defined in (("TypeError: solve() missing 1 required positional argumen
     asks, _, _ = drive(LOOKUP, REQUEST, script(ran(traceback(line)), first="```python\n%s\n```" % defined))
     check("a name the reply's own code defines is not sought (%s)" % defined, searched(asks) == [] and second(asks))
 
+for said in ("# def read_csv(path): the library's", "x = 1  # class read_csv", "print('def read_csv(')"):
+    asks, _, _ = drive(LOOKUP, REQUEST, script(
+        ran(traceback("TypeError: read_csv() got an unexpected keyword argument 'sepp'")), first="```python\n%s\n```" % said))
+    check("a comment or a string that names a definition defines nothing (%s)" % said, searched(asks) == [names("read_csv")])
+for defined in ("    def read_csv(path): pass", "async def read_csv(path): pass", "class  read_csv: pass"):
+    asks, _, _ = drive(LOOKUP, REQUEST, script(
+        ran(traceback("TypeError: read_csv() got an unexpected keyword argument 'sepp'")), first="```python\n%s\n```" % defined))
+    check("a definition begins its line (%s)" % defined, searched(asks) == [])
+
 METHOD = traceback("TypeError: LinearRegression.predict() missing 1 required positional argument: 'X'")
 for defined, wanted in (("def predict(X): pass", [names("LinearRegression.predict"), names("predict")]),
                         ("class LinearRegression: pass", [])):
@@ -423,6 +432,14 @@ check("the reply's last closed fence marked as Python is its code, past an outpu
       "Your last answer was:\nb = 2\n\nThe last" in second(asks))
 asks, _, _ = drive(LOOKUP, REQUEST, script(ran("boom"), first="```\na = 1\n```\nthen\n```\nb = 2\n```\n"))
 check("with none marked it is the last closed fence", "Your last answer was:\nb = 2\n\nThe last" in second(asks))
+for name, first, held in (
+        ("a fence of tildes", "Intro\n~~~~python\nb = 2\n~~~~\nDone", "b = 2"),
+        ("a longer fence with a shorter one inside", "````python\nb = 2\n```\n5\n```\n````\nDone", "b = 2\n```\n5\n```"),
+        ("a fence closed by a longer one", "```py\nb = 2\n`````\nDone", "b = 2"),
+        ("a fence that a mark with text after it leaves open", "```py\nb = 2\n```x\n5\n```", "b = 2\n```x\n5"),
+        ("a fence of tildes with backticks inside", "~~~python\nb = 2\n```\n~~~\nDone", "b = 2\n```")):
+    asks, _, _ = drive(LOOKUP, REQUEST, script(ran("boom"), first=first))
+    check("%s is the reply's code" % name, "Your last answer was:\n%s\n\nThe last" % held in second(asks))
 asks, _, _ = drive(LOOKUP, REQUEST, script(ran("boom"), first=""))
 check("an empty reply leaves its lines out", second(asks).startswith(REQUEST + "\n\nThe last program you ran failed: "))
 coded = ran("x").replace('"stderr":"x"', '"stderr_base64":"G1szMW0="')

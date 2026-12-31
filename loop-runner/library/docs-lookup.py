@@ -52,6 +52,8 @@ FRAME_LINE = r'  File "[^"]+", line \d+'
 LIBRARY = r"/lib/python3\.\d+/(?:site-packages/)?(?P<module>[\w./]+)\.py\Z"
 
 PYTHON = ("python", "py", "python3")
+# A code fence's opening line. What follows backticks holds no backtick.
+FENCE = r"(?P<bar>`{3,}(?!.*`)|~{3,})"
 
 REPLY_HEAD = "\n\nYour last answer was:\n"
 RAN_HEAD = "\n\nThe last program you ran failed: "
@@ -135,14 +137,16 @@ def failure(answer):
 
 def reply_code(text):
     """The reply's last closed code fence marked as Python, or its last closed one, or the
-    whole reply where it holds none."""
+    whole reply where it holds none. A fence is three or more backticks or tildes, and
+    closes at a line of the same character alone, at least as long."""
     marked = plain = mark = None
     held = []
     for line in text.split("\n"):
         if mark is None:
-            if line.startswith("```") and "`" not in line[3:]:
-                mark, held = line[3:].strip().lower(), []
-        elif line.rstrip() == "```":
+            fence = re.match(FENCE, line)
+            if fence:
+                bar, mark, held = fence["bar"], line[fence.end("bar"):].strip().lower(), []
+        elif line.startswith(bar) and not line.rstrip().strip(bar[0]):
             plain = "\n".join(held)
             marked = plain if mark in PYTHON else marked
             mark = None
@@ -178,8 +182,9 @@ def traceback_parts(error):
 
 
 def defines(code, name):
-    """Whether the reply's own code defines name, so no library documents it."""
-    return re.search(r"\b(?:def|class)\s+%s\b" % re.escape(name), code) is not None
+    """Whether the reply's own code defines name, so no library documents it. A definition
+    begins its line, so a comment or a sentence that names one is none."""
+    return re.search(r"^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+%s\b" % re.escape(name), code, re.M) is not None
 
 
 def named(line, code):

@@ -163,10 +163,12 @@ fn find_docs_answers_the_names_the_loop_seeks() {
 /// index splits `drop_duplicates` at its underscore, so `"drop"` matches it,
 /// and five such rows with less text than `DataFrame.drop` would fill the
 /// answer. Of two such members the shorter name comes first, whatever its
-/// text's length. An alias's last part is placed as a name's is.
+/// text's length. An alias's last part is placed as a name's is. A dotted name
+/// is placed the same way: six `C.lift_all` do not cut off `C.lift`.
 /// Perturbations, each in the example: drop the arm that places a name by its
 /// last part and `DataFrame.drop` is cut off; order that place by rank and
-/// `Index.drop` leads it; drop the alias's arm and `get` is cut off.
+/// `Index.drop` leads it; drop the alias's arm and `get` is cut off; place by the
+/// last part alone and the two dotted searches lose their row.
 #[test]
 fn a_members_own_name_comes_before_the_names_that_hold_it() {
     let mut store = example();
@@ -188,6 +190,19 @@ fn a_members_own_name_comes_before_the_names_that_hold_it() {
         r#"{"id":9,"name":"p.indexes.base.Index.drop","kind":"method","package":"p","signature":"def drop(self)","body":"Short."}"#
             .to_string(),
     );
+    for n in 10..=15 {
+        rows.push(format!(
+            r#"{{"id":{n},"name":"p.m{n}.C.lift_all","kind":"method","package":"p","signature":"def f()","aliases":"p.a{n}.D.take_all","body":"Short."}}"#
+        ));
+    }
+    for (n, name, aliases) in [
+        (16, "p.last.C.lift", ""),
+        (17, "p.inner.other", r#""aliases":"p.api.D.take","#),
+    ] {
+        rows.push(format!(
+            r#"{{"id":{n},"name":"{name}","kind":"method","package":"p","signature":"def f()",{aliases}"body":"{long}"}}"#
+        ));
+    }
     for (n, key, value) in [
         (
             1,
@@ -206,6 +221,8 @@ fn a_members_own_name_comes_before_the_names_that_hold_it() {
             vec!["p.frame.DataFrame.drop", "p.indexes.base.Index.drop"],
         ),
         (r#"{name aliases} : "get""#, vec!["p.inner.fetch"]),
+        (r#"{name aliases} : "C.lift""#, vec!["p.last.C.lift"]),
+        (r#"{name aliases} : "D.take""#, vec!["p.inner.other"]),
     ] {
         let answer = find(&store, q);
         assert_eq!(names(&answer).len(), 5, "{q}");
