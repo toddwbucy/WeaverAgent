@@ -105,7 +105,8 @@ keeps the whole. Named limits:
 - so does a reply with nothing after the mark.
 
 **3.05. A load starts a new conversation.** Turns of an earlier run are not put back.
-They are reached by a search.
+They are reached by a search. A run that plays on starts none: the loop gets the
+source's turns up to the cut as this run's own, so they are put back.
 
 ## 4. The schema
 
@@ -125,9 +126,9 @@ more tables and three more queries. A schema is laid once and is never replaced
 The loop asks `search_said` alone. Its `caller` parameter changes no row: it records
 who asked.
 
-`search_said` leaves out a turn that holds no `loop.ask`. The harness runs one such turn,
-the request for a summary at an unload (`weaver-coordinator-Spec` section 6). No person said
-it, and the loop did not run it.
+`search_said` leaves out a turn that holds no `loop.ask`. The coordinator loop runs one
+such turn, the request for a summary at an unload (`weaver-coordinator-Spec` section 6).
+No person said it, and the loop did not run it.
 
 **The same question counts once.** Where the person's message holds one of the words,
 turns with the very same message are one row, the newest. So a question asked again and

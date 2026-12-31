@@ -97,8 +97,8 @@ enum Asked {
 
 /// The line's parse, per `weaver-gate-Spec` section 4. A report is a line of
 /// its own form (`weaver-gate-world-contract` section 2). A request is one JSON object,
-/// one `text` member, a string, and at most `conversation` and `person` beside
-/// it. **Every `system` line
+/// one `text` member, a string, and at most `conversation`, `person` and `run`
+/// beside it. **Every `system` line
 /// is refused** (`weaver-coordinator-Spec` section 6.1, the operator's ruling of
 /// 2026-12-02): a line carrying `role`, of any value, from any dialer, is a
 /// refused turn naming the role, the system prompt entering state through
@@ -406,7 +406,7 @@ fn close_report(
         .author(
             &mut run.recorder,
             Kind::ReplyEnded,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::ReplyEnded(weaver_trace::ReplyEnded {
                 exchange: reply,
@@ -450,7 +450,7 @@ fn reply_never_sent(run: &mut Run, exchange: &ExchangeId, turns_before: u64) {
     let _ = run.author.author(
         &mut run.recorder,
         Kind::ReplyEnded,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         Some(Payload::ReplyEnded(weaver_trace::ReplyEnded {
             exchange,
@@ -672,12 +672,22 @@ struct Run {
     /// state, the identity answer carrying the newest run's turnless
     /// `message.system` events alone.
     held_prompt: Vec<String>,
+    /// **The list of the agent's files that go with the run's state**
+    /// (`weaver-shell-con-Spec` section 12.2): the one the load's
+    /// `restored` answer named, none where the member stood empty. Every
+    /// save point of the run names it, in a run without a gate too.
+    files: Option<String>,
     /// **The entries a state-form seed wrote and read back**, their digest
     /// and count as the enter named them, set only once the last read
     /// answered (`weaver-coordinator-Spec` section 6.1), for the report's
     /// `entries` (`weaver-admin-coordinator-contract` section 3). `None` on every
     /// other run.
     seeded_entries: Option<weaver_types::SeedEntries>,
+    /// **The save point the run was loaded from**, by its sha256, for the
+    /// report's `idle_since` (`weaver-admin-coordinator-contract` section 3).
+    /// `None` where it loaded none, where a crash's changes landed over it,
+    /// and in a run that is no serving one of the agent's own.
+    loaded: Option<String>,
     /// **The run's turn-context election**, from the enter alone (#423,
     /// `weaver-coordinator-Spec` section 6's turn-context read): resolved by
     /// admin, lent to every seat and named on the load event.
@@ -701,13 +711,13 @@ struct Run {
     /// #111). Held by the run, not the gate's arm, so it outlives the gate
     /// for the kill at its death and at the unwind.
     tools: Option<crate::tools_cgroup::ToolsCgroup>,
-    /// **The worker's handle on the runner's cgroup `runner/`**, where the
-    /// enter carries the runner's grant: opened and judged beside `tools/`
+    /// **The worker's handle on shell-con's cgroup `shell-con/`**, where the
+    /// enter carries shell-con's grant: opened and judged beside `tools/`
     /// and handed the gate at descriptor 5 (`weaver-coordinator-Spec` section
     /// 2.2; `weaver-admin-Spec` section 6.1). Held by the run for the kill
     /// at the gate's death; the unwind's sweep of a gate that lowered never
     /// reaches it.
-    runner: Option<crate::tools_cgroup::RunnerCgroup>,
+    shell_con: Option<crate::tools_cgroup::ShellConCgroup>,
     /// **The leave's one anchor** (`weaver-admin-Spec` 6.1; section 3, the
     /// leave's bounds): the instant a held leave's turn interrupted its call
     /// out, from which the lower's window and the shared deadline are both
@@ -794,6 +804,17 @@ struct Run {
     /// (S9): the run stands entered at rest with no gate, which a gate that
     /// died leaves too, so the lowering is held as its own fact.
     gate_lowered: bool,
+    /// The enter granted shell-con, so the agent's files are saved and laid.
+    files_granted: bool,
+    /// A call of one of shell-con's tools was sent since the files were laid
+    /// or last saved.
+    files_dirty: bool,
+    /// The gate said it lost shell-con: the files in hand are gone, no save
+    /// point is taken and service ends.
+    shell_con_lost: bool,
+    /// A lowered gate kept standing until the agent's files are saved, so a
+    /// leave stopped at its save point can try again.
+    lowered_gate: Option<GateChannel>,
     /// **A refusal the lower answered before the leave stopped in S9** (#140,
     /// S15): the unwind's first refusal, carried to the retry or the force
     /// that completes the unwind and named at its seal, since the stop
@@ -1017,11 +1038,11 @@ struct GateChannel {
 
 /// **The gate's raise for a binding, and the tools it grants** (#29,
 /// `weaver-coordinator-Spec` sections 1 and 5): a serving binding raises with
-/// its instruction, this crate's socket, and the shell's and the runner's
+/// its instruction, this crate's socket, and the shell's and shell-con's
 /// grants carried unaltered from the enter, and what the run keeps is the
 /// tools the two elect, each with its clock and its bounds: the shell by its
-/// grant's presence, with its `answer_bytes`, and the runner's by its grant's
-/// `tools`, `clock_max_seconds`, `code_bytes`, `file_bytes` and
+/// grant's presence, with its `answer_bytes`, and shell-con's by its grant's
+/// `tools`, `clock_max_seconds` and
 /// `answer_bytes`, the members this crate reads. The binding's
 /// `turn_tool_seconds` is kept beside them and does not ride the raise. A
 /// diagnostic binding raises no gate, and neither does a `Seeding` one. The
@@ -1029,12 +1050,13 @@ struct GateChannel {
 fn gate_raise(
     binding: &weaver_types::EnterBinding,
     socket: PathBuf,
+    files: Option<&str>,
 ) -> Option<(LifecycleDirective, crate::tools::GrantedTools)> {
     match binding {
         weaver_types::EnterBinding::Serving {
             gate_instruction,
             shell,
-            runner,
+            shell_con,
             // Kept for the turn, and on no raise.
             turn_tool_seconds: _,
         } => Some((
@@ -1050,11 +1072,13 @@ fn gate_raise(
                 // neither path but its `answer_bytes`, and a worker that widened it would reach
                 // nothing its uid did not already (`weaver-gate-Spec` 8.1).
                 shell: shell.clone(),
-                // The runner's grant, carried unaltered the same way
+                // shell-con's grant, carried unaltered the same way
                 // (`weaver-types-Spec` section 2): this crate reads its
                 // `tools`, its clock maximum and its code, file and answer
                 // bounds below, and nothing else.
-                runner: runner.clone(),
+                shell_con: shell_con.clone(),
+                // The list to lay, which only a granted shell-con can.
+                files: shell_con.as_ref().and_then(|_| files.map(str::to_string)),
             },
             crate::tools::GrantedTools::of_binding(binding),
         )),
@@ -1452,7 +1476,7 @@ fn record_admin_acts(
             eprintln!(
                 "{}",
                 serde_json::json!({
-                    "organ": "harness",
+                    "organ": "coordinator",
                     "refusal": "admin-acts-undrained",
                     "queued": queued,
                 })
@@ -1487,7 +1511,7 @@ fn offered_schemas(run: &Run) -> Vec<String> {
 
 /// The hub. Adopts the coordination end the unit's declared open delivered,
 /// performs the worker's hygiene as sets and not checks, and serves loop 0.
-pub struct Harness {
+pub struct Coordinator {
     coordination: CoordinationListener,
     organs: OrganBinaries,
     parameters: OrganParameters,
@@ -1498,9 +1522,9 @@ pub struct Harness {
     composer: Option<weaver_trace::LoopIdentity>,
 }
 
-impl Harness {
+impl Coordinator {
     /// The crate's one constructor. There is no second path: the fields are
-    /// private and no other function returns a `Harness`.
+    /// private and no other function returns a `Coordinator`.
     ///
     /// The hygiene is two sets, not two checks: a check that finds the flag
     /// wrong and reports leaves the descriptor inheritable and the process
@@ -1513,7 +1537,8 @@ impl Harness {
         parameters: OrganParameters,
     ) -> Result<Self, AdoptionFault> {
         clear_dumpable()?;
-        Ok(Harness {
+        crate::ending::begin();
+        Ok(Coordinator {
             coordination,
             organs,
             parameters,
@@ -1573,7 +1598,9 @@ impl Harness {
             }
             match self.wait(pending.as_ref()) {
                 Ok(Wake::Listener) => match self.coordination.accept_root() {
-                    Ok(connection) => pending = Some(connection),
+                    Ok(Some(connection)) => pending = Some(connection),
+                    // No caller now, and the listener stands.
+                    Ok(None) => continue,
                     // A peer that is not root never reaches an exchange. The
                     // listener stands and the next dial is accepted, because
                     // refusing one caller is not a reason to stop serving
@@ -1616,6 +1643,7 @@ impl Harness {
                             return Err(ChannelFault::Undecodable);
                         }
                     };
+                    let saving = matches!(directive, LifecycleDirective::SavePoint { .. });
                     match self.dispatch_handed(
                         &connection,
                         exchange,
@@ -1629,7 +1657,21 @@ impl Harness {
                         // The verb answered and the run stands: the same
                         // connection may carry another directive, so it
                         // returns to the wait.
-                        Ok(None) => pending = Some(connection),
+                        Ok(None) => {
+                            pending = Some(connection);
+                            // What the gate sent while the files were saved
+                            // waits on the shelf, and no wake would serve it.
+                            if saving && let Err(fault) = self.serve_saved_shelf(&mut pending) {
+                                self.unwind_if_entered(
+                                    weaver_types::FaultCase::OrganDeathObserved,
+                                    &fault,
+                                );
+                                return Err(fault);
+                            }
+                            if matches!(self.state, ChannelState::Left) {
+                                return Ok(Outcome::Left);
+                            }
+                        }
                         Err(fault) => {
                             self.unwind_if_entered(
                                 weaver_types::FaultCase::OrganDeathObserved,
@@ -1842,6 +1884,9 @@ impl Harness {
                 }
                 self.record_holds()
             }
+            // A save's answer past its wait: the verb was refused. A call's
+            // list past its call is read past too.
+            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => Ok(()),
             // Nothing else is the gate's to open on this seam.
             _ => Err(ChannelFault::Undecodable),
         }
@@ -1894,6 +1939,18 @@ impl Harness {
                 author_world_refusal(run, &exchange, weaver_types::WorldRefusal::Unreadable);
                 render_close("refused", "reason", &reason, None)
             }
+            // **A line meant for another run is never this one's turn**
+            // (`weaver-gate-world-contract` section 2). It is judged here,
+            // where its turn would open, since the line may have waited.
+            Ok(Asked::Turn(request)) if request.run.as_ref().is_some_and(|at| *at != run.run) => {
+                author_world_refusal(run, &exchange, weaver_types::WorldRefusal::OtherRun);
+                render_close(
+                    "refused",
+                    "reason",
+                    "the line is meant for another run",
+                    None,
+                )
+            }
             Ok(Asked::Turn(request)) => 'turn: {
                 // **A loop that is gone is replaced before the pass**, once
                 // for this message (`weaver-coordinator-loop-contract` section
@@ -1917,13 +1974,13 @@ impl Harness {
                     // An incomplete prompt does not cross the seam: the hole
                     // becomes the fault event and the turn does not run.
                     let account = format!(
-                        "{{\"organ\":\"harness\",\"undecodable-message-records\":{}}}",
+                        "{{\"organ\":\"coordinator\",\"undecodable-message-records\":{}}}",
                         prompt.undecodable
                     );
                     // Latched on a failure (#116), read before the dialer is answered.
                     let _ = run.author.author_fault(
                         &mut run.recorder,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         None,
                         &crate::authorship::harness_report(
                             weaver_types::FaultCase::MessageRecordUndecodable,
@@ -1968,9 +2025,10 @@ impl Harness {
                     ordinal: &mut run.gate_ordinal,
                     held: &mut run.held_frames,
                     tools: run.tools.as_ref(),
-                    runner: run.runner.as_ref(),
+                    shell_con: run.shell_con.as_ref(),
                     contained: Some(&mut run.gate_contained),
                     granted: gate.granted,
+                    called: Some(&mut run.files_dirty),
                     now: &std::time::Instant::now,
                 });
                 let mut ports = crate::engine::Ports::grant(
@@ -1997,6 +2055,7 @@ impl Harness {
                 ports.line_came_by(crate::authorship::crossing(&exchange));
                 ports.line_names(request.conversation, request.person);
                 ports.line_changes(run.play_on.as_ref().and_then(feed::PlayOn::change));
+                ports.goes_on(run.play_on.as_ref().map(feed::PlayOn::source));
                 // **The line's mark**: the operator's own where the gate read
                 // the operator's uid at the dialer, the world's for any other
                 // (`state-management-spec-15` VB-ORIGIN).
@@ -2153,7 +2212,7 @@ impl Harness {
             let _ = run.author.author(
                 &mut run.recorder,
                 Kind::ReplyEnded,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 Some(Payload::ReplyEnded(weaver_trace::ReplyEnded {
                     exchange,
@@ -2312,6 +2371,21 @@ impl Harness {
         }
     }
 
+    /// The shelf after a save point, as a flow wake serves it; nothing where
+    /// the files are lost, service ending at the gate's hang-up.
+    fn serve_saved_shelf(
+        &mut self,
+        pending: &mut Option<OrganChannel>,
+    ) -> Result<(), ChannelFault> {
+        let ChannelState::Entered(run) = &self.state else {
+            return Ok(());
+        };
+        if run.held_frames.is_empty() || run.shell_con_lost {
+            return Ok(());
+        }
+        self.serve_flow_wake(pending)
+    }
+
     /// A flow wake: **the lines are applied at once**, which also drains
     /// the wake, and **`go` serves the frames the hold kept**
     /// (`weaver-coordinator-Spec` section 4), in arrival order, then a leave a
@@ -2339,11 +2413,11 @@ impl Harness {
                 crate::flow::FlowLine::Hold => run.service_held = true,
                 crate::flow::FlowLine::Go => run.service_held = false,
                 crate::flow::FlowLine::Stray(text) => {
-                    let account = serde_json::json!({"organ": "harness", "flow_line": text});
+                    let account = serde_json::json!({"organ": "coordinator", "flow_line": text});
                     // Latched on a failure (#116), read just below.
                     let _ = run.author.author_fault(
                         &mut run.recorder,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         run.turn_in_flight.as_ref(),
                         &crate::authorship::harness_report(
                             weaver_types::FaultCase::MessageRecordUndecodable,
@@ -2386,30 +2460,36 @@ impl Harness {
             OrganDeath::Gate => Event::GateDies,
             OrganDeath::Spu => Event::SpuDies,
         };
-        let author_death =
-            |run: &mut Run, name: &str, last_word: Option<String>, contained: Option<Contained>| {
-                let mut account =
-                    serde_json::json!({"organ": name, "death": "channel closed, the run standing"});
-                if let Some(line) = last_word {
-                    account["last_word"] =
-                        serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
-                }
-                if let Some(words) = containment_words(contained) {
-                    account["containment"] = serde_json::Value::String(words);
-                }
-                let account = account.to_string();
-                run.author
-                    .author_fault(
-                        &mut run.recorder,
-                        Subsystem::Harness,
-                        run.turn_in_flight.clone().as_ref(),
-                        &crate::authorship::harness_report(
-                            weaver_types::FaultCase::OrganDeathObserved,
-                            &account,
-                        ),
-                    )
-                    .is_ok()
-            };
+        let author_death = |run: &mut Run,
+                            name: &str,
+                            pid: Option<nix::unistd::Pid>,
+                            last_word: Option<String>,
+                            contained: Option<Contained>| {
+            let mut account =
+                serde_json::json!({"organ": name, "death": "channel closed, the run standing"});
+            if let Some(pid) = pid {
+                crate::ending::tell(&mut account, pid);
+            }
+            if let Some(line) = last_word {
+                account["last_word"] =
+                    serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
+            }
+            if let Some(words) = containment_words(contained) {
+                account["containment"] = serde_json::Value::String(words);
+            }
+            let account = account.to_string();
+            run.author
+                .author_fault(
+                    &mut run.recorder,
+                    Subsystem::Coordinator,
+                    run.turn_in_flight.clone().as_ref(),
+                    &crate::authorship::harness_report(
+                        weaver_types::FaultCase::OrganDeathObserved,
+                        &account,
+                    ),
+                )
+                .is_ok()
+        };
         match respond(run.position(None), event) {
             Response::NoCell => {}
             // **The record holds or service ends** (the Planner's ruling of
@@ -2422,21 +2502,24 @@ impl Harness {
             // that will not empty, or a kill not delivered, ends service.
             Response::GateFaultServeOn => {
                 let last_word = run.gate.as_ref().and_then(|gate| gate.last_word.take());
+                run.shell_con_lost |= says_shell_con_lost(last_word.as_deref());
                 let contained = contain_at_gate_death(run, death_context(run));
-                if !author_death(run, "gate", last_word, contained) {
+                let pid = run.gate.as_ref().map(|gate| gate.pid);
+                if !author_death(run, "gate", pid, last_word, contained) {
                     return Err(ChannelFault::Closed);
                 }
                 if let Some(gate) = run.gate.take() {
                     drop(gate.channel);
                     reap_by(gate.pid, lower_window());
                 }
-                if ends_service(contained) {
+                if ends_service(contained) || lost_while_serving(run) {
                     return Err(ChannelFault::Closed);
                 }
             }
             Response::SpuFaultServeOnRefuseLater | Response::SpuFaultRetriedReleaseUnconfirmed => {
                 let last_word = run.spu.as_ref().and_then(|spu| spu.last_word.take());
-                if !author_death(run, "spu", last_word, None) {
+                let pid = run.spu.as_ref().map(|spu| spu.pid);
+                if !author_death(run, "spu", pid, last_word, None) {
                     return Err(ChannelFault::Closed);
                 }
                 if let Some(spu) = run.spu.take() {
@@ -2501,9 +2584,10 @@ impl Harness {
             ordinal: &mut run.gate_ordinal,
             held: &mut run.held_frames,
             tools: run.tools.as_ref(),
-            runner: run.runner.as_ref(),
+            shell_con: run.shell_con.as_ref(),
             contained: Some(&mut run.gate_contained),
             granted: gate.granted,
+            called: Some(&mut run.files_dirty),
             now: &std::time::Instant::now,
         });
         let mut ports = crate::engine::Ports::grant(
@@ -2602,6 +2686,9 @@ impl Harness {
         // at once. **A declared bound passing, or a join, turns the leave
         // forced from where it stands** (S4 and S5 x a bound passes and x
         // force-unload): past the drain, the wind-down is skipped.
+        if let ChannelState::Entered(run) = &mut self.state {
+            run.recorder.leaving();
+        }
         if !forced_now(&held)
             && !rollback
             && let ChannelState::Entered(run) = &mut self.state
@@ -2640,7 +2727,7 @@ impl Harness {
             .take()
             .unwrap_or_else(std::time::Instant::now);
         run.lower_anchor = Some(anchor);
-        let shared = shared_deadline(anchor);
+        let shared = shared_deadline(anchor, run.files_granted);
         held.as_mut().expect("the leave").progress.step = LeaveStep::Lowering;
         // A gate that died in the wind-down, or before the lower, is met here.
         {
@@ -2703,6 +2790,11 @@ impl Harness {
                 Ok(report) => report,
                 Err(missed) => {
                     use crate::lifecycle_table::{Event, Position, Response, respond};
+                    // **A lost shell-con turns the leave forced**: the files
+                    // are gone, so no retry could save them.
+                    if run.shell_con_lost {
+                        held.as_mut().expect("the leave").progress.leave = Leave::Forced;
+                    }
                     let leave = held.as_ref().expect("the leave").progress.leave;
                     let refusal = LifecycleRefusal::SavePointNotTaken { missed };
                     match respond(Position::S6(leave), Event::LegMissed) {
@@ -2805,7 +2897,7 @@ impl Harness {
             };
             let turn = run.turn_in_flight.clone();
             let mut account = serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "service-ended": format!("{fault:?}"),
             });
             // **The dead organ's last word rides the account**, per
@@ -2833,12 +2925,24 @@ impl Harness {
             if !words.is_empty() {
                 account["last_word"] = serde_json::Value::Object(words);
             }
+            // How each organ found gone ended, under its name.
+            let mut ended = serde_json::Map::new();
+            for (name, pid) in gone(&run) {
+                let mut how = serde_json::json!({});
+                crate::ending::tell(&mut how, pid);
+                if how.get("signal").is_some() {
+                    ended.insert(name.to_string(), how);
+                }
+            }
+            if !ended.is_empty() {
+                account["ended"] = serde_json::Value::Object(ended);
+            }
             let account = account.to_string();
             // Best-effort: service is already ending here, so a failure has nothing left
             // to end.
             let _ = run.author.author_fault(
                 &mut run.recorder,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 turn.as_ref(),
                 &crate::authorship::harness_report(case, &account),
             );
@@ -3006,6 +3110,7 @@ impl Harness {
                         load: None,
                         constituents: Vec::new(),
                         replay: None,
+                        changes: None,
                     },
                 )?;
                 Ok(None)
@@ -3018,6 +3123,16 @@ impl Harness {
                 };
                 let load = run.load.clone();
                 let replay = run.play_on.as_ref().map(feed::PlayOn::standing);
+                // **No turn waits for this figure**: it is asked between
+                // turns alone, and a member that does not answer leaves it out.
+                let changes = match state {
+                    weaver_types::AgentState::Idle => run
+                        .state
+                        .as_mut()
+                        .and_then(crate::state::StateSeam::ask_behind)
+                        .map(Box::new),
+                    _ => None,
+                };
                 self.answer(
                     connection,
                     &exchange,
@@ -3027,6 +3142,7 @@ impl Harness {
                         load: Some(Box::new(load)),
                         constituents: Vec::new(),
                         replay,
+                        changes,
                     },
                 )?;
                 Ok(None)
@@ -3061,11 +3177,18 @@ impl Harness {
                         self.refuse(connection, &exchange, LifecycleRefusal::OutOfOrder)?;
                     }
                     Err(missed) => {
+                        // **A lowered gate is watched by nothing**, so a
+                        // shell-con lost at its save ends service here; a
+                        // raised one ends it at its hang-up's wake.
+                        let ends = run.shell_con_lost && run.gate.is_none();
                         self.refuse(
                             connection,
                             &exchange,
                             LifecycleRefusal::SavePointNotTaken { missed },
                         )?;
+                        if ends {
+                            return Err(ChannelFault::Closed);
+                        }
                     }
                 }
                 Ok(None)
@@ -3081,7 +3204,7 @@ impl Harness {
                         let _ = run.author.author(
                             &mut run.recorder,
                             Kind::TurnClosed,
-                            Subsystem::Harness,
+                            Subsystem::Coordinator,
                             Some(&turn),
                             Some(Payload::TurnClosed(weaver_trace::TurnClosed {
                                 close: TurnClose::Stopped {
@@ -3198,7 +3321,7 @@ impl Harness {
                     Err(why) => {
                         eprintln!(
                             "{}",
-                            serde_json::json!({"organ": "harness", "refusal": "replay-stream", "why": why})
+                            serde_json::json!({"organ": "coordinator", "refusal": "replay-stream", "why": why})
                         );
                         return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
                     }
@@ -3238,7 +3361,7 @@ impl Harness {
                     Err(why) => {
                         eprintln!(
                             "{}",
-                            serde_json::json!({"organ": "harness", "refusal": "admin-acts", "why": why})
+                            serde_json::json!({"organ": "coordinator", "refusal": "admin-acts", "why": why})
                         );
                         return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
                     }
@@ -3271,7 +3394,7 @@ impl Harness {
                     Err(why) => {
                         eprintln!(
                             "{}",
-                            serde_json::json!({"organ": "harness", "refusal": "laid-schema", "why": why})
+                            serde_json::json!({"organ": "coordinator", "refusal": "laid-schema", "why": why})
                         );
                         return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
                     }
@@ -3297,7 +3420,7 @@ impl Harness {
             );
             eprintln!(
                 "{}",
-                serde_json::json!({"organ": "harness", "refusal": "rule-kind", "why": why})
+                serde_json::json!({"organ": "coordinator", "refusal": "rule-kind", "why": why})
             );
             return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
         }
@@ -3333,7 +3456,7 @@ impl Harness {
             if let Some(why) = why {
                 eprintln!(
                     "{}",
-                    serde_json::json!({"organ": "harness", "refusal": "seeding-tables", "why": why})
+                    serde_json::json!({"organ": "coordinator", "refusal": "seeding-tables", "why": why})
                 );
                 return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
             }
@@ -3370,7 +3493,7 @@ impl Harness {
             if let Some(why) = why {
                 eprintln!(
                     "{}",
-                    serde_json::json!({"organ": "harness", "refusal": "seeding-prompt", "why": why})
+                    serde_json::json!({"organ": "coordinator", "refusal": "seeding-prompt", "why": why})
                 );
                 return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
             }
@@ -3443,7 +3566,7 @@ impl Harness {
                     Err(why) => {
                         eprintln!(
                             "{}",
-                            serde_json::json!({"organ": "harness", "refusal": "seeding-entries", "why": why})
+                            serde_json::json!({"organ": "coordinator", "refusal": "seeding-entries", "why": why})
                         );
                         return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
                     }
@@ -3708,6 +3831,8 @@ impl Harness {
                         }),
                 })
             }),
+            // The member's answer below names it.
+            files: None,
             // The member's answer below says what landed.
             changes: None,
             reset: payload.reset.as_ref().map(|reset| weaver_trace::Reset {
@@ -3767,11 +3892,12 @@ impl Harness {
                     // The member's answer below names them.
                     queries: None,
                 }),
-            // **The runner's interpreter and tree are the grant's**
+            // **shell-con's interpreter and tree are the grant's**
             // (`weaver-trace-Spec` section 3, on the operator's approval of
             // 2026-12-21): present only where the enter carries the grant,
             // copied from what admin authored and read from no deployment.
-            runner: runner_identity(&payload.binding),
+            runner: None,
+            shell_con: shell_con_identity(&payload.binding),
         };
         // **Every serving enter where the member stands asks `restored`
         // before it authors `load`**, per `weaver-coordinator-Spec` section 6.1
@@ -3796,11 +3922,15 @@ impl Harness {
         // the save point it restores, and the answer must carry its stamp.
         // Its member must stand, since a prompt held nowhere is seated
         // nowhere.
+        let mut loaded = None;
         if seeding_run && state_seam.is_none() {
             return Err(EnterFailure::BeforeLoad(
                 LifecycleRefusal::DescriptorsUnusable,
             ));
         }
+        // The list of the agent's files that the restored save point names,
+        // for the run to hold.
+        let mut files = None;
         if !diagnostic {
             let answered = match (state_member, state_seam.as_mut()) {
                 (false, None) if payload.restore.is_some() => {
@@ -3824,13 +3954,19 @@ impl Harness {
                     Some(seam.ask_restored())
                 }
             };
+            if let Some(Some(crate::state::RestoredAnswer::Lineage(stamp))) = &answered {
+                files = stamp.files.clone();
+            }
+            // **The load names the list before anything lays it**, so a load
+            // whose lay fails has named what it could not lay.
+            elections.files = files.clone();
             if let Some(answered) = answered
                 && let Err(why) = restored_agrees(answered.as_ref(), payload.restore.as_ref())
             {
                 eprintln!(
                     "{}",
                     serde_json::json!({
-                        "organ": "harness",
+                        "organ": "coordinator",
                         "refusal": "restored-disagrees",
                         "why": why,
                     })
@@ -3847,6 +3983,14 @@ impl Harness {
             // run and the last line handed. It may count fewer than were
             // handed, since a line that the schema refuses lands nowhere.
             elections.changes = state_seam.as_mut().and_then(|seam| seam.landed.take());
+            // A `Seeding` run writes its own state, and what a crash left, or a
+            // run that plays on brings, is not in the save point that was loaded.
+            if !seeding_run && played.is_none() && elections.changes.is_none() {
+                loaded = payload
+                    .restore
+                    .as_ref()
+                    .map(|lineage| lineage.save_point.clone());
+            }
             let landed = elections.changes.as_ref();
             let as_asked = match played.as_ref() {
                 None => landed.is_none() || payload.land_changes,
@@ -3862,7 +4006,7 @@ impl Harness {
                 eprintln!(
                     "{}",
                     serde_json::json!({
-                        "organ": "harness",
+                        "organ": "coordinator",
                         "refusal": "restored-disagrees",
                         "why": "the member did not land the changes the enter asked for",
                     })
@@ -3901,7 +4045,7 @@ impl Harness {
                 .author(
                     &mut recorder,
                     Kind::Load,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     None,
                     Some(Payload::Elections(Box::new(elections))),
                 )
@@ -3962,7 +4106,9 @@ impl Harness {
             session,
             seated: false,
             held_prompt: Vec::new(),
+            files,
             seeded_entries: None,
+            loaded,
             turn_context: payload.turn_context,
             operator: payload.operator,
             run: payload.run.clone(),
@@ -3970,7 +4116,7 @@ impl Harness {
             consults: Vec::new(),
             gate: None,
             tools: None,
-            runner: None,
+            shell_con: None,
             leave_anchor: None,
             lower_anchor: None,
             gate_contained: None,
@@ -4044,6 +4190,10 @@ impl Harness {
             play_on: played
                 .map(|held| feed::PlayOn::of(held, &payload.binding, payload.wires.as_ref())),
             gate_lowered: false,
+            files_granted: shell_con_granted(&payload.binding),
+            files_dirty: false,
+            shell_con_lost: false,
+            lowered_gate: None,
             lower_refusal: None,
             drain_bound: payload.drain_bound,
             wind_down_bound: payload.wind_down_bound,
@@ -4105,7 +4255,7 @@ impl Harness {
                         eprintln!(
                             "{}",
                             serde_json::json!({
-                                "organ": "harness",
+                                "organ": "coordinator",
                                 "refusal": "seeding-door",
                                 "why": format!("{} {}", unlicensed.role, unlicensed.block),
                             })
@@ -4143,7 +4293,7 @@ impl Harness {
                     .author(
                         &mut run.recorder,
                         weaver_trace::Kind::StateClear,
-                        weaver_trace::Subsystem::Harness,
+                        weaver_trace::Subsystem::Coordinator,
                         None,
                         Some(weaver_trace::Payload::StateClear(
                             weaver_trace::StateClear { tables: cleared },
@@ -4168,7 +4318,7 @@ impl Harness {
                     let written = run.author.author(
                         &mut run.recorder,
                         weaver_trace::Kind::StateWrite,
-                        weaver_trace::Subsystem::Harness,
+                        weaver_trace::Subsystem::Coordinator,
                         None,
                         Some(weaver_trace::Payload::StateWrite(
                             weaver_trace::StateWrite {
@@ -4212,7 +4362,7 @@ impl Harness {
                         eprintln!(
                             "{}",
                             serde_json::json!({
-                                "organ": "harness",
+                                "organ": "coordinator",
                                 "refusal": "seeding-read-back",
                                 "key": entry.key,
                                 "why": why,
@@ -4394,7 +4544,7 @@ impl Harness {
         } else {
             exchange(
                 &spu.lifecycle,
-                Opener::Harness,
+                Opener::Coordinator,
                 ordinal,
                 weaver_types::RefusingOrgan::Spu,
                 LifecycleDirective::Admit {
@@ -4557,6 +4707,7 @@ impl Harness {
             };
             drop(child);
             drop(classify_stderr);
+            channel.process.set(Some(pid));
             let arm = ClassifyArm {
                 channel,
                 pid,
@@ -4579,7 +4730,10 @@ impl Harness {
             return Ok(run);
         }
         match self.stand_doors(&mut run, &payload.binding, payload.wires.as_ref()) {
-            Ok(()) => Ok(run),
+            Ok(()) => {
+                run.recorder.entered();
+                Ok(run)
+            }
             Err(refusal) => after_load!(run, refusal),
         }
     }
@@ -4598,17 +4752,21 @@ impl Harness {
         // no binary forked, no raise opened. The run state's gate arm stays
         // empty for the whole residency, so the leave and the unwind lower
         // what stands, reading the same option they always read.
-        let Some((raise, granted)) = gate_raise(binding, self.coordination.gate_socket()) else {
+        let Some((raise, granted)) = gate_raise(
+            binding,
+            self.coordination.gate_socket(),
+            run.files.as_deref(),
+        ) else {
             return Ok(());
         };
 
-        // **A worker that cannot open or judge `tools/`, or `runner/` where
-        // the runner is granted, stands no gate** (`weaver-coordinator-Spec`
+        // **A worker that cannot open or judge `tools/`, or `shell-con/` where
+        // shell-con is granted, stands no gate** (`weaver-coordinator-Spec`
         // section 2.2; `weaver-admin-Spec` 6.1, the worker's row): the gate's
         // arm refuses `BoundaryUnverified`, wrapped `OrganRefused` as any
         // refusal of the gate's arm is, and the load rolls back. Opened once,
         // here, and never resolved by path again.
-        let (tools, runner) = open_gate_handles(binding)?;
+        let (tools, shell_con) = open_gate_handles(binding)?;
         // The gate pair is created only after the SPU's answer confirms
         // residency: one organ's readiness gates another organ's
         // construction, which neither organ can see from inside its domain.
@@ -4626,7 +4784,7 @@ impl Harness {
                 &self.organs.gate,
                 &gate_child,
                 std::os::fd::AsFd::as_fd(&tools),
-                runner.as_ref().map(std::os::fd::AsFd::as_fd),
+                shell_con.as_ref().map(std::os::fd::AsFd::as_fd),
                 Some(std::os::fd::AsRawFd::as_raw_fd(&gate_stderr)),
             )
         } {
@@ -4636,11 +4794,11 @@ impl Harness {
         drop(gate_child);
         drop(gate_stderr);
         run.tools = Some(tools);
-        run.runner = runner;
+        run.shell_con = shell_con;
         run.gate_ordinal += 1;
         if let Err(refusal) = exchange(
             &gate,
-            Opener::Harness,
+            Opener::Coordinator,
             run.gate_ordinal,
             weaver_types::RefusingOrgan::Gate,
             raise,
@@ -4724,14 +4882,14 @@ impl Harness {
                 // context and nowhere else.
                 if prompt.undecodable > 0 {
                     let account = format!(
-                        "{{\"organ\":\"harness\",\"undecodable-message-records\":{}}}",
+                        "{{\"organ\":\"coordinator\",\"undecodable-message-records\":{}}}",
                         prompt.undecodable
                     );
                     let turn = run.turn_in_flight.clone();
                     // Latched on a failure (#116), read at the serve loop's next wake.
                     let _ = run.author.author_fault(
                         &mut run.recorder,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         turn.as_ref(),
                         &crate::authorship::harness_report(
                             weaver_types::FaultCase::MessageRecordUndecodable,
@@ -4862,7 +5020,7 @@ fn leave(
         .take()
         .unwrap_or_else(std::time::Instant::now);
     run.lower_anchor = Some(anchor);
-    let shared = shared_deadline(anchor);
+    let shared = shared_deadline(anchor, run.files_granted);
     let (lowered, _) = lower_gate(run, shared);
     stop_loop(run, shared);
     leave_after(run, cause, forced, None, lowered, shared)
@@ -4912,16 +5070,39 @@ fn classifier_stands(
         // A wait that a leave or a lost peer ended is no fault of the
         // classifier's.
         if setup.checkpoint().is_ok() {
-            author_classify_fault(run, &why, arm.last_word.take());
+            let mut account = classify_account(&why, &arm);
+            say_last_word(&mut account, arm.last_word.take());
+            author_unstood_fault(run, &account);
         }
         run.classify = Some(arm);
         return false;
     }
+    // Asked before the kill below, which is this worker's own.
+    let mut account = classify_account(&why, &arm);
     drop(arm.channel);
     let _ = nix::sys::signal::kill(arm.pid, nix::sys::signal::Signal::SIGKILL);
     reap(arm.pid);
-    author_classify_fault(run, &why, arm.last_word.take());
+    say_last_word(&mut account, arm.last_word.take());
+    author_unstood_fault(run, &account);
     false
+}
+
+/// What the record says of a classifier that did not stand: why, and how it
+/// ended where its seam closed.
+fn classify_account(why: &str, arm: &ClassifyArm) -> serde_json::Value {
+    use std::os::fd::AsFd;
+    let mut account = serde_json::json!({ "organ": "classify", "death": why });
+    if hung_up(arm.channel.as_fd()) {
+        crate::ending::tell(&mut account, arm.pid);
+    }
+    account
+}
+
+fn say_last_word(account: &mut serde_json::Value, last_word: Option<String>) {
+    if let Some(line) = last_word {
+        account["last_word"] =
+            serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
+    }
 }
 
 /// Why the classifier did not stand, from what its seam gave in place of
@@ -4947,25 +5128,15 @@ fn classify_not_ready(
     }
 }
 
-/// **The fault of a classifier that did not stand at a load** (#995,
-/// `weaver-coordinator-Spec` section 6): turnless, of the case an organ's
-/// death has, naming the organ, why, and its last word where it spoke one.
+/// **The fault of a classifier or of a further model that did not stand at a
+/// load** (#995, `weaver-coordinator-Spec` section 6): turnless, of the case an
+/// organ's death has, naming the organ, why, and its last word where it spoke
+/// one.
 /// Best-effort: the load is refused already, so a failure has nothing to end.
-fn author_classify_fault(run: &mut Run, why: &str, last_word: Option<String>) {
-    let account = serde_json::json!({ "organ": "classify", "death": why });
-    author_unstood_fault(run, account, last_word);
-}
-
-/// The turnless fault of an organ that did not stand at a load: `account`,
-/// with the organ's last word where it spoke one. Best-effort.
-fn author_unstood_fault(run: &mut Run, mut account: serde_json::Value, last_word: Option<String>) {
-    if let Some(line) = last_word {
-        account["last_word"] =
-            serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
-    }
+fn author_unstood_fault(run: &mut Run, account: &serde_json::Value) {
     let _ = run.author.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::OrganDeathObserved,
@@ -4981,7 +5152,7 @@ fn author_loop_not_started(run: &mut Run, reason: &str, last_word: Option<&str>)
     let account = serde_json::json!({ "reason": reason, "last_word": last_word });
     let _ = run.author.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::LoopNotStarted,
@@ -5040,7 +5211,7 @@ unsafe fn start_loop_saying(
         }
         Err(crate::loop_arm::StartRefused::Fork(why)) => {
             say(serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "loop": "not-started",
                 "reason": why,
                 "launcher": launch.launcher.display().to_string(),
@@ -5051,7 +5222,7 @@ unsafe fn start_loop_saying(
         }
         Err(crate::loop_arm::StartRefused::Config(reason)) => {
             say(serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "loop": "refused",
                 "reason": reason,
                 "launcher": launch.launcher.display().to_string(),
@@ -5064,7 +5235,7 @@ unsafe fn start_loop_saying(
         }
         Err(crate::loop_arm::StartRefused::Hello { reason, last_word }) => {
             say(serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "loop": "refused",
                 "reason": reason,
                 "last_word": last_word,
@@ -5108,7 +5279,7 @@ fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> b
         // Latched on a failure (#116), read before the dialer is answered.
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(case, &account.to_string()),
         );
@@ -5151,7 +5322,7 @@ fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> b
                 std::io::stderr(),
                 "{}",
                 serde_json::json!({
-                    "organ": "harness",
+                    "organ": "coordinator",
                     "loop": "not-started",
                     "reason": reason,
                     "last_word": last_word,
@@ -5193,7 +5364,7 @@ fn stop_loop(run: &mut Run, shared: Option<std::time::Instant>) {
         // Latched on a failure (#116), read at the leave's seal.
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::LoopBroken,
@@ -5207,9 +5378,9 @@ fn stop_loop(run: &mut Run, shared: Option<std::time::Instant>) {
 /// lower's start, the leave bound from it, which the trace's drain, the SPU's
 /// `Release` and the reaps share with whatever the lower and the save
 /// point's legs leave.
-fn shared_deadline(anchor: std::time::Instant) -> Option<std::time::Instant> {
+fn shared_deadline(anchor: std::time::Instant, files: bool) -> Option<std::time::Instant> {
     anchor.checked_add(std::time::Duration::from_millis(
-        weaver_types::LEAVE_BOUND_MS,
+        weaver_types::leave_bound_ms(files),
     ))
 }
 
@@ -5280,7 +5451,7 @@ fn lower_gate_within(
     // Always the unwind's own sweep, never an earlier kill's result (the
     // Planner's grade of #167): an earlier pass's outcome is spent here.
     // A gate that died at the lower is a death like the others: its kill
-    // reaches `runner/` too (`weaver-coordinator-Spec` section 2.2).
+    // reaches `shell-con/` too (`weaver-coordinator-Spec` section 2.2).
     run.gate_contained = None;
     let contained = if died {
         contain_at_gate_death(run, crate::tools_cgroup::Context::Leave)
@@ -5290,6 +5461,7 @@ fn lower_gate_within(
     if died {
         author_gate_death(
             run,
+            gate.pid,
             gate.last_word.take(),
             "its channel was lost at the lower",
             contained,
@@ -5302,8 +5474,15 @@ fn lower_gate_within(
         // gate having lowered and not died.
         author_containment_undelivered(run, contained);
     }
-    drop(gate.channel);
-    reap_by(gate.pid, [window, shared].into_iter().flatten().min());
+    // **A gate that answered stands on where the agent's files are still to
+    // be saved** (`weaver-shell-con-Spec` section 12.1): its channel is
+    // closed once they are, or when the run is released.
+    if matches!(lowered, Ok(true)) && run.files_granted && run.files_dirty {
+        run.lowered_gate = Some(gate);
+    } else {
+        drop(gate.channel);
+        reap_by(gate.pid, [window, shared].into_iter().flatten().min());
+    }
     (if died { None } else { lowered.err() }, died)
 }
 
@@ -5333,11 +5512,11 @@ fn lower_exchange(
     channel: &OrganChannel,
     ordinal: u64,
     bound_ms: u64,
-) -> Result<(), LifecycleRefusal> {
+) -> Result<bool, LifecycleRefusal> {
     channel
         .send(&OrganEnvelope {
             exchange: ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal,
             },
             position: Position::Open,
@@ -5349,7 +5528,7 @@ fn lower_exchange(
         .ok_or(LifecycleRefusal::Malformed)?;
     loop {
         if !readable_by(channel, deadline) {
-            return Ok(());
+            return Ok(false);
         }
         let envelope = channel.recv().map_err(|_| LifecycleRefusal::NoResidency)?;
         match envelope.payload {
@@ -5378,10 +5557,13 @@ fn lower_exchange(
             weaver_types::Payload::Answer(_) | weaver_types::Payload::Refusal(_)
                 if envelope.exchange
                     != (ExchangeId {
-                        opener: Opener::Harness,
+                        opener: Opener::Coordinator,
                         ordinal,
                     }) => {}
-            weaver_types::Payload::Answer(LifecycleAnswer::GateStopped) => return Ok(()),
+            // A save's answer past its wait, or the list of a call already
+            // closed, read past the same way.
+            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => {}
+            weaver_types::Payload::Answer(LifecycleAnswer::GateStopped) => return Ok(true),
             weaver_types::Payload::Answer(_) => return Err(LifecycleRefusal::Malformed),
             weaver_types::Payload::Refusal(reason) => {
                 return Err(LifecycleRefusal::OrganRefused {
@@ -5433,7 +5615,7 @@ fn report_state_lost(run: &mut Run, room: impl Fn(&crate::record::Record) -> boo
         .recorder
         .serving()
         .and_then(weaver_trace::Recorder::tee_lost_at);
-    let account = match first_missing {
+    let mut account = match first_missing {
         Some(first) => serde_json::json!({
             "organ": "state",
             "lost": "tee",
@@ -5448,6 +5630,14 @@ fn report_state_lost(run: &mut Run, room: impl Fn(&crate::record::Record) -> boo
         }
         None => return,
     };
+    // A seam lost to a late answer has its member still, and is no death.
+    if run
+        .state
+        .as_ref()
+        .is_some_and(crate::state::StateSeam::hung_up)
+    {
+        crate::ending::tell_no_child(&mut account);
+    }
     if !room(&run.recorder) {
         return;
     }
@@ -5456,7 +5646,7 @@ fn report_state_lost(run: &mut Run, room: impl Fn(&crate::record::Record) -> boo
     // leave's seal.
     let _ = run.author.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::StateLost,
@@ -5479,6 +5669,7 @@ fn leave_after(
     // leave a device held. The first refusal in sequence order is what the
     // answer names, per the contract's a-refusal-names-where-it-stopped.
     let first_refusal = lowered;
+    release_lowered_gate(run);
     if let Some(classify) = run.classify.take() {
         // Closure is the release, per the classify contract's failure
         // section: the process exits on its seam's close and the reap reads
@@ -5542,7 +5733,7 @@ fn leave_after(
         && has_room(&run.recorder)
     {
         let account = serde_json::json!({
-            "organ": "harness",
+            "organ": "coordinator",
             "forfeited": queued,
             "at": "the leave's shared deadline",
         })
@@ -5551,7 +5742,7 @@ fn leave_after(
         // `DescriptorsUnusable`.
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::StreamWriteFailed,
@@ -5572,7 +5763,7 @@ fn leave_after(
         let _ = run.author.author(
             &mut run.recorder,
             Kind::Unload,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             payload,
         );
@@ -5682,7 +5873,7 @@ fn release_channels(
     // An answer not read by the shared deadline is `Unconfirmed`.
     let released = exchange_by(
         &spu.lifecycle,
-        Opener::Harness,
+        Opener::Coordinator,
         ordinal,
         weaver_types::RefusingOrgan::Spu,
         LifecycleDirective::Release,
@@ -5694,12 +5885,14 @@ fn release_channels(
             use std::os::fd::AsFd;
             // Authored where the queue has room below `unload`'s reserve.
             if serving && has_room(&run.recorder) && hung_up(spu.lifecycle.as_fd()) {
-                let account = lost.to_string();
+                let mut account = lost;
+                crate::ending::tell(&mut account, spu.pid);
+                let account = account.to_string();
                 // Latched on a failure (#116), read at the leave's seal, which refuses
                 // `DescriptorsUnusable`.
                 let _ = run.author.author_fault(
                     &mut run.recorder,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     None,
                     &crate::authorship::harness_report(
                         weaver_types::FaultCase::OrganDeathObserved,
@@ -5755,7 +5948,7 @@ pub(crate) fn judge_sampling_defaults(
             diagnostic,
             "{}",
             serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "refusal": "field_depth_below_cutoff",
                 "depth": election.depth,
                 "top_k": sampling.top_k,
@@ -5978,7 +6171,7 @@ fn drain_gate(
     };
     run.gate_ordinal += 1;
     let exchange = ExchangeId {
-        opener: Opener::Harness,
+        opener: Opener::Coordinator,
         ordinal: run.gate_ordinal,
     };
     if gate
@@ -6047,6 +6240,9 @@ fn drain_gate(
             {
                 return;
             }
+            // A save's answer past its wait, or the list of a call already
+            // closed.
+            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => {}
             // Anything else ends the drain; the lower meets the gate next.
             _ => return,
         }
@@ -6071,7 +6267,7 @@ fn close_turn_on_death(
             .author(
                 &mut run.recorder,
                 weaver_trace::Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 Some(weaver_trace::Payload::TurnClosed(
                     weaver_trace::TurnClosed {
@@ -6122,14 +6318,21 @@ fn close_turn_on_death(
             "organ": organ,
             "death": "its channel was lost mid-turn",
         });
+        let pid = match organ {
+            "gate" => run.gate.as_ref().map(|gate| gate.pid),
+            _ => run.spu.as_ref().map(|spu| spu.pid),
+        };
+        if let Some(pid) = pid {
+            crate::ending::tell(&mut account, pid);
+        }
         if organ == "gate"
             && let Some(words) = containment_words(contained)
         {
             account["containment"] = serde_json::Value::String(words);
             if let Some(from_call) = from_call {
                 account["call"] = serde_json::Value::String(
-                    if from_call.runner.is_some() {
-                        "closed killed by the fault once tools/ and runner/ were contained"
+                    if from_call.shell_con.is_some() {
+                        "closed killed by the fault once tools/ and shell-con/ were contained"
                     } else {
                         "closed killed by the fault once tools/ was contained"
                     }
@@ -6137,12 +6340,21 @@ fn close_turn_on_death(
                 );
             }
         }
+        // **A gate that lost shell-con says so**, in its last word.
+        if organ == "gate"
+            && let Some(line) = run.gate.as_ref().and_then(|gate| gate.last_word.take())
+            && says_shell_con_lost(Some(&line))
+        {
+            run.shell_con_lost = true;
+            account["last_word"] =
+                serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
+        }
         let account = account.to_string();
         recorded &= run
             .author
             .author_fault(
                 &mut run.recorder,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 turn.as_ref(),
                 &crate::authorship::harness_report(
                     weaver_types::FaultCase::OrganDeathObserved,
@@ -6165,7 +6377,7 @@ fn close_turn_on_death(
     }
     // The turn closed `Stopped { reason: fault }` above, its one close: a
     // `tools/` that would not empty, or a kill not delivered, ends service.
-    if ends_service(contained) {
+    if ends_service(contained) || lost_while_serving(run) {
         return Err(ChannelFault::Closed);
     }
     Ok(turn)
@@ -6216,6 +6428,7 @@ fn gate_died_in_leave(run: &mut Run, leave: &mut PendingLeave) {
             .or_else(|| contain_at_gate_death(run, crate::tools_cgroup::Context::Leave));
         author_gate_death(
             run,
+            gate.pid,
             gate.last_word.take(),
             "its channel was lost during the leave",
             contained,
@@ -6237,59 +6450,63 @@ fn open_tools() -> Result<crate::tools_cgroup::ToolsCgroup, LifecycleRefusal> {
 }
 
 /// **The gate's handles, or the gate's arm's refusal** (`weaver-coordinator-Spec`
-/// section 2.2): `tools/` always, and `runner/` only where the enter carries
-/// the runner's grant, so with no grant nothing is opened for 5.
+/// section 2.2): `tools/` always, and `shell-con/` only where the enter carries
+/// shell-con's grant, so with no grant nothing is opened for 5.
 type GateHandles = (
     crate::tools_cgroup::ToolsCgroup,
-    Option<crate::tools_cgroup::RunnerCgroup>,
+    Option<crate::tools_cgroup::ShellConCgroup>,
 );
 
 fn open_gate_handles(
     binding: &weaver_types::EnterBinding,
 ) -> Result<GateHandles, LifecycleRefusal> {
     let tools = open_tools()?;
-    let runner = if runner_granted(binding) {
-        Some(open_runner()?)
+    let shell_con = if shell_con_granted(binding) {
+        Some(open_shell_con()?)
     } else {
         None
     };
-    Ok((tools, runner))
+    Ok((tools, shell_con))
 }
 
-/// **The worker's handle on `runner/`, or the gate's arm's refusal**
+/// **The worker's handle on `shell-con/`, or the gate's arm's refusal**
 /// (`weaver-coordinator-Spec` section 2.2; `weaver-admin-Spec` 6.1, the gate's
-/// handle): opened only where the enter carries the runner's grant, and
+/// handle): opened only where the enter carries shell-con's grant, and
 /// refused as `tools/` is.
-fn open_runner() -> Result<crate::tools_cgroup::RunnerCgroup, LifecycleRefusal> {
-    crate::tools_cgroup::RunnerCgroup::open_from_own()
-        .map_err(|refused| gate_unverified("runner/", refused))
+fn open_shell_con() -> Result<crate::tools_cgroup::ShellConCgroup, LifecycleRefusal> {
+    crate::tools_cgroup::ShellConCgroup::open_from_own()
+        .map_err(|refused| gate_unverified("shell-con/", refused))
 }
 
-/// **The load's `runner` member**: the grant's interpreter and tree, where
-/// the enter carries the grant.
-fn runner_identity(binding: &weaver_types::EnterBinding) -> Option<weaver_trace::RunnerIdentity> {
-    match binding {
-        weaver_types::EnterBinding::Serving {
-            runner: Some(grant),
-            ..
-        } => Some(weaver_trace::RunnerIdentity {
-            // Lossless: the grant reaches the worker only parsed from the
-            // enter's JSON, whose strings are UTF-8, and a path that is not
-            // cannot be serialized onto the enter at all.
-            interpreter: grant.interpreter.display().to_string(),
-            tree_sha256: grant.tree_sha256.clone(),
-        }),
-        _ => None,
-    }
+/// **The load's `shell_con` member**: the interpreter and tree of the grant's
+/// `python`, where the enter carries a grant that holds one.
+fn shell_con_identity(
+    binding: &weaver_types::EnterBinding,
+) -> Option<weaver_trace::ShellConIdentity> {
+    let weaver_types::EnterBinding::Serving {
+        shell_con: Some(grant),
+        ..
+    } = binding
+    else {
+        return None;
+    };
+    let python = grant.python.as_ref()?;
+    Some(weaver_trace::ShellConIdentity {
+        // Lossless: the grant reaches the worker only parsed from the enter's
+        // JSON, whose strings are UTF-8, and a path that is not cannot be
+        // serialized onto the enter at all.
+        interpreter: python.interpreter.display().to_string(),
+        tree_sha256: python.tree_sha256.clone(),
+    })
 }
 
-/// Whether the enter carries the runner's grant, which a serving binding
+/// Whether the enter carries shell-con's grant, which a serving binding
 /// alone can.
-fn runner_granted(binding: &weaver_types::EnterBinding) -> bool {
+fn shell_con_granted(binding: &weaver_types::EnterBinding) -> bool {
     matches!(
         binding,
         weaver_types::EnterBinding::Serving {
-            runner: Some(_),
+            shell_con: Some(_),
             ..
         }
     )
@@ -6306,7 +6523,7 @@ fn gate_unverified(cgroup: &str, refused: crate::tools_cgroup::OpenRefused) -> L
 }
 
 /// **The gate's fork**: its end at 3, the handle on `tools/` at 4 and, where
-/// the runner is granted, the handle on `runner/` at 5, by the channels' own
+/// shell-con is granted, the handle on `shell-con/` at 5, by the channels' own
 /// order (`weaver-coordinator-Spec` section 2.2), and no argument.
 ///
 /// # Safety
@@ -6316,11 +6533,11 @@ unsafe fn fork_gate(
     binary: &std::path::Path,
     end: &crate::channel::ChildEnd,
     tools: std::os::fd::BorrowedFd<'_>,
-    runner: Option<std::os::fd::BorrowedFd<'_>>,
+    shell_con: Option<std::os::fd::BorrowedFd<'_>>,
     stderr: Option<std::os::fd::RawFd>,
 ) -> Result<nix::unistd::Pid, nix::Error> {
     let mut ends = vec![end.as_fd(), tools];
-    ends.extend(runner);
+    ends.extend(shell_con);
     // SAFETY: the caller's.
     unsafe {
         crate::spawn::fork_organ(
@@ -6338,27 +6555,27 @@ use crate::tools_cgroup::Contained;
 
 /// **The unwind's sweep of `tools/` alone** (`weaver-admin-Spec` 6.1, the
 /// worker's rows), `None` where no handle was opened (a run with no gate):
-/// the runner is admin's, and the run end ends it with the agent's cgroup.
+/// shell-con is admin's, and the run end ends it with the agent's cgroup.
 fn contain_tools(run: &Run, context: crate::tools_cgroup::Context) -> Option<Contained> {
     run.tools.as_ref().map(|tools| Contained {
         context,
         tools: crate::tools_cgroup::contain(tools, context, crate::tools_cgroup::CONTAINMENT_BOUND),
-        runner: None,
+        shell_con: None,
     })
 }
 
-/// **An earlier kill, taken by the death that names it**, with `runner/`
+/// **An earlier kill, taken by the death that names it**, with `shell-con/`
 /// killed now where the run holds one and that kill did not reach it
 /// (`weaver-coordinator-Spec` section 2.2): the interrupt's kill past the
 /// lower's bound reads no death and contains `tools/` alone, and a death met
 /// before the lower takes it here, in the context it was made in.
 fn taken_for_death(run: &mut Run) -> Option<Contained> {
     let mut contained = run.gate_contained.take()?;
-    if contained.runner.is_none()
-        && let Some(runner) = run.runner.as_ref()
+    if contained.shell_con.is_none()
+        && let Some(shell_con) = run.shell_con.as_ref()
     {
-        contained.runner = Some(crate::tools_cgroup::contain_runner(
-            runner,
+        contained.shell_con = Some(crate::tools_cgroup::contain_shell_con(
+            shell_con,
             contained.context,
             crate::tools_cgroup::CONTAINMENT_BOUND,
         ));
@@ -6367,12 +6584,12 @@ fn taken_for_death(run: &mut Run) -> Option<Contained> {
 }
 
 /// **The worker's kill at the gate's death** (`weaver-coordinator-Spec` section
-/// 2.2): `tools/`, and `runner/` beside it where the runner is granted.
+/// 2.2): `tools/`, and `shell-con/` beside it where shell-con is granted.
 fn contain_at_gate_death(run: &Run, context: crate::tools_cgroup::Context) -> Option<Contained> {
     run.tools.as_ref().map(|tools| {
         crate::tools_cgroup::contain_at_death(
             tools,
-            run.runner.as_ref(),
+            run.shell_con.as_ref(),
             context,
             crate::tools_cgroup::CONTAINMENT_BOUND,
         )
@@ -6394,8 +6611,8 @@ fn death_context(run: &Run) -> crate::tools_cgroup::Context {
 /// **Whether a containment ends service** (6.1, the worker's rows): while
 /// serving, a `tools/` that did not empty within the bound, or a kill the
 /// write and the fallback both failed to deliver, and **every gate death
-/// that reached a granted runner**, whatever its containment came to, the
-/// runner not being needed again within the load (`weaver-coordinator-Spec`
+/// that reached a granted shell-con**, whatever its containment came to, the
+/// shell-con not being needed again within the load (`weaver-coordinator-Spec`
 /// section 2.2). Inside a leave nothing ends service; the leave goes on.
 fn ends_service(contained: Option<Contained>) -> bool {
     use crate::tools_cgroup::{Containment, Context};
@@ -6404,14 +6621,14 @@ fn ends_service(contained: Option<Contained>) -> bool {
             && (matches!(
                 contained.tools,
                 Containment::PastBound | Containment::Undelivered
-            ) || contained.runner.is_some())
+            ) || contained.shell_con.is_some())
     })
 }
 
 /// What the gate's death account says of the containment.
-/// **Each cgroup's outcome, `tools/` then `runner/`** (`weaver-coordinator-Spec`
+/// **Each cgroup's outcome, `tools/` then `shell-con/`** (`weaver-coordinator-Spec`
 /// section 2.2, on the operator's approval of 2026-12-21), joined by `; ` in
-/// the account's one `containment` member, so an account with no runner
+/// the account's one `containment` member, so an account with no shell-con
 /// granted reads as before.
 fn containment_words(contained: Option<Contained>) -> Option<String> {
     use crate::tools_cgroup::Containment;
@@ -6424,16 +6641,16 @@ fn containment_words(contained: Option<Contained>) -> Option<String> {
                 "containment failed: the write of cgroup.kill and the pinned fallback both failed, the kill not delivered"
             }
         };
-        let runner = contained.runner.map(|runner| match runner {
-            Containment::Emptied => "runner/ killed and emptied",
-            Containment::Delivered => "runner/ killed, not waited on inside the leave",
-            Containment::PastBound => "runner/ killed and not empty within the bound",
+        let shell_con = contained.shell_con.map(|shell_con| match shell_con {
+            Containment::Emptied => "shell-con/ killed and emptied",
+            Containment::Delivered => "shell-con/ killed, not waited on inside the leave",
+            Containment::PastBound => "shell-con/ killed and not empty within the bound",
             Containment::Undelivered => {
-                "runner/ containment failed: the write of cgroup.kill failed, the kill not delivered"
+                "shell-con/ containment failed: the write of cgroup.kill failed, the kill not delivered"
             }
         });
-        match runner {
-            Some(runner) => format!("{tools}; {runner}"),
+        match shell_con {
+            Some(shell_con) => format!("{tools}; {shell_con}"),
             None => tools.to_string(),
         }
     })
@@ -6450,7 +6667,7 @@ fn author_containment_undelivered(run: &mut Run, contained: Option<Contained>) {
     }
     let _ = run.author.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::ToolsContainmentUndelivered,
@@ -6463,11 +6680,14 @@ fn author_containment_undelivered(run: &mut Run, contained: Option<Contained>) {
 /// spoke one that parses.
 fn author_gate_death(
     run: &mut Run,
+    pid: nix::unistd::Pid,
     last_word: Option<String>,
     death: &str,
     contained: Option<Contained>,
 ) {
+    run.shell_con_lost |= says_shell_con_lost(last_word.as_deref());
     let mut account = serde_json::json!({"organ": "gate", "death": death});
+    crate::ending::tell(&mut account, pid);
     if let Some(line) = last_word {
         account["last_word"] =
             serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
@@ -6479,7 +6699,7 @@ fn author_gate_death(
     // `DescriptorsUnusable`.
     let _ = run.author.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::OrganDeathObserved,
@@ -6667,8 +6887,36 @@ fn organ_hung_up(run: &Run) -> bool {
             .is_some_and(|spu| hung_up(spu.decode.as_fd()))
 }
 
+/// The organs whose channel their process left, by name.
+fn gone(run: &Run) -> Vec<(&'static str, nix::unistd::Pid)> {
+    use std::os::fd::AsFd;
+    [
+        (
+            "spu",
+            run.spu
+                .as_ref()
+                .map(|spu| (hung_up(spu.lifecycle.as_fd()), spu.pid)),
+        ),
+        (
+            "gate",
+            run.gate
+                .as_ref()
+                .map(|gate| (hung_up(gate.channel.as_fd()), gate.pid)),
+        ),
+        (
+            "classify",
+            run.classify
+                .as_ref()
+                .map(|arm| (hung_up(arm.channel.as_fd()), arm.pid)),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(name, organ)| organ.filter(|(gone, _)| *gone).map(|(_, pid)| (name, pid)))
+    .collect()
+}
+
 /// Whether a channel's peer hung up: a zero-timeout poll reading its end.
-fn hung_up(fd: std::os::fd::BorrowedFd<'_>) -> bool {
+pub(crate) fn hung_up(fd: std::os::fd::BorrowedFd<'_>) -> bool {
     use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
     let mut fds = [PollFd::new(fd, PollFlags::POLLIN)];
     matches!(poll(&mut fds, PollTimeout::ZERO), Ok(n) if n > 0)
@@ -6818,7 +7066,7 @@ fn column_ask_for(diagnostic: bool, readout_elected: bool) -> bool {
 /// mark, does not give.
 fn queue_peak_notice(peak: usize) -> String {
     serde_json::json!({
-        "organ": "harness",
+        "organ": "coordinator",
         "queue": "trace",
         "peak": peak,
         "depth": weaver_trace::QUEUE_DEPTH,
@@ -6832,7 +7080,7 @@ fn queue_peak_notice(peak: usize) -> String {
 /// a diagnostic binding alone, so a serving load names no wait.
 fn parked_ask_notice(bound_ms: u64) -> String {
     serde_json::json!({
-        "organ": "harness",
+        "organ": "coordinator",
         "waiting": "the state member's preload seal",
         "binding": "diagnostic",
         "bound_ms": bound_ms,
@@ -6929,7 +7177,7 @@ fn restored_agrees(
 fn query_refused(name: &str) -> LifecycleRefusal {
     eprintln!(
         "{}",
-        serde_json::json!({"organ": "harness", "refusal": "query-row", "name": name})
+        serde_json::json!({"organ": "coordinator", "refusal": "query-row", "name": name})
     );
     LifecycleRefusal::ConfigInvalid {
         field: Some(weaver_types::FieldName(format!(
@@ -6955,9 +7203,9 @@ fn take_save_point(
     if run.recorder.serving().is_none() {
         return Ok(None);
     }
-    let Some(seam) = run.state.as_mut() else {
+    if run.state.is_none() {
         return Ok(None);
-    };
+    }
     // **No save point after the tee was lost** (the operator's ruling of
     // 2026-10-08 on #99, R1): the tee detaches silently on a stalled or
     // broken seam, and every distillate since is missing from the holdings,
@@ -6972,13 +7220,19 @@ fn take_save_point(
     {
         return Err(weaver_types::SavePointLeg::MemberDead);
     }
-    let taken = seam.ask_snapshot()?;
+    // **The files first**, so the member's save point names the list they are
+    // in; a miss asks the member nothing.
+    save_files(run).map_err(|word| weaver_types::SavePointLeg::Files { word })?;
+    let Some(seam) = run.state.as_mut() else {
+        return Ok(None);
+    };
+    let taken = seam.ask_snapshot(run.files.as_deref())?;
     let position = run
         .author
         .author(
             &mut run.recorder,
             Kind::SavePoint,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(weaver_trace::Payload::SavePoint(
                 weaver_trace::SavePointTaken {
@@ -6991,6 +7245,7 @@ fn take_save_point(
                     // round 7), as `unload` carries its own, so a save point
                     // is attributed to the account that asked for it.
                     cause: cause.map(crate::engine::trace_cause),
+                    files: taken.stamp.files.clone(),
                 },
             )),
         )
@@ -7011,9 +7266,194 @@ fn take_save_point(
         turn: taken.stamp.turn,
         event_run: run.run.clone(),
         position: position.0,
+        files: taken.stamp.files,
         prompt: weaver_types::HeldPrompt::of(&run.held_prompt),
         entries: run.seeded_entries.clone(),
+        idle_since: run.loaded.clone().filter(|_| run.recorder.idle()),
     }))
+}
+
+/// **How long the coordinator loop waits for a save's answer**: the save's
+/// bound and past it the time the gate has to end it, its own wait and the
+/// loss's kill.
+const FILES_SAVE_WAIT: std::time::Duration =
+    std::time::Duration::from_millis(weaver_types::FILES_BOUND_MS + 30_000);
+
+/// How long a gate that said it lost shell-con is waited on to exit, so its
+/// last word is whole.
+const LOST_GATE_EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// **The save of the agent's files** (`weaver-coordinator-Spec` section 6):
+/// asked of the gate where shell-con is granted and a call of its tools was
+/// sent since the files were laid or saved. The list saved replaces the run's
+/// at once. A run that lost shell-con has no files to save.
+fn save_files(run: &mut Run) -> Result<(), weaver_types::FilesWord> {
+    use weaver_types::{FilesOutcome, FilesWord};
+    if !run.files_granted {
+        return Ok(());
+    }
+    if run.shell_con_lost {
+        return Err(FilesWord::ShellConLost);
+    }
+    if !run.files_dirty {
+        return Ok(());
+    }
+    run.gate_ordinal += 1;
+    let lowered = run.gate.is_none();
+    // No gate stands: it died, or it did not lower and was closed. Nothing
+    // reaches the files again in this run, so they are lost, and no second
+    // try could save them.
+    let Some(gate) = run.gate.as_ref().or(run.lowered_gate.as_ref()) else {
+        run.shell_con_lost = true;
+        return Err(FilesWord::ShellConLost);
+    };
+    let answered = ask_files_save(&gate.channel, run.gate_ordinal, &mut run.held_frames);
+    match answered {
+        Ok(FilesOutcome::Saved { list, .. }) if weaver_types::is_sha256_hex(&list) => {
+            run.files = Some(list);
+            run.files_dirty = false;
+            release_lowered_gate(run);
+            Ok(())
+        }
+        Ok(FilesOutcome::Saved { .. }) => Err(FilesWord::StoreFailed),
+        Ok(FilesOutcome::Failed { word, .. }) => {
+            if word == FilesWord::ShellConLost {
+                run.shell_con_lost = true;
+                if lowered {
+                    lowered_gate_died(run);
+                }
+            }
+            Err(word)
+        }
+        Err(Unsaved::Silent) => Err(FilesWord::TimeOut),
+        Err(Unsaved::Refused) => Err(FilesWord::StoreFailed),
+        // A raised gate's death is met at its wake; a lowered one here.
+        Err(Unsaved::Gone) => {
+            if lowered {
+                lowered_gate_died(run);
+            }
+            Err(FilesWord::ShellConLost)
+        }
+    }
+}
+
+/// Why a save has no answer of its own.
+enum Unsaved {
+    /// The gate's channel is gone.
+    Gone,
+    /// Nothing came within the wait.
+    Silent,
+    /// The gate refused the directive.
+    Refused,
+}
+
+/// One `FilesSave` and its answer. What the gate sends meanwhile of its own,
+/// a dialer's frame or a fault, waits on the shelf.
+fn ask_files_save(
+    channel: &OrganChannel,
+    ordinal: u64,
+    held: &mut std::collections::VecDeque<OrganEnvelope>,
+) -> Result<weaver_types::FilesOutcome, Unsaved> {
+    let exchange = ExchangeId {
+        opener: Opener::Coordinator,
+        ordinal,
+    };
+    channel
+        .send(&OrganEnvelope {
+            exchange: exchange.clone(),
+            position: Position::Open,
+            payload: weaver_types::Payload::FilesSave,
+        })
+        .map_err(|_| Unsaved::Gone)?;
+    let deadline = std::time::Instant::now() + FILES_SAVE_WAIT;
+    loop {
+        if !readable_by(channel, deadline) {
+            return Err(Unsaved::Silent);
+        }
+        let envelope = channel.recv().map_err(|_| Unsaved::Gone)?;
+        match envelope.payload {
+            weaver_types::Payload::FilesSaved(outcome) if envelope.exchange == exchange => {
+                return Ok(outcome);
+            }
+            weaver_types::Payload::Refusal(_) if envelope.exchange == exchange => {
+                return Err(Unsaved::Refused);
+            }
+            weaver_types::Payload::Frame(_) | weaver_types::Payload::Fault(_) => {
+                if held.len() < crate::engine::MAX_HELD_FRAMES {
+                    held.push_back(envelope);
+                }
+            }
+            // An answer to an exchange no one waits on any more.
+            _ => {}
+        }
+    }
+}
+
+/// Closes a gate kept past its lower, and reaps it.
+fn release_lowered_gate(run: &mut Run) {
+    if let Some(gate) = run.lowered_gate.take() {
+        drop(gate.channel);
+        reap_by(gate.pid, lower_window());
+    }
+}
+
+/// **A kept gate found dead at its save** is a gate's death like any other:
+/// `shell-con/` and `tools/` killed, the `fault` with its last word, and the
+/// organ reaped.
+fn lowered_gate_died(run: &mut Run) {
+    use std::os::fd::AsFd;
+    let Some(gate) = run.lowered_gate.take() else {
+        return;
+    };
+    // Whatever it died of, shell-con goes with it and the files with that.
+    run.shell_con_lost = true;
+    let _ = hangs_up_by(
+        gate.channel.as_fd(),
+        std::time::Instant::now() + LOST_GATE_EXIT_WAIT,
+    );
+    let contained = contain_at_gate_death(run, crate::tools_cgroup::Context::Leave);
+    author_gate_death(
+        run,
+        gate.pid,
+        gate.last_word.take(),
+        "its channel was lost at the save",
+        contained,
+    );
+    drop(gate.channel);
+    reap_by(gate.pid, lower_window());
+}
+
+/// Whether `fd`'s peer hangs up by `deadline`, nothing read of it.
+pub(crate) fn hangs_up_by(fd: std::os::fd::BorrowedFd<'_>, deadline: std::time::Instant) -> bool {
+    use nix::poll::{PollFd, PollFlags, poll};
+    loop {
+        let mut fds = [PollFd::new(fd, PollFlags::empty())];
+        let polled = poll(&mut fds, poll_timeout_until(Some(deadline)));
+        if fds[0]
+            .revents()
+            .is_some_and(|events| events.intersects(PollFlags::POLLHUP | PollFlags::POLLERR))
+        {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline
+            || !matches!(polled, Ok(_) | Err(nix::errno::Errno::EINTR))
+        {
+            return false;
+        }
+    }
+}
+
+/// Whether the gate's last word is that it lost shell-con.
+fn says_shell_con_lost(last_word: Option<&str>) -> bool {
+    last_word
+        .and_then(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .is_some_and(|line| line == serde_json::json!({"fault": "shell_con_lost"}))
+}
+
+/// **A lost shell-con ends service**, as a `tools/` that will not empty does:
+/// outside a leave, which goes on forced.
+fn lost_while_serving(run: &Run) -> bool {
+    run.shell_con_lost && run.leave.is_none()
 }
 
 /// **A restoring run numbers its turns from one**, per `weaver-coordinator-Spec`
@@ -7043,14 +7483,14 @@ fn record_enter_ask(
 ) {
     if let Err(failure) = author.author_identity_recall(recorder, answered, seated) {
         let account = serde_json::json!({
-            "organ": "harness",
+            "organ": "coordinator",
             "miss": "recall-unrecorded",
             "failure": format!("{failure:?}"),
         });
         // Latched on a failure (#116): the answer to admin reads the latch first.
         let _ = author.author_fault(
             recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::IdentityPrefixUnrecorded,
@@ -7060,6 +7500,8 @@ fn record_enter_ask(
     }
 }
 
+#[cfg(test)]
+mod files_tests;
 #[cfg(test)]
 mod tests;
 

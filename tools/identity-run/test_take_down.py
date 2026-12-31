@@ -98,11 +98,11 @@ class ThePlan(unittest.TestCase):
                 self.assertRegex(line, r"weaver-a1\b|/a1\b")
                 self.assertNotRegex(line, r"weaver-(gatecon|admincon)\b|weaver-a1-admincon")
         self.assertEqual(re.findall(r"^\+ userdel (?:-r )?(\S+)$", ran.stdout, re.M),
-                         ["weaver-a1", "weaver-a1-state", "weaver-a1-runner", "weaver-a1-relay"])
-        # The runner's project limits go before its account, read off root's facts alone.
-        self.assertIn("where the drive keeps prjquota and weaver-a1-runner stands: setquota -P <its uid>", ran.stdout)
+                         ["weaver-a1", "weaver-a1-state", "weaver-a1-shellcon", "weaver-a1-relay"])
+        # shell-con's project limits go before its account, read off root's facts alone.
+        self.assertIn("where the drive keeps prjquota and weaver-a1-shellcon stands: setquota -P <its uid>", ran.stdout)
         self.assertEqual(re.findall(r"^\+ groupdel (\S+)$", ran.stdout, re.M),
-                         ["weaver-a1", "weaver-a1-state", "weaver-a1-runner", "weaver-a1-trace", "weaver-a1-admin",
+                         ["weaver-a1", "weaver-a1-state", "weaver-a1-shellcon", "weaver-a1-trace", "weaver-a1-admin",
                           "weaver-a1-gate"])
 
     def test_a_territory_that_is_not_the_agents_own_refuses_before_any_step_past_the_reads(self):
@@ -228,15 +228,15 @@ class ThePlan(unittest.TestCase):
         self.assertIn("removes no connector account", ran.stderr)
         self.assertNotIn("== step 2", ran.stdout)
 
-    def test_the_apply_takes_the_limits_and_the_runner_down_only_where_they_stand(self):
+    def test_the_apply_takes_the_limits_and_shell_con_down_only_where_they_stand(self):
         # **Steps 9 to 11 of the apply, both ways** (review of #882, the operator's
         # approval of 2026-12-22): a home the agent's uid marks has its limit set to
         # none, and a home marked otherwise keeps its own; an agent made with
-        # create-agent.sh's --runner has its runner's limit set to none and its account
+        # create-agent.sh's --shell-con has shell-con's limit set to none and its account
         # and group removed, and one made without it has neither, passed over without
         # failing. The apply is root's, so its fragment runs here over stand-in tools
         # that record each call. Perturbations: drop the home's mark comparison, the
-        # runner's limit guard, or the account's or the group's standing check, and a
+        # shell-con's limit guard, or the account's or the group's standing check, and a
         # case below fails.
         with open(SCRIPT) as f:
             text = f.read()
@@ -246,8 +246,8 @@ class ThePlan(unittest.TestCase):
         prelude = """
 set -uo pipefail
 NAME=a1 APPLY=1 FOLDER=/nonexistent/a1 STEP=8
-ACCOUNTS=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-runner" "weaver-$NAME-relay")
-GROUPS_OF=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-runner" "weaver-$NAME-trace" "weaver-$NAME-admin" "weaver-$NAME-gate")
+ACCOUNTS=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-shellcon" "weaver-$NAME-relay")
+GROUPS_OF=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-shellcon" "weaver-$NAME-trace" "weaver-$NAME-admin" "weaver-$NAME-gate")
 step() { :; }
 shown() { :; }
 stop() { echo "STOPPED $*"; exit 1; }
@@ -263,8 +263,8 @@ userdel() { echo "userdel $*"; }
 groupdel() { echo "groupdel $*"; }
 """
         agent = "weaver-a1 weaver-a1-state weaver-a1-admin weaver-a1-gate"
-        for made_with, standing, mark in (("--runner", agent + " weaver-a1-runner", "22000"),
-                                          ("no --runner", agent, "22000"),
+        for made_with, standing, mark in (("--shell-con", agent + " weaver-a1-shellcon", "22000"),
+                                          ("no --shell-con", agent, "22000"),
                                           ("no cap", agent, "0")):
             with self.subTest(made_with=made_with):
                 ran = subprocess.run(["bash", "-c", prelude + fragment], capture_output=True, text=True,
@@ -276,45 +276,45 @@ groupdel() { echo "groupdel $*"; }
                 expected = ["setquota -P 22000 0 0 0 0 /state"] if mark == "22000" else []
                 if mark != "22000":
                     self.assertIn("the folder carries project 0, not the uid 22000", ran.stdout)
-                if made_with == "--runner":
+                if made_with == "--shell-con":
                     expected.append("setquota -P 22001 0 0 0 0 /state")
-                    self.assertIn("userdel weaver-a1-runner", calls)
-                    self.assertIn("groupdel weaver-a1-runner", calls)
+                    self.assertIn("userdel weaver-a1-shellcon", calls)
+                    self.assertIn("groupdel weaver-a1-shellcon", calls)
                 else:
-                    self.assertFalse([c for c in calls if "runner" in c], calls)
-                    self.assertIn("no project quota on /state, or no runner account: no runner limit stands", ran.stdout)
+                    self.assertFalse([c for c in calls if "shellcon" in c], calls)
+                    self.assertIn("no project quota on /state, or no shell-con account: no shell-con limit stands", ran.stdout)
                 self.assertEqual(limits, expected)
                 self.assertIn("userdel -r weaver-a1", calls)
                 self.assertNotIn("userdel weaver-a1-relay", calls)
 
-    def test_a_runner_account_not_of_a_runner_s_shape_refuses_before_anything(self):
-        # **weaver-NAME-runner goes only where it is this agent's runner** (review of
-        # #882): an older agent named a1-runner owns an account of that name, with the
-        # same shell and group as a runner's and its home under the agent directory. A
+    def test_an_account_not_of_shell_con_s_shape_refuses_before_anything(self):
+        # **weaver-NAME-shellcon goes only where it is this agent's shell-con** (review of
+        # #882): an older agent named a1-shellcon owns an account of that name, with the
+        # same shell and group as shell-con's and its home under the agent directory. A
         # login shell, a foreign primary group, such a home, or an admin root named
-        # a1-runner refuses before step 2; a runner's shape passes. Perturbations: drop
+        # a1-shellcon refuses before step 2; shell-con's shape passes. Perturbations: drop
         # any one check, and its case passes.
         self.lay()
         stubs = os.path.join(self.scratch.name, "stubs")
         os.makedirs(stubs)
         own = "weaver-a1:x:5000:5000::/var/lib/weaver-agent/a1/home:/sbin/nologin"
-        cases = (("a runner's", "5001:5001::/nonexistent/weaver-a1-runner:/usr/sbin/nologin", False, 0, None),
-                 ("a login shell", "5001:5001::/nonexistent/weaver-a1-runner:/bin/bash", False, 2, "has the login shell /bin/bash"),
-                 ("a foreign group", "5001:100::/nonexistent/weaver-a1-runner:/usr/sbin/nologin", False, 2, "is not its own group"),
-                 ("an agent's home", "5001:5001::/var/lib/weaver-agent/a1-runner/home:/usr/sbin/nologin", False, 2,
+        cases = (("shell-con's", "5001:5001::/nonexistent/weaver-a1-shellcon:/usr/sbin/nologin", False, 0, None),
+                 ("a login shell", "5001:5001::/nonexistent/weaver-a1-shellcon:/bin/bash", False, 2, "has the login shell /bin/bash"),
+                 ("a foreign group", "5001:100::/nonexistent/weaver-a1-shellcon:/usr/sbin/nologin", False, 2, "is not its own group"),
+                 ("an agent's home", "5001:5001::/var/lib/weaver-agent/a1-shellcon/home:/usr/sbin/nologin", False, 2,
                   "lies under the agent directory, the shape of an agent's account"),
-                 ("an agent of the name", "5001:5001::/nonexistent/weaver-a1-runner:/usr/sbin/nologin", True, 2,
-                  "is the account of an agent named a1-runner"))
-        for row, runner, root, code, said in cases:
+                 ("an agent of the name", "5001:5001::/nonexistent/weaver-a1-shellcon:/usr/sbin/nologin", True, 2,
+                  "is the account of an agent named a1-shellcon"))
+        for row, account, root, code, said in cases:
             with self.subTest(row=row):
                 with open(os.path.join(stubs, "getent"), "w") as f:
                     f.write('#!/bin/sh\ncase "$1 $2" in\n'
                             '"passwd weaver-a1") echo "%s" ;;\n'
-                            '"passwd weaver-a1-runner") echo "weaver-a1-runner:x:%s" ;;\n'
-                            '"group weaver-a1-runner") echo "weaver-a1-runner:x:5001:" ;;\n'
-                            '*) exit 2 ;;\nesac\n' % (own, runner))
+                            '"passwd weaver-a1-shellcon") echo "weaver-a1-shellcon:x:%s" ;;\n'
+                            '"group weaver-a1-shellcon") echo "weaver-a1-shellcon:x:5001:" ;;\n'
+                            '*) exit 2 ;;\nesac\n' % (own, account))
                 os.chmod(os.path.join(stubs, "getent"), 0o755)
-                other = os.path.join(self.base, "a1-runner")
+                other = os.path.join(self.base, "a1-shellcon")
                 if root:
                     os.makedirs(other, exist_ok=True)
                 elif os.path.isdir(other):

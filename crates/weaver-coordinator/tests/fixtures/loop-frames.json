@@ -321,14 +321,14 @@
    "name": "a pass from the loop",
    "phase": "pass",
    "text": "{\"kind\":\"pass\",\"pass\":1,\"text\":\"x\"}",
-   "verdict": "the pass frame came from the loop, and only the harness sends it",
+   "verdict": "the pass frame came from the loop, and only the coordinator sends it",
    "ends": false
   },
   {
    "name": "a return from the loop",
    "phase": "pass",
    "text": "{\"kind\":\"return\",\"pass\":1,\"tag\":0,\"value\":null}",
-   "verdict": "the return frame came from the loop, and only the harness sends it",
+   "verdict": "the return frame came from the loop, and only the coordinator sends it",
    "ends": false
   },
   {

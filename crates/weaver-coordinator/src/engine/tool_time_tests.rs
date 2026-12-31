@@ -1,6 +1,6 @@
 //! A turn's tool time (`weaver-coordinator-Spec` section 6, the operator's
 //! approval of 2026-12-25), on a clock the peers drive: no test here sleeps.
-use super::tests::{runner_grant, send_decode_frame, tempfile, test_listener};
+use super::tests::{send_decode_frame, shell_con_grant, tempfile, test_listener};
 use super::*;
 use crate::tools::tests::GrantedFor as _;
 use nix::sys::socket::{AddressFamily, MsgFlags, SockFlag, SockType, recv, socketpair};
@@ -85,6 +85,8 @@ struct Left {
     completed: Vec<serde_json::Value>,
     /// Each turn's outcome text.
     emissions: Vec<String>,
+    /// Whether a call of shell-con's tools was sent.
+    files_touched: bool,
 }
 
 impl Left {
@@ -101,7 +103,7 @@ impl Left {
         ] {
             assert!(self.results[place].contains(words), "{words}");
         }
-        assert_eq!(self.completed[place]["subsystem"], "harness");
+        assert_eq!(self.completed[place]["subsystem"], "coordinator");
         let outcome = self.completed[place]["payload"].to_string();
         assert!(outcome.contains("refused"), "{outcome}");
         assert!(outcome.contains("tool time is used up"), "{outcome}");
@@ -255,6 +257,7 @@ fn drive_ending(
     let load_facts = test_load_facts();
     let now = || clock.now();
     let mut emissions = Vec::new();
+    let mut files_touched = false;
     // A seat is granted per turn, as the serve loop grants one.
     for decodes in turns {
         let mut ports = Ports::grant(
@@ -272,9 +275,10 @@ fn drive_ending(
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted,
+                called: Some(&mut files_touched),
                 now: &now,
             }),
             None,
@@ -316,6 +320,7 @@ fn drive_ending(
         started: events(Kind::ToolCallStarted),
         completed: events(Kind::ToolCallCompleted),
         emissions,
+        files_touched,
     }
 }
 
@@ -334,7 +339,7 @@ fn loaded_record() -> crate::record::Record {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -355,17 +360,19 @@ fn loaded_record() -> crate::record::Record {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
     recorder
 }
 
-/// The shell and both runner tools at the default clocks, in turns of
+/// The shell and both shell-con tools at the default clocks, in turns of
 /// `seconds` of tool time.
 fn granted(seconds: u64) -> crate::tools::GrantedTools {
-    let grant = runner_grant(&["run_python", "write_file"], 240);
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
     crate::tools::GrantedTools::in_turns_of(true, Some(&grant), seconds)
 }
 
@@ -632,9 +639,10 @@ fn a_call_asked_after_the_leave_is_the_unloads_with_no_time_left() {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: granted(180),
+                called: None,
                 now: &Instant::now,
             }),
             None,
@@ -657,5 +665,121 @@ fn a_call_asked_after_the_leave_is_the_unloads_with_no_time_left() {
             .expect("the call closes");
         let content = result.block().content;
         assert!(content.contains(words), "{leaving}: {content}");
+    }
+}
+
+/// **A sent call of shell-con's tools is noted, whatever it answers**, and no
+/// other call is: the next save point saves the files. Perturbation: note
+/// every call, or none.
+#[test]
+fn only_a_sent_call_of_shell_cons_tools_is_noted() {
+    let one = |call: Call| drive(granted(240), &[vec![vec![vec![call]]]]).files_touched;
+    let failed = ToolOutcome::Errored {
+        detail: r#"{"word":"start_failed"}"#.into(),
+    };
+    assert!(one(ran("run_python", 1)));
+    assert!(one(call("write_file", Duration::from_millis(1), failed)));
+    assert!(!one(ran("sh", 1)));
+}
+
+/// **A gate that answers `shell_con_lost` and hangs up ends the turn at the
+/// call**, and the word from a gate that stands does not. Perturbations: end
+/// no turn on the word; end it with no hang-up.
+#[test]
+fn a_gate_that_lost_shell_con_ends_the_turn_at_the_call() {
+    for hangs_up in [true, false] {
+        let (gate_near, gate_child) = crate::channel::OrganChannel::pair().expect("gate pair");
+        let gate_peer = std::thread::spawn(move || {
+            let gate_far = gate_child.into_channel();
+            let envelope = gate_far.recv().expect("the call");
+            gate_far
+                .send(&weaver_types::OrganEnvelope {
+                    exchange: envelope.exchange,
+                    position: weaver_types::Position::Close,
+                    payload: weaver_types::Payload::ToolAnswer(ToolOutcome::Errored {
+                        detail: r#"{"word":"shell_con_lost","detail":"gone"}"#.into(),
+                    }),
+                })
+                .expect("the answer closes");
+            if !hangs_up {
+                // Holds its end until the coordinator loop drops its own.
+                let _ = gate_far.recv();
+            }
+        });
+        let (near, far) = socketpair(
+            AddressFamily::Unix,
+            SockType::SeqPacket,
+            None,
+            SockFlag::SOCK_CLOEXEC,
+        )
+        .expect("socketpair");
+        let decode = crate::channel::decode_from_owned(near);
+        let peer = std::thread::spawn(move || {
+            let mut buf = vec![0u8; 65536];
+            // The second round's generation is asked only of a turn that goes on.
+            for calls in [&[(0, "run_python")][..], &[]] {
+                let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("recv append");
+                if n == 0 {
+                    return;
+                }
+                let bytes = serde_json::to_vec(&generation(calls)).expect("renders");
+                send_decode_frame(far.as_raw_fd(), &bytes);
+            }
+        });
+        let mut recorder = loaded_record();
+        let author = Author::new(&SessionId("s-t".into()), &weaver_types::RunId("r-1".into()));
+        let (mut turn_ordinal, mut turn_in_flight) = (0, None);
+        let (mut gate_ordinal, mut held) = (0, std::collections::VecDeque::new());
+        let (listener, _dir) = test_listener();
+        let mut fullness = crate::contexts::Contexts::default();
+        let mut pressure_reported = false;
+        let load_facts = test_load_facts();
+        let mut ports = Ports::grant(
+            &decode,
+            &author,
+            &mut recorder,
+            &mut turn_ordinal,
+            &mut turn_in_flight,
+            &load_facts,
+            None,
+            &listener,
+            None,
+            Some(GatePort {
+                channel: &gate_near,
+                ordinal: &mut gate_ordinal,
+                held: &mut held,
+                tools: None,
+                shell_con: None,
+                contained: None,
+                granted: granted(240),
+                called: None,
+                now: &Instant::now,
+            }),
+            None,
+            None,
+            &mut fullness,
+            &mut pressure_reported,
+            false,
+            weaver_types::TurnContext::Continuous,
+            Some(test_carried()),
+        );
+        let delta = vec![Message {
+            role: Role::User,
+            content: vec![ContentBlock::Text { text: "go".into() }],
+        }];
+        let outcome = ports.turn("the request", delta);
+        if hangs_up {
+            assert!(
+                matches!(outcome, Err(TurnError::ChannelLost)),
+                "{outcome:?}"
+            );
+        } else {
+            assert_eq!(outcome.expect("the turn completes").emission, "answered.");
+        }
+        drop(ports);
+        drop(decode);
+        drop(gate_near);
+        peer.join().expect("the decode peer finishes");
+        gate_peer.join().expect("the gate peer finishes");
     }
 }

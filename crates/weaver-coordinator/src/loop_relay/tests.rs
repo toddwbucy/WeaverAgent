@@ -2708,3 +2708,34 @@ fn a_querys_time_counts_toward_the_pass_bound() {
         format!("{PREFIX}the bound expired in a send\n")
     );
 }
+
+/// **A loop whose process was killed says so in the break's one reason**, in a
+/// pass and at the look before one, and a break of a loop that stands does not
+/// (`weaver-coordinator-Spec` section 2.2). Perturbation: ask with the loop's
+/// end still open, and the last part waits for an end that does not come.
+#[test]
+fn a_break_says_how_the_loop_ended() {
+    let killed = || crate::ending::tests::ended("kill -9 $$");
+    let (relay, far, _lines) = made(quick());
+    let mut relay = relay.of_process(killed());
+    drop(far);
+    // A child that another test forks holds the end until its exec.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let reason = loop {
+        if let Some(reason) = relay.look() {
+            break reason;
+        }
+        assert!(std::time::Instant::now() < until, "the end never closed");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    };
+    assert!(
+        reason.contains("; the loop was ended by SIGKILL"),
+        "{reason}"
+    );
+
+    let (relay, far, _lines) = made(quick());
+    let mut relay = relay.of_process(killed());
+    far.send("no frame");
+    let reason = relay.look().expect("a break");
+    assert!(!reason.contains("ended by"), "{reason}");
+}

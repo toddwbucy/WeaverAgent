@@ -102,7 +102,7 @@ pub(super) fn pair() -> (Channel, Channel) {
 
 pub(super) fn exchange() -> ExchangeId {
     ExchangeId {
-        opener: weaver_types::Opener::Harness,
+        opener: weaver_types::Opener::Coordinator,
         ordinal: 1,
     }
 }
@@ -388,11 +388,11 @@ fn an_absent_grant_refuses_every_execution_by_name() {
 /// (`weaver-gate-Spec` section 8), true for every pair of grants: each tool
 /// the grants hold is named, and none they do not hold.
 ///
-/// Perturbations: name the shell whatever is granted, or leave the runner's
+/// Perturbations: name the shell whatever is granted, or leave shell-con's
 /// tools out, and a row fails.
 #[test]
 fn a_refused_name_is_told_what_the_declaration_elects() {
-    for (shell, runner, elects) in [
+    for (shell, shell_con, elects) in [
         (false, &[][..], "no tool"),
         (true, &[], "sh"),
         (false, &["run_python"], "run_python"),
@@ -410,7 +410,7 @@ fn a_refused_name_is_told_what_the_declaration_elects() {
         ),
     ] {
         assert_eq!(
-            super::not_held("calculator", shell, runner),
+            super::not_held("calculator", shell, shell_con),
             format!(
                 "calculator is not a tool this agent's declaration elects (it elects {elects}) \
                  - nothing ran"
@@ -496,7 +496,7 @@ fn the_longest_name_leaves_the_elected_tools_listed() {
         ("\u{1}", false),
     ] {
         let name = unit.repeat(12_000);
-        let built = super::not_held(&name, true, &weaver_types::RUNNER_TOOLS);
+        let built = super::not_held(&name, true, &weaver_types::SHELL_CON_TOOLS);
         let reason = super::fit::prose(built.clone());
         assert!(reason.starts_with(&unit.repeat(60)), "{unit:?}: {reason}");
         assert_eq!(reason == built, listed, "{unit:?}: {reason}");

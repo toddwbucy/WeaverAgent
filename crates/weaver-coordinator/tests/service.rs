@@ -14,7 +14,7 @@ mod sink_mirror;
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 
 use weaver_coordinator::{
-    CoordinationListener, Harness, OrganBinaries, Outcome, bind_coordination,
+    CoordinationListener, Coordinator, OrganBinaries, Outcome, bind_coordination,
 };
 use weaver_types::{
     ExchangeId, LifecycleAnswer, LifecycleDirective, LifecycleRefusal, MAX_ENVELOPE_BYTES, Opener,
@@ -113,7 +113,7 @@ impl Peer {
     ) {
         let (listener, path, dir) = bound_listener();
         let handle = std::thread::spawn(move || {
-            let harness = Harness::listen(
+            let harness = Coordinator::listen(
                 listener,
                 OrganBinaries {
                     // A launcher that does not exist: every serving enter
@@ -379,7 +379,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
                         },
                     },
                     shell: None,
-                    runner: None,
+                    shell_con: None,
                     turn_tool_seconds: 180,
                 },
                 state_store: weaver_types::StateStore::default(),
@@ -498,12 +498,12 @@ fn non_directive_payload_is_a_fault() {
     drop(peer);
 }
 
-/// The adopted end is owned: dropping the `Harness` closes it, which is the
+/// The adopted end is owned: dropping the `Coordinator` closes it, which is the
 /// close being a type property rather than an integer left behind.
 ///
 /// The previous version of this test asserted that a descriptor number was
 /// above 2, which the kernel guarantees for any process with the standard
-/// streams open - it never constructed a `Harness` and could not fail. This
+/// streams open - it never constructed a `Coordinator` and could not fail. This
 /// one constructs, drops, and observes the descriptor is gone. Run in a child
 /// process because `listen` clears the dumpable flag process-wide; the child
 /// is this test binary re-executed, never a bare fork: a fork inside the
@@ -519,7 +519,7 @@ fn dropping_the_harness_closes_the_listener() {
         let dir = std::path::PathBuf::from(dir);
         let listener = bind_coordination(&dir.join("c.sock")).expect("bind");
         let raw = listener.as_fd().as_raw_fd();
-        let harness = Harness::listen(
+        let harness = Coordinator::listen(
             listener,
             OrganBinaries {
                 loop_launch: None,
@@ -616,13 +616,14 @@ fn the_listener_survives_an_accept() {
     let (listener, path, _dir) = bound_listener();
     let first = dial(&path);
     let accepted = listener.accept_root().expect("first accept");
+    assert!(accepted.is_some(), "the first dial is taken");
     drop(accepted);
     drop(first);
     // The listener stands, so a second verb reaches it.
     let second = dial(&path);
     let again = listener.accept_root();
     assert!(
-        again.is_ok(),
+        matches!(again, Ok(Some(_))),
         "a second dial is accepted on the same listener, got {again:?}"
     );
     drop(second);
@@ -674,7 +675,7 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
                     },
                 },
                 shell: None,
-                runner: None,
+                shell_con: None,
                 turn_tool_seconds: 180,
             },
             state_store: weaver_types::StateStore::default(),

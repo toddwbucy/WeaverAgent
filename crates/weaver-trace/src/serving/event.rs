@@ -147,7 +147,9 @@ fn channel_origin_licensed(envelope: &Envelope) -> bool {
         K::MessageAssistant | K::ModelOutput | K::ModelUnrecoveredCall => {
             (channel, origin) == (C::Output, O::Model)
         }
-        K::MessageToolResult | K::ToolReturnRejected => (channel, origin) == (C::Tool, O::Tool),
+        K::MessageToolResult | K::ToolReturnRejected | K::ToolFiles => {
+            (channel, origin) == (C::Tool, O::Tool)
+        }
         K::ToolCallStarted => channel == C::Tool && matches!(origin, O::Model | O::Loop),
         K::ToolCallCompleted => channel == C::Tool && matches!(origin, O::Tool | O::Loop),
         K::ModelMeasurement
@@ -204,7 +206,7 @@ fn payload_licensed(envelope: &Envelope, payload: &Payload) -> bool {
             | K::MessageToolResult
             | K::MessageRestored,
             P::Message(_),
-        ) => envelope.subsystem == Subsystem::Harness,
+        ) => envelope.subsystem == Subsystem::Coordinator,
         (K::TurnClosed, P::TurnClosed(_))
         | (K::Fault, P::Fault(_))
         | (K::Load, P::Elections(_))
@@ -333,7 +335,7 @@ fn payload_licensed(envelope: &Envelope, payload: &Payload) -> bool {
                 && (!repair || record.source_id.is_some())
         }
         (K::StateStoreMeasurement, P::StateStoreMeasurement(_)) => {
-            envelope.subsystem == Subsystem::Harness
+            envelope.subsystem == Subsystem::Coordinator
         }
         (K::Ste100Result, P::Ste100Result(record)) => {
             !matches!(record.target, Ste100Target::Template { .. }) || !turn
@@ -348,7 +350,7 @@ fn payload_licensed(envelope: &Envelope, payload: &Payload) -> bool {
             !matches!(cause, PersistenceCause::Seed | PersistenceCause::Rebind)
         }
         (K::Recall, P::RecallRecord(record)) => {
-            envelope.subsystem == Subsystem::Harness && record.valid()
+            envelope.subsystem == Subsystem::Coordinator && record.valid()
         }
         _ => false,
     }

@@ -91,7 +91,7 @@ fn envelope(kind: Kind, turn: Option<&str>) -> Envelope {
         turn: turn.map(|t| TurnRef(t.into())),
         sequence: Sequence(0),
         kind,
-        subsystem: Subsystem::Harness,
+        subsystem: Subsystem::Coordinator,
         causal_parent: None,
         wall_ms: 1_754_400_000_000,
         monotonic_ns: MonotonicNs(9_007_199_254_740_993),
@@ -140,7 +140,9 @@ fn elections() -> Payload {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        shell_con: None,
         changes: None,
+        files: None,
     }))
 }
 
@@ -1366,7 +1368,7 @@ fn the_subsystem_spellings_are_pinned_and_the_engine_is_not_the_organ() {
     };
     for (case, wire) in [
         (Subsystem::Admin, "\"subsystem\":\"admin\""),
-        (Subsystem::Harness, "\"subsystem\":\"harness\""),
+        (Subsystem::Coordinator, "\"subsystem\":\"coordinator\""),
         (Subsystem::Spu, "\"subsystem\":\"spu\""),
         (Subsystem::SpuDecoder, "\"subsystem\":\"spu_decoder\""),
         (Subsystem::Gate, "\"subsystem\":\"gate\""),
@@ -1570,7 +1572,9 @@ fn the_load_carries_the_tee_election() {
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
             runner: None,
+            shell_con: None,
             changes: None,
+            files: None,
         }))),
     ))
     .unwrap();
@@ -1627,7 +1631,9 @@ fn a_declined_surprisal_election_is_written_down() {
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
             runner: None,
+            shell_con: None,
             changes: None,
+            files: None,
         }))),
     ))
     .unwrap();
@@ -1936,6 +1942,7 @@ fn a_save_point_is_turnless_and_carries_its_own_payload() {
             turn: 1,
             name: "ab.save-point".into(),
             cause: None,
+            files: None,
         }))
     };
     r.submit(event(Kind::SavePoint, None, taken()))
@@ -2137,7 +2144,9 @@ fn the_load_names_its_loop_and_its_member() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        shell_con: None,
         changes: None,
+        files: None,
     })
     .expect("renders");
     assert_eq!(rendered["state_member"], serde_json::json!(true));
@@ -2185,7 +2194,9 @@ fn the_load_names_its_loop_and_its_member() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        shell_con: None,
         changes: None,
+        files: None,
     })
     .expect("renders");
     assert_eq!(
@@ -2227,14 +2238,14 @@ fn the_spec_lists_elections_in_the_order_the_record_writes_it() {
     assert_eq!(members(&spec), written);
 }
 
-/// **The `load` event names the runner's interpreter and tree**, per
+/// **The `load` event names shell-con's interpreter and tree**, per
 /// `weaver-trace-Spec` section 3 on the operator's approval of 2026-12-21:
-/// `runner` carries `interpreter` and `tree_sha256`, and where no grant was
+/// `shell_con` carries `interpreter` and `tree_sha256`, and where no grant was
 /// carried no member is written, never null. Perturbation: drop the
 /// member's skip, or spell a field otherwise, and a row fails.
 #[test]
-fn the_load_names_the_runner_where_granted() {
-    let elections = |runner| weaver_trace::Elections {
+fn the_load_names_the_shell_con_where_granted() {
+    let elections = |shell_con| weaver_trace::Elections {
         loops: Vec::new(),
         residual_readout: false,
         field: None,
@@ -2252,23 +2263,73 @@ fn the_load_names_the_runner_where_granted() {
         composer: weaver_trace::LoopIdentity::compiled("worker"),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
-        runner,
+        runner: None,
+        shell_con,
         changes: None,
+        files: None,
     };
-    let granted = serde_json::to_value(elections(Some(weaver_trace::RunnerIdentity {
+    let granted = serde_json::to_value(elections(Some(weaver_trace::ShellConIdentity {
         interpreter: "/nonexistent/python3".into(),
         tree_sha256: "cd".repeat(32),
     })))
     .expect("renders");
     assert_eq!(
-        granted["runner"],
+        granted["shell_con"],
         serde_json::json!({"interpreter": "/nonexistent/python3", "tree_sha256": "cd".repeat(32)})
     );
     let absent = serde_json::to_value(elections(None)).expect("renders");
     assert!(
-        absent.get("runner").is_none(),
+        absent.get("shell_con").is_none(),
         "no grant writes no member: {absent}"
     );
+}
+
+/// **A `load` of an earlier time stays readable** (`weaver-trace-Spec` section
+/// 3): `runner` is the member shell-con's identity was written under, which
+/// the shape keeps and no build writes. The line is one the earlier build
+/// wrote. The tee reads it, and the shape holds each of its members.
+/// Perturbation: skip `runner` in serialization and the shape writes a line
+/// without it.
+#[test]
+fn a_load_that_names_runner_still_reads() {
+    let earlier = concat!(
+        r#"{"session":"s-1","run":"r-1","sequence":"0","kind":"load","#,
+        r#""subsystem":"coordinator","wall_ms":1754400000000,"#,
+        r#""monotonic_ns":"9007199254740993","payload":{"residual_readout":false,"#,
+        r#""surprisal":false,"state_member":false,"state_store":{"engine":""},"#,
+        r#""declaration":"","composer":{"binary":"test"},"#,
+        r#""tee":{"all_kinds":true,"keys":[],"carried":[]},"stack":{},"cause":{"uid":0},"#,
+        r#""turn_context":"continuous","runner":{"interpreter":"/nonexistent/python3","#,
+        r#""tree_sha256":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}}}"#
+    );
+    let frame = weaver_trace::distill(
+        earlier,
+        &weaver_trace::Election {
+            all_kinds: false,
+            keys: vec![weaver_trace::ElectedKind {
+                kind: "load".into(),
+                paths: vec!["runner.interpreter".into()],
+            }],
+            carried: Vec::new(),
+        },
+    )
+    .expect("an elected kind distills");
+    assert!(frame.contains("/nonexistent/python3"), "{frame}");
+
+    let (mut r, path) = recorder();
+    let Payload::Elections(mut load) = elections() else {
+        panic!("the fixture is a load");
+    };
+    load.runner = Some(weaver_trace::ShellConIdentity {
+        interpreter: "/nonexistent/python3".into(),
+        tree_sha256: "cd".repeat(32),
+    });
+    r.submit(event(Kind::Load, None, Some(Payload::Elections(load))))
+        .unwrap();
+    r.drain().unwrap();
+    let mut out = String::new();
+    File::open(&path).unwrap().read_to_string(&mut out).unwrap();
+    assert_eq!(out.trim_end(), earlier);
 }
 
 /// **The `load` event names every laid loop**, per `weaver-trace-Spec`
@@ -2314,7 +2375,9 @@ fn the_load_names_every_laid_loop() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        shell_con: None,
         changes: None,
+        files: None,
     })
     .expect("renders");
     let loops = format!(

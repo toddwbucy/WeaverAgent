@@ -199,7 +199,7 @@ fn one_directive_receives_one_answer_on_its_own_exchange() {
             cause: weaver_types::Cause { uid: 0 },
         });
         assert_eq!(answer.exchange.ordinal, expected);
-        assert_eq!(answer.exchange.opener, Opener::Harness);
+        assert_eq!(answer.exchange.opener, Opener::Coordinator);
         assert_eq!(answer.position, Position::Close);
         assert!(matches!(answer.payload, Payload::Refusal(_)));
     }

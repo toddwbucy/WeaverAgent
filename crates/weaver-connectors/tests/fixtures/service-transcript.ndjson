@@ -1,5 +1,5 @@
 {"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":12,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 13 but 12\",\"versions\":[1,2,3,4,5,6,7,8,9,10,11,13]}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 14 but 12\",\"versions\":[1,2,3,4,5,6,7,8,9,10,11,13,14]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -266,3 +266,31 @@
 {"case":"show while a replay stands","from":"connector","line":"{\"verb\":{\"verb\":\"show\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"show while a replay stands","from":"service","line":"{\"started\":{\"run\":\"0000000000000023\"}}"}
 {"case":"show while a replay stands","from":"service","line":"{\"ran\":{\"run\":\"0000000000000023\",\"verb\":\"show\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state\",\"state\":\"idle\",\"replay\":{\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1,\"done\":1,\"outcome\":{\"kind\":\"certified\"}}},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep below version 14","from":"connector","line":"{\"weaver_admin\":{\"version\":13,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"keep below version 14","from":"service","line":"{\"open\":{\"version\":13,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"keep below version 14","from":"connector","line":"{\"keep_save_points\":{\"keep\":10,\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"keep below version 14","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 13's\"}}"}
+{"case":"control at version 14","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 14","from":"service","line":"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"grants at version 14","from":"connector","line":"{\"grants\":{}}"}
+{"case":"grants at version 14","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"load\",\"unload\",\"list-save-points\",\"keep-save-points\"]}}"}
+{"case":"keep: the number","from":"connector","line":"{\"keep_save_points\":{\"keep\":10,\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"keep: the number","from":"service","line":"{\"started\":{\"run\":\"0000000000000024\"}}"}
+{"case":"keep: the number","from":"service","line":"{\"ran\":{\"run\":\"0000000000000024\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points_kept\",\"keep\":10,\"marks\":[]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep: a mark","from":"connector","line":"{\"keep_save_points\":{\"mark\":{\"save_point\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"owner\":\"person\"},\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"keep: a mark","from":"service","line":"{\"started\":{\"run\":\"0000000000000025\"}}"}
+{"case":"keep: a mark","from":"service","line":"{\"ran\":{\"run\":\"0000000000000025\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points_kept\",\"keep\":10,\"marks\":[{\"save_point\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"owner\":\"person\"}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep: not here","from":"connector","line":"{\"keep_save_points\":{\"mark\":{\"save_point\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"owner\":\"person\"},\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"keep: not here","from":"service","line":"{\"started\":{\"run\":\"0000000000000026\"}}"}
+{"case":"keep: not here","from":"service","line":"{\"ran\":{\"run\":\"0000000000000026\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_point_not_here\",\"save_point\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep: past the last mark","from":"connector","line":"{\"keep_save_points\":{\"mark\":{\"save_point\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"owner\":\"person\"},\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"keep: past the last mark","from":"service","line":"{\"started\":{\"run\":\"0000000000000027\"}}"}
+{"case":"keep: past the last mark","from":"service","line":"{\"ran\":{\"run\":\"0000000000000027\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"keep_refused\",\"cause\":\"count\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep: a mark lifted","from":"connector","line":"{\"keep_save_points\":{\"unmark\":{\"save_point\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"owner\":\"person\"},\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"keep: a mark lifted","from":"service","line":"{\"started\":{\"run\":\"0000000000000028\"}}"}
+{"case":"keep: a mark lifted","from":"service","line":"{\"ran\":{\"run\":\"0000000000000028\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points_kept\",\"keep\":10,\"marks\":[]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"save points at version 14","from":"connector","line":"{\"save_points\":{\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"save points at version 14","from":"service","line":"{\"started\":{\"run\":\"0000000000000029\"}}"}
+{"case":"save points at version 14","from":"service","line":"{\"ran\":{\"run\":\"0000000000000029\",\"verb\":\"list-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points\",\"keep\":10,\"lines\":[{\"name\":\"20261231T070000Z-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.save-point\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ordinal\":1,\"taken\":\"2026-12-31T07:00:00Z\",\"how\":\"published\",\"prompt\":null,\"loadable\":true,\"marks\":[\"person\"]}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep malformed","from":"connector","line":"{\"keep_save_points\":{\"keep\":0,\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"keep malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the ask is not one of keep, 1 to 1000, mark and unmark, each a save point's sha256 and its owner\"}}"}

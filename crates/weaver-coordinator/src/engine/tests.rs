@@ -47,7 +47,7 @@ fn a_refused_classify_authors_a_refusal_and_no_output() {
         .author(
             &mut recorder,
             Kind::Refusal,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Refusal(payload)),
         )
@@ -124,7 +124,7 @@ fn pressure_reports_once_per_crossing() {
     };
     let account = |queued: usize| {
         format!(
-            "{{\"organ\":\"harness\",\"queued\":{queued},\"mark\":{}}}",
+            "{{\"organ\":\"coordinator\",\"queued\":{queued},\"mark\":{}}}",
             weaver_trace::HIGH_WATER_MARK
         )
     };
@@ -142,7 +142,7 @@ fn pressure_reports_once_per_crossing() {
         reported = true;
         let _ = author.author_fault(
             recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::RecorderCommitPressure,
@@ -307,7 +307,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -328,7 +328,9 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -485,7 +487,7 @@ fn a_refused_ask_reaches_the_record() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -506,7 +508,9 @@ fn a_refused_ask_reaches_the_record() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -632,7 +636,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -653,7 +657,9 @@ fn the_elision_event_carries_the_span_the_loop_named() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -810,7 +816,7 @@ fn a_turn_authors_the_whole_bracket() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -831,7 +837,9 @@ fn a_turn_authors_the_whole_bracket() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -1067,7 +1075,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -1088,7 +1096,9 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -1186,7 +1196,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
 /// `generate_once`, and the tool round's check fails.
 #[test]
 fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
-    tool_rounds(None);
+    tool_rounds(None, &[]);
 }
 
 /// **SCL-1: a decode at a scale sends it on every generation it runs**, its
@@ -1196,10 +1206,10 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
 /// `AppendAndGenerate`, and the peer's second assertion fails.
 #[test]
 fn a_decode_at_a_scale_sends_it_on_every_tool_round() {
-    tool_rounds(Some(0.5));
+    tool_rounds(Some(0.5), &[]);
 }
 
-fn tool_rounds(scale: Option<f32>) {
+fn tool_rounds(scale: Option<f32>, lists: &'static [&'static str]) {
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -1328,6 +1338,15 @@ fn tool_rounds(scale: Option<f32>) {
         };
         assert_eq!(execution.name.0, "sh");
         let outcome = weaver_gate_execute_stub(execution);
+        for list in lists {
+            gate_far
+                .send(&weaver_types::OrganEnvelope {
+                    exchange: envelope.exchange.clone(),
+                    position: weaver_types::Position::Continue,
+                    payload: weaver_types::Payload::ToolFiles((*list).to_string()),
+                })
+                .expect("the list is sent");
+        }
         gate_far
             .send(&weaver_types::OrganEnvelope {
                 exchange: envelope.exchange.clone(),
@@ -1353,7 +1372,7 @@ fn tool_rounds(scale: Option<f32>) {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -1374,7 +1393,9 @@ fn tool_rounds(scale: Option<f32>) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -1406,9 +1427,10 @@ fn tool_rounds(scale: Option<f32>) {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
+                called: None,
                 now: &std::time::Instant::now,
             }),
             None,
@@ -1455,6 +1477,38 @@ fn tool_rounds(scale: Option<f32>) {
         .filter(|r| r.turn.is_some())
         .map(|r| r.kind)
         .collect();
+    // **A list stands between the call's start and its end, once**, where a
+    // text of its shape came.
+    let listed: Vec<String> = recorder
+        .structure()
+        .expect("the serving record")
+        .by_kind(Kind::ToolFiles)
+        .map(|record| record.line.to_string())
+        .collect();
+    assert_eq!(listed.len(), usize::from(!lists.is_empty()), "{listed:?}");
+    let mut kinds = kinds;
+    if let Some(line) = listed.first() {
+        let at = kinds
+            .iter()
+            .position(|kind| *kind == Kind::ToolFiles)
+            .expect("the list is turned");
+        assert_eq!(kinds.get(at - 1), Some(&Kind::ToolCallStarted));
+        assert_eq!(kinds.get(at + 1), Some(&Kind::ToolCallCompleted));
+        kinds.remove(at);
+        let list = payload_of(line);
+        let started = recorder
+            .structure()
+            .expect("the serving record")
+            .by_kind(Kind::ToolCallStarted)
+            .next()
+            .map(|record| payload_of(&record.line))
+            .expect("the start");
+        assert!(list["exchange"].is_object(), "{list}");
+        assert_eq!(list["exchange"], started["exchange"]);
+        assert_eq!(list["files"][0]["path"], "made-by-the-call");
+        assert_eq!(list["count"], 1);
+    }
+
     assert_eq!(
         kinds,
         vec![
@@ -1488,7 +1542,7 @@ fn tool_rounds(scale: Option<f32>) {
             .line
             .to_string()
     };
-    assert!(line_of(Kind::ToolCallStarted).contains("\"subsystem\":\"harness\""));
+    assert!(line_of(Kind::ToolCallStarted).contains("\"subsystem\":\"coordinator\""));
     assert!(line_of(Kind::ToolCallCompleted).contains("\"subsystem\":\"gate\""));
     assert!(
         line_of(Kind::MessageToolResult).contains("1591"),
@@ -1532,7 +1586,7 @@ fn a_call_names_its_exchange_only_where_it_was_sent() {
     let judged = a_judged_call(granted, "sh", r#"{"command":"ls"}"#);
     let crossed =
         serde_json::to_value(judged.crossed.as_ref().expect("the call crossed")).expect("renders");
-    assert_eq!(crossed["opener"], "harness");
+    assert_eq!(crossed["opener"], "coordinator");
     assert_eq!(
         payload_of(&judged.started),
         serde_json::json!({
@@ -1565,8 +1619,11 @@ fn a_call_whose_send_fails_is_completed_errored() {
     );
     let completed = payload_of(&judged.completed);
     assert_eq!(completed["outcome"], "errored", "{completed}");
-    assert!(judged.completed.contains("\"subsystem\":\"harness\""));
-    assert_eq!(completed["exchange"]["opener"], "harness", "{completed}");
+    assert!(judged.completed.contains("\"subsystem\":\"coordinator\""));
+    assert_eq!(
+        completed["exchange"]["opener"], "coordinator",
+        "{completed}"
+    );
     assert_eq!(
         completed["exchange"],
         payload_of(&judged.started)["exchange"]
@@ -1617,7 +1674,7 @@ fn the_record_spells_an_exchange_as_the_wire_does() {
     use weaver_types::Opener as Wire;
     for (opener, crosses) in [
         (Wire::Gate, true),
-        (Wire::Harness, true),
+        (Wire::Coordinator, true),
         (Wire::Admin, false),
         (Wire::Spu, false),
     ] {
@@ -1662,36 +1719,39 @@ fn a_long_unelected_name_is_quoted_within_the_echo_bound() {
     assert!(!judged.completed.contains(&name));
 }
 
-/// A runner's grant naming `tools`, its clock maximum `seconds`.
-pub(super) fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
-    weaver_types::RunnerGrant {
+/// shell-con's grant naming `tools`, its clock maximum `seconds`.
+pub(super) fn shell_con_grant(tools: &[&str], seconds: u64) -> weaver_types::ShellConGrant {
+    weaver_types::ShellConGrant {
         tools: tools
             .iter()
             .map(|name| weaver_types::ToolName((*name).to_string()))
             .collect(),
-        socket: "/nonexistent/runner.sock".into(),
+        socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
-        interpreter: "/nonexistent/python3".into(),
-        tree_sha256: "ab".repeat(32),
-        capture_bytes: 65536,
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/nonexistent/python3".into(),
+            tree_sha256: "ab".repeat(32),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: seconds,
-        code_bytes: 1_048_576,
-        file_bytes: 8_388_608,
         answer_bytes: 16_384,
     }
 }
 
-/// **A runner tool the declaration does not elect is refused though the
+/// **A shell-con tool the declaration does not elect is refused though the
 /// other is granted** (`weaver-coordinator-Spec` section 6, the operator's
 /// approval of 2026-12-24): with `write_file` alone in the grant's `tools`, a
 /// `run_python` call closes `Refused` in this crate, naming what is elected,
 /// and nothing crosses the gate.
 ///
-/// Perturbation: elect both runner tools wherever a runner's grant is
+/// Perturbation: elect both shell-con tools wherever shell-con's grant is
 /// present, ignoring its `tools`, and the call opens an exchange.
 #[test]
-fn a_runner_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
-    let grant = runner_grant(&["write_file"], 240);
+fn a_shell_con_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
+    let grant = shell_con_grant(&["write_file"], 240);
     let judged = a_judged_call(
         crate::tools::GrantedTools::of(true, Some(&grant)),
         "run_python",
@@ -1700,7 +1760,7 @@ fn a_runner_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
     judged.refused_in_the_harness(&["run_python is not a tool", "(it elects sh, write_file)"]);
 }
 
-/// **An elected runner tool crosses to the gate with no shell granted**
+/// **An elected shell-con tool crosses to the gate with no shell granted**
 /// (`weaver-coordinator-Spec` section 6): the execution opens naming the tool,
 /// its arguments as the parse recovered them, and the gate's answer is the
 /// tool-result turn.
@@ -1709,8 +1769,8 @@ fn a_runner_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
 /// (`shell_granted && name == sh`), and the call closes `Refused` with
 /// nothing sent.
 #[test]
-fn an_elected_runner_tool_crosses_with_no_shell_granted() {
-    let grant = runner_grant(&["run_python"], 240);
+fn an_elected_shell_con_tool_crosses_with_no_shell_granted() {
+    let grant = shell_con_grant(&["run_python"], 240);
     let arguments = r#"{"code":"print(1)"}"#;
     let judged = a_judged_call(
         crate::tools::GrantedTools::of(false, Some(&grant)),
@@ -1750,7 +1810,7 @@ fn as_counted(content: &str) -> usize {
 /// the control characters pass the number.
 #[test]
 fn a_refusal_of_the_harnesss_own_is_under_the_least_answer_bound() {
-    let grant = runner_grant(&["run_python", "write_file"], 240);
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
     for (unit, times, cut) in [
         ("n", 2_000, "[cut at 256 of 2000 octets]"),
         ("\"", 2_000, "[cut at 256 of 2000 octets]"),
@@ -1771,14 +1831,14 @@ fn a_refusal_of_the_harnesss_own_is_under_the_least_answer_bound() {
 
 /// **Each call is sent on its own tool's clock** (`weaver-coordinator-Spec`
 /// section 6, the operator's approval of 2026-12-24): the shell's stays 30 s
-/// beside a runner; `run_python`'s is the declared maximum; and
+/// beside a shell-con; `run_python`'s is the declared maximum; and
 /// `write_file`'s is 30 s, or the declared maximum where that is lower, on
 /// both sides of 30 s.
 ///
 /// Perturbations: send every call on the shell's clock, and the `run_python`
-/// rows fail; send every runner call on the declared maximum, and
+/// rows fail; send every shell-con call on the declared maximum, and
 /// `write_file` at 240 and at 31 reads past 30 s; send `write_file` at 30 s
-/// always, and its rows at 10 and 29 fail; clock the shell by the runner's
+/// always, and its rows at 10 and 29 fail; clock the shell by shell-con's
 /// maximum, and the first row fails.
 #[test]
 fn each_call_is_sent_on_its_own_tools_clock() {
@@ -1794,7 +1854,7 @@ fn each_call_is_sent_on_its_own_tools_clock() {
         ("write_file", 29, 29_000),
         ("write_file", 10, 10_000),
     ] {
-        let grant = runner_grant(&["run_python", "write_file"], maximum);
+        let grant = shell_con_grant(&["run_python", "write_file"], maximum);
         let judged = a_judged_call(
             crate::tools::GrantedTools::of(true, Some(&grant)),
             tool,
@@ -1814,7 +1874,7 @@ fn each_call_is_sent_on_its_own_tools_clock() {
 fn opening_bytes(name: &str, arguments: &str, clock_ms: u64) -> usize {
     serde_json::to_vec(&weaver_types::OrganEnvelope {
         exchange: weaver_types::ExchangeId {
-            opener: weaver_types::Opener::Harness,
+            opener: weaver_types::Opener::Coordinator,
             ordinal: 1,
         },
         position: weaver_types::Position::Open,
@@ -1852,7 +1912,7 @@ fn code_filling(bytes: usize) -> String {
 fn a_call_too_large_for_one_message_is_refused_before_it_is_sent() {
     let bound = weaver_types::MAX_ENVELOPE_BYTES;
     assert_eq!(bound, 65_536);
-    let grant = runner_grant(&["run_python"], 240);
+    let grant = shell_con_grant(&["run_python"], 240);
     let granted = crate::tools::GrantedTools::of(false, Some(&grant));
 
     let fits = code_filling(bound);
@@ -1933,9 +1993,9 @@ impl JudgedCall {
             "no execution opens at the gate: {:?}",
             self.sent
         );
-        assert!(self.started.contains("\"subsystem\":\"harness\""));
+        assert!(self.started.contains("\"subsystem\":\"coordinator\""));
         assert!(
-            self.completed.contains("\"subsystem\":\"harness\""),
+            self.completed.contains("\"subsystem\":\"coordinator\""),
             "{}",
             self.completed
         );
@@ -2128,6 +2188,13 @@ fn a_judged_call_by(
     // A gate that is gone is gone before the turn starts.
     let gate_peer = if gate == GatePeer::Gone {
         assert!(gate_peer.join().expect("the gate peer finishes").is_none());
+        // A child that another test forks at this moment holds a copy of the
+        // far end until its exec, and a send would still succeed.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !crate::lifecycle::hung_up(std::os::fd::AsFd::as_fd(&gate_near)) {
+            assert!(std::time::Instant::now() < until, "the gate never closed");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         None
     } else {
         Some(gate_peer)
@@ -2149,7 +2216,7 @@ fn a_judged_call_by(
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -2170,7 +2237,9 @@ fn a_judged_call_by(
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -2199,9 +2268,10 @@ fn a_judged_call_by(
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted,
+                called: None,
                 now: &std::time::Instant::now,
             }),
             None,
@@ -2356,7 +2426,7 @@ fn each_field_intermediate_authors_its_event() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -2377,7 +2447,9 @@ fn each_field_intermediate_authors_its_event() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -2710,7 +2782,7 @@ fn dial_mid_stream_ending(
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -2731,7 +2803,9 @@ fn dial_mid_stream_ending(
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -3250,7 +3324,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -3271,7 +3345,9 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -3300,9 +3376,10 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 ordinal: &mut gate_ordinal,
                 held: &mut held_frames,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(granted, None),
+                called: None,
                 now: &std::time::Instant::now,
             }),
             None,
@@ -4133,7 +4210,11 @@ fn a_crossed_result_is_delivered_and_its_turn_closes_clean() {
 fn a_call_asked_after_the_leave_is_never_sent() {
     let run = leave_during_turn(false, false, true, true);
     assert_eq!(run.executions, 0, "never sent");
-    assert_eq!(run.completed["subsystem"], "harness", "{}", run.completed);
+    assert_eq!(
+        run.completed["subsystem"], "coordinator",
+        "{}",
+        run.completed
+    );
     assert_eq!(
         run.completed["payload"]["by"], "unload",
         "{}",
@@ -4152,7 +4233,11 @@ fn a_call_asked_after_the_leave_is_never_sent() {
 fn an_ungranted_call_after_the_leave_reads_refused() {
     let run = leave_during_turn(false, false, true, false);
     assert_eq!(run.executions, 0, "never sent");
-    assert_eq!(run.completed["subsystem"], "harness", "{}", run.completed);
+    assert_eq!(
+        run.completed["subsystem"], "coordinator",
+        "{}",
+        run.completed
+    );
     assert!(
         run.completed["payload"]["reason"]
             .as_str()
@@ -4187,7 +4272,11 @@ fn an_oversize_call_after_the_leave_reads_refused() {
         oversize: true,
     });
     assert_eq!(run.executions, 0, "never sent");
-    assert_eq!(run.completed["subsystem"], "harness", "{}", run.completed);
+    assert_eq!(
+        run.completed["subsystem"], "coordinator",
+        "{}",
+        run.completed
+    );
     assert!(
         run.completed["payload"]["reason"]
             .as_str()
@@ -4281,7 +4370,7 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
         .iter()
         .find(|line| line["kind"] == "tool.call.completed")
         .unwrap_or_else(|| panic!("the call completes: {lines:?}"));
-    assert_eq!(completed["subsystem"], "harness", "{completed}");
+    assert_eq!(completed["subsystem"], "coordinator", "{completed}");
     assert_eq!(completed["payload"]["by"], "unload", "{completed}");
     let close = lines
         .iter()
@@ -4820,7 +4909,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -4841,7 +4930,9 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -4879,9 +4970,10 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
+                called: None,
                 now: &std::time::Instant::now,
             }),
             None,
@@ -5092,7 +5184,7 @@ fn stop_dialed_mid_stream(latched: bool) {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -5113,7 +5205,9 @@ fn stop_dialed_mid_stream(latched: bool) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -5124,7 +5218,7 @@ fn stop_dialed_mid_stream(latched: bool) {
         );
         let refused = foreign.author_fault(
             &mut recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
         );
@@ -5270,7 +5364,7 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
         foreign
             .author_fault(
                 &mut recorder,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 &crate::authorship::harness_report(
                     weaver_types::FaultCase::OrganDeathObserved,
@@ -5608,7 +5702,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -5629,7 +5723,9 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -5782,7 +5878,7 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
         "the recall follows the flush with nothing between, where the re-entry comes next"
     );
     assert!(recall.get("turn").is_none(), "a recall belongs to no turn");
-    assert_eq!(recall["subsystem"], "harness");
+    assert_eq!(recall["subsystem"], "coordinator");
     assert!(
         line.contains(concat!(
             r#""payload":{"ask":{"verb":"recall","last_turns":4},"returned":["#,
@@ -6086,7 +6182,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -6107,7 +6203,9 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -6363,7 +6461,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -6384,7 +6482,9 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -6413,9 +6513,10 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
+                called: None,
                 now: &std::time::Instant::now,
             }),
             None,
@@ -6483,7 +6584,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
             .line
             .to_string()
     };
-    assert!(line_of(Kind::ToolCallStarted).contains("\"subsystem\":\"harness\""));
+    assert!(line_of(Kind::ToolCallStarted).contains("\"subsystem\":\"coordinator\""));
     assert!(line_of(Kind::ToolCallCompleted).contains("\"subsystem\":\"gate\""));
     assert!(
         line_of(Kind::MessageToolResult).contains("1591"),
@@ -6608,7 +6709,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -6629,7 +6730,9 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -7511,7 +7614,7 @@ fn a_recall_inside_a_pass_carries_its_turn() {
         .author(
             &mut recorder,
             Kind::TurnStarted,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                 request: "r".into(),
@@ -7726,7 +7829,7 @@ fn a_call_a_later_decode_asks_after_a_graceful_cut_is_recorded_killed() {
     );
     assert_eq!(run.executions, 1, "the second call is never sent");
     assert_eq!(run.completions.len(), 2, "{:?}", run.completions);
-    assert_eq!(run.completions[1]["subsystem"], "harness");
+    assert_eq!(run.completions[1]["subsystem"], "coordinator");
     assert_eq!(
         run.completions[1]["payload"]["by"], "unload",
         "{}",
@@ -9104,7 +9207,7 @@ fn a_confirmed_flush_moves_the_pair_when_its_event_is_not_authored() {
     let author = Author::new(&SessionId("s-1".into()), &weaver_types::RunId("r-1".into()));
     let _ = author.author_fault(
         &mut failing,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -9217,9 +9320,10 @@ fn a_refused_tool_round_leaves_the_pair_of_the_round_before() {
             ordinal: &mut ordinal,
             held: &mut held,
             tools: None,
-            runner: None,
+            shell_con: None,
             contained: None,
             granted: crate::tools::GrantedTools::of(true, None),
+            called: None,
             now: &std::time::Instant::now,
         }),
         vec![
@@ -9946,7 +10050,7 @@ fn the_widest_change_crosses_the_tee_whole() {
     let line = format!(
         concat!(
             r#"{{"session":"s-1","run":"{}","turn":"t-1","kind":"state.change","#,
-            r#""sequence":"9","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+            r#""sequence":"9","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"1","#,
             r#""payload":{{"table":"{}","write":"{}","values":{},"before":{},"#,
             r#""origin":"external","derived_from":[{}]}}}}"#
         ),
@@ -9960,4 +10064,31 @@ fn the_widest_change_crosses_the_tee_whole() {
     assert!(line.len() > 140_000, "{}", line.len());
     assert!(tee.feed(&line), "the tee stands after {} bytes", line.len());
     drop(theirs);
+}
+
+/// The list of a call at the gate's first ordinal, naming one folder.
+const ONE_ENTRY: &str = concat!(
+    r#"{"id":"0000000000000001","count":1,"#,
+    r#""digest":"0000000000000000000000000000000000000000000000000000000000000000","#,
+    r#""files":[{"path":"made-by-the-call","kind":"folder","what":"made","bytes":null,"#,
+    r#""before":null,"after":null}],"left_out":0,"unread":0}"#
+);
+
+/// **The list is written before the call's end with its exchange, and the
+/// model is not given it**: the round after the call carries the result's
+/// content alone, which `tool_rounds` holds. Perturbations: read past the
+/// message; write it after the end; leave the exchange off.
+#[test]
+fn a_calls_file_list_is_recorded_and_not_fed() {
+    tool_rounds(None, &[ONE_ENTRY]);
+}
+
+/// **A call has one list, and a text that is none is not written** as one.
+/// Perturbations: write each that comes; write a text unread.
+#[test]
+fn a_second_list_and_a_bad_one_are_not_written() {
+    tool_rounds(
+        None,
+        &[r#"{"id":"0000000000000001"}"#, ONE_ENTRY, ONE_ENTRY],
+    );
 }

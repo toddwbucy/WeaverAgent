@@ -91,6 +91,10 @@ assembly. The elected inward corner of `weaver-tools-vision` section 6 is served
 by the loop recognizing substitutable work in the stream and answering
 deterministically, never by the model addressing a member as a tool it knows.
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29 the shell is one
+of three tools of shell-con, beside `run_python` and `write_file`
+(`weaver-shell-con-amendment` SHC-9). No member of this crate becomes a tool by it.
+
 Until the charter's calling-surface cell settles, a member's surface is the
 interim minimum the relocation needs: one public pure function per member, value
 in, answer out, on the crate's library surface. For the calculator that is a
@@ -210,15 +214,15 @@ on the same host always answers the same. **The claim is deterministic per
 deployment and not bit-identical per universe**: the four arithmetic
 operations follow IEEE 754 and carry across platforms, while `^` and the
 function set follow the platform's math library, whose last digit may differ
-between hosts. That is the honest form of what the harness-SPU splice
-amendment prices: the trace re-derives what the model saw on the deployment
+between hosts. That is the honest form of what the SPU seam's
+splice amendment prices: the trace re-derives what the model saw on the deployment
 that recorded it, which is the deployment the splice runs on, so per-binary
 determinism is the property the mechanism needs and the property claimed.
 What identity a replay admits - binary, host, or wider - is the splice
-amendment's to state on the harness-SPU contract, this Spec supplying the
-member's property and nothing about the trace's admission rules. Purity is
-why the framework holds its own members to a bar it does not impose on the
-operator's promotions. The manifest assertion of section 1 is the mechanical
+amendment's to state on the SPU contract of the coordinator loop, this Spec
+supplying the member's property and nothing about the trace's admission rules.
+Purity is why the framework holds its own members to a bar it does not impose on
+the operator's promotions. The manifest assertion of section 1 is the mechanical
 half, and the review half is that no ambient authority of the standard library -
 environment, time, entropy, paths - is reached either.
 
@@ -254,7 +258,7 @@ the reviewer, not that no instrument could exist.
 
 - **The calling surface**, the charter's PENDING cell. Direct call for pure
   members and the Unix socket handoff for promoted ones are the named arms, and
-  the cell settles when the harness-SPU splice amendment lands with the first
+  the cell settles when the SPU seam's splice amendment lands with the first
   caller. Nothing here builds against either arm beyond the interim function of
   section 2.
 - **The refusal's Rust shape.** Whether the member's refusal is a bare string or

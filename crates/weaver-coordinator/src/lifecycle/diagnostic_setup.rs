@@ -204,6 +204,7 @@ impl<'a> Setup<'a> {
                             plan: None,
                             constituents: Vec::new(),
                             replay: None,
+                            changes: None,
                         }
                     } else if !self.ready || self.leaving.is_some() {
                         LifecycleAnswer::InTransition {
@@ -216,6 +217,7 @@ impl<'a> Setup<'a> {
                             load: self.load.clone(),
                             constituents: Vec::new(),
                             replay: self.standing.clone().map(Box::new),
+                            changes: None,
                         }
                     }),
                     LifecycleDirective::Stop { .. } if self.ready && self.leaving.is_none() => {
@@ -227,7 +229,7 @@ impl<'a> Setup<'a> {
                         rollback,
                     } if self.leaving.is_none() && (self.ready || forced && rollback) => {
                         let began = Instant::now();
-                        let deadline = shared_deadline(began).ok_or(ChannelFault::Closed)?;
+                        let deadline = shared_deadline(began, false).ok_or(ChannelFault::Closed)?;
                         self.leaving = Some(Leaving {
                             peer,
                             exchange: envelope.exchange,
@@ -498,7 +500,7 @@ impl<'a> Setup<'a> {
         instruction: weaver_types::SpuInstruction,
     ) -> Result<(), LifecycleRefusal> {
         let exchange = ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal,
         };
         channel
@@ -589,7 +591,7 @@ impl<'a> Setup<'a> {
 
     fn release(&mut self, channel: &OrganChannel, ordinal: u64) -> Result<(), ChannelFault> {
         let exchange = ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal,
         };
         channel.send_managed(
@@ -639,6 +641,14 @@ impl<'a> Setup<'a> {
         } else {
             (Ok(()), false)
         };
+        let mut account = serde_json::json!({
+            "organ": "spu",
+            "death": "lifecycle channel closed during release",
+        });
+        // Asked before the kill below, which is this worker's own.
+        if release_lost && let Some(pid) = children.0.last() {
+            crate::ending::tell(&mut account, *pid);
+        }
         if release.is_err() {
             // The final termination mode includes this owned kill, even when
             // the accepted Leave began graceful (admin Spec 3, I2).
@@ -650,10 +660,10 @@ impl<'a> Setup<'a> {
             // a death after ReplayOpened, and must record before Left.
             self.idle_report(
                 run,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 &crate::authorship::harness_report(
                     weaver_types::FaultCase::OrganDeathObserved,
-                    "{\"organ\":\"spu\",\"death\":\"lifecycle channel closed during release\"}",
+                    &account.to_string(),
                 ),
             )?;
         }
@@ -743,7 +753,7 @@ impl<'a> Setup<'a> {
         children.kill();
         self.phase = Phase::Cleanup;
         // An established rollback keeps its interval even on this road.
-        let deadline = self.deadline(shared_deadline(Instant::now()));
+        let deadline = self.deadline(shared_deadline(Instant::now(), false));
         let _ = children.reap_by(self, deadline);
     }
 }
@@ -815,7 +825,7 @@ impl Drop for Children {
     }
 }
 
-impl Harness {
+impl Coordinator {
     pub(super) fn enter_diagnostic_managed(
         &mut self,
         connection: &OrganChannel,

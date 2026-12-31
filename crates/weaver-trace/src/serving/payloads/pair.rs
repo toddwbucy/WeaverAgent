@@ -76,6 +76,7 @@ pub enum PairFailure {
     Timeout {},
     Cancelled {},
     Unload {},
+    Memory {},
     FlowFailure {},
     GateFault {},
     NotGranted {},
@@ -103,7 +104,7 @@ pub struct ExchangeId {
 #[serde(rename_all = "snake_case")]
 pub enum Opener {
     Admin,
-    Harness,
+    Coordinator,
     Spu,
     Gate,
 }
@@ -147,4 +148,6 @@ pub enum KillCause {
     /// The gate died with the call open and the harness closed it: its outcome
     /// indeterminate, never re-run automatically.
     Fault,
+    /// The program passed the limit on its memory.
+    Memory,
 }

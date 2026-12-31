@@ -173,7 +173,7 @@ fn through_the_tee(
     let line = format!(
         concat!(
             r#"{{"session":"s","run":"r-1","turn":"t-1","kind":"{}","sequence":"{}","#,
-            r#""subsystem":"harness","wall_ms":1,"monotonic_ns":"1","payload":{}}}"#
+            r#""subsystem":"coordinator","wall_ms":1,"monotonic_ns":"1","payload":{}}}"#
         ),
         kind, sequence, payload
     );
@@ -908,7 +908,7 @@ fn a_frame_past_the_carrying_bound_refuses_a_copy_it_does_not_hold() {
             format!(
                 concat!(
                     r#"{{"session":"s","run":"r-1","kind":"message.user","sequence":"{}","#,
-                    r#""subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                    r#""subsystem":"coordinator","wall_ms":1,"monotonic_ns":"1","#,
                     r#""payload":{{"role":"user","big":"{}"{}}}}}"#
                 ),
                 sequence,

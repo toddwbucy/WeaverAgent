@@ -7,8 +7,8 @@
 #     toolkit stand here.
 #   - Every test marked `#[ignore]`: the instruments that ask for a model, a card,
 #     real root or a live system, as their own lines say.
-#   - Two tests of weaver-runner's start, while the image's kernel has a Landlock
-#     ABI below 9: the runner refuses such a kernel, and they test what comes after.
+#   - Two tests of weaver-shell-con's start, while the image's kernel has a Landlock
+#     ABI below 9: shell-con refuses such a kernel, and they test what comes after.
 #     The step prints the ABI it finds, and runs them from 9 on.
 name: ci
 

@@ -84,6 +84,8 @@
 //!         LifecycleAnswer::TurnRefused { .. } => "turn_refused",
 //!         LifecycleAnswer::ConversationTaken { .. } => "conversation_taken",
 //!         LifecycleAnswer::ConversationKept { .. } => "conversation_kept",
+//!         LifecycleAnswer::SavePointsKept { .. } => "save_points_kept",
+//!         LifecycleAnswer::SavePointNotHere { .. } => "save_point_not_here",
 //!         LifecycleAnswer::PromptHeld { .. } => "prompt_held",
 //!         LifecycleAnswer::NoPrompt => "no_prompt",
 //!         LifecycleAnswer::PromptUnkept { .. } => "prompt_unkept",
@@ -133,6 +135,7 @@
 //!         LifecycleRefusal::NotHeld { .. } => "not_held",
 //!         LifecycleRefusal::HoldAnswerRefused { .. } => "hold_answer_refused",
 //!         LifecycleRefusal::ConversationRefused { .. } => "conversation_refused",
+//!         LifecycleRefusal::KeepRefused { .. } => "keep_refused",
 //!         LifecycleRefusal::GateEnrolled => "gate_enrolled",
 //!         LifecycleRefusal::GateNotRequested => "gate_not_requested",
 //!         LifecycleRefusal::GateRefused { .. } => "gate_refused",
@@ -149,6 +152,7 @@ mod config;
 pub mod conversation;
 pub mod domain;
 mod identity;
+pub mod kept;
 pub mod laid_loop;
 pub mod replay_stream;
 pub mod state_flow;
@@ -160,10 +164,11 @@ pub use config::{
     AdapterBinding, AgentConfig, ArtifactRef, BaseDigest, BindingKind, CONSULTS_BOUND,
     ClassifyInstruction, ConfigError, ConfigErrorKind, ConsultInstruction, DecoderInstruction,
     DeviceOrdinal, ElectedKindConfig, FieldElection, FieldName, FileType, GateInstruction,
-    Lifecycle, ModelBinding, REGISTERED_TOOLS, RUN_PYTHON_TOOL, RUNNER_BOUNDS, RUNNER_TOOLS,
-    ResolvedRunnerBounds, RunnerBounds, RunnerGrant, SAMPLING_DEFAULT_NAMES, SHELL_TOOL,
-    ShellGrant, SpuInstruction, StateElection, StateStore, StoreEngine, TOOL_ANSWER_BYTES,
-    TURN_TOOL_SECONDS, ToolName, TurnContext, WRITE_FILE_TOOL, runner_bound,
+    Lifecycle, ModelBinding, PythonBounds, PythonGrant, REGISTERED_TOOLS, RUN_PYTHON_TOOL,
+    ResolvedPythonBounds, ResolvedShellConBounds, SAMPLING_DEFAULT_NAMES, SHELL_CON_BOUNDS,
+    SHELL_CON_MEMORY_ROOM, SHELL_CON_PYTHON_BOUNDS, SHELL_CON_TOOLS, SHELL_TOOL, ShellConBounds,
+    ShellConGrant, ShellGrant, SpuInstruction, StateElection, StateStore, StoreEngine,
+    TOOL_ANSWER_BYTES, TURN_TOOL_SECONDS, ToolName, TurnContext, WRITE_FILE_TOOL, shell_con_bound,
 };
 pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
@@ -191,24 +196,26 @@ pub use identity::{
     AccessRule, Cause, GROUP_ROUTES_BOUND, PeerIdentity, authorized, dialer_groups,
 };
 pub use tool_text::{GrantedTools, SHELL_CLOCK_MS};
+pub use wire::ChangesWaiting;
 pub use wire::absent_or_null;
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, ContextOpened, ConversationAt,
     ConversationInput, DECODE_MESSAGE_BOUND, DIAGNOSTIC_CANCEL_BOUND_MS, DeliveryReport,
-    DifferenceText, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId, FORM_ABSENT,
-    FORM_CONFLICT, FaultCase, FaultReport, Finish, GateCause, Generation, HandedActs, HeldPrompt,
-    HoldAnswer, HoldInput, InputRefusal, InvalidUtf8, KillCause, LEAVE_BOUND_MS,
-    LOOP_EXIT_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, LOWER_BOUND_MS,
-    LOWER_SETTLE_MARGIN_MS, LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer,
-    LifecycleAsk, LifecycleDirective, LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput,
-    MAX_ENVELOPE_BYTES, ModelCheck, NotReadyPart, Opened, Opener, OrganEnvelope,
-    PROMPT_ESCAPED_BOUND, Payload, Position, PromptInput, RefusalRecord, RefusingOrgan,
-    ReplayInput, Reset, ResetReason, RunId, SAMPLING_COUNT_CEILING, Sampling, SamplingMember,
-    SavePointHow, SavePointLeg, SavePointLine, SavePointReport, ScaleStage, SchemaInput,
-    ScoredLabel, SeedEntries, SeededEntry, SegmentPreamble, SessionId, TOOL_ANSWER_LEAD,
-    TablesInput, TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution, ToolOutcome,
-    TurnFrame, TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason, WiresElection, WorldLine,
-    WorldRefusal, echoed, field_below_cutoff, is_sha256_hex, normalized_scale, prompt_admits,
+    DifferenceText, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId,
+    FILES_BOUND_MS, FILES_LINE_BOUND, FORM_ABSENT, FORM_CONFLICT, FaultCase, FaultReport,
+    FilesOutcome, FilesWord, Finish, GateCause, Generation, HandedActs, HeldPrompt, HoldAnswer,
+    HoldInput, InputRefusal, InvalidUtf8, KeepInput, KillCause, LINE_RUN_BOUND, LOOP_EXIT_BOUND_MS,
+    LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS,
+    LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
+    LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck,
+    NotReadyPart, Opened, Opener, OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload, Position,
+    PromptInput, RefusalRecord, RefusingOrgan, ReplayInput, Reset, ResetReason, RunId,
+    SAMPLING_COUNT_CEILING, Sampling, SamplingMember, SavePointHow, SavePointLeg, SavePointLine,
+    SavePointReport, ScaleStage, SchemaInput, ScoredLabel, SeedEntries, SeededEntry,
+    SegmentPreamble, SessionId, TOOL_ANSWER_LEAD, TablesInput, TokenAnswer, TokenAsk,
+    TokenDirective, TokenRefusal, ToolExecution, ToolOutcome, TurnFrame, TurnKey, TurnRequest,
+    UnrecoveredCall, UnrecoveredReason, WiresElection, WorldLine, WorldRefusal, echoed,
+    field_below_cutoff, is_sha256_hex, leave_bound_ms, normalized_scale, prompt_admits,
     prompt_escaped_length, scale_admitted, scale_key, scale_member,
 };
 

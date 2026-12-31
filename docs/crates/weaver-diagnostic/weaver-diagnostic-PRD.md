@@ -14,19 +14,19 @@ terms under the per-charter rule of 2026-08-23, conforming to the pattern the
 
 ## 1. What this crate is
 
-`weaver-diagnostic` is **the harness's third member and the diagnostic-trace's
+`weaver-diagnostic` is **the coordinator loop's third member and the diagnostic-trace's
 mechanism**, standing to a replay exactly as `weaver-trace` stands to a turn.
 It is chartered by the operator's ruling of 2026-08-23, carried by the epic
 that tracked it, and it is the second half of the taxonomy promotion the
 operator split on 2026-08-24: the binding kinds landed in `weaver-agent-PRD`
 section 6 and the acts of that date, and the loop class lands here.
 
-**It does not produce the diagnostic-trace.** The harness authors. This crate
-is the mechanism the harness authors through, and the distinction is the whole
+**It does not produce the diagnostic-trace.** The coordinator loop authors. This crate
+is the mechanism the coordinator loop authors through, and the distinction is the whole
 of the charter, restated from `weaver-trace-PRD` section 1 because the two
 members stand in one relation to one author and a reader holding both should
 meet the same sentence twice. `weaver-trace` is the mechanism under a serving
-binding and this crate is the mechanism under a diagnostic one, the harness
+binding and this crate is the mechanism under a diagnostic one, the coordinator loop
 being the sole writer either way.
 
 **It never sees weights.** The tap is not part of it: the residual readout is
@@ -38,11 +38,11 @@ the agent, per section 6.
 
 **It binds no listening port and holds no cognition**, which is the property it
 shares with `weaver-trace` and the reason neither is an organ. It governs no
-domain and holds no duplex channel with the harness. It is reached by being
+domain and holds no duplex channel with the coordinator loop. It is reached by being
 linked and called, one caller and no other, and its output leaves by the sink
 admin's start step hands the worker, as a serving record's does (section 6).
 
-**Which member the harness authors through is the binding kind's to settle, and
+**Which member the coordinator loop authors through is the binding kind's to settle, and
 nothing else's.** A serving binding composes `weaver-trace` and a diagnostic
 binding composes this crate, decided at the load and never entered afterward,
 so no run holds both and no code chooses between them at a turn's grain.
@@ -58,8 +58,9 @@ to: weaver-coordinator
 
 **This crate links no other crate of the workspace.** The replayed contributions carry
 the message model of `weaver-traits`, and `weaver-coordinator-diagnostic-contract`'s
-vocabulary clause says who draws it: the harness does, and the recorder does not. The
-harness renders each payload, and this crate splices the bytes it is handed.
+vocabulary clause says who draws it: the coordinator loop does, and the recorder does
+not. The coordinator loop renders each payload, and this crate splices the bytes it is
+handed.
 
 **What this crate does not link, and the election behind that absence, are
 `weaver-diagnostic-Spec` section 1's**, where `diagnostic-no-trace-dependency` stands
@@ -68,8 +69,8 @@ and where the manifest test reads the resolved tree.
 ## 2. What it is not
 
 **Not an organ.** An organ governs a domain and holds a duplex channel with
-the harness, both properties and neither alone, and this crate has neither.
-It governs no domain, and the harness reaches it by linking rather than by a
+the coordinator loop, both properties and neither alone, and this crate has neither.
+It governs no domain, and the coordinator loop reaches it by linking rather than by a
 channel, which is `weaver-trace`'s position and for `weaver-trace`'s reason:
 a type definition does not travel over a socket and a rendering mechanism is
 not a peer.
@@ -205,7 +206,7 @@ serve identically, and whether their readouts agree is a finding.
 called, one caller and no other, which is `weaver-trace`'s position and for the
 same reason: a rendering mechanism is not a peer and nothing it makes travels
 except by the sink its author writes into. **It is still one end of a seam**,
-the `link` the harness declares from the asking side, and that record landed
+the `link` the coordinator loop declares from the asking side, and that record landed
 2026-08-27 with `weaver-coordinator-diagnostic-contract` in the act that wrote this
 crate's Spec. The distinction is
 between declaring an edge and being named by one, and this crate does the
@@ -238,7 +239,7 @@ end: it is not read, because a reader of a finished record is downstream of
 Weaver Web's store rather than a party to that crate, and it is not written,
 because a replay performs no cognition of its own to record. What a diagnostic run
 produces instead is the **diagnostic-trace**, the record of the replay, named
-here for the first time and authored by the harness through this crate on
+here for the first time and authored by the coordinator loop through this crate on
 section 1's terms. The graph block below carries the relation the charter
 means: this crate `defines` the term, which is counterpart status rather than
 ownership, and nobody calls a serving record `weaver-trace`'s own.
@@ -269,7 +270,7 @@ of a run over itself, when what happened is that one run was read and a
 second was performed against it.
 
 The making differs on the same author. Both records are authored event by
-event by the harness as the sole writer, inside the agent, into the one sink
+event by the coordinator loop as the sole writer, inside the agent, into the one sink
 admin's start step hands the worker. What differs is the run underneath: a
 serving record brackets a turn as it happens, and this one runs over turns read from a
 record rather than lived, carrying the residual readout dense enough
@@ -278,7 +279,7 @@ section 8. Two provenances that far apart cannot share one mechanism without the
 mechanism losing the ability to say which it made, and `weaver-trace`'s
 charter closes the question from its own side: it has one caller and no other
 crate submits an event to it. **So this crate is the counterpart mechanism**,
-the one the harness authors a diagnostic-trace through, standing to a replay
+the one the coordinator loop authors a diagnostic-trace through, standing to a replay
 as `weaver-trace` stands to a turn.
 
 **The shared form has one authority and it is not this crate.** Canonical form
@@ -342,12 +343,12 @@ from: weaver-diagnostic
 to: diagnostic-failure-vocabulary
 ```
 
-**The harness authors through this crate and the record leaves by the sink.**
+**The coordinator loop authors through this crate and the record leaves by the sink.**
 The measurement returns from the SPU by the same path the generation does,
-per the decode contract's answer shape, so it reaches the harness whatever
+per the decode contract's answer shape, so it reaches the coordinator loop whatever
 the binding's kind - the contract rather than apex step 6 cited here since
 2026-08-31, that step now describing the serving turn alone. On a serving
-binding the harness authors it through `weaver-trace`. On
+binding the coordinator loop authors it through `weaver-trace`. On
 a diagnostic one it authors it through this crate, into the diagnostic-trace,
 beside the replayed run the same record carries. **A diagnostic sink is a
 sink.** The rendering leaves by the one sink admin's start step hands the
@@ -359,11 +360,11 @@ store, never from the agent's machine. **Admin's custody of the sink is
 unchanged, and this charter fixes nothing about it**: the binding's kind is no
 input to the intake, and what Weaver Web keeps is Weaver Web's to decide.
 
-**Nothing here crosses the boundary outward.** The harness links a member of
+**Nothing here crosses the boundary outward.** The coordinator loop links a member of
 its own domain, which is the relation it already has with `weaver-trace` and
 `weaver-state`, and the one crate outside the agent reaches the record only
 from Weaver Web's store, after it has left by the sink. An earlier form of this
-section had the harness relaying to an outside assembler, which would have put
+section had the coordinator loop relaying to an outside assembler, which would have put
 an agent crate in reach of a consumer's shape, and the ruling of 2026-08-24
 removed the question rather than answering it.
 
@@ -390,10 +391,11 @@ Open cells, each named rather than implied:
   rather than shape being what a diagnostic run changes. Reader compatibility
   follows as a stated rule rather than a hope, per that document's section 4, which
   is the claim this charter declined to make and assigned there.
-- **The seam this crate presents to the harness** is settled with it: it mirrors
-  `weaver-trace`'s receive and submit surface and shares no type with it, so one
-  call site in the harness serves both mechanisms and neither crate depends on the
-  other. `weaver-coordinator-Spec` section 9's item closes in the same act.
+- **The seam this crate presents to the coordinator loop** is settled with it: it
+  mirrors `weaver-trace`'s receive and submit surface and shares no type with it, so
+  one call site in the coordinator loop serves both mechanisms and neither crate
+  depends on the other. `weaver-coordinator-Spec` section 9's item closes in the same
+  act.
 - **The null replay** of section 4 has run, and a live one was certified on
   2026-12-28. It is the run that certifies this mechanism's token path rather than a
   property this charter can assert. That a read is passive is the comparison with the

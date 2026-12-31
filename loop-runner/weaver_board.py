@@ -471,7 +471,7 @@ def check_loop_frame(frame, open_pass):
             check_sampling(frame["sampling"])
             check_adapter(frame["adapter"])
         elif name == "consult":
-            # Any string: a name the declaration does not hold is the harness's to answer.
+            # Any string: a name the declaration does not hold is the coordinator loop's to answer.
             if not isinstance(frame["name"], str):
                 raise Refused("the ask frame's 'name' is not a string")
             check_delta(frame["messages"])
@@ -491,7 +491,7 @@ def check_loop_frame(frame, open_pass):
     elif kind == "hello":
         raise Refused("a second hello")
     elif kind in ("pass", "return"):
-        raise Refused("the %s frame came from the loop, and only the harness sends it" % kind)
+        raise Refused("the %s frame came from the loop, and only the coordinator sends it" % kind)
     else:
         raise Refused("an unknown kind %r" % kind)
     if _int(frame, "pass") != open_pass:
@@ -560,7 +560,7 @@ def recv_frame(sock):
             piece = recv_message(sock)
         except Closed as e:
             # A close inside a series is no clean end: the frame was begun and not sent.
-            raise Refused("the harness's end closed inside a segment series: %s" % e)
+            raise Refused("the coordinator's end closed inside a segment series: %s" % e)
         slices.append(piece)
         length += len(piece)
         if length > total:

@@ -166,7 +166,7 @@ fn the_whole_vector_is_judged() {
 fn directive(directive: LifecycleDirective) -> OrganEnvelope {
     OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal: 1,
         },
         position: Position::Open,
@@ -388,7 +388,8 @@ fn a_directive_outside_the_drawn_vocabulary_refuses_out_of_order() {
                 },
                 socket: "/nonexistent/gate.sock".into(),
                 shell: None,
-                runner: None,
+                shell_con: None,
+                files: None,
             },
             LifecycleDirective::Lower,
             LifecycleDirective::Load { agent: agent() },
@@ -482,7 +483,7 @@ fn a_non_directive_payload_refuses_out_of_order() {
     let mut position = SeamPosition::BeforeAdmit;
     let envelope = OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal: 1,
         },
         position: Position::Open,

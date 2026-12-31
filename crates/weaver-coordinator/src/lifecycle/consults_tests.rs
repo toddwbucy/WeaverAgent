@@ -79,7 +79,7 @@ fn consult_spu_child() {
     }
     if artifact == "exec-failed" {
         // The channels stay open in a child of this process until it has
-        // exited, so its status stands when the harness reads it.
+        // exited, so its status stands when the coordinator reads it.
         std::process::Command::new("sleep")
             .arg("0.5")
             .spawn()
@@ -183,7 +183,7 @@ struct Loading<'a> {
 }
 
 struct Loaded {
-    harness: Harness,
+    coordinator: Coordinator,
     run: Option<Box<Run>>,
     refusal: LifecycleRefusal,
     before_load: bool,
@@ -312,7 +312,7 @@ fn load(loading: Loading<'_>) -> Loaded {
             ),
         )
     });
-    let mut harness = Harness {
+    let mut coordinator = Coordinator {
         coordination: crate::channel::bind_coordination(&coordination.0.join("c.sock"))
             .expect("bind"),
         organs: OrganBinaries {
@@ -337,7 +337,7 @@ fn load(loading: Loading<'_>) -> Loaded {
             },
         },
         shell: None,
-        runner: None,
+        shell_con: None,
         turn_tool_seconds: 180,
     };
     let mut payload = weaver_types::EnterPayload {
@@ -411,13 +411,13 @@ fn load(loading: Loading<'_>) -> Loaded {
             super::seeding::every_seal(),
         ));
     }
-    let (run, refusal, before_load) = match harness.enter_handed(payload, Some(sink), handed) {
+    let (run, refusal, before_load) = match coordinator.enter_handed(payload, Some(sink), handed) {
         Ok(_) => panic!("no gate stands here"),
         Err(EnterFailure::BeforeLoad(refusal)) => (None, refusal, true),
         Err(EnterFailure::AfterLoad(run, refusal)) => (Some(run), refusal, false),
     };
     Loaded {
-        harness,
+        coordinator,
         run,
         refusal,
         before_load,
@@ -674,8 +674,8 @@ fn the_services_end_names_the_further_models_last_words() {
         ..Loading::default()
     });
     let run = loaded.run.take().unwrap();
-    loaded.harness.state = ChannelState::Entered(run);
-    loaded.harness.unwind_if_entered(
+    loaded.coordinator.state = ChannelState::Entered(run);
+    loaded.coordinator.unwind_if_entered(
         weaver_types::FaultCase::OrganDeathObserved,
         &ChannelFault::Closed,
     );

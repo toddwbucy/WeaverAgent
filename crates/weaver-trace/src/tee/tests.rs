@@ -4,7 +4,7 @@ mod carried;
 
 const LINE: &str = concat!(
     r#"{"session":"alpha-1","run":"r-1","turn":"t-1","kind":"turn.closed","#,
-    r#""sequence":"7","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+    r#""sequence":"7","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
     r#""payload":{"close":"clean","request":{"sampling":{"temperature":0.70}}}}"#
 );
 
@@ -16,7 +16,7 @@ const LINE: &str = concat!(
 fn a_save_point_never_crosses_the_tee() {
     const SAVE_POINT: &str = concat!(
         r#"{"session":"alpha-1","run":"r-1","kind":"save_point","sequence":"9","#,
-        r#""subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+        r#""subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
         r#""payload":{"save_point":"ab","run":"r-1","sequence":8,"turn":1,"name":"ab.save-point"}}"#
     );
     assert!(distill(SAVE_POINT, &Election::default()).is_none());
@@ -54,6 +54,30 @@ fn an_admin_act_never_crosses_the_tee() {
         carried: Vec::new(),
     };
     assert!(distill(ADMIN_ACT, &naming).is_none());
+    assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
+}
+
+/// **A `tool.files` line never crosses the tee**, under the default election,
+/// under `all_kinds`, and under an election naming the kind
+/// (`weaver-gate-shell-con-contract` section 3). Perturbation: drop the kind check
+/// from `distill` and the `all_kinds` case distills.
+#[test]
+fn a_calls_file_list_never_crosses_the_tee() {
+    const FILES: &str = concat!(
+        r#"{"session":"alpha-1","run":"r-1","turn":"t-1","kind":"tool.files","sequence":"4","#,
+        r#""subsystem":"gate","wall_ms":1,"monotonic_ns":"2","#,
+        r#""payload":{"id":"0000000000000001","count":0,"exchange":{}}}"#
+    );
+    assert!(distill(FILES, &Election::default()).is_none());
+    let naming = Election {
+        all_kinds: true,
+        keys: vec![ElectedKind {
+            kind: "tool.files".into(),
+            paths: vec!["count".into()],
+        }],
+        carried: Vec::new(),
+    };
+    assert!(distill(FILES, &naming).is_none());
     assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
 }
 
@@ -144,7 +168,7 @@ fn the_seated_prefix_distills_whole_under_every_election() {
     // turnless condition and the turned line distills too.
     const PREFIX: &str = concat!(
         r#"{"session":"alpha-1","run":"r-1","kind":"message.system","#,
-        r#""sequence":"3","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+        r#""sequence":"3","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
         r#""payload":{"role":"system","content":[{"type":"text","text":"You are Karl."}]}}"#
     );
     let narrowed = Election {
@@ -184,7 +208,7 @@ fn the_seated_prefix_distills_whole_under_every_election() {
 fn a_restored_message_distills_whole_under_every_election() {
     const RESTORED: &str = concat!(
         r#"{"session":"alpha-2","run":"r-1","kind":"message.restored","#,
-        r#""sequence":"4","subsystem":"harness","wall_ms":1,"monotonic_ns":"3","#,
+        r#""sequence":"4","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"3","#,
         r#""payload":{"role":"user","content":[{"type":"text","text":"inherited"}]}}"#
     );
     let narrowed = Election {
@@ -219,7 +243,7 @@ fn a_turnless_event_stays_turnless() {
 /// of sorted order and a large negative integer, so a re-rendering shows.
 const WRITE: &str = concat!(
     r#"{"session":"alpha-1","run":"r-1","turn":"t-2","kind":"state.write","#,
-    r#""sequence":"11","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+    r#""sequence":"11","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
     r#""payload":{"key":"plan","value":{"z":1,"a":-9223372036854775808,"s":"\u0001"}}}"#
 );
 
@@ -445,7 +469,7 @@ fn line_of(kind: &str, turn: Option<&str>, payload: &str) -> String {
     format!(
         concat!(
             r#"{{"session":"s","run":"r",{}"kind":"{}","sequence":"4","#,
-            r#""subsystem":"harness","wall_ms":1,"monotonic_ns":"2","payload":{}}}"#
+            r#""subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","payload":{}}}"#
         ),
         turn, kind, payload
     )

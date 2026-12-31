@@ -40,7 +40,7 @@ Three things act today without a pair, each written or granted by the operator:
 - a loop asks for what its code names: an installed query by its name, a keyed entry it
   reads or writes, or the recent events of the record,
 - a trace rule copies facts into a table (`state-management-spec-16`),
-- the model's own tool call reaches the shell or the runner's two tools, which run
+- the model's own tool call reaches the shell or shell-con's two tools, which run
   Python and write a file, where the declaration elects them.
 
 The ontology is:

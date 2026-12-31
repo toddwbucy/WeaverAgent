@@ -18,22 +18,21 @@
 //!
 //! ```
 //! use weaver_coordinator::{
-//!     AdoptionFault, CoordinationListener, Harness, OrganBinaries, OrganParameters,
+//!     AdoptionFault, CoordinationListener, Coordinator, OrganBinaries, OrganParameters,
 //! };
 //! fn shape(listener: CoordinationListener, organs: OrganBinaries) {
-//!     let _served: Result<Harness, AdoptionFault> =
-//!         Harness::listen(listener, organs, OrganParameters::default());
+//!     let _served: Result<Coordinator, AdoptionFault> =
+//!         Coordinator::listen(listener, organs, OrganParameters::default());
 //! }
 //! ```
 //!
 //! ...and reusing the moved descriptor does not:
 //!
-//! ```compile_fail
-//! use std::os::fd::{AsRawFd, OwnedFd};
-//! use weaver_coordinator::{Harness, OrganBinaries};
-//! fn f(end: OwnedFd, organs: OrganBinaries) {
-//!     let _ = Harness::adopt(end, organs);
-//!     let _ = end.as_raw_fd();
+//! ```compile_fail,E0382
+//! use weaver_coordinator::{CoordinationListener, Coordinator, OrganBinaries, OrganParameters};
+//! fn f(listener: CoordinationListener, organs: OrganBinaries) {
+//!     let _ = Coordinator::listen(listener, organs, OrganParameters::default());
+//!     let _again = listener;
 //! }
 //! ```
 //!
@@ -41,35 +40,36 @@
 //! second path exists, so a struct literal fails to compile.
 //!
 //! ```compile_fail
-//! let _ = weaver_coordinator::Harness { coordination: todo!(), organs: todo!() };
+//! let _ = weaver_coordinator::Coordinator { coordination: todo!(), organs: todo!() };
 //! ```
 //!
 //! No path-taking surface (`harness-path-shapes-pinned-by-doctest`): the three
 //! named shapes each fail to compile where the channel takes owned
 //! descriptors. The general prohibition stays review's - these three reach the
 //! shapes they name and not the open set of every way a path becomes a call
-//! argument.
+//! argument. **Each names its error code**, so one that fails for another
+//! reason, a name that no longer stands among them, is a failure.
 //!
-//! ```compile_fail
-//! use weaver_coordinator::{Harness, OrganBinaries};
-//! let _ = Harness::adopt("/run/weaver/alpha/coordination.sock", OrganBinaries {
-//!     spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into(),
-//! });
+//! ```compile_fail,E0308
+//! use weaver_coordinator::{Coordinator, OrganBinaries, OrganParameters};
+//! fn f(organs: OrganBinaries) {
+//!     let path = "/run/weaver/alpha/coordination.sock";
+//!     let _ = Coordinator::listen(path, organs, OrganParameters::default());
+//! }
 //! ```
 //!
-//! ```compile_fail
-//! use weaver_coordinator::{Harness, OrganBinaries};
-//! let path = String::from("/run/weaver/alpha/coordination.sock");
-//! let _ = Harness::adopt(path, OrganBinaries {
-//!     spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into(),
-//! });
+//! ```compile_fail,E0308
+//! use weaver_coordinator::{Coordinator, OrganBinaries, OrganParameters};
+//! fn f(path: String, organs: OrganBinaries) {
+//!     let _ = Coordinator::listen(path, organs, OrganParameters::default());
+//! }
 //! ```
 //!
-//! ```compile_fail
-//! use std::path::PathBuf;
-//! use weaver_coordinator::{Harness, OrganBinaries};
-//! let _ = Harness::adopt(PathBuf::from("/run/weaver/alpha/coordination.sock"),
-//!     OrganBinaries { spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into() });
+//! ```compile_fail,E0308
+//! use weaver_coordinator::{Coordinator, OrganBinaries, OrganParameters};
+//! fn f(path: std::path::PathBuf, organs: OrganBinaries) {
+//!     let _ = Coordinator::listen(path, organs, OrganParameters::default());
+//! }
 //! ```
 //!
 //! The outcome enum is exhaustive (`harness-outcome-one-case`), so a second
@@ -101,8 +101,10 @@ mod assembly;
 mod authorship;
 mod channel;
 mod contexts;
+mod ending;
 mod engine;
 mod failure;
+mod files_list;
 mod filtered;
 mod flow;
 mod lifecycle;
@@ -131,7 +133,7 @@ pub use engine::{
     TurnError, TurnOutcome,
 };
 pub use failure::{AdoptionFault, ChannelFault, Outcome, UnlicensedMessage};
-pub use lifecycle::{Harness, OrganBinaries, OrganParameters};
+pub use lifecycle::{Coordinator, OrganBinaries, OrganParameters};
 pub use loop_arm::{LoopArm, LoopLaunch, StartRefused};
 pub use loop_relay::{HelloRefused, LOOP_VERSION, LoopRelay};
 pub use record::{Record, RecordFailure};

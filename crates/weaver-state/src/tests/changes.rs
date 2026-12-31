@@ -87,6 +87,58 @@ fn crash(mut custody: Custody<'_>) {
     std::mem::forget(keeping);
 }
 
+/// What the member answers the `behind` ask, one line.
+fn behind(custody: &mut Custody<'_>, ordinal: u64) -> serde_json::Value {
+    let answer = answer_frame(&Ask::Behind { ordinal }, custody).expect("answers");
+    assert_eq!(answer.find('\n'), Some(answer.len() - 1));
+    serde_json::from_str(&answer).expect("reads")
+}
+
+/// **The member says how far behind the drive is** (`weaver-state-Spec` section
+/// 3.1): no figure where it keeps no file, and nothing waiting once the drive has
+/// all.
+///
+/// Perturbations: answer another ask's number; leave the figure out where a file
+/// is kept.
+#[test]
+fn the_member_says_how_far_behind_the_drive_is() {
+    let scratch = scratch("behind-ask");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = one_rule_store();
+    let mut run = custody(&mut store, &room, Restored::Empty);
+    assert_eq!(
+        behind(&mut run, 1),
+        serde_json::json!({"answer": {"behind": {"ordinal": 1}}})
+    );
+    stand_changes(&mut run, SERVING);
+    drain(&mut run, &turn("r-1", 1, 1));
+    let soon = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    assert!(run.keeping.as_ref().expect("kept").drain(soon));
+    assert_eq!(
+        behind(&mut run, 7),
+        serde_json::json!({"answer": {"behind": {
+            "ordinal": 7, "changes": {"bytes": 0, "count": 0}
+        }}})
+    );
+    crash(run);
+}
+
+/// A figure crosses whole: each of its members from its own fact.
+/// Perturbation: say the age in seconds, or the bytes as the count.
+#[test]
+fn the_figure_is_the_writers() {
+    let said = waiting(&weaver_state::changes::Behind {
+        bytes: 900,
+        changes: 3,
+        oldest: Some(std::time::Duration::from_millis(1500)),
+        stopped: Some("why".into()),
+    });
+    assert_eq!(
+        serde_json::json!(said),
+        serde_json::json!({"bytes": 900, "count": 3, "oldest_ms": 1500, "stopped": "why"})
+    );
+}
+
 /// Every table's rows, by the store's own spelling, `SQLite`'s counters and
 /// pages left out.
 fn holdings(store: &dyn Store) -> Vec<String> {
@@ -231,7 +283,14 @@ fn tool_lines() -> Vec<String> {
 
 /// Takes a save point, acknowledges it and answers its digest.
 fn save(custody: &mut Custody<'_>, ordinal: u64) -> String {
-    answer_frame(&Ask::Snapshot { ordinal }, custody).expect("a snapshot");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal,
+            files: None,
+        },
+        custody,
+    )
+    .expect("a snapshot");
     acknowledge(custody, ordinal)
 }
 
@@ -259,6 +318,7 @@ fn lineage(held: &SavePoint) -> Restored {
     Restored::Lineage {
         digest: held.digest(),
         stamp: held.stamp.clone(),
+        files: held.files.clone(),
     }
 }
 
@@ -400,7 +460,14 @@ fn a_save_point_begins_a_new_file_and_an_unload_leaves_none() {
     let mut run = custody(&mut store, &room, Restored::Empty);
     stand_changes(&mut run, SERVING);
     drain(&mut run, &turn("r-1", 1, 1));
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut run).expect("a snapshot");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut run,
+    )
+    .expect("a snapshot");
     assert_eq!(files(&scratch), ["changes-1"], "not before it is proved");
     let wrong = Ask::Acknowledge {
         ordinal: 1,
@@ -413,7 +480,14 @@ fn a_save_point_begins_a_new_file_and_an_unload_leaves_none() {
         "an unfinished one costs nothing"
     );
 
-    answer_frame(&Ask::Snapshot { ordinal: 2 }, &mut run).expect("a snapshot");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 2,
+            files: None,
+        },
+        &mut run,
+    )
+    .expect("a snapshot");
     drain(&mut run, &turn("r-1", 2, 4));
     let digest = acknowledge(&mut run, 2);
     assert_eq!(files(&scratch), ["changes-2"]);
@@ -422,7 +496,7 @@ fn a_save_point_begins_a_new_file_and_an_unload_leaves_none() {
 
     let point = held(&scratch, &digest);
     let mut store = one_rule_store();
-    store.adopt(&point.image, &election()).expect("adopts");
+    store.adopt(point.image(), &election()).expect("adopts");
     let mut next = custody(&mut store, &room, lineage(&point));
     stand_changes(&mut next, SERVING);
     assert_eq!(
@@ -461,7 +535,7 @@ fn a_named_save_point_gives_the_turns_after_it_up() {
     };
 
     let mut store = one_rule_store();
-    store.adopt(&point.image, &election()).expect("adopts");
+    store.adopt(point.image(), &election()).expect("adopts");
     let before = holdings(&store);
     let mut second = custody(&mut store, &room, lineage(&point));
     stand_changes(&mut second, named);
@@ -473,7 +547,7 @@ fn a_named_save_point_gives_the_turns_after_it_up() {
     assert_eq!(files(&scratch), ["changes-2", "changes-3"]);
 
     let mut store = one_rule_store();
-    store.adopt(&point.image, &election()).expect("adopts");
+    store.adopt(point.image(), &election()).expect("adopts");
     let mut third = custody(&mut store, &room, lineage(&point));
     stand_changes(&mut third, SERVING);
     assert_eq!(
@@ -510,6 +584,7 @@ fn a_file_that_follows_another_lands_nothing_and_an_install_writes_none() {
             sequence: 1,
             turn: 1,
         },
+        files: None,
     };
     let mut stranger = custody(&mut store, &room, other);
     stand_changes(&mut stranger, SERVING);
@@ -558,7 +633,14 @@ fn a_file_that_cannot_be_landed_refuses_the_load() {
                 && answer.contains(why),
             "{answer}"
         );
-        answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut load).expect_err("no save point");
+        answer_frame(
+            &Ask::Snapshot {
+                ordinal: 1,
+                files: None,
+            },
+            &mut load,
+        )
+        .expect_err("no save point");
         assert!(load.keeping.is_none());
     };
     refused(&mut one_rule_store(), "damaged");
@@ -601,9 +683,11 @@ fn a_failed_landing_ends_the_file() {
     let mut goes_on = custody(&mut after, &room, Restored::Empty);
     goes_on.keeping = keeping;
     drain(&mut goes_on, &turn("r-1", 2, 4)[1..]);
+    let asked = behind(&mut goes_on, 1);
     let keeping = goes_on.keeping.take().expect("kept");
     let said = keeping.behind().stopped.expect("it stopped");
     assert!(said.contains("disk is full"), "{said}");
+    assert_eq!(asked["answer"]["behind"]["changes"]["stopped"], said);
     let soon = std::time::Instant::now() + std::time::Duration::from_secs(20);
     assert!(keeping.drain(soon), "what landed before is written");
     std::mem::forget(keeping);
@@ -652,7 +736,14 @@ fn a_save_point_that_reads_back_differently_is_not_finished() {
     let mut run = custody(&mut store, &room, Restored::Empty);
     stand_changes(&mut run, SERVING);
     drain(&mut run, &turn("r-1", 1, 1));
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut run).expect("a snapshot");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut run,
+    )
+    .expect("a snapshot");
     let pending = run.pending.as_ref().expect("a part");
     let (name, digest) = (pending.name.clone(), pending.digest.clone());
     let part = scratch.0.join(format!(".part-{name}"));
@@ -736,7 +827,14 @@ fn an_earlier_runs_lines_that_cannot_stand_refuse_the_load() {
                 && answer.contains(why),
             "{answer}"
         );
-        answer_frame(&Ask::Snapshot { ordinal: 1 }, load).expect_err("no save point");
+        answer_frame(
+            &Ask::Snapshot {
+                ordinal: 1,
+                files: None,
+            },
+            load,
+        )
+        .expect_err("no save point");
     };
 
     let mut store = tool_store();

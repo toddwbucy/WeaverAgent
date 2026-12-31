@@ -5,7 +5,7 @@
 /// ASCII letters, digits, `-` and `_`, so `.`, `..` and anything carrying `/`
 /// are refused. **A name ending in a reserved suffix is refused too**, per
 /// Spec section 4, since the agent's derived accounts and groups append
-/// `-state`, `-trace`, `-relay`, `-admin`, `-admincon`, `-gate` and `-runner` to
+/// `-state`, `-trace`, `-relay`, `-admin`, `-admincon`, `-gate` and `-shellcon` to
 /// `weaver-<name>`, and an agent named `x-relay` would collide with the relay
 /// account of an agent `x` laid before the trace streamed to Weaver Web.
 /// **The names `gatecon` and `admincon` are refused whole**, on the operator's
@@ -23,7 +23,7 @@ pub(crate) fn well_formed(agent: &str) -> bool {
         "-admin",
         "-admincon",
         "-gate",
-        "-runner",
+        "-shellcon",
     ];
     const BOX_ACCOUNTS: &[&str] = &["gatecon", "admincon"];
     const BESIDE: &[&str] = &["stack"];

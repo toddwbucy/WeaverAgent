@@ -123,8 +123,7 @@ pub(crate) fn wait_alone(end: BorrowedFd<'_>, events: PollFlags, until: Instant)
 
 impl Seat for Ports<'_> {
     fn first_turn(&self) -> bool {
-        self.assembled()
-            .is_none_or(|prompt| prompt.messages.is_empty())
+        Ports::first_turn(self)
     }
     fn seated(&self) -> bool {
         Ports::seated(self)

@@ -10,8 +10,8 @@ use weaver_types::{
 };
 
 use super::{
-    Run, SpuChannels, author_unstood_fault, classify_organ_death, exchange, fork_spu, open_session,
-    reap, release_channels,
+    Run, SpuChannels, author_unstood_fault, classify_organ_death, exchange, fork_spu, hung_up,
+    open_session, reap, release_channels, say_last_word,
 };
 
 /// One further model's SPU, standing.
@@ -32,6 +32,10 @@ pub(crate) struct ConsultArm {
 }
 
 impl ConsultArm {
+    pub(crate) fn pid(&self) -> nix::unistd::Pid {
+        self.channels.pid
+    }
+
     pub(crate) fn decode(&self) -> &crate::channel::DecodeChannel {
         &self.channels.decode
     }
@@ -43,11 +47,12 @@ impl ConsultArm {
 }
 
 /// Why a further model did not stand: the step, the refusal the decoder gives
-/// for the same failure, and the process's last word where it spoke one.
+/// for the same failure, and what is known of the process: how it ended, where
+/// its channel closed, and its last word where it spoke one.
 struct Unstood {
     step: &'static str,
     reason: LifecycleRefusal,
-    last_word: Option<String>,
+    process: serde_json::Value,
 }
 
 /// **A replay, and a run that plays on, take no further model**: nothing
@@ -88,12 +93,12 @@ pub(super) unsafe fn stand(
                 let Unstood {
                     step,
                     reason,
-                    last_word,
+                    process: mut account,
                 } = *unstood;
-                let death = format!("{step}: {}", word(&reason));
-                let account =
-                    serde_json::json!({ "organ": "consult", "name": name, "death": death });
-                author_unstood_fault(run, account, last_word);
+                account["organ"] = "consult".into();
+                account["name"] = name.as_str().into();
+                account["death"] = format!("{step}: {}", word(&reason)).into();
+                author_unstood_fault(run, &account);
                 return Err(LifecycleRefusal::ConsultRefused {
                     name: name.clone(),
                     reason: Box::new(reason),
@@ -122,14 +127,14 @@ unsafe fn stand_one(
     name: &str,
     consult: &ConsultInstruction,
 ) -> Result<ConsultArm, Box<Unstood>> {
-    let unstood = |step, reason, last_word| {
+    let unstood = |step, reason, process| {
         Box::new(Unstood {
             step,
             reason,
-            last_word,
+            process,
         })
     };
-    let unstarted = |reason| unstood("not started", reason, None);
+    let unstarted = |reason| unstood("not started", reason, serde_json::json!({}));
     let decoder = DecoderInstruction {
         model_binding: consult.model_binding.clone(),
         residual_readout_election: false,
@@ -148,7 +153,7 @@ unsafe fn stand_one(
     let ordinal = 1;
     let admitted = exchange(
         &channels.lifecycle,
-        Opener::Harness,
+        Opener::Coordinator,
         ordinal,
         weaver_types::RefusingOrgan::Spu,
         LifecycleDirective::Admit {
@@ -160,13 +165,15 @@ unsafe fn stand_one(
         },
     );
     if let Err(refusal) = admitted {
+        // Asked before the reading below reaps it.
+        let ended = how_it_ended(&channels);
         let reason = match refusal {
             LifecycleRefusal::NoResidency => {
                 classify_organ_death(channels.pid).unwrap_or(LifecycleRefusal::NoResidency)
             }
             other => other,
         };
-        return Err(unstood("not admitted", reason, end(channels)));
+        return Err(unstood("not admitted", reason, end(channels, ended)));
     }
     match open_session(&channels.decode, session.clone(), Vec::new(), false) {
         Ok((generation_limit, contexts)) => Ok(ConsultArm {
@@ -178,12 +185,29 @@ unsafe fn stand_one(
             sampling,
             lost: false,
         }),
-        Err(reason) => Err(unstood("its session did not open", reason, end(channels))),
+        Err(reason) => {
+            let ended = how_it_ended(&channels);
+            Err(unstood(
+                "its session did not open",
+                reason,
+                end(channels, ended),
+            ))
+        }
     }
 }
 
-/// Ends a process that did not stand, and answers its last word.
-fn end(channels: SpuChannels) -> Option<String> {
+/// How a process that did not stand ended by itself, where its channel closed.
+fn how_it_ended(channels: &SpuChannels) -> serde_json::Value {
+    use std::os::fd::AsFd;
+    let mut account = serde_json::json!({});
+    if hung_up(channels.lifecycle.as_fd()) {
+        crate::ending::tell(&mut account, channels.pid);
+    }
+    account
+}
+
+/// Ends a process that did not stand, and adds its last word to `account`.
+fn end(channels: SpuChannels, mut account: serde_json::Value) -> serde_json::Value {
     use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
     let SpuChannels {
         lifecycle,
@@ -202,7 +226,8 @@ fn end(channels: SpuChannels) -> Option<String> {
         let _ = nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL);
         reap(pid);
     }
-    last_word.take()
+    say_last_word(&mut account, last_word.take());
+    account
 }
 
 /// **Releases the further models in the reverse of their order**, each as the

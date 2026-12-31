@@ -14,7 +14,8 @@ and PROMPT-3, and their FLOW-8, COST-4 and COST-5 obligations. Read it with the
 [PRD][prd], [foundation][foundation] and [October 18 rulings][rulings]. It uses the
 foundation's TEMPLATE-CHECK port. TYPES-CLASSIFIER, HARNESS-CLASSIFY and the separate
 STE100 contract are retired with the classifier. The owning additions are in the types,
-harness and internal amendments. The system prompt's text is a separate owed document.
+coordinator loop and internal amendments. The system prompt's text is a separate owed
+document.
 
 The code baseline is 2eb5c5a2e47f89309631327ff121393d393be85c. On that baseline,
 `weaver-spu/src/bin/classify.rs` serves ModernBERT label scores through one
@@ -111,11 +112,12 @@ thesaurus's rulings and the loop's workflow document. [CLASS-2, OUT-1]
 
 **CUSTODY.** Admin reads the scheme once during inventory, verifies its digest and
 closed dictionary against the bound declaration, and carries the exact bytes in
-`EnterBinding::Serving.ste100_scheme`. The harness never opens agent.toml or this root
-file. Admin and the harness retain the same artifact identity. Rebinding the same dump
-cannot change its scheme, as ADMIN-REBIND requires. The configuration has no prompt
-field. Reason: repeating a path lookup after inventory would allow a different scheme
-to serve the checked declaration. [TAP-2, CLASS-2, PERSIST-3, PERSIST-7]
+`EnterBinding::Serving.ste100_scheme`. The coordinator loop never opens agent.toml or
+this root file. Admin and the coordinator loop retain the same artifact identity.
+Rebinding the same dump cannot change its scheme, as ADMIN-REBIND requires. The
+configuration has no prompt field. Reason: repeating a path lookup after inventory would
+allow a different scheme to serve the checked declaration. [TAP-2, CLASS-2, PERSIST-3,
+PERSIST-7]
 
 With the governing tables held in state (weaver-state STATE-GOVERNING), inventory reads
 the scheme and, where elected, the thesaurus from the selected save point's files under
@@ -175,17 +177,17 @@ CLASS-8]
 **CHANNEL.** Retired with the `weaver-spu-ste100` checker bin, whose transport it was
 (`state-management-spec-15` section 11). [CLASS-2, SEAM-2]
 
-**PORT.** Retired with the checker: the harness holds no STE100 port, and the lookup's
-asks and answers are the loop seam's (`state-management-spec-15` section 1, VB-LOOP).
-[CLASS-4, CLASS-8]
+**PORT.** Retired with the checker: the coordinator loop holds no STE100 port, and the
+lookup's asks and answers are the loop seam's (`state-management-spec-15` section 1,
+VB-LOOP). [CLASS-4, CLASS-8]
 
 **PORT-SERIALIZATION.** Retired with PORT: no classifier request is queued or submitted
 (`state-management-spec-15` section 5, VB-LOOKUP). [CLASS-4, CLASS-8]
 
-## 4. Harness templates and seed certification
+## 4. Coordinator loop templates and seed certification
 
-**TEMPLATES.** The compiled harness inventory is the only template source. The scheme
-contains grammar and lexical classes, never a second inventory. Each entry is
+**TEMPLATES.** The compiled coordinator loop inventory is the only template source. The
+scheme contains grammar and lexical classes, never a second inventory. Each entry is
 TemplateSpec {template_id:String, kind:String, parts:Vec<TemplatePart>}. TemplatePart is
 externally tagged literal:String or slot:{name:String, class:SlotClass}. The slot
 classes are technical_name and step_id. The former is one of the scheme's
@@ -196,22 +198,22 @@ HeldMaterial contribution. Reason: accepting a source sentence does not prove th
 concatenating it into a different sentence conforms. [CLASS-2, FLOW-8, SORT-4, PLAN-2]
 
 No checker certifies templates, since the classifier is retired
-(`state-management-spec-15` section 0). The harness sends no template to a checker and
-serves without a TemplateCertificate. The load tuple records the inventory's digest, and
-the inventory bytes are serialized in the load tuple so replay can recover them. This
-holds the operator's ruling of 2026-11-02 on #437 (Q7) for every agent. [CLASS-2,
-FLOW-3, FLOW-8]
+(`state-management-spec-15` section 0). The coordinator loop sends no template to a
+checker and serves without a TemplateCertificate. The load tuple records the inventory's
+digest, and the inventory bytes are serialized in the load tuple so replay can recover
+them. This holds the operator's ruling of 2026-11-02 on #437 (Q7) for every agent.
+[CLASS-2, FLOW-3, FLOW-8]
 
-Runtime TemplateExpansion is private and constructed only from a registered ID and
-typed TechnicalName or StepId values. Each expansion is checked structurally, by
-template ID, slot classes and the metadata of INSTRUCTION-METADATA, before it reaches
-the argument. Invalid substitutions or unknown IDs refuse the operation before
-authoring, with refusal evidence. The harness emits each expansion's own event before
-its text reaches the argument. An expansion that fails its structural check records
-state_template_rejected and fails that operation, never component halt. This check
-does not prove arbitrary substitution, safety, step authorization or model accuracy.
-Removing the typed-value constructor or the structural check must make its acceptance
-test fail. [FLOW-8, CLASS-2, CLASS-8]
+Runtime TemplateExpansion is private and constructed only from a registered ID and typed
+TechnicalName or StepId values. Each expansion is checked structurally, by template ID,
+slot classes and the metadata of INSTRUCTION-METADATA, before it reaches the argument.
+Invalid substitutions or unknown IDs refuse the operation before authoring, with refusal
+evidence. The coordinator loop emits each expansion's own event before its text reaches
+the argument. An expansion that fails its structural check records
+state_template_rejected and fails that operation, never component halt. This check does
+not prove arbitrary substitution, safety, step authorization or model accuracy. Removing
+the typed-value constructor or the structural check must make its acceptance test fail.
+[FLOW-8, CLASS-2, CLASS-8]
 
 **INSTRUCTION-METADATA.** loop.instruction has one trace-owned shape,
 LoopInstructionRecord {template_id:String,message:Message,
@@ -264,8 +266,8 @@ keeps its tool-terminal condition. Reason: an offer rests on the lookup match al
 This implements ruling B (#433) and the operator's ruling of 2026-11-02 on #437,
 comment 6586494090. [OUT-1, FLOW-8]
 
-The harness constructs a private LookupMatch from the current effective Text block and
-the exact loaded governing artifacts. Its public description is TYPES-LOOKUP's
+The coordinator loop constructs a private LookupMatch from the current effective Text
+block and the exact loaded governing artifacts. Its public description is TYPES-LOOKUP's
 ThesaurusMatch. The source is a recorded model Text block in the current external turn.
 previous_change identifies that block's current recorded Y version under
 OUTBOUND-CHANGE. sentence_span contains word_span. Both are nonempty half-open UTF-8
@@ -348,8 +350,8 @@ TYPES-EMISSION-CHANGE and TRACE-EMISSION-CHANGE. This defines O02-6 for lookup s
 and offers. The record holds the
 original model source, the previous change, the changed span, both texts, the lookup
 match and the method's evidence. The trace keeps all model emissions unchanged.
-The harness records the change before using the new Y at the gate or in an argument.
-This implements ruling A (#432) and #437, comment 6586494090, on 2026-11-02.
+The coordinator loop records the change before using the new Y at the gate or in an
+argument. This implements ruling A (#432) and #437, comment 6586494090, on 2026-11-02.
 [OUT-1, CLASS-10, FLOW-3, FLOW-8]
 
 Reconstruct one block's current Y from its original decoded Text and its recorded
@@ -407,11 +409,11 @@ structural and attributional. Semantic qualification remains the producer's duty
 that producer and normative artifact are explicit cutover prerequisites. [PERSIST-5,
 PROMPT-2]
 
-## 5. Input at the harness frame path
+## 5. Input at the coordinator loop frame path
 
-**INPUT.** Keep credential admission in the gate and request parsing in the harness.
-After parse_request and dialer judgment, before Ports is granted and before
-turn.started, the harness checks the request's shape. The wire grammar remains
+**INPUT.** Keep credential admission in the gate and request parsing in the coordinator
+loop. After parse_request and dialer judgment, before Ports is granted and before
+turn.started, the coordinator loop checks the request's shape. The wire grammar remains
 {text:String}, with any role member refused after cutover. That retires #76's live
 system seeding line as part of the foundation, not in an earlier standalone act. Origin
 is operator exactly when the gate-authenticated dialer UID equals the operator UID
@@ -475,7 +477,7 @@ This clause does not reinterpret those outcomes. [GATE-1, FLOW-3, CLASS-8]
 
 Author one refusal with TYPES-WORLD-REQUEST's LifecycleAsk::WorldRequest and the
 existing LifecycleRefusal::NoResidency. Its envelope uses the same run, no turn,
-internal/runtime and subsystem harness, with causal_parent equal to this request's
+internal/runtime and subsystem coordinator, with causal_parent equal to this request's
 input.offered sequence. Retain that original frame, gate exchange and author ticket
 through trace pressure. Only after Recorded may the worker send the existing
 unnamed close {"kind":"refused","reason":"no model is resident"} on that exchange.
@@ -494,9 +496,9 @@ second organ death is inferred from another request. [GATE-1, FLOW-3]
 consumed message.user is Role::User with one Text block at content index zero, consumed
 once. The resulting source key is the trace run/sequence/index, with input.offered
 linked by causal_parent. The partition must still select an actual copy. A mismatch is a
-harness contract failure, never permission to create a second feed. The classifier
-result this clause reused is retired with the classifier (`state-management-spec-15`
-section 0). [CLASS-4, FLOW-1, SEAM-2, GATE-1]
+coordinator loop contract failure, never permission to create a second feed. The
+classifier result this clause reused is retired with the classifier
+(`state-management-spec-15` section 0). [CLASS-4, FLOW-1, SEAM-2, GATE-1]
 
 Operator plan updates arrive through the separate root management verb specified by 07,
 not a fabricated gate role, and that Spec defines its own admin reply. A decode's tool
@@ -642,12 +644,13 @@ inside a code PR. [FLOW-7, CLASS-8, October 18 A1, R10]
 | weaver-coordinator-PRD sections 2 and 4, Spec sections 1, 2.1 and 6 | Add typed template construction, the input state table and the decision barrier. Legacy Ports::classify retains its separate semantics through the shared pump. |
 | weaver-trace-PRD section 3 and Spec section 3 | Keep refusal for refused operations. Legacy classify.request/classify.output remain label traffic. |
 | weaver-admin-PRD sections 2 and 4.1, Spec sections 4, 6 and 9 | Inventory the protected scheme, carry its exact bytes at enter and validate the seed certificate. Admin runs no conformance model. All load work consumes the existing remaining load budget. |
-| weaver-gate-world-contract sections 2 and 3 and gate Spec section 4 | At foundation cutover retire the role system seeding line. Harness refuses a request of bad shape before a turn, returning kind/refusal reason with no run or turn. Gate relays those lines unread and keeps its existing credential and size checks. |
+| weaver-gate-world-contract sections 2 and 3 and gate Spec section 4 | At foundation cutover retire the role system seeding line. The coordinator loop refuses a request of bad shape before a turn, returning kind/refusal reason with no run or turn. Gate relays those lines unread and keeps its existing credential and size checks. |
 | harness loop documents and Rust worker contract | After cutover all serving input uses AcceptedInput. Every loop instruction follows TEMPLATES and INSTRUCTION-METADATA, including LOOKUP-OFFER. Every generation follows DECISION-BARRIER. No loop synthesizes the boot system prompt or dispatches a pending call. |
 
-The SPU's rows this table carried, the [harness-SPU STE100 contract][ste100-contract]
-and TYPES-STE100-ADMISSION are retired with the `weaver-spu-ste100` checker bin
-(`state-management-spec-15` section 11). [CLASS-2, CLASS-8]
+The SPU's rows this table carried, the [coordinator-SPU STE100
+contract][ste100-contract] and TYPES-STE100-ADMISSION are retired with the
+`weaver-spu-ste100` checker bin (`state-management-spec-15` section 11). [CLASS-2,
+CLASS-8]
 
 | Delta | Earlier owner and required change |
 | --- | --- |

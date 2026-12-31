@@ -130,10 +130,10 @@ pub struct Inventory {
     /// declaration elects `sh` (#29): filled by the caller that reads the
     /// root's `shell-binary`, read by the start step to build `commands/`.
     pub shell: Option<crate::shell::Judged>,
-    /// **The runner as judged**, where `tool-set` elects `run_python` or
+    /// **shell-con as judged**, where `tool-set` elects `run_python` or
     /// `write_file` (Spec sections 4 and 9): filled beside `shell`, read by
-    /// the start step to lay the runner's layout and stand it.
-    pub runner: Option<crate::runner::Judged>,
+    /// the start step to lay shell-con's layout and stand it.
+    pub shell_con: Option<crate::shell_con::Judged>,
     /// The loop admin found standing in the agent's own folder, per
     /// `weaver-admin-Spec` section 4: filled by `validate`'s and `load`'s
     /// inventory under a serving binding, carried on the enter.
@@ -327,7 +327,7 @@ fn judge_config(
         (BindingKind::Serving, Some(gate_instruction)) => EnterBinding::Serving {
             gate_instruction,
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: config.resolved_turn_tool_seconds(),
         },
         (BindingKind::Diagnostic, None) => EnterBinding::Diagnostic,
@@ -571,7 +571,7 @@ fn judge_config(
         land_changes: false,
         member_account,
         shell: None,
-        runner: None,
+        shell_con: None,
         wires: None,
         loops: Vec::new(),
         schema_bytes: None,

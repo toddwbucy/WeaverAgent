@@ -544,7 +544,7 @@ fn a_further_model_that_dies_is_lost_once() {
         account
     };
     for (at, name, word) in [(0, "a", Some(json!({"said": "going"}))), (1, "b", None)] {
-        assert_eq!(seen[at].0, "harness");
+        assert_eq!(seen[at].0, "coordinator");
         assert!(seen[at].1, "inside the turn");
         assert_eq!(seen[at].2["case"], "organ_death_observed");
         assert_eq!(seen[at].2["account"], organ(name, word));

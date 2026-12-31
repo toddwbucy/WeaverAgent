@@ -259,6 +259,7 @@ fn recovery(case: Case, marker: Option<save_points::Marker>) {
         &AgentName(f.config.agent.clone()),
         Cause { uid: 73 },
         UnloadBounds {
+            files: std::time::Duration::ZERO,
             leave: Duration::from_secs(3),
             after_left: Duration::from_millis(100),
             term: Duration::from_millis(100),

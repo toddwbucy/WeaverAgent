@@ -64,7 +64,7 @@ fn heard(evidence: &mut Evidence, refusal: CaptureRefusal) {
         position: weaver_types::Position::Close,
         payload: CapturePayload::Refusal(refusal),
     };
-    let wire = envelope.encode(CaptureSender::Harness).unwrap();
+    let wire = envelope.encode(CaptureSender::Coordinator).unwrap();
     evidence.received.push(ReceivedCapture { envelope, wire });
 }
 

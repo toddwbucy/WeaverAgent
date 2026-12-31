@@ -2,7 +2,7 @@
 //! `weaver-coordinator-Spec` section 2.2, #111): the handle on `tools/` the
 //! worker opens once at the enter and hands the gate at descriptor 4, and the
 //! kill of `tools/` it makes when it reads the gate's death and at its unwind.
-//! Where the runner is granted, the handle on the runner's cgroup `runner/`
+//! Where shell-con is granted, the handle on shell-con's cgroup `shell-con/`
 //! follows at 5, and the gate's death kills it beside `tools/`.
 //!
 //! The primitives are this crate's own, by the plan of 2026-10-14 (each organ
@@ -35,12 +35,12 @@ const RUN_LEAF: &str = "/worker/run";
 /// The shell executions' leaf, beside `run/`.
 const TOOLS_LEAF: &str = "tools";
 
-/// The runner's cgroup, beside `worker/` beneath the agent's cgroup and
+/// shell-con's cgroup, beside `worker/` beneath the agent's cgroup and
 /// never beneath `worker/` (6.1, the layout).
-const RUNNER_LEAF: &str = "runner";
+const SHELL_CON_LEAF: &str = "shell-con";
 
-/// Why the worker could not open or judge `tools/`, or `runner/` where the
-/// runner is granted, at the enter: each refuses the gate's arm
+/// Why the worker could not open or judge `tools/`, or `shell-con/` where the
+/// shell-con is granted, at the enter: each refuses the gate's arm
 /// `BoundaryUnverified` (6.1; `weaver-coordinator-Spec` section 2.2). The
 /// caller names the cgroup; the refusal says what failed in it.
 #[derive(Debug)]
@@ -48,7 +48,7 @@ pub enum OpenRefused {
     /// `/proc/self/cgroup` did not read or carries no unified line.
     OwnCgroup,
     /// The worker's own cgroup is not a `worker/run` leaf, so no `tools/`
-    /// and no `runner/` stands where the layout puts it.
+    /// and no `shell-con/` stands where the layout puts it.
     NotInRun(String),
     /// The cgroup did not open.
     Open(nix::Error),
@@ -275,31 +275,31 @@ impl AsFd for ToolsCgroup {
     }
 }
 
-/// **The worker's handle on the runner's cgroup `runner/`** (6.1, the gate's
-/// handle), opened `O_DIRECTORY` once at the enter where the runner is
+/// **The worker's handle on shell-con's cgroup `shell-con/`** (6.1, the gate's
+/// handle), opened `O_DIRECTORY` once at the enter where shell-con is
 /// granted and never resolved by path again. It is judged as `tools/` is,
-/// but only `cgroup.kill` is opened for write: `runner/`'s `cgroup.procs` is
-/// the runner's account's, so a probe of it would refuse every load. It has
-/// no pinned fallback, since the runner's processes are another account's,
+/// but only `cgroup.kill` is opened for write: `shell-con/`'s `cgroup.procs` is
+/// shell-con's account's, so a probe of it would refuse every load. It has
+/// no pinned fallback, since shell-con's processes are another account's,
 /// which the agent's account cannot signal.
 #[derive(Debug)]
-pub struct RunnerCgroup(ToolsCgroup);
+pub struct ShellConCgroup(ToolsCgroup);
 
-impl RunnerCgroup {
+impl ShellConCgroup {
     /// **Opened from the cgroup the worker starts in**: `/proc/self/cgroup`'s
-    /// unified line names `<agent>/worker/run`, and `runner/` is beneath
+    /// unified line names `<agent>/worker/run`, and `shell-con/` is beneath
     /// `<agent>`, beside `worker/`.
     pub fn open_from_own() -> Result<Self, OpenRefused> {
         let own = own_cgroup().ok_or(OpenRefused::OwnCgroup)?;
         Self::open_beside_worker(&own)
     }
 
-    /// `runner/` beside the `worker/` whose `run/` leaf `own` names.
+    /// `shell-con/` beside the `worker/` whose `run/` leaf `own` names.
     pub fn open_beside_worker(own: &str) -> Result<Self, OpenRefused> {
         let agent = own
             .strip_suffix(RUN_LEAF)
             .ok_or_else(|| OpenRefused::NotInRun(own.to_string()))?;
-        ToolsCgroup::open_judged(format!("{agent}/{RUNNER_LEAF}"), &["cgroup.kill"]).map(Self)
+        ToolsCgroup::open_judged(format!("{agent}/{SHELL_CON_LEAF}"), &["cgroup.kill"]).map(Self)
     }
 
     /// The path beneath the mount, `/` first.
@@ -308,8 +308,8 @@ impl RunnerCgroup {
         self.0.relative()
     }
 
-    /// **The kill**: `1` written to `runner/cgroup.kill`, which ends the
-    /// runner and every request it holds.
+    /// **The kill**: `1` written to `shell-con/cgroup.kill`, which ends the
+    /// shell-con and every request it holds.
     pub fn kill(&self) -> nix::Result<()> {
         self.0.kill()
     }
@@ -327,7 +327,7 @@ impl RunnerCgroup {
     }
 }
 
-impl AsFd for RunnerCgroup {
+impl AsFd for ShellConCgroup {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.0.as_fd()
     }
@@ -392,46 +392,51 @@ pub fn contain(tools: &ToolsCgroup, context: Context, bound: Duration) -> Contai
 }
 
 /// **What the worker's containment came to**: the context it ran in,
-/// `tools/`'s outcome, and `runner/`'s where the gate's death reached a
-/// granted runner, `None` otherwise (`weaver-coordinator-Spec` section 2.2).
+/// `tools/`'s outcome, and `shell-con/`'s where the gate's death reached a
+/// granted shell-con, `None` otherwise (`weaver-coordinator-Spec` section 2.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Contained {
     pub context: Context,
     pub tools: Containment,
-    pub runner: Option<Containment>,
+    pub shell_con: Option<Containment>,
 }
 
 /// **The worker's containment at the gate's death** (6.1, the worker's kill
-/// and wait reach the runner): `runner/`'s kill is written first, where one
+/// and wait reach shell-con): `shell-con/`'s kill is written first, where one
 /// is granted, then `tools/` is contained by [`contain`], and while serving
-/// `runner/` is waited on to a full bound from its own kill, so neither
+/// `shell-con/` is waited on to a full bound from its own kill, so neither
 /// wait spends the other's bound. Inside a leave neither is waited on.
-/// `runner/` has no fallback: its kill delivered is its write succeeding.
+/// `shell-con/` has no fallback: its kill delivered is its write succeeding.
 pub fn contain_at_death(
     tools: &ToolsCgroup,
-    runner: Option<&RunnerCgroup>,
+    shell_con: Option<&ShellConCgroup>,
     context: Context,
     bound: Duration,
 ) -> Contained {
-    let runner_kill = runner.map(|runner| (runner, runner.kill().is_ok(), Instant::now() + bound));
+    let shell_con_kill =
+        shell_con.map(|shell_con| (shell_con, shell_con.kill().is_ok(), Instant::now() + bound));
     let tools_outcome = contain(tools, context, bound);
-    let runner_outcome = runner_kill.map(|(runner, written, deadline)| {
-        let emptied = context == Context::Serving && written && runner.0.wait_until(deadline);
+    let shell_con_outcome = shell_con_kill.map(|(shell_con, written, deadline)| {
+        let emptied = context == Context::Serving && written && shell_con.0.wait_until(deadline);
         step(context, written, false, emptied)
     });
     Contained {
         context,
         tools: tools_outcome,
-        runner: runner_outcome,
+        shell_con: shell_con_outcome,
     }
 }
 
-/// **`runner/`'s containment alone**, by the same rows: the write, and while
+/// **`shell-con/`'s containment alone**, by the same rows: the write, and while
 /// serving the wait of `bound` from it. For a death that takes an earlier
-/// kill which did not reach `runner/`.
-pub fn contain_runner(runner: &RunnerCgroup, context: Context, bound: Duration) -> Containment {
-    let written = runner.kill().is_ok();
-    let emptied = context == Context::Serving && written && runner.0.wait_empty(bound);
+/// kill which did not reach `shell-con/`.
+pub fn contain_shell_con(
+    shell_con: &ShellConCgroup,
+    context: Context,
+    bound: Duration,
+) -> Containment {
+    let written = shell_con.kill().is_ok();
+    let emptied = context == Context::Serving && written && shell_con.0.wait_empty(bound);
     step(context, written, false, emptied)
 }
 
@@ -478,6 +483,16 @@ fn pidfd_send_kill(pidfd: &OwnedFd) -> bool {
 /// The unified hierarchy's path `/proc/<pid>/cgroup` names, `/` first.
 fn process_cgroup(pid: i32) -> Option<String> {
     unified_line(&std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?)
+}
+
+/// **The agent's own cgroup's folder**, above the `worker/run/` this worker sits
+/// in, `None` where it sits in no agent's.
+pub(crate) fn own_agent_folder() -> Option<std::path::PathBuf> {
+    let own = own_cgroup()?;
+    let agent = own
+        .strip_suffix(RUN_LEAF)
+        .filter(|agent| !agent.is_empty())?;
+    Some(format!("{CGROUP_ROOT}{agent}").into())
 }
 
 /// The worker's own cgroup, `/proc/self/cgroup`'s unified line.

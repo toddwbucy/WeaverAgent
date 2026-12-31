@@ -128,6 +128,7 @@ P=(
  "the survey runs with no planes@@$F@@ --planes \"\$(rec_get \"\$STATE/planes\" layout)\")@@)@@the survey's run"
  "frame_refused takes the last branch@@$F@@            frame_refused) refuse@@            frame_refused_not) refuse@@frame_refused says Weaver Web did not take the call as a pairing"
  "format_refused takes the last branch@@$F@@            format_refused) refuse@@            format_refused_not) refuse@@format_refused says no survey version it reads was found"
+ "a taken name offers the retire again@@$F@@\"Another name for the agent or for this machine is enough. @@\"Retire that agent on Weaver Web's register page. @@box_and_name_live's next step"
  "frame_refused is read as other@@walk/read-lines.py@@\"request_refused\", \"frame_refused\",@@\"request_refused\",@@frame_refused says Weaver Web did not take the call as a pairing"
  "format_refused is read as other@@walk/read-lines.py@@\"report_refused\", \"format_refused\"},@@\"report_refused\"},@@format_refused says no survey version it reads was found"
  "the last branch is gone@@$F@@            *) refuse \"Weaver Web refused the pairing.\"@@            nothing_known) refuse \"Weaver Web refused the pairing.\"@@a word the walk does not know, code_misses among them, takes the last branch"
@@ -660,15 +661,15 @@ finish@@the steps' order"
     say \"State here@@    return 0
     say \"State here@@W4: a kept state disk is told once that it has no project quotas"
  "a state disk with project quotas is told it has none@@$F@@    [ \"\$(rec_get \"\$STATE/disk-state\" quota)\" != project ] || return 0
-    say \"State here@@    say \"State here@@and the walk says nothing of the runner's tools where the state disk has project quotas"
+    say \"State here@@    say \"State here@@and the walk says nothing of shell-con's tools where the state disk has project quotas"
  "the disks set up now are not told of project quotas@@$F@@    state_quota_note
     if mi=@@    if mi=@@W4: state in a folder on the system's own disk is told once"
  "the disks set up before are not told of project quotas@@$F@@        state_quota_note
     else
         say \"Setup was started@@    else
         say \"Setup was started@@and says again, after that line, that state has no project quotas"
- "the walk does not go on after the line on project quotas@@$F@@    say \"So this machine's agents cannot use the runner's tools. Setup goes on.\"
-}@@    say \"So this machine's agents cannot use the runner's tools. Setup goes on.\"; exit 1
+ "the walk does not go on after the line on project quotas@@$F@@    say \"So this machine's agents cannot use shell-con's tools. Setup goes on.\"
+}@@    say \"So this machine's agents cannot use shell-con's tools. Setup goes on.\"; exit 1
 }@@W4: a kept state disk with an agent's folder is kept, not formatted"
  "validate's bound does not end a program that ignores SIGTERM@@$F@@exec timeout -k 5 60 \"\$R\${worker%/*}/weaver-admin\"@@exec timeout 60 \"\$R\${worker%/*}/weaver-admin\"@@The agent: a validate past its bound"
  "create-agent.sh's files are not compared before it runs@@$F@@        # Before anything is written for the agent, the files this run is about to run.

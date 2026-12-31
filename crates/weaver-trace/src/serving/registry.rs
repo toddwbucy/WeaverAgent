@@ -76,7 +76,10 @@ vocabulary!(Kind {
     // The legacy record's fortieth and forty-first kinds, carried by name as
     // `admin.act` is.
     ReplayFed => "replay.fed", ReplayChanged => "replay.changed",
-    // The legacy record's forty-second and forty-third kinds, carried by name
+    // The legacy record's forty-second kind, the files a call changed, which
+    // stands inside the call's pair.
+    ToolFiles => "tool.files",
+    // The legacy record's forty-third and forty-fourth kinds, carried by name
     // as `admin.act` is.
     ConsultRequest => "consult.request", ConsultOutput => "consult.output",
 });
@@ -149,6 +152,7 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::ReplyEnded
         | K::ReplayFed
         | K::ReplayChanged
+        | K::ToolFiles
         | K::ConsultRequest
         | K::ConsultOutput => S::None,
     }
@@ -174,6 +178,7 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::MessageAssistant
         | K::MessageToolResult
         | K::ToolCallStarted
+        | K::ToolFiles
         | K::ModelRequest
         | K::ModelOutput
         | K::ModelMeasurement

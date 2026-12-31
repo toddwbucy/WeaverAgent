@@ -253,6 +253,51 @@ pub fn filtered_ask(run: &str, ordinal: u64, acknowledged: u64) -> String {
     )
 }
 
+/// The `behind` ask's line, per `weaver-coordinator-state-contract` section 2:
+/// `ordinal` is this seam's number of the ask, from 1, which the answer echoes.
+pub fn behind_ask(ordinal: u64) -> String {
+    format!("{{\"ask\":\"behind\",\"ordinal\":{ordinal}}}\n")
+}
+
+/// **Parse the `behind` answer's line**: `{"answer":{"behind":{"ordinal":K}}}`,
+/// with `changes` where the member keeps a changes file. Anything else is no
+/// answer of that ask.
+pub fn parse_behind_answer(line: &str) -> Option<(u64, Option<weaver_types::ChangesWaiting>)> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Frame {
+        answer: Answer,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Answer {
+        behind: Body,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        ordinal: u64,
+        #[serde(default)]
+        changes: Option<weaver_types::ChangesWaiting>,
+    }
+    let body = serde_json::from_str::<Frame>(line).ok()?.answer.behind;
+    Some((body.ordinal, body.changes))
+}
+
+/// **What a line that carries an ask's number answers**, in words for the
+/// journal: such a line is never another ask's answer, so one that comes late
+/// is dropped and said. `None` where the line carries no such number.
+fn numbered_answer(line: &str) -> Option<String> {
+    if let Some(carried) = protocol_ordinal(line) {
+        Some(format!("a snapshot-protocol answer carrying ask {carried}"))
+    } else if let Some(answer) = FilteredAnswer::parse(line) {
+        Some(format!("a filtered answer carrying ask {}", answer.ordinal))
+    } else {
+        parse_behind_answer(line)
+            .map(|(carried, _)| format!("a behind answer carrying ask {carried}"))
+    }
+}
+
 /// **The `filtered` answer**, per the contract's twelfth ask of 2026-12-17
 /// (`state-management-spec-16` TF-RECORD): what the operator's rules landed
 /// and refused, as the state member holds it. The outcomes and the gap are the
@@ -401,6 +446,9 @@ pub struct SavePointStamp {
     pub run: String,
     pub sequence: u64,
     pub turn: u64,
+    /// The sha256 of the list of the agent's files that the save point names
+    /// (`weaver-shell-con-Spec` section 11), none where it names none.
+    pub files: Option<String>,
 }
 
 /// The `snapshot` answer: the name the member wrote the save point under in
@@ -520,6 +568,8 @@ pub struct StateSeam {
     /// What the last `restored` answer said of the queries held as rows, or
     /// none where the laid schema declares no `queries`.
     pub(crate) row_queries: Option<RowQueries>,
+    /// How many `behind` asks this seam has sent.
+    behind_asked: u64,
     /// What the load landed from the member's changes file, from the
     /// `restored` answer; none where nothing did.
     pub(crate) landed: Option<weaver_trace::LandedChanges>,
@@ -544,6 +594,7 @@ impl StateSeam {
             restored_answer_bound_ms: RESTORED_ANSWER_BOUND_MS,
             filtered_answer_bound_ms: ANSWER_BOUND_MS,
             row_queries: None,
+            behind_asked: 0,
             landed: None,
         }
     }
@@ -556,6 +607,12 @@ impl StateSeam {
             return None;
         }
         Some(seam)
+    }
+
+    /// Whether the member's end is closed, which a late answer's is not.
+    pub(crate) fn hung_up(&self) -> bool {
+        use std::os::fd::AsFd;
+        crate::lifecycle::hung_up(self.channel.as_fd())
     }
 
     /// Whether the seam has retired on a failure, the member found dead.
@@ -770,33 +827,61 @@ impl StateSeam {
         ordinal: u64,
         acknowledged: u64,
     ) -> Option<FilteredAnswer> {
+        self.numbered_ask(
+            &filtered_ask(run, ordinal, acknowledged),
+            ordinal,
+            self.filtered_answer_bound_ms,
+            |line| FilteredAnswer::parse(line).map(|answer| (answer.ordinal, answer)),
+        )
+    }
+
+    /// **The `behind` ask**: how far behind the drive is in writing state's
+    /// changes. `None` is the ask missed or a member that keeps no changes
+    /// file, and neither is told as a figure. A miss retires nothing, as a
+    /// missed `filtered` ask does.
+    pub(crate) fn ask_behind(&mut self) -> Option<weaver_types::ChangesWaiting> {
+        self.behind_asked += 1;
+        let ordinal = self.behind_asked;
+        self.numbered_ask(
+            &behind_ask(ordinal),
+            ordinal,
+            ANSWER_BOUND_MS,
+            parse_behind_answer,
+        )?
+    }
+
+    /// One numbered ask and its answer, whose miss retires nothing.
+    fn numbered_ask<T>(
+        &mut self,
+        frame: &str,
+        ordinal: u64,
+        bound_ms: u64,
+        parse: fn(&str) -> Option<(u64, T)>,
+    ) -> Option<T> {
         if self.dead {
             return None;
         }
-        if !self.send(filtered_ask(run, ordinal, acknowledged).as_bytes()) {
+        if !self.send(frame.as_bytes()) {
             self.dead = true;
             return None;
         }
-        let deadline = std::time::Instant::now()
-            + std::time::Duration::from_millis(self.filtered_answer_bound_ms);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(bound_ms);
         loop {
             let Some(line) = self.await_line_until(deadline) else {
                 self.unsettled = true;
                 return None;
             };
-            let late = match FilteredAnswer::parse(&line) {
-                Some(answer) if answer.ordinal == ordinal => return Some(answer),
-                Some(late) => format!("a filtered answer to ask {}", late.ordinal),
-                None => match protocol_ordinal(&line) {
-                    Some(carried) => format!("a snapshot-protocol answer to ask {carried}"),
-                    None => {
-                        self.dead = true;
-                        return None;
-                    }
-                },
+            if let Some((carried, answer)) = parse(&line)
+                && carried == ordinal
+            {
+                return Some(answer);
+            }
+            let Some(late) = numbered_answer(&line) else {
+                self.dead = true;
+                return None;
             };
             eprintln!(
-                "weaver-coordinator: the state seam dropped {late} while waiting for filtered ask {ordinal}, a late answer to a missed ask"
+                "weaver-coordinator: the state seam dropped {late} while waiting for ask {ordinal}, a late answer to a missed ask"
             );
         }
     }
@@ -875,9 +960,15 @@ impl StateSeam {
     /// other. **The answer leg waits `SNAPSHOT_ANSWER_BOUND_MS`**, the
     /// image being written before it, and the finished leg what is left of
     /// it, never less than the small asks' bound: the two together wait no
-    /// longer than one, which is what admin's bound on a leave counts. A write that does not send is the dead peer as every
-    /// send failure is.
-    pub(crate) fn ask_snapshot(&mut self) -> Result<SavePointTaken, weaver_types::SavePointLeg> {
+    /// longer than one, which is what admin's bound on a leave counts. A write
+    /// that does not send is the dead peer as every send failure is. **The ask names the list of the agent's files**,
+    /// `files`, and an answer that names another misses the answer leg with
+    /// nothing acknowledged, so no save point is published that ties the
+    /// state to files of another moment.
+    pub(crate) fn ask_snapshot(
+        &mut self,
+        files: Option<&str>,
+    ) -> Result<SavePointTaken, weaver_types::SavePointLeg> {
         use weaver_types::SavePointLeg;
         if self.dead {
             return Err(SavePointLeg::MemberDead);
@@ -886,7 +977,7 @@ impl StateSeam {
         self.snapshot_ordinal += 1;
         let ask = format!(
             "{}\n",
-            serde_json::json!({"ask": {"snapshot": {"ask": ordinal}}})
+            serde_json::json!({"ask": {"snapshot": {"ask": ordinal, "files": files}}})
         );
         if !self.send(ask.as_bytes()) {
             self.dead = true;
@@ -903,6 +994,14 @@ impl StateSeam {
             self.unsettled = true;
             return Err(SavePointLeg::Answer);
         };
+        if answered.stamp.files.as_deref() != files {
+            eprintln!(
+                "weaver-coordinator: the state member's snapshot names the files {:?} where the ask named {files:?}",
+                answered.stamp.files
+            );
+            self.unsettled = true;
+            return Err(SavePointLeg::Answer);
+        }
         let acknowledge = format!(
             "{}\n",
             serde_json::json!({"acknowledge": {"snapshot": {"ask": ordinal, "digest": answered.stamp.digest}}})
@@ -1070,11 +1169,7 @@ impl StateSeam {
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(bound_ms);
         loop {
             let line = self.await_line_managed(deadline, bound_bytes, wait)?;
-            let late = if let Some(carried) = protocol_ordinal(&line) {
-                format!("a snapshot-protocol answer carrying ask {carried}")
-            } else if let Some(late) = FilteredAnswer::parse(&line) {
-                format!("a filtered answer carrying ask {}", late.ordinal)
-            } else {
+            let Some(late) = numbered_answer(&line) else {
                 return parse(&line);
             };
             eprintln!(
@@ -1106,14 +1201,13 @@ impl StateSeam {
             {
                 return Some(answer);
             }
-            if let Some(late) = FilteredAnswer::parse(&line) {
+            let Some(carried) = protocol_ordinal(&line) else {
+                let late = numbered_answer(&line)?;
                 eprintln!(
-                    "weaver-coordinator: the state seam dropped a filtered answer carrying ask {} while waiting for a snapshot's answer, a late answer to a missed one",
-                    late.ordinal
+                    "weaver-coordinator: the state seam dropped {late} while waiting for a snapshot's answer, a late answer to a missed one"
                 );
                 continue;
-            }
-            let carried = protocol_ordinal(&line)?;
+            };
             if carried == ordinal {
                 // The right number on the other kind: the member answered
                 // out of order for this very exchange, which is the leg
@@ -1251,8 +1345,8 @@ fn parse_identity_answer(line: &str) -> Option<Vec<Recalled>> {
     parse_recalled_events(events)
 }
 
-/// The five stamp members off a `snapshot` answer, whole or
-/// nothing: `save-point`, `run`, `sequence`, `turn`, `digest`.
+/// The six stamp members off a `snapshot` answer, whole or
+/// nothing: `save-point`, `run`, `sequence`, `turn`, `digest`, `files`.
 fn parse_stamped(body: &serde_json::Value) -> Option<SavePointTaken> {
     Some(SavePointTaken {
         name: body.get("save-point")?.as_str()?.to_string(),
@@ -1261,12 +1355,25 @@ fn parse_stamped(body: &serde_json::Value) -> Option<SavePointTaken> {
             run: body.get("run")?.as_str()?.to_string(),
             sequence: body.get("sequence")?.as_u64()?,
             turn: body.get("turn")?.as_u64()?,
+            files: named_files(body)?,
         },
     })
 }
 
+/// The `files` member of a save point's stamp as the member spells it:
+/// required, 64 lowercase hex or `null`. Anything else is no stamp.
+fn named_files(body: &serde_json::Value) -> Option<Option<String>> {
+    match body.get("files")? {
+        serde_json::Value::Null => Some(None),
+        serde_json::Value::String(files) if weaver_types::is_sha256_hex(files) => {
+            Some(Some(files.clone()))
+        }
+        _ => None,
+    }
+}
+
 /// Parse the snapshot answer, per the contract:
-/// `{"answer":{"snapshot":{"ask":N,"save-point":..,"run":..,"sequence":..,"turn":..,"digest":..}}}`,
+/// `{"answer":{"snapshot":{"ask":N,"save-point":..,"run":..,"sequence":..,"turn":..,"digest":..,"files":..}}}`,
 /// answering the ordinal it carries beside the stamp.
 fn parse_snapshot_answer(line: &str) -> Option<(u64, SavePointTaken)> {
     let value: serde_json::Value = serde_json::from_str(line).ok()?;
@@ -1296,7 +1403,7 @@ fn parse_finished_answer(line: &str) -> Option<(u64, String)> {
 }
 
 /// Parse the restored answer: `{"answer":{"restored":{"lineage":{...}}}}`
-/// with `digest`, `run`, `sequence` and `turn`, `{"answer":{"restored":{}}}`
+/// with `digest`, `run`, `sequence`, `turn` and `files`, `{"answer":{"restored":{}}}`
 /// where the member stood empty, or `{"answer":{"restored":{"refused":..}}}`.
 /// A body that is none of the three is malformed and answers nothing.
 /// **`queries` stands beside either of the first two** where the laid schema
@@ -1366,6 +1473,7 @@ fn restored_body(body: &serde_json::Map<String, serde_json::Value>) -> Option<Re
             run: lineage.get("run")?.as_str()?.to_string(),
             sequence: lineage.get("sequence")?.as_u64()?,
             turn: lineage.get("turn")?.as_u64()?,
+            files: named_files(lineage)?,
         }));
     }
     if body.is_empty() {

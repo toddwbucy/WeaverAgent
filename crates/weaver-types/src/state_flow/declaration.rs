@@ -12,13 +12,13 @@ use super::{
 /// The existing gate ceiling, shared by declaration and wire validation.
 pub const SHELL_MAX_CLOCK_MS: u64 = 60_000;
 
-/// **A runner tool's ceiling where no declaration is read**: the top of the
-/// `[runner]` table's `clock-max-seconds` range, in milliseconds
-/// (`weaver-types-Spec` section 2), derived from [`crate::RUNNER_BOUNDS`] so
+/// **A shell-con tool's ceiling where no declaration is read**: the top of the
+/// `[shell-con]` table's `clock-max-seconds` range, in milliseconds
+/// (`weaver-types-Spec` section 2), derived from [`crate::SHELL_CON_BOUNDS`] so
 /// the two cannot drift. The declaration's own bound, `clock-max-seconds`
 /// times 1000, is judged at the parse, which reads the table; structural
 /// validation reads none and holds the range's top.
-pub const RUNNER_MAX_CLOCK_MS: u64 = crate::runner_bound("clock-max-seconds").2 * 1000;
+pub const SHELL_CON_MAX_CLOCK_MS: u64 = crate::shell_con_bound("clock-max-seconds").2 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -321,8 +321,8 @@ impl ToolPolicies {
     /// **Closed on the three registered names** (`weaver-types-Spec` section 2):
     /// each elected name is `sh`, `run_python` or `write_file`, none twice, and
     /// each policy stands exactly where its tool is elected. The shell's clock
-    /// runs to [`SHELL_MAX_CLOCK_MS`], and a runner tool's to
-    /// [`RUNNER_MAX_CLOCK_MS`] here, the parse holding it to the declaration's
+    /// runs to [`SHELL_MAX_CLOCK_MS`], and a shell-con tool's to
+    /// [`SHELL_CON_MAX_CLOCK_MS`] here, the parse holding it to the declaration's
     /// `clock-max-seconds`.
     pub fn validate(&self, elected: &[String]) -> Result<(), ValidationError> {
         let mut seen = BTreeSet::new();
@@ -349,12 +349,12 @@ impl ToolPolicies {
             (
                 crate::RUN_PYTHON_TOOL,
                 self.run_python.as_ref(),
-                RUNNER_MAX_CLOCK_MS,
+                SHELL_CON_MAX_CLOCK_MS,
             ),
             (
                 crate::WRITE_FILE_TOOL,
                 self.write_file.as_ref(),
-                RUNNER_MAX_CLOCK_MS,
+                SHELL_CON_MAX_CLOCK_MS,
             ),
         ]
     }
@@ -475,14 +475,14 @@ mod tests {
         assert!(policies.validate(&["sh".into()]).is_err());
     }
 
-    /// **The runner's two tools stand beside the shell** (option 1 of
-    /// 2026-12-20): each policy exactly where its tool is elected, a runner
+    /// **shell-con's two tools stand beside the shell** (option 1 of
+    /// 2026-12-20): each policy exactly where its tool is elected, a shell-con
     /// clock to the range's top here, a name twice or unregistered refused.
     ///
-    /// Perturbation: hold a runner tool's clock to the shell's ceiling and the
+    /// Perturbation: hold a shell-con tool's clock to the shell's ceiling and the
     /// 240000 ms case refuses.
     #[test]
-    fn runner_tool_policies_follow_their_election() {
+    fn shell_con_tool_policies_follow_their_election() {
         let policy = |clock_ms| {
             Some(ToolPolicy {
                 clock_ms,
@@ -492,7 +492,7 @@ mod tests {
         let mut policies = ToolPolicies {
             sh: None,
             run_python: policy(240_000),
-            write_file: policy(RUNNER_MAX_CLOCK_MS),
+            write_file: policy(SHELL_CON_MAX_CLOCK_MS),
         };
         let both = ["run_python".to_string(), "write_file".to_string()];
         assert!(policies.validate(&both).is_ok());
@@ -506,7 +506,7 @@ mod tests {
                 .is_err()
         );
         assert!(policies.validate(&["python".into()]).is_err());
-        policies.write_file = policy(RUNNER_MAX_CLOCK_MS + 1);
+        policies.write_file = policy(SHELL_CON_MAX_CLOCK_MS + 1);
         assert!(policies.validate(&both).is_err());
     }
 

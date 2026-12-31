@@ -117,7 +117,7 @@ impl Setup<'_> {
                 control.interrupted = true;
                 if control.turn.is_some() {
                     control.failure_deadline.get_or_insert(
-                        shared_deadline(Instant::now()).ok_or(ChannelFault::Closed)?,
+                        shared_deadline(Instant::now(), false).ok_or(ChannelFault::Closed)?,
                     );
                 }
             }
@@ -165,6 +165,7 @@ impl Setup<'_> {
                     plan: None,
                     constituents: Vec::new(),
                     replay: self.standing.clone().map(Box::new),
+                    changes: None,
                 }
             }),
             LifecycleDirective::Stop { cause }
@@ -202,7 +203,7 @@ impl Setup<'_> {
                 let forced_now = forced || rollback;
                 control.interrupted = true;
                 let deadline = if control.turn.is_none() {
-                    Some(shared_deadline(Instant::now()).ok_or(ChannelFault::Closed)?)
+                    Some(shared_deadline(Instant::now(), false).ok_or(ChannelFault::Closed)?)
                 } else {
                     None
                 };
@@ -384,7 +385,8 @@ impl Setup<'_> {
         // Leave forced, preserving the original request and cause.
         leave.forced |= run.spu.is_none();
         if leave.deadline.is_none() {
-            leave.deadline = Some(shared_deadline(Instant::now()).ok_or(ChannelFault::Closed)?);
+            leave.deadline =
+                Some(shared_deadline(Instant::now(), false).ok_or(ChannelFault::Closed)?);
         }
         self.replay.as_mut().unwrap().drain_deadline = None;
         self.cleanup(run)?;
@@ -589,7 +591,7 @@ impl ReplayPorts<'_, '_> {
         control.closing = true;
         self.event(
             Kind::TurnClosed,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(turn),
             Some(Payload::TurnClosed(close.into())),
         )?;
@@ -680,7 +682,7 @@ impl ReplayPorts<'_, '_> {
             .ok_or(TurnError::ChannelLost)?;
         self.event(
             Kind::MessageAssistant,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(turn),
             Some(Payload::Message(payload)),
         )
@@ -868,7 +870,7 @@ impl ReplayPorts<'_, '_> {
         let control = self.management.replay.as_mut().unwrap();
         let earlier = control.failure_deadline.is_some();
         control.failure_deadline.get_or_insert_with(|| {
-            shared_deadline(Instant::now()).expect("representable cleanup bound")
+            shared_deadline(Instant::now(), false).expect("representable cleanup bound")
         });
         let raw = serde_json::to_string(report)
             .ok()
@@ -908,7 +910,7 @@ impl ReplayPorts<'_, '_> {
             .ok_or(TurnError::ChannelLost)?;
         self.event(
             Kind::Refusal,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             turn,
             Some(Payload::Refusal(raw)),
         )
@@ -1009,7 +1011,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
         // answer's bounds and its count.
         self.event(
             Kind::Recall,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Recall(crate::authorship::recall_account(
                 weaver_trace::RecallVerb::Replay,
@@ -1051,7 +1053,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             return Ok(false);
         }
         self.management.replay.as_mut().unwrap().turn = Some(turn.clone());
-        self.event(Kind::TurnStarted, Subsystem::Harness, Some(turn), None)?;
+        self.event(Kind::TurnStarted, Subsystem::Coordinator, Some(turn), None)?;
         Ok(true)
     }
 
@@ -1089,7 +1091,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             self.failed = true;
             let control = self.management.replay.as_mut().unwrap();
             control.failure_deadline.get_or_insert_with(|| {
-                shared_deadline(Instant::now()).expect("representable cleanup bound")
+                shared_deadline(Instant::now(), false).expect("representable cleanup bound")
             });
         }
         result
@@ -1111,7 +1113,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             }) => {
                 self.event(
                     Kind::Flush,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     None,
                     Some(Payload::Flush(weaver_trace::FlushCounts {
                         keep,
@@ -1161,7 +1163,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             }) => {
                 self.event(
                     Kind::Elision,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     None,
                     Some(Payload::Elision(weaver_trace::ElisionSpan {
                         from,

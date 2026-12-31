@@ -40,7 +40,7 @@ impl Setup<'_> {
                         .unwrap()
                         .failure_deadline
                         .get_or_insert(
-                            shared_deadline(Instant::now()).ok_or(ChannelFault::Closed)?,
+                            shared_deadline(Instant::now(), false).ok_or(ChannelFault::Closed)?,
                         );
                     let fault = match other {
                         Err(fault) => fault,
@@ -51,7 +51,7 @@ impl Setup<'_> {
                         &serde_json::json!({"organ":"spu", "fault":format!("{fault:?}")})
                             .to_string(),
                     );
-                    let _ = self.idle_report(run, Subsystem::Harness, &report);
+                    let _ = self.idle_report(run, Subsystem::Coordinator, &report);
                     return Err(fault);
                 }
             }
@@ -94,13 +94,16 @@ impl Setup<'_> {
         death: &str,
     ) -> Result<(), ChannelFault> {
         let mut account = serde_json::json!({"organ":"spu", "death":death});
+        if let Some(spu) = run.spu.as_ref() {
+            crate::ending::tell(&mut account, spu.pid);
+        }
         if let Some(line) = run.spu.as_ref().and_then(|spu| spu.last_word.take()) {
             account["last_word"] =
                 serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
         }
         self.idle_report(
             run,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::OrganDeathObserved,
                 &account.to_string(),

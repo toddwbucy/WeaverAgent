@@ -72,6 +72,7 @@ pub fn to_client_name(frame: &ToClient) -> &'static str {
         ToClient::ListLoops { .. } => "list_loops",
         ToClient::RemoveLoop { .. } => "remove_loop",
         ToClient::SetConversation { .. } => "set_conversation",
+        ToClient::KeepSavePoints { .. } => "keep_save_points",
         ToClient::ReadPrompt { .. } => "read_prompt",
         ToClient::RestoreNamed { .. } => "restore_named",
         ToClient::Ack { .. } => "ack",
@@ -173,6 +174,18 @@ pub mod capability {
     /// section 5.7): stated with `replay`, since the contract's version 13
     /// holds both.
     pub const PLAY_ON: &str = "play_on";
+    /// **The connector takes the `keep_save_points` frame**
+    /// (`weaver-link-Spec` section 6): stated only where its service opened
+    /// at the operator contract's version 14 (its section 8.22), so a
+    /// connector whose service speaks an earlier one is never sent it. Its
+    /// line is `keep-save-points`.
+    pub const KEEP: &str = "keep";
+    /// **On the gate plane: the agent's gate takes `conversation`, `person`
+    /// and `run` on a request line** (`weaver-link-Spec` section 7, for
+    /// `weaver-gate-world-contract` section 2). gate-con states it for the
+    /// build that it came with, so the server sends the three to that agent
+    /// alone.
+    pub const LINE_NAMES: &str = "line_names";
 }
 
 /// **A wire file's bytes on the link, in standard base64** (Spec 7.4): at
@@ -635,9 +648,9 @@ pub enum FromClient {
         /// grant its user. Absent on the gate plane, which declares none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ceiling: Option<Vec<String>>,
-        /// **On the admin plane, the capabilities admin-con states**
-        /// ([`capability`], Spec 8): absent from a connector built before
-        /// the first, and read as none. Absent on the gate plane.
+        /// **The capabilities the connector states** ([`capability`], Spec
+        /// 8): absent from a connector built before the first, and read as
+        /// none. On the gate plane there is one, [`capability::LINE_NAMES`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         capabilities: Option<Vec<String>>,
         /// **On the admin plane, why no transfer is offered** ([`no_transfer`],
@@ -1010,9 +1023,19 @@ pub enum ToClient {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         acknowledged: Option<Position>,
     },
+    /// **One line for the agent's gate** (`weaver-link-Spec` section 7). The
+    /// three names go only to a gate-con that stated
+    /// [`capability::LINE_NAMES`], and gate-con puts each that it was given
+    /// into the line.
     Turn {
         id: u64,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conversation: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<String>,
     },
     Verb {
         id: u64,
@@ -1052,10 +1075,7 @@ pub enum ToClient {
     /// version 10): sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `read-loop`, the
     /// list's line; answered by a `loop` frame carrying `loops`.
-    ListLoops {
-        id: u64,
-        principal: Principal,
-    },
+    ListLoops { id: u64, principal: Principal },
     /// **One laid loop, removed** (Spec 7.12; the contract's section 8.9,
     /// version 10): sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `remove-loop`; the
@@ -1079,13 +1099,26 @@ pub enum ToClient {
         channel: u64,
         conversation: Option<String>,
     },
+    /// **The save points the agent keeps** (`weaver-link-Spec` section 6; the
+    /// contract's section 8.22, version 14): sent only to an admin-con that
+    /// stated [`capability::KEEP`] and whose ceiling carries
+    /// `keep-save-points`. Exactly one of `keep`, `mark` and `unmark` stands:
+    /// the number to keep, 1 to 1000, or a mark to put or to take off.
+    /// Answered by a `verb` frame.
+    KeepSavePoints {
+        id: u64,
+        principal: Principal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mark: Option<crate::link::admin_service::SavePointMark>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unmark: Option<crate::link::admin_service::SavePointMark>,
+    },
     /// **Gate-con's key and request, made on the box** (Spec 7.4): sent only
     /// to an admin-con that stated `gate` and whose ceiling carries
     /// `gate-request`; answered by a `verb` frame.
-    GateRequest {
-        id: u64,
-        principal: Principal,
-    },
+    GateRequest { id: u64, principal: Principal },
     /// **The console's answer, adopted into gate-con's config** (Spec 7.4),
     /// under the same conditions with `gate-adopt`: the answer's bytes in
     /// base64, at most 65,536 decoded, which admin-con checks against
@@ -1187,17 +1220,10 @@ pub enum ToClient {
     /// **A piece of the stream** a `replay` named, `n` from 1: 1048576 bytes
     /// in base64, the last what remains. Sent after the `replay_held` before
     /// it.
-    ReplayPart {
-        id: u64,
-        n: u64,
-        bytes: WireBytes,
-    },
+    ReplayPart { id: u64, n: u64, bytes: WireBytes },
     /// **The prompt the next load seats, read back** (Spec 7.4), under the
     /// same conditions with `read-prompt`; answered by a `prompt` frame.
-    ReadPrompt {
-        id: u64,
-        principal: Principal,
-    },
+    ReadPrompt { id: u64, principal: Principal },
     /// **The save point the next load restores, named** (Spec 7.4), under
     /// the same conditions with `restore`: a published name or a 64-hex
     /// digest, 1 to 255 bytes with no control character; answered by a
@@ -1210,9 +1236,7 @@ pub enum ToClient {
         save_point: String,
     },
     /// The position the server has landed through.
-    Ack {
-        position: Position,
-    },
+    Ack { position: Position },
     /// **The server landed the observation of a `show` it asked itself**,
     /// at an admission or at an opening (Spec 7.2): sent only after the
     /// store took it, so a `show` whose landing fails, stalls or carries no
@@ -1220,9 +1244,7 @@ pub enum ToClient {
     /// gets none either. admin-con's hold on ordinary asks ends here, at
     /// the landing of any `show` it served under the hold, and nowhere else
     /// but the connection's end.
-    Landed {
-        id: u64,
-    },
+    Landed { id: u64 },
     /// **The feed's next line, as the catch holds it** (Spec 7.11): the
     /// instance it last held for the agent, none where it holds none, and
     /// the next number it needs, at each opening of the plane and in
@@ -1236,18 +1258,12 @@ pub enum ToClient {
     /// **Ask again from `n`** (Spec 7.11): the server's alone, after a
     /// skip or when a full catch has room again; admin-con sends `from` on
     /// a trace connection of that instance alone.
-    FeedFrom {
-        instance: String,
-        n: u64,
-    },
+    FeedFrom { instance: String, n: u64 },
     /// **The highest line of the instance written and synced with every
     /// line below it** (Spec 7.11): admin-con reports it `taken` by the
     /// rule of section 7.11, and drops one of an instance it no longer
     /// carries.
-    FeedStored {
-        instance: String,
-        n: u64,
-    },
+    FeedStored { instance: String, n: u64 },
     /// **The full-buffer setting and the buffer's size** (Spec 7.11, 8),
     /// the server's own ask, sent only to a connection whose hello stated
     /// [`capability::FEED`]: each member where the store sets it, neither
@@ -1262,14 +1278,9 @@ pub enum ToClient {
     },
     /// **The server took the connector's entries of the run through the
     /// sequence** (Spec 2.14): logged, or met before as a resend.
-    EntryAck {
-        run: String,
-        seq: u64,
-    },
+    EntryAck { run: String, seq: u64 },
     /// Typed, before the connection closes.
-    Refusal {
-        reason: Refusal,
-    },
+    Refusal { reason: Refusal },
     /// **`setup describe`'s answer** (Spec 8.3), before the close.
     Described {
         /// Boxed, so every other frame stays small.
@@ -1625,6 +1636,19 @@ mod shape {
                 ..
             } if c == ["close_show", "a_later_one"]
         ));
+        // On the gate plane too, as a gate-con spells it (`weaver-link-Spec`
+        // section 7).
+        let gates = r#"{"svc":"hello","agent":"karl","plane":"gate","capabilities":["line_names"],"uid":975}"#;
+        assert!(matches!(
+            serde_json::from_str::<FromClient>(gates).unwrap(),
+            FromClient::Hello {
+                plane: Plane::Gate,
+                door: None,
+                ceiling: None,
+                capabilities: Some(c),
+                ..
+            } if c == [capability::LINE_NAMES]
+        ));
         let older =
             r#"{"svc":"hello","agent":"karl","plane":"admin","door":false,"ceiling":["show"]}"#;
         assert!(matches!(
@@ -1740,5 +1764,88 @@ mod reader {
                 .is_err(),
             "exactly one frame"
         );
+    }
+}
+
+#[cfg(test)]
+mod keep_shape {
+    use super::*;
+    use crate::link::admin_service::{KeepAsk, SavePointMark};
+
+    /// **The frame's three forms are spelled under the `svc` tag and read
+    /// back**, and a frame with none or two of the three reads and says no
+    /// one ask (`weaver-link-Spec` section 6).
+    ///
+    /// Perturbations: drop `skip_serializing_if` from a member, or let
+    /// `one_of` take the first of two.
+    #[test]
+    fn the_keep_frame_holds_one_of_three() {
+        let d = "d".repeat(64);
+        let mark = SavePointMark {
+            save_point: d.clone(),
+            owner: "tp-0123456789abcdef".to_owned(),
+        };
+        let start = r#"{"svc":"keep_save_points","id":5,"principal":{"kind":"server"}"#;
+        let object = format!(r#"{{"save_point":"{d}","owner":"tp-0123456789abcdef"}}"#);
+        for (keep, put, off, member, asked) in [
+            (
+                Some(10),
+                None,
+                None,
+                r#""keep":10"#.to_owned(),
+                KeepAsk::Keep(10),
+            ),
+            (
+                None,
+                Some(mark.clone()),
+                None,
+                format!(r#""mark":{object}"#),
+                KeepAsk::Mark(mark.clone()),
+            ),
+            (
+                None,
+                None,
+                Some(mark.clone()),
+                format!(r#""unmark":{object}"#),
+                KeepAsk::Unmark(mark.clone()),
+            ),
+        ] {
+            let line = format!("{start},{member}}}");
+            let frame = ToClient::KeepSavePoints {
+                id: 5,
+                principal: Principal::Server,
+                keep,
+                mark: put,
+                unmark: off,
+            };
+            assert_eq!(serde_json::to_string(&frame).unwrap(), line);
+            let ToClient::KeepSavePoints {
+                id: 5,
+                keep,
+                mark,
+                unmark,
+                ..
+            } = serde_json::from_str(&line).unwrap()
+            else {
+                panic!("{line}");
+            };
+            assert_eq!(KeepAsk::one_of(keep, mark, unmark), Some(asked));
+        }
+        for members in [
+            String::new(),
+            format!(r#","keep":10,"mark":{object}"#),
+            format!(r#","keep":10,"unmark":{object}"#),
+            format!(r#","mark":{object},"unmark":{object}"#),
+            format!(r#","keep":10,"mark":{object},"unmark":{object}"#),
+        ] {
+            let line = format!("{start}{members}}}");
+            let ToClient::KeepSavePoints {
+                keep, mark, unmark, ..
+            } = serde_json::from_str(&line).unwrap()
+            else {
+                panic!("{line}");
+            };
+            assert_eq!(KeepAsk::one_of(keep, mark, unmark), None, "{line}");
+        }
     }
 }

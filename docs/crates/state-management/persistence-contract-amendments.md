@@ -8,15 +8,15 @@
 
 ## 0. Scope and parties
 
-Replace harness-state contract 2, 3, 5 and 6 for serving adoption and capture,
-admin-harness contract 3, 4, 5, 6 and 8 for enter/save/leave, and admin-operator
+Replace coordinator-state contract 2, 3, 5 and 6 for serving adoption and capture,
+admin-coordinator contract 3, 4, 5, 6 and 8 for enter/save/leave, and admin-operator
 contract 2, 3, 4.1 and 5 for seed, bind, save and restore. The contracts below state
 obligations and failure meanings. [Foundation section 5][representation] owns their
 representation, transport, custody layout, actor state tables and clocks. Admin is the
-publisher, the harness settles selected-source obligations through its frozen trace
-boundary and checks the flow remains healthy, and the member owns the retained content
-and its captured SourcePosition. [PERSIST-1 through PERSIST-7, FLOW-5, October 18 R1
-through R3]
+publisher, the coordinator loop settles selected-source obligations through its frozen
+trace boundary and checks the flow remains healthy, and the member owns the retained
+content and its captured SourcePosition. [PERSIST-1 through PERSIST-7, FLOW-5, October
+18 R1 through R3]
 
 ## 1. Admin-operator - starting state and selection
 
@@ -52,28 +52,28 @@ unconfirmed capture or a merely discovered state image. The exact operator surfa
 the admin Spec's, not caller-supplied paths or content. [TAP-2, PERSIST-2, PERSIST-3,
 PERSIST-7, October 18 R2, R3]
 
-## 2. Admin-harness - enter, capture and publication
+## 2. Admin-coordinator - enter, capture and publication
 
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
 **PERSIST-ENTER.** Admin provides the verified start, operational declaration and
-judged component identities. The harness may assume custody and binding checks
+judged component identities. The coordinator loop may assume custody and binding checks
 passed, but must verify the member's adoption result and exact echoed identity. It
 records the untapped trace head, validates its partition, checks its templates, reads
 and seats the system prompt, and repairs loaded open pairs through the normal feed,
 then reads the committed plan summary before opening input. The plan_current snapshot
 carries the exact PLAN-SUMMARY-EVIDENCE fields. The summary is cached at
 HARNESS-RECALL's Recording/Recorded transition, after HARNESS-READ has completed
-snapshot release. The member owns stored provenance validation. The harness checks
-strict shape and already-held trusted expectations, without a new lookup or
+snapshot release. The member owns stored provenance validation. The coordinator loop
+checks strict shape and already-held trusted expectations, without a new lookup or
 reconstructed digest or turn. A failure of any of these duties, including a refused
 or malformed mandatory read, refuses enter and invokes existing failed-enter
 rollback. A successful enter certifies these duties, not semantic truth or future
 model fidelity. [PERSIST-3, PERSIST-6, PROMPT-1, FLOW-3, PAIR-1]
 
 **PERSIST-CAPTURE.** A save uses the loaded declaration and occurs at a between-turn
-boundary. The harness freezes its current-run Recorded trace boundary under
+boundary. The coordinator loop freezes its current-run Recorded trace boundary under
 [HARNESS-CAPTURE][capture] and accounts for every selected source owed through it before
 capture. Correctly rejected material owes no store write. A socket send is not
 acceptance, and an uncertain commit cannot pass the barrier. The member supplies a
@@ -87,23 +87,24 @@ facts and declaration needed for capture. Foundation PERSIST-FORCE-ADMISSION and
 ADMIN-FORCE-ADMISSION then govern its bounded run end without capture. No new wire
 exchange, save claim or successful Left follows from that end. A known failed worker
 keeps the failed-run outcome. This does not change the obligations of an admitted
-capture or grant an unverified request to the harness. [PERSIST-3, PERSIST-4, FLOW-5]
+capture or grant an unverified request to the coordinator loop. [PERSIST-3, PERSIST-4,
+FLOW-5]
 
-The harness-local watermark is not sent as a member control field or substituted for
-the image's SourcePosition. That position names the member's last committed content
-source. The member's operation metadata keeps STATE-OBSERVE's cutoff before capture,
-including no recursive insertion of the snapshot's own observation into its image.
-Admin preserves the returned position and verifies the existing image/declaration
-binding. It does not infer a stored source from the harness's trace watermark.
-[PERSIST-3, PERSIST-4, STORE-5, COST-2]
+The coordinator loop's local watermark is not sent as a member control field or
+substituted for the image's SourcePosition. That position names the member's last
+committed content source. The member's operation metadata keeps STATE-OBSERVE's cutoff
+before capture, including no recursive insertion of the snapshot's own observation into
+its image. Admin preserves the returned position and verifies the existing
+image/declaration binding. It does not infer a stored source from the coordinator loop's
+trace watermark. [PERSIST-3, PERSIST-4, STORE-5, COST-2]
 
 The on-demand save and a leave's capture have distinct timing scopes. The former may
 wait for the current turn under its supplied absolute window. The latter starts only
 after drain, wind-down and lower, preserving the operator's existing unbounded graceful
-phases. The harness announces the actual capture and shared leave windows before
-capture. Admin validates them and never grants more time by receiving a later phase. The
-foundation's PERSIST-TIME through PERSIST-EXPIRY own the representation, anchors and
-expiry rules. [PERSIST-1, PERSIST-4, CLASS-8]
+phases. The coordinator loop announces the actual capture and shared leave windows
+before capture. Admin validates them and never grants more time by receiving a later
+phase. The foundation's PERSIST-TIME through PERSIST-EXPIRY own the representation,
+anchors and expiry rules. [PERSIST-1, PERSIST-4, CLASS-8]
 
 On leave, capture completion is announced after image release and recording but before
 the remaining unwind. Admin may then stop watching the capture window, while the shared
@@ -117,17 +118,17 @@ the completed save's cause, including conversion during S6. Admin finalizes that
 under foundation PERSIST-LEAVE-CAUSE before releasing the publication guard; joiners
 verify it. Trace events retain the mode at their original submission, with the final
 unload recording the settled mode. Caller cause and forced_by keep their separate
-lifecycle meanings. Demand remains requested. This changes the admin-harness parties'
-interpretation of existing fields only. [PERSIST-2, PERSIST-3, FLOW-5]
+lifecycle meanings. Demand remains requested. This changes the admin-coordinator
+parties' interpretation of existing fields only. [PERSIST-2, PERSIST-3, FLOW-5]
 
-**PERSIST-CONFIRM.** The harness confirms one capture only after checking its trace
-boundary remains frozen, selected-source obligations through it are settled and its flow
-remains healthy. Commit authorizes that captured image with the member's returned
-content SourcePosition. It does not equate the position with the trace boundary. The
-harness records the confirmation before sending it to admin. Confirmation authorizes
-that capture, not a future state or a claim of completed publication. Admin may not
-infer confirmation from an unfinished image, an earlier preparation or loss of the
-worker. [PERSIST-2, PERSIST-4, FLOW-4, FLOW-5]
+**PERSIST-CONFIRM.** The coordinator loop confirms one capture only after checking its
+trace boundary remains frozen, selected-source obligations through it are settled and
+its flow remains healthy. Commit authorizes that captured image with the member's
+returned content SourcePosition. It does not equate the position with the trace
+boundary. The coordinator loop records the confirmation before sending it to admin.
+Confirmation authorizes that capture, not a future state or a claim of completed
+publication. Admin may not infer confirmation from an unfinished image, an earlier
+preparation or loss of the worker. [PERSIST-2, PERSIST-4, FLOW-4, FLOW-5]
 
 Admin alone publishes and returns publication identity. A public save success requires
 completed publication and the matching worker outcome. A clean leave also requires the
@@ -139,7 +140,7 @@ repair. No recovery promotes that capture. [PERSIST-2, PERSIST-4, FLOW-5]
 This table projects the foundation section 5 actor tables onto the parties' duties. It
 elects no independent states, transition order or deadlines. [PERSIST-2, PERSIST-4]
 
-| Standing | Admin obligation | Harness obligation | Meaning of completion |
+| Standing | Admin obligation | Coordinator loop obligation | Meaning of completion |
 | --- | --- | --- | --- |
 | Entering | Supply verified start and enforce load budget | Complete required duties before input | Required serving flow stands |
 | Saving requested | Pin loaded facts and one operation | Freeze trace boundary and settle its selected-source obligations | Capture may begin |
@@ -168,15 +169,15 @@ failed flow follows failed-run recovery. Foundation
 PERSIST-LEAVE-REFUSAL owns the actor order and windows. [PERSIST-4, FLOW-4, FLOW-5]
 
 Admin's local preparation refusal carries one correlated Aborted and waits for actual
-cleanup acknowledgement. The harness retains the first refusal attribution, settles
-owed authoring/filing and any member holding, then records the refusal before its
-CaptureRefused. A crossed admin cancellation cannot reset that work or produce another
-acknowledgement. A capture deadline that expires at admin still gives Unanswered and
-an Open marker, even if the worker later completes forced teardown. A still-graceful
-orphan remains in S9. No party fabricates delivery or successful conclusion.
-[PERSIST-4, FLOW-4, FLOW-5]
+cleanup acknowledgement. The coordinator loop retains the first refusal attribution,
+settles owed authoring/filing and any member holding, then records the refusal before
+its CaptureRefused. A crossed admin cancellation cannot reset that work or produce
+another acknowledgement. A capture deadline that expires at admin still gives Unanswered
+and an Open marker, even if the worker later completes forced teardown. A still-graceful
+orphan remains in S9. No party fabricates delivery or successful conclusion. [PERSIST-4,
+FLOW-4, FLOW-5]
 
-## 3. Harness-state - adoption, reads and image custody
+## 3. Coordinator-state - adoption, reads and image custody
 
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
@@ -188,28 +189,28 @@ declaration it does not receive. Its success echoes the identity that it adopted
 adoption leaves no partial serving store. [PERSIST-3, PERSIST-6, STORE-3]
 
 The first content read returns the seeded system prompt through its end mark. The
-harness caches that head and records what it seated. Reading does not file it again.
-Later explicit retrieval of the same span is permitted and does not become another boot.
-Diagnostic preload is a separate duty and cannot create or repair serving state.
-[PERSIST-6, PROMPT-1, STORE-8, SCOPE-1]
+coordinator loop caches that head and records what it seated. Reading does not file it
+again. Later explicit retrieval of the same span is permitted and does not become
+another boot. Diagnostic preload is a separate duty and cannot create or repair serving
+state. [PERSIST-6, PROMPT-1, STORE-8, SCOPE-1]
 
 **PERSIST-IMAGE.** The member supplies complete image content, its size and captured
 source position in answer to a matching request. It keeps the image stable through the
 capture exchange, refuses incompatible mutations and releases it only through the
 defined completion, cancellation or run end. It does not read the operational
-declaration, compute its binding identity or publish a loadable start. The harness owns
-the single exchange and must not send a second operation behind an uncertain one.
-PERSIST-CLEANUP's abort is a correlated continuation of that exchange, not another ask.
-[PERSIST-1, PERSIST-4, SEAM-1, SEAM-2]
+declaration, compute its binding identity or publish a loadable start. The coordinator
+loop owns the single exchange and must not send a second operation behind an uncertain
+one. PERSIST-CLEANUP's abort is a correlated continuation of that exchange, not another
+ask. [PERSIST-1, PERSIST-4, SEAM-1, SEAM-2]
 
-**PERSIST-CLEANUP.** After a snapshot or finished timeout, the harness keeps the filing
-barrier and sends abort with the original request and capture IDs before any other
-state ask. The member accepts it in CaptureHeld or FinishedHeld, deletes the retained
-room file and answers aborted before returning Ready. A capture refusal that crossed
-the abort retains just that capture identity until cleanup or the next fresh exchange,
-so the same abort can confirm that no file remains. No cleanup changes held content.
-Reason: a recoverable save timeout must not leave the member refusing the next filing.
-[PERSIST-4, SEAM-2, FLOW-4]
+**PERSIST-CLEANUP.** After a snapshot or finished timeout, the coordinator loop keeps
+the filing barrier and sends abort with the original request and capture IDs before any
+other state ask. The member accepts it in CaptureHeld or FinishedHeld, deletes the
+retained room file and answers aborted before returning Ready. A capture refusal that
+crossed the abort retains just that capture identity until cleanup or the next fresh
+exchange, so the same abort can confirm that no file remains. No cleanup changes held
+content. Reason: a recoverable save timeout must not leave the member refusing the next
+filing. [PERSIST-4, SEAM-2, FLOW-4]
 
 Before aborted, the expected late snapshot, finished or capture refusal for the
 timed-out leg is validated for identity, shape and operation observation, then discarded
@@ -226,9 +227,10 @@ Cleanup uses the existing two-second small-control bound, starting when abort is
 enqueued and including carry. Late bytes do not restart it. It does not renew the save
 or leave windows or authorize late publication, and existing earlier lifecycle
 containment still applies. A missing, malformed, wrongly correlated or refused cleanup,
-failed delete, dead peer or failed carry is component failure. The harness halts rather
-than resuming on an unproved Ready state. The next fresh request follows the original
-snapshot request ID, as TYPES-PERSIST defines. [PERSIST-4, FLOW-4, FLOW-5, CLASS-8]
+failed delete, dead peer or failed carry is component failure. The coordinator loop
+halts rather than resuming on an unproved Ready state. The next fresh request follows
+the original snapshot request ID, as TYPES-PERSIST defines. [PERSIST-4, FLOW-4, FLOW-5,
+CLASS-8]
 
 Seed uses a separate pre-agent duty that creates the store and inserts exactly the
 certified prompt and end mark. A serving member accepts no seed insertion, arbitrary

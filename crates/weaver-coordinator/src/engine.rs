@@ -150,9 +150,9 @@ pub(crate) struct GatePort<'a> {
     /// The handle on `tools/` the worker kills when the gate dies with a call
     /// open (`weaver-admin-Spec` 6.1), `None` where none was opened.
     pub(crate) tools: Option<&'a crate::tools_cgroup::ToolsCgroup>,
-    /// The handle on `runner/` the same death kills beside `tools/`, `None`
-    /// where the runner is not granted (`weaver-coordinator-Spec` section 2.2).
-    pub(crate) runner: Option<&'a crate::tools_cgroup::RunnerCgroup>,
+    /// The handle on `shell-con/` the same death kills beside `tools/`, `None`
+    /// where shell-con is not granted (`weaver-coordinator-Spec` section 2.2).
+    pub(crate) shell_con: Option<&'a crate::tools_cgroup::ShellConCgroup>,
     /// Where that kill's outcome is left for the lifecycle, which names it
     /// in the gate's death and ends service on it while serving.
     pub(crate) contained: Option<&'a mut Option<crate::tools_cgroup::Contained>>,
@@ -161,6 +161,10 @@ pub(crate) struct GatePort<'a> {
     /// crosses to the gate, on that tool's clock or what is left of the
     /// turn's tool time.
     pub(crate) granted: crate::tools::GrantedTools,
+    /// Set where a call of one of shell-con's tools is sent: the agent's
+    /// files may differ from what was last laid or saved, so the next save
+    /// point has them saved (`weaver-coordinator-Spec` section 6).
+    pub(crate) called: Option<&'a mut bool>,
     /// The monotonic clock a turn's tool time is read from, lent so a test
     /// drives it.
     pub(crate) now: &'a dyn Fn() -> std::time::Instant,
@@ -212,7 +216,7 @@ impl GatePort<'_> {
         };
         let opening = weaver_types::OrganEnvelope {
             exchange: weaver_types::ExchangeId {
-                opener: weaver_types::Opener::Harness,
+                opener: weaver_types::Opener::Coordinator,
                 ordinal: *self.ordinal + 1,
             },
             position: weaver_types::Position::Open,
@@ -234,6 +238,18 @@ impl GatePort<'_> {
     }
 }
 
+/// How long a gate that answered `shell_con_lost` is waited on to hang up.
+const GATE_EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Whether an answer is an error in the word `shell_con_lost`.
+fn says_shell_con_lost(outcome: &weaver_types::ToolOutcome) -> bool {
+    let weaver_types::ToolOutcome::Errored { detail } = outcome else {
+        return false;
+    };
+    serde_json::from_str::<serde_json::Value>(detail)
+        .is_ok_and(|detail| detail["word"] == "shell_con_lost")
+}
+
 /// The wind-down turn's user message (`weaver-admin-Spec` 3.0, graceful step
 /// 3), the harness's own words, constant so the record says what was asked.
 pub(crate) const WIND_DOWN_REQUEST: &str = "The agent is unloading now. Summarize the work so far and where it stands, so that it can be resumed after the agent is reloaded. Do not call any tool; a tool call will not run.";
@@ -253,7 +269,7 @@ pub(crate) fn report_pressure(recorder: &mut Record, author: &Author, reported: 
     }
     *reported = true;
     let account = format!(
-        "{{\"organ\":\"harness\",\"queued\":{},\"mark\":{}}}",
+        "{{\"organ\":\"coordinator\",\"queued\":{},\"mark\":{}}}",
         pressure.queued,
         weaver_trace::HIGH_WATER_MARK
     );
@@ -261,7 +277,7 @@ pub(crate) fn report_pressure(recorder: &mut Record, author: &Author, reported: 
     // leave's seal.
     let _ = author.author_fault(
         recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::RecorderCommitPressure,
@@ -401,6 +417,9 @@ pub struct Ports<'a> {
     line_person: Option<String>,
     /// What a run that plays on was asked to change, and at which turn.
     line_changes: Option<&'a weaver_types::replay_stream::ReplayChange>,
+    /// The conversation that a run which plays on goes on with, lent by
+    /// [`Ports::goes_on`]. `None` in every other run.
+    source: Option<Source<'a>>,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
@@ -410,6 +429,13 @@ pub struct Ports<'a> {
     /// recall ports, and taken by [`Ports::close_pass`]. `None` between
     /// passes, which is when loop 0's own flushes run.
     pass: Option<Pass>,
+}
+
+/// What a run that plays on goes on with: the source's run, and whether any
+/// turn of it was fed.
+pub(crate) struct Source<'a> {
+    pub(crate) run: &'a str,
+    pub(crate) fed: bool,
 }
 
 /// An open pass's state, per `weaver-coordinator-loop-contract` section 3.1's
@@ -627,6 +653,20 @@ pub enum PassEnd {
     /// `loop_broken` before the close, service going on
     /// (`weaver-coordinator-loop-contract` section 3.2).
     Broken(String),
+}
+
+/// What the record says of a classify leg that was lost, and how the
+/// classifier ended where it is its process that went: a bound that expired is
+/// no death.
+pub(crate) fn lost_leg(channel: &crate::channel::ClassifyChannel) -> serde_json::Value {
+    use std::os::fd::AsFd;
+    let mut account = serde_json::json!({"organ": "coordinator", "leg": "classify"});
+    if let Some(pid) = channel.process.get()
+        && crate::lifecycle::hung_up(channel.as_fd())
+    {
+        crate::ending::tell(&mut account, pid);
+    }
+    account
 }
 
 /// **What the dialer receives at the close**, read by the frame path's
@@ -855,6 +895,7 @@ impl<'a> Ports<'a> {
             line_conversation: None,
             line_person: None,
             line_changes: None,
+            source: None,
             carried,
             pass: None,
         }
@@ -1064,7 +1105,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::Flush,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 turn.as_ref(),
                 Some(Payload::Flush(weaver_trace::FlushCounts {
                     keep,
@@ -1235,7 +1276,7 @@ impl<'a> Ports<'a> {
         let authored = self.author.author(
             self.recorder,
             Kind::Elision,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elision(weaver_trace::ElisionSpan {
                 from,
@@ -1301,7 +1342,7 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
-        let answered = self.state.as_mut()?.ask_recall(last_turns)?;
+        let mut answered = self.state.as_mut()?.ask_recall(last_turns)?;
         // **Inside a pass the recall carries the pass's turn**
         // (`weaver-trace-Spec` section 3), the recorder taking a turned
         // recall from this port's verb alone.
@@ -1315,6 +1356,16 @@ impl<'a> Ports<'a> {
                 turn.as_ref(),
             )
             .ok()?;
+        // **The source's turns are turns of this conversation** where the run
+        // plays on: the loop gets them under this run's name, and the record
+        // above names the run that wrote them.
+        if let Some(source) = &self.source {
+            for event in &mut answered {
+                if event.run == source.run {
+                    event.run = self.author.run().to_owned();
+                }
+            }
+        }
         Some(answered)
     }
 
@@ -1406,7 +1457,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::Score,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 Some(Payload::Score(weaver_trace::TaskScore {
                     predicate: predicate.to_string(),
@@ -1461,7 +1512,7 @@ impl<'a> Ports<'a> {
                 .author(
                     self.recorder,
                     Kind::StateWrite,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(&turn),
                     Some(Payload::StateWrite(weaver_trace::StateWrite {
                         key: key.to_owned(),
@@ -1546,6 +1597,20 @@ impl<'a> Ports<'a> {
         change: Option<&'a weaver_types::replay_stream::ReplayChange>,
     ) {
         self.line_changes = change;
+    }
+
+    /// Lends what a run that plays on goes on with.
+    pub(crate) fn goes_on(&mut self, source: Option<Source<'a>>) {
+        self.source = source;
+    }
+
+    /// Whether this conversation has no turn yet, as the loop is told it. The
+    /// turns that a run which plays on was fed are turns of it.
+    pub(crate) fn first_turn(&self) -> bool {
+        !self.source.as_ref().is_some_and(|source| source.fed)
+            && self
+                .assembled()
+                .is_none_or(|prompt| prompt.messages.is_empty())
     }
 
     /// The turn's line is the operator's own.
@@ -1661,7 +1726,7 @@ impl<'a> Ports<'a> {
         let recorded = self.author.author(
             self.recorder,
             kind,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             Some(payload),
         );
@@ -1718,7 +1783,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::ClassifyRequest,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 Some(Payload::ClassifyRequest(weaver_trace::ClassifyAsk {
                     content: content.to_string(),
@@ -1731,7 +1796,7 @@ impl<'a> Ports<'a> {
         });
         if asked.is_err() {
             channel.retire();
-            self.author_classify_lost();
+            self.author_classify_lost(channel);
             return None;
         }
         match channel.recv_answer_by(CLASSIFY_ANSWER_BOUND_MS) {
@@ -1747,7 +1812,7 @@ impl<'a> Ports<'a> {
                     .author(
                         self.recorder,
                         Kind::ClassifyOutput,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         None,
                         Some(Payload::ClassifyOutput(weaver_trace::ClassifyScored {
                             labels: scored.clone(),
@@ -1762,7 +1827,7 @@ impl<'a> Ports<'a> {
             // and the arm below answers it as the lost leg were it to.
             Ok(crate::channel::ClassifyReply::Answer(weaver_types::LabelAnswer::Ready)) => {
                 channel.retire();
-                self.author_classify_lost();
+                self.author_classify_lost(channel);
                 None
             }
             // The in-flight fault is this exchange's typed answer, per
@@ -1794,7 +1859,7 @@ impl<'a> Ports<'a> {
             // cases and nothing else.
             Err(_) => {
                 channel.retire();
-                self.author_classify_lost();
+                self.author_classify_lost(channel);
                 None
             }
         }
@@ -1824,16 +1889,16 @@ impl<'a> Ports<'a> {
     /// dead party's report. The asking loop still loses its judgment and
     /// never its turn, the leg converting to the same absence a missing one
     /// serves.
-    fn author_classify_lost(&mut self) {
-        let account = "{\"organ\":\"harness\",\"leg\":\"classify\"}";
+    fn author_classify_lost(&mut self, channel: &crate::channel::ClassifyChannel) {
+        let account = lost_leg(channel).to_string();
         // Latched on a failure (#116), read before the dialer is answered.
         let _ = self.author.author_fault(
             self.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::OrganDeathObserved,
-                account,
+                &account,
             ),
         );
     }
@@ -2186,7 +2251,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&turn),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: request.to_owned(),
@@ -2212,7 +2277,7 @@ impl<'a> Ports<'a> {
                 .author(
                     self.recorder,
                     Kind::ReplayChanged,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(&turn),
                     Some(Payload::ReplayChanged(weaver_trace::ReplayChanged {
                         at: change.at,
@@ -2598,6 +2663,7 @@ impl<'a> Ports<'a> {
             "name": arm.name,
             "death": "its channel was lost in a consult",
         });
+        crate::ending::tell(&mut account, arm.pid());
         if let Some(line) = arm.last_word() {
             account["last_word"] =
                 serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
@@ -2607,7 +2673,7 @@ impl<'a> Ports<'a> {
             &account.to_string(),
         );
         self.author
-            .author_fault(self.recorder, Subsystem::Harness, Some(turn), &report)
+            .author_fault(self.recorder, Subsystem::Coordinator, Some(turn), &report)
             .map_err(|_| TurnError::ChannelLost)?;
         Ok(Further::Refused("lost".into()))
     }
@@ -2672,7 +2738,12 @@ impl<'a> Ports<'a> {
             if self.recorder.failed()
                 || self
                     .author
-                    .author_fault(self.recorder, Subsystem::Harness, Some(&pass.turn), &report)
+                    .author_fault(
+                        self.recorder,
+                        Subsystem::Coordinator,
+                        Some(&pass.turn),
+                        &report,
+                    )
                     .is_err()
             {
                 return Err(TurnError::ChannelLost);
@@ -2744,7 +2815,7 @@ impl<'a> Ports<'a> {
         match self.author.author(
             self.recorder,
             Kind::TurnClosed,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(turn),
             Some(Payload::TurnClosed(weaver_trace::TurnClosed {
                 close: TurnClose::Stopped {
@@ -2882,7 +2953,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&turn),
                 Some(Payload::TurnClosed(weaver_trace::TurnClosed {
                     close,
@@ -3134,7 +3205,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::ToolCallStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 Some(started),
             )
@@ -3148,7 +3219,7 @@ impl<'a> Ports<'a> {
                     .author(
                         self.recorder,
                         Kind::ToolCallCompleted,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         Some(turn),
                         Some(completed),
                     )
@@ -3176,7 +3247,7 @@ impl<'a> Ports<'a> {
                 .author(
                     self.recorder,
                     Kind::ToolCallCompleted,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(turn),
                     Some(completed),
                 )
@@ -3210,16 +3281,24 @@ impl<'a> Ports<'a> {
                 let _ = self.author.author(
                     self.recorder,
                     Kind::ToolCallCompleted,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(turn),
                     Some(completed),
                 );
             }
             return Err(TurnError::ChannelLost);
         }
+        // A sent call counts whatever it answers.
+        if weaver_types::SHELL_CON_TOOLS.contains(&call.name.as_str())
+            && let Some(called) = gate.called.as_mut()
+        {
+            **called = true;
+        }
 
         // Whether this call has recorded a line dropped past the shelf's bound.
         let mut dropped = false;
+        // Whether its list of changed files is written: a call has one.
+        let mut listed = false;
         // Await the completion. A turn frame arriving mid-execution is a
         // client speaking while the turn runs, held for the serve loop per
         // the one-turn discipline; a fault report is held the same way. The
@@ -3238,7 +3317,7 @@ impl<'a> Ports<'a> {
             // meets the lower.
             if matches!(wake, ExchangeWake::InterruptBound) {
                 let gate = self.gate.as_mut().expect("invocation gate");
-                // No death is read here, so `runner/` is not reached: the
+                // No death is read here, so `shell-con/` is not reached: the
                 // lower reaps the gate, and a gate found dead there is.
                 if let Some(tools) = gate.tools {
                     let context = crate::tools_cgroup::Context::Leave;
@@ -3249,7 +3328,7 @@ impl<'a> Ports<'a> {
                             context,
                             crate::tools_cgroup::CONTAINMENT_BOUND,
                         ),
-                        runner: None,
+                        shell_con: None,
                     };
                     if let Some(slot) = gate.contained.as_mut() {
                         **slot = Some(contained);
@@ -3270,7 +3349,7 @@ impl<'a> Ports<'a> {
                     .author(
                         self.recorder,
                         Kind::ToolCallCompleted,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         Some(turn),
                         Some(completed),
                     )
@@ -3313,12 +3392,12 @@ impl<'a> Ports<'a> {
                                 revents.intersects(PollFlags::POLLHUP | PollFlags::POLLERR)
                             })
                     };
-                    // The death reaches `runner/` beside `tools/` where the
-                    // runner is granted (`weaver-coordinator-Spec` section 2.2).
+                    // The death reaches `shell-con/` beside `tools/` where the
+                    // shell-con is granted (`weaver-coordinator-Spec` section 2.2).
                     if let Some(tools) = gate.tools.filter(|_| dead) {
                         let contained = crate::tools_cgroup::contain_at_death(
                             tools,
-                            gate.runner,
+                            gate.shell_con,
                             context,
                             crate::tools_cgroup::CONTAINMENT_BOUND,
                         );
@@ -3335,7 +3414,7 @@ impl<'a> Ports<'a> {
                         let _ = self.author.author(
                             self.recorder,
                             Kind::ToolCallCompleted,
-                            Subsystem::Harness,
+                            Subsystem::Coordinator,
                             Some(turn),
                             Some(completed),
                         );
@@ -3362,6 +3441,33 @@ impl<'a> Ports<'a> {
                     }
                     _ => return Err(TurnError::ChannelLost),
                 }
+            } else if envelope.exchange == exchange
+                && envelope.position == weaver_types::Position::Continue
+                && let weaver_types::Payload::ToolFiles(text) = &envelope.payload
+            {
+                // **The files the call changed, written as they arrive**, so
+                // they stand before `tool.call.completed` however the call
+                // ends, under its `exchange`. The model is given none of it. A
+                // text that is no list is the gate's or shell-con's fault: it
+                // is not written, and the worker's log says so.
+                let id = format!("{:016x}", exchange.ordinal);
+                let list = crate::files_list::read(text, &id).filter(|_| !listed);
+                let Some(payload) =
+                    list.and_then(|list| crate::authorship::crossed_payload(&list, crossed))
+                else {
+                    eprintln!("{}", serde_json::json!({"files_list": "refused", "id": id}));
+                    continue;
+                };
+                listed = true;
+                self.author
+                    .author(
+                        self.recorder,
+                        Kind::ToolFiles,
+                        Subsystem::Gate,
+                        Some(turn),
+                        Some(payload),
+                    )
+                    .map_err(|_| TurnError::ChannelLost)?;
             } else if gate.held.len() >= MAX_HELD_FRAMES {
                 // **The shelf is bounded.** A client that keeps speaking
                 // through a long execution would otherwise grow it - and the
@@ -3373,12 +3479,13 @@ impl<'a> Ports<'a> {
                 if std::mem::replace(&mut dropped, true) {
                     continue;
                 }
-                let account =
-                    format!("{{\"organ\":\"harness\",\"held-frames-bound\":{MAX_HELD_FRAMES}}}");
+                let account = format!(
+                    "{{\"organ\":\"coordinator\",\"held-frames-bound\":{MAX_HELD_FRAMES}}}"
+                );
                 // Latched on a failure (#116), read before the dialer is answered.
                 let _ = self.author.author_fault(
                     self.recorder,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(turn),
                     &crate::authorship::harness_report(
                         weaver_types::FaultCase::ClientConnectionFailedMidTurn,
@@ -3409,6 +3516,20 @@ impl<'a> Ports<'a> {
                 Some(completed),
             )
             .map_err(|_| TurnError::ChannelLost)?;
+
+        // **A gate that lost shell-con ends with the call**, so the turn ends
+        // here and not at the model's next step. The word alone does not say
+        // it, shell-con's own answers crossing as sent: the gate's hang-up
+        // does.
+        if says_shell_con_lost(&outcome)
+            && let Some(gate) = self.gate.as_ref()
+        {
+            use std::os::fd::AsFd;
+            let by = std::time::Instant::now() + GATE_EXIT_WAIT;
+            if crate::lifecycle::hangs_up_by(gate.channel.as_fd(), by) {
+                return Err(TurnError::ChannelLost);
+            }
+        }
 
         Ok(crate::tools::ToolResult::granted(&outcome, clock))
     }
@@ -3469,7 +3590,7 @@ impl<'a> Ports<'a> {
                     return Ok(());
                 };
                 match self.coordination.accept_root() {
-                    Ok(connection) => *slot = Some(connection),
+                    Ok(connection) => *slot = connection,
                     // A refused peer never reaches an exchange, and the
                     // stream continues.
                     Err(crate::failure::ChannelFault::WrongPeer { .. }) => {}
@@ -3577,6 +3698,7 @@ impl<'a> Ports<'a> {
                                             load: Some(Box::new(self.load.clone())),
                                             constituents: Vec::new(),
                                             replay: None,
+                                            changes: None,
                                         },
                                     ),
                                 });
@@ -3918,7 +4040,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 None,
             )
@@ -3936,7 +4058,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 // A re-fed turn has no dialer, so its clean close names no
                 // reply.
@@ -3966,7 +4088,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 Some(Payload::TurnClosed(
                     TurnClose::Stopped {
@@ -4103,7 +4225,7 @@ impl<'a> Ports<'a> {
                         continue;
                     };
                     match self.coordination.accept_root() {
-                        Ok(connection) => *slot = Some(connection),
+                        Ok(connection) => *slot = connection,
                         Err(crate::failure::ChannelFault::WrongPeer { .. }) => {}
                         Err(_) => return Err(TurnError::ChannelLost),
                     }
@@ -4136,6 +4258,7 @@ impl<'a> Ports<'a> {
                                                 plan: None,
                                                 constituents: Vec::new(),
                                                 replay: None,
+                                                changes: None,
                                             },
                                         ),
                                     });
@@ -4260,7 +4383,7 @@ impl<'a> Ports<'a> {
         );
         let _ = foreign.author_fault(
             self.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
         );
@@ -4396,7 +4519,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 Some(Payload::TurnClosed(weaver_trace::TurnClosed {
                     close,

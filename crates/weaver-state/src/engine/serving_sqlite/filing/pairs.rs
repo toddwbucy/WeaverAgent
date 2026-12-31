@@ -226,9 +226,9 @@ pub(in crate::engine::serving_sqlite) fn validate_terminal(
     if ended
         .execution
         .as_ref()
-        .is_some_and(|execution| execution.opener != weaver_types::Opener::Harness)
+        .is_some_and(|execution| execution.opener != weaver_types::Opener::Coordinator)
     {
-        return Err(invalid("tool execution was not opened by the harness"));
+        return Err(invalid("tool execution was not opened by the coordinator"));
     }
     let abandoned = matches!(ended.reason, Some(AbandonedAtLoad {}));
     if abandoned {
@@ -285,6 +285,7 @@ pub(in crate::engine::serving_sqlite) fn validate_terminal(
                 (Timeout {}, KillCause::Clock)
                     | (Cancelled {}, KillCause::Cancel)
                     | (Unload {}, KillCause::Unload)
+                    | (Memory {}, KillCause::Memory)
                     | (GateFault {}, KillCause::Fault)
             );
             let origin = if matches!(reason, GateFault {}) {

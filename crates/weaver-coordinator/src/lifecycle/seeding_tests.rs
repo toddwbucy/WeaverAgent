@@ -142,7 +142,7 @@ pub(super) fn seed_carrying(
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -229,16 +229,19 @@ pub(super) fn seed_carrying(
                 } else if line.starts_with(r#"{"ask":{"grants""#) {
                     r#"{"answer":{"grants":{"surface":[]}}}"#
                 } else if line.starts_with(r#"{"ask":{"snapshot""#) {
-                    let ordinal = serde_json::from_str::<serde_json::Value>(&line)
+                    let asked = serde_json::from_str::<serde_json::Value>(&line)
                         .ok()
-                        .and_then(|v| v["ask"]["snapshot"]["ask"].as_u64())
-                        .expect("the snapshot ask carries its ordinal");
+                        .map(|v| v["ask"]["snapshot"].clone())
+                        .expect("the snapshot ask reads");
                     echoed = format!(
                         concat!(
                             r#"{{"answer":{{"snapshot":{{"ask":{},"save-point":"ab.save-point","run":"r-1","#,
-                            r#""sequence":3,"turn":0,"digest":"ab"}}}}}}"#
+                            r#""sequence":3,"turn":0,"digest":"ab","files":{}}}}}}}"#
                         ),
-                        ordinal
+                        asked["ask"]
+                            .as_u64()
+                            .expect("the snapshot ask carries its ordinal"),
+                        asked["files"]
                     );
                     echoed.as_str()
                 } else if line.starts_with(r#"{"acknowledge":{"snapshot""#) {
@@ -265,7 +268,7 @@ pub(super) fn seed_carrying(
                             echoed = format!(
                                 concat!(
                                     r#"{{"answer":{{"restored":{{"lineage":{{"digest":"cd","#,
-                                    r#""run":"r-0","sequence":7,"turn":2}},"queries":{}}}}}}}"#
+                                    r#""run":"r-0","sequence":7,"turn":2,"files":null}},"queries":{}}}}}}}"#
                                 ),
                                 queries
                             );
@@ -277,7 +280,8 @@ pub(super) fn seed_carrying(
                         ReadBack::Restoring | ReadBack::RestoredRun | ReadBack::RestoredMute => {
                             concat!(
                                 r#"{"answer":{"restored":{"lineage":{"digest":"cd","#,
-                                r#""run":"r-0","sequence":7,"turn":2}}}}"#
+                                r#""run":"r-0","sequence":7,"turn":2,"#,
+                                r#""files":"5555555555555555555555555555555555555555555555555555555555555555"}}}}"#
                             )
                         }
                         _ => r#"{"answer":{"restored":{}}}"#,
@@ -548,7 +552,7 @@ fn an_enter_whose_instruction_disagrees_with_its_binding_refuses_malformed() {
             },
         },
         shell: None,
-        runner: None,
+        shell_con: None,
         turn_tool_seconds: 180,
     };
     serving.wires = Some(election());

@@ -100,12 +100,12 @@ returned for every such pair. [PAIR-3, PAIR-4, READ-4]
 The terminal's non-null ToolOutcome uses the same pure formatting function as
 tools.rs::ToolResult::granted. Factor that formatting into a private helper shared by
 the completion and held-material adapters. The held path constructs only the floor's
-ToolResultBlock record, never the harness's ToolResult capability. If a terminal has
-outcome null, use the complete canonical PairEnded JSON as its record content. That
-makes abandoned or never-dispatched communications visible without inventing a tool
-answer. Past requests cannot dispatch from this adapter. Family rendering remains the
-SPU's and may refuse an unsupported tool-bearing Message. [PAIR-1, PAIR-3, STORE-3,
-FLOW-8, PLACE-3]
+ToolResultBlock record, never the coordinator loop's ToolResult capability. If a
+terminal has outcome null, use the complete canonical PairEnded JSON as its record
+content. That makes abandoned or never-dispatched communications visible without
+inventing a tool answer. Past requests cannot dispatch from this adapter. Family
+rendering remains the SPU's and may refuse an unsupported tool-bearing Message. [PAIR-1,
+PAIR-3, STORE-3, FLOW-8, PLACE-3]
 
 A result unit uses the exact grant produced by the current completion, including its
 existing not-dispatched notice. It requires the request, and the associated statement
@@ -248,8 +248,8 @@ order between calls or other primitives. [SORT-1, SORT-3, PLACE-3, R20-12]
    presentation order or every occurrence sharing that UnitId. This phase makes at most
    accepted_count+1 measurements and never removes mandatory material.
 7. Return the immutable selection, decision metadata and measurement, or the typed
-   refusal. The harness records them before granting use. This operation neither places
-   the result nor starts another pass.
+   refusal. The coordinator loop records them before granting use. This operation
+   neither places the result nor starts another pass.
 
 The current-step criterion changes selection priority, while source order remains the
 presentation order for both recency variants. The acceptance fixture supplies distinct
@@ -316,12 +316,13 @@ wait_ns covers the complete selection attempt on the shared monotonic clock. The
 fields count units, including mandatory candidates, with covered units counted as
 candidates but not appended selections. [COST-2, COST-4, TAP-3]
 
-The port returns the decision and its measurement to the harness. The harness records
-both before releasing a successful selection for placement. A failed selection records
-both with refusal and no selected units. A successful selection's metadata must agree
-exactly with the immutable result handed to place. The trace owns serialize-only mirrors
-of these shapes. DIAGNOSTIC-CONVERT in the diagnostic amendment rejects them under the
-amended harness-diagnostic contract sections 3 and 7. [SORT-4, FLOW-3, FLOW-8, SCOPE-1]
+The port returns the decision and its measurement to the coordinator loop. The
+coordinator loop records both before releasing a successful selection for placement. A
+failed selection records both with refusal and no selected units. A successful
+selection's metadata must agree exactly with the immutable result handed to place. The
+trace owns serialize-only mirrors of these shapes. DIAGNOSTIC-CONVERT in the diagnostic
+amendment rejects them under the amended coordinator-diagnostic contract sections 3 and
+7. [SORT-4, FLOW-3, FLOW-8, SCOPE-1]
 
 ## 3. Outbound identity and operation state
 
@@ -369,11 +370,12 @@ and complete SPU measures. [FALS-4, SORT-4, PLACE-5]
 ## 4. Owning amendments and enforcement
 
 **AMENDMENTS.** Types Spec sections 2 and 4 gain the request, criterion and result
-shapes under TYPES-SERVING. Harness Spec sections 5, 6 and 8 gain HARNESS-SORT, which
-implements this port and its trace-before-use guard. Trace Spec section 3 owns
-TRACE-SORT and the serialize-only record mirrors. No basic-inference-loop replacement or
-deployment strategy table is part of this act. Foundation section 1 owns retirement of
-old recall readers and deploy instructions. [SORT-1, SORT-4, READ-3, R20-12]
+shapes under TYPES-SERVING. Coordinator loop's Spec sections 5, 6 and 8 gain
+HARNESS-SORT, which implements this port and its trace-before-use guard. Trace Spec
+section 3 owns TRACE-SORT and the serialize-only record mirrors. No basic-inference-loop
+replacement or deployment strategy table is part of this act. Foundation section 1 owns
+retirement of old recall readers and deploy instructions. [SORT-1, SORT-4, READ-3,
+R20-12]
 
 | Claim | Instrument and evidence | Protective change that must fail |
 | --- | --- | --- |

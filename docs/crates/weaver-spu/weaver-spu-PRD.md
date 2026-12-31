@@ -56,17 +56,18 @@ to: WeaverTools
 
 **The organ that governs model residency, and one of them per agent.** It holds the
 weights on the device, it holds them for exactly as long as the worker that forked it
-lives, and it answers the harness about that residency across a two-initiator channel.
-Both halves are what make it an organ under apex section 5.4, and neither alone would.
-Governing a domain without a two-initiator channel would make it a submodule of the
-harness, and a two-initiator channel without a domain would make it a second
-coordinator.
+lives, and it answers the coordinator loop about that residency across a two-initiator
+channel. Both halves are what make it an organ under apex section 5.4, and neither alone
+would. Governing a domain without a two-initiator channel would make it a submodule of
+the coordinator loop, and a two-initiator channel without a domain would make it a
+second coordinator.
 
 **It is the only crate in this program that holds device memory.** `weaver-coordinator-PRD`
 section 3 gives it model residency, GPU arbitration at the device, decode compute,
-embedding compute, and the cache, and has the harness holding no weights and performing
-no forward pass. That is a statement about this crate read from the other side, and this
-charter states it from this one so that a reader arriving here is not sent back.
+embedding compute, and the cache, and has the coordinator loop holding no weights and
+performing no forward pass. That is a statement about this crate read from the other
+side, and this charter states it from this one so that a reader arriving here is not
+sent back.
 
 **The decode implementation is this Rust crate.** The operator retired the Python
 implementation on 2026-10-20 (#180). The Rust decode and classify processes, the GGUF
@@ -75,26 +76,26 @@ and CUDA backends and the per-agent installed binary selection remain.
 **It is a domain root, and its members are not enumerated here.** The domain is semantic
 processing, all of it, per the reading the stub carried and this charter keeps: decode
 serving and encode serving are two jobs of one domain rather than two domains, and a
-classifier or a small activation network the harness calls for effect is a third kind of
-semantic processing under the same root. What organizes them is that they share
-residency accounting, device arbitration, and lifecycle confirmation, and the harness
-routes to them while holding none of them. Which of them become member crates is
-discovered when they are chartered, per the Document Format's rule that membership
-is discovered rather than designed, and this charter names no member.
+classifier or a small activation network the coordinator loop calls for effect is a
+third kind of semantic processing under the same root. What organizes them is that they
+share residency accounting, device arbitration, and lifecycle confirmation, and the
+coordinator loop routes to them while holding none of them. Which of them become member
+crates is discovered when they are chartered, per the Document Format's rule that
+membership is discovered rather than designed, and this charter names no member.
 
-**It is mortal in the same way the harness is.** `weaver-coordinator-PRD` section 1 has
-one harness, one agent, one process, one uid, and this crate inherits that shape by
-being the harness's child. An SPU serving several agents would put the model residency
-of several principals inside one principal, which is the arrangement the architecture
-exists to avoid, and it would also give residency a lifetime that outlives the thing
-residency is for.
+**It is mortal in the same way the coordinator loop is.** `weaver-coordinator-PRD`
+section 1 has one coordinator loop, one agent, one process, one uid, and this crate
+inherits that shape by being the coordinator loop's child. An SPU serving several agents
+would put the model residency of several principals inside one principal, which is the
+arrangement the architecture exists to avoid, and it would also give residency a
+lifetime that outlives the thing residency is for.
 
 ## 2. What this crate owns
 
 **The umbrella's substrate.** The crate is about two things, per the operator's
 ruling of 2026-08-02: the family libraries of section 14, where everything a
 model family defines once is defined once, and the presentation of Unix
-sockets over which the harness hands work in and takes results back. Each
+sockets over which the coordinator loop hands work in and takes results back. Each
 semantic domain of processing is tied to its own submodule, the decoder the
 first per section 13 and the classifier the second per section 15,
 chartered 2026-08-19 with its workflow. The encoder and the later operation
@@ -123,22 +124,23 @@ makes an unconfirmed release expensive: an occupant that is gone but not confirm
 blocks a device that is free. Section 4.2 states the ordering that follows.
 
 **The hot cache, and the rule apex section 2 asks this charter to state.** The cache is
-the one surface in this program holding state that nothing could reconstruct even
-in principle, which is why apex section 2 singles it out by name
-and assigns its ownership rule here rather than to the crate that uses it. The rule has
-three parts and all three are already settled in the merged corpus. **This crate owns
-the cache.** **The harness owns the flush decision,** per `weaver-coordinator-PRD` section
-2, so flushed on the harness's terms is an obligation of the seam rather than a policy
-this crate elects. **The harness is forbidden to touch it,** holds no handle to it, and
-so cannot protect or corrupt any region of it. What this pass does not state is how a
-flush is expressed on the wire, which belongs to the decode seam and its contract.
+the one surface in this program holding state that nothing could reconstruct even in
+principle, which is why apex section 2 singles it out by name and assigns its ownership
+rule here rather than to the crate that uses it. The rule has three parts and all three
+are already settled in the merged corpus. **This crate owns the cache.** **The
+operator's loop owns the flush decision, and the coordinator loop sends it,** per
+`weaver-coordinator-PRD` section 2, so flushed on the loop's terms is an obligation of
+the seam rather than a policy this crate elects. **The coordinator loop is forbidden to
+touch it,** holds no handle to it, and so cannot protect or corrupt any region of it.
+What this pass does not state is how a flush is expressed on the wire, which belongs to
+the decode seam and its contract.
 
 **A live restore of state is a flush trigger**, on the operator's ruling of
 2026-10-02 on
-#58: when the harness swaps the state member's store for a save point while the agent
-stays loaded, the cache describes the old context, so the harness flushes it with
-`keep = 0` through the decode contract's existing cut, which clears everything but the
-identity prefix, permanent from open to release, and the next turn starts on the
+#58: when the coordinator loop swaps the state member's store for a save point while the
+agent stays loaded, the cache describes the old context, so the coordinator loop flushes
+it with `keep = 0` through the decode contract's existing cut, which clears everything
+but the identity prefix, permanent from open to release, and the next turn starts on the
 restored context. This crate does nothing new for it: the decoder, the classifier and
 their residency stay as they were, and a larger cut the loop chooses is the same two
 calls. A save point that needs a different identity prefix is served by the session
@@ -150,10 +152,10 @@ device, and the cache is on the device, so nothing survives a release to be reat
 to a later admission. This is the same fact as residency ending at unload, stated once
 about the surface most likely to grow quietly into session state.
 
-**What it reports about itself, and nothing it authors.** The harness is the sole writer
-of the trace, so this crate reports and the harness authors, per apex section 6 and
-`weaver-coordinator-trace-contract`. That holds at every exchange in section 4 and it is why
-this charter names no event kind.
+**What it reports about itself, and nothing it authors.** The coordinator loop is the
+sole writer of the trace, so this crate reports and the coordinator loop authors, per
+apex section 6 and `weaver-coordinator-trace-contract`. That holds at every exchange in
+section 4 and it is why this charter names no event kind.
 
 ## 3. What this crate must not hold
 
@@ -163,13 +165,12 @@ concrete rather than abstract: the worker holds the trace descriptor and the
 coordination channel to admin in its address space at the moment it forks, so an SPU
 that inherited either would hold a writable handle to the record its own agent produces
 and a channel to the supervisor of that agent. What stops it is the close-on-exec
-discipline the corpus already binds the harness to, and section 7 states the obligation
-this crate places on the fork.
+discipline the corpus already binds the coordinator loop to, and section 7 states the
+obligation this crate places on the fork.
 
 **A channel to `weaver-admin`.** Admin holds one seam and reaches no organ directly, per
 `weaver-admin-PRD` section 6, so what this crate has to tell admin reaches admin through
-the harness as hub. That is not a limitation on this crate. It is what makes the harness
-the coordinator rather than one peer among several.
+the coordinator loop as hub. That is not a limitation on this crate.
 
 **Any state that crosses a residency.** There is no warm reload, no retained
 compiled artifact handed from one residency to the next, and no cached device allocation
@@ -215,21 +216,22 @@ protocol.
 
 **The agent's configuration file.** `weaver-types-PRD` section 2.1 has one writer, the
 operator, and one reader, admin. This crate is not a second. The model
-binding reaches it across the seam because the harness was handed it in the enter
-directive, so a read here would be a second interpretation of a file admin already
+binding reaches it across the seam because the coordinator loop was handed it in the
+enter directive, so a read here would be a second interpretation of a file admin already
 validated, with no way to disagree usefully and every way to disagree quietly.
 
 **A listening socket of any kind.** `weaver-gate` holds the agent's outward seams, local
 hooks and no network socket, per the demotion ruling of 2026-07-31 and the egress ruling
 of 2026-08-07 that made them two. This crate binds no socket at all, because the channel
-it uses was created by the harness before the fork and arrives already connected.
+it uses was created by the coordinator loop before the fork and arrives already
+connected.
 
 **Policy about whether a load should happen.** It answers whether this device can take
 this model now, and whether the agent should be loaded at all is the operator's.
 
 **Cognition.** It runs a forward pass and it does not decide what to run one for. The
-prompt is assembled by the harness, the tool decision is the model's, and the
-interpretation of either is the harness's.
+prompt is assembled by the coordinator loop, the tool decision is the model's, and the
+interpretation of either is the operator's loop's.
 
 ## 4. Loading an agent, from this crate's side
 
@@ -239,15 +241,16 @@ in this section is derived from `weaver-admin-coordinator-contract` section 3 an
 obligations this charter exists to make true.
 
 **The two exchanges are the whole of the fan-out that reaches this crate.** Admin
-directs the harness to enter, the harness fans that directive out along its own seams,
-and one arm of the fan-out is the admit below. Admin directs the harness to leave, and
-one arm of that unwinding is the release. Admin holds no channel here and learns of this
-crate only through the aggregate answer the harness returns, which is why a refusal
-below has to carry a reason the harness can place in that aggregate without translation.
+directs the coordinator loop to enter, the coordinator loop fans that directive out
+along its own seams, and one arm of the fan-out is the admit below. Admin directs the
+coordinator loop to leave, and one arm of that unwinding is the release. Admin holds no
+channel here and learns of this crate only through the aggregate answer the coordinator
+loop returns, which is why a refusal below has to carry a reason the coordinator loop
+can place in that aggregate without translation.
 
 ### 4.1 admit
 
-Opened by the harness, carrying the SPU instruction it was handed in the enter
+Opened by the coordinator loop, carrying the SPU instruction it was handed in the enter
 directive. It ends in residency confirmed or in a typed refusal.
 
 1. **Resolve the binding to an artifact.** A binding naming a model this crate
@@ -285,15 +288,17 @@ directive. It ends in residency confirmed or in a typed refusal.
    4.4.
 
 **Every step before the fourth is refusable at no cost, and that ordering is the
-substance.** A refusal reaching the harness before any device work has happened is a
-refusal the enter fan-out can unwind cheaply, and a load that fails after any device
-is taken is the case section 5 is written for, whether one was taken or several.
+substance.** A refusal reaching the coordinator loop before any device work has happened
+is a refusal the enter fan-out can unwind cheaply, and a load that fails after any
+device is taken is the case section 5 is written for, whether one was taken or several.
 
-**Exactly one model is admitted, because exactly one binding crosses.** The agent's
-configuration file carries a model binding, singular, per `weaver-types-PRD` section
-2.1, and the enter directive carries what admin was handed. Whether the domain later
-admits more than one, which is what an encoder beside a decoder would mean, arrives with
-the members and is not settled by this workflow admitting one.
+**One process admits exactly one model, because exactly one binding crosses to it.** The
+agent's configuration file names the model that talks, and it may name further models
+beside it, on the operator's approval of 2026-12-30. The coordinator loop starts one
+process of this crate for each and hands it one binding. So each process judges the room
+for its own model alone, after the ones before it stand, and frees it alone. Whether one
+process later admits more than one, which is what an encoder beside a decoder would
+mean, arrives with the members and is not settled here.
 
 **Idempotence has no subject here.** The old tree allowed a model load to be
 idempotent for an identical resident model request, which was a real property of a
@@ -304,22 +309,22 @@ would be carrying a mechanic whose premise it had removed.
 
 ### 4.2 release
 
-Opened by the harness during the leave fan-out. It ends in the device freed.
+Opened by the coordinator loop during the leave fan-out. It ends in the device freed.
 
 1. **Stop serving.** Nothing new is accepted against this residency.
 2. **Free the device.** The weights, the working allocations, and the cache go together,
    because they are one residency rather than three things that happen to be resident.
 3. **Confirm release.**
 
-**The confirmation is what the harness's answer to admin rests on, and the ordering is
-not negotiable.** The old tree freed the reservation and deferred the release, so a
-subsequent load could be admitted while the prior model still occupied the device, and
-its own record names the resulting overcommit. The merged corpus already orders this
-correctly, at `weaver-admin-PRD` section 4.2, where the release sits inside the leave
-directive and admin publishes unloaded only on the aggregate. This charter states the
-obligation from this side: **release is confirmed after the device is free and never
-before it,** so that a confirmation is a fact about the device rather than a statement
-of intent.
+**The confirmation is what the coordinator loop's answer to admin rests on, and the
+ordering is not negotiable.** The old tree freed the reservation and deferred the
+release, so a subsequent load could be admitted while the prior model still occupied the
+device, and its own record names the resulting overcommit. The merged corpus already
+orders this correctly, at `weaver-admin-PRD` section 4.2, where the release sits inside
+the leave directive and admin publishes unloaded only on the aggregate. This charter
+states the obligation from this side: **release is confirmed after the device is free
+and never before it,** so that a confirmation is a fact about the device rather than a
+statement of intent.
 
 **Release is the orderly end of a residency and process death is the abrupt one.** Both
 end it. Only one is confirmed. The abrupt path costs nothing that has to be reaped,
@@ -332,30 +337,30 @@ signal the worker arms, and the device is reclaimed with the process, which is s
 Two states, observable at the seam, and no third.
 
 **Empty.** No model resident and no device memory held on this residency's account. It
-is the state this crate is in when the harness first speaks to it, and the state a
-refused admit leaves behind.
+is the state this crate is in when the coordinator loop first speaks to it, and the
+state a refused admit leaves behind.
 
 **Admitted.** One model resident under the binding it was admitted with, and the device
 holding it.
 
 **The transition is not observable and this charter does not name it as a state.** The
-exchange is the unit, the harness has one directive outstanding, and nothing in this
-workflow reads residency in the middle of an exchange. A third state would be a state
-machine in a charter, which is level material this corpus keeps out of contracts and has
-no better claim to here.
+exchange is the unit, the coordinator loop has one directive outstanding, and nothing in
+this workflow reads residency in the middle of an exchange. A third state would be a
+state machine in a charter, which is level material this corpus keeps out of contracts
+and has no better claim to here.
 
 **A refused admit leaves empty and never leaves partial.** Whatever a failed admission
-took, it gives back before it answers, so the refusal the harness receives is true about
-the device and not merely true about the attempt. This is the same rule as a partial
-load never being published as loaded, one level down, and it is what lets admin's
-rollback treat a refusal from this arm as needing nothing undone here.
+took, it gives back before it answers, so the refusal the coordinator loop receives is
+true about the device and not merely true about the attempt. This is the same rule as a
+partial load never being published as loaded, one level down, and it is what lets
+admin's rollback treat a refusal from this arm as needing nothing undone here.
 
 **A refused admit does not end the process.** This crate answers the refusal on the
 channel and stays alive to be ended with the worker, whose exit after the refused load
 its death signal follows. An organ that exited
-on refusal would close the channel instead of answering, and the harness would be left
-observing a death where a typed reason was available, which converts a refusal that
-names its cause into one that does not.
+on refusal would close the channel instead of answering, and the coordinator loop would
+be left observing a death where a typed reason was available, which converts a refusal
+that names its cause into one that does not.
 
 ### 4.4 What the answer carries, and what it deliberately does not
 
@@ -381,7 +386,7 @@ refusal leaves nothing has not yet said what nothing means at a device.
 
 **A refusal at any step before the first device is taken leaves nothing.** No
 allocation, no
-handle, no residency, and an answer the harness can place in its aggregate.
+handle, no residency, and an answer the coordinator loop can place in its aggregate.
 
 **A failure after any device is taken leaves every taken device freed before the
 answer, and a partial take is the ordinary case rather than an exception.** An
@@ -395,18 +400,18 @@ against a conflict that does not exist.
 **A failure this crate cannot recover from, having taken the device, is process death
 and is not an answer.** The device is reclaimed when the process exits, so the failure
 mode that would be worst under a long-lived process, a leaked residency with no owner
-and no reaper, has no subject here. What the harness observes is closure, which the
-contract governs.
+and no reaper, has no subject here. What the coordinator loop observes is closure, which
+the contract governs.
 
 **A release that cannot be confirmed is survivable here for the same reason.** The
-harness reports it as unconfirmed rather than synthesizing a confirmation, admin's leave
-answer names where the sequence stopped, and the worker's exit, whose death signal ends
-this process, frees the device regardless.
+coordinator loop reports it as unconfirmed rather than synthesizing a confirmation,
+admin's leave answer names where the sequence stopped, and the worker's exit, whose
+death signal ends this process, frees the device regardless.
 
-**Nothing here retries.** A refused admit returns to the harness, which unwinds. This
-crate does not re-attempt an admission under one directive, because two attempts behind
-one operator intent is the shape `weaver-admin-coordinator-contract` section 6 forbids on
-the seam above and there is no reason for this seam to differ.
+**Nothing here retries.** A refused admit returns to the coordinator loop, which
+unwinds. This crate does not re-attempt an admission under one directive, because two
+attempts behind one operator intent is the shape `weaver-admin-coordinator-contract`
+section 6 forbids on the seam above and there is no reason for this seam to differ.
 
 ## 6. The seam
 
@@ -422,9 +427,9 @@ second and two until the classifier act landed the third.
 
 | Seam | Peer | What crosses |
 |---|---|---|
-| Residency | `weaver-coordinator` | The harness asks this crate to admit the model binding it was handed and later to release it. This crate confirms or refuses with a reason the enter aggregate can carry unchanged. |
-| Token | `weaver-coordinator` | The harness opens the resident decode session, appends each turn's delta, and receives the generation with its measurement. The stop's cancel and the flush cross here. Per section 13 and `weaver-coordinator-spu-decode-contract`. |
-| Label | `weaver-coordinator` | The harness sends content with the turn's trace context and receives every label the classify artifact defines, each scored, whole. The submodule's readiness and its faults cross here too. Per section 15 and `weaver-coordinator-spu-classify-contract`. |
+| Residency | `weaver-coordinator` | The coordinator loop asks this crate to admit the model binding it was handed and later to release it. This crate confirms or refuses with a reason the enter aggregate can carry unchanged. |
+| Token | `weaver-coordinator` | The coordinator loop opens the resident decode session, appends each turn's delta, and receives the generation with its measurement. The stop's cancel and the flush cross here. Per section 13 and `weaver-coordinator-spu-decode-contract`. |
+| Label | `weaver-coordinator` | The coordinator loop sends content with the turn's trace context and receives every label the classify artifact defines, each scored, whole. The submodule's readiness and its faults cross here too. Per section 15 and `weaver-coordinator-spu-classify-contract`. |
 
 ```graph
 edge: seam
@@ -470,21 +475,21 @@ creating process at both ends and distinguishes nothing, so this seam authentica
 possession, which is the apex's second case rather than an exception to its first.
 
 **The seam edge is declared here because this crate is the organ.** Under the rule
-`weaver-admin-coordinator-contract` section 0 states, the organ declares and the harness
-does not, because the harness is the hub every organ holds its two-initiator channel
-with and a hub declaring its own edges would carry the whole seam graph in one crate.
-The older rule, that the crate which asks declares, had no unique answer on a
-two-initiator seam, which is why it was replaced, and Document Format section 4 now
-carries the scoped rule.
+`weaver-admin-coordinator-contract` section 0 states, the organ declares and the
+coordinator loop does not, because the coordinator loop is the hub every organ holds its
+two-initiator channel with and a hub declaring its own edges would carry the whole seam
+graph in one crate. The older rule, that the crate which asks declares, had no unique
+answer on a two-initiator seam, which is why it was replaced, and Document Format
+section 4 now carries the scoped rule.
 
 **The channel has two initiators because this crate is an organ, and this pass charters
-one direction of it.** Apex section 5.4 makes a two-initiator channel with the harness
-one of the two properties of an organ, and the property does not bend. Both exchanges
-chartered here are opened by the harness. The direction this crate opens is the fault it
-raises, which reaches the record through the harness as author, written as the `fault`
-event of `weaver-trace-PRD` section 3.1 per the fault-carrier ruling of 2026-08-01, and
-the case set for it is closed, as section 10 records. A reader should not take a
-half-chartered direction for an absent one.
+one direction of it.** Apex section 5.4 makes a two-initiator channel with the
+coordinator loop one of the two properties of an organ, and the property does not bend.
+Both exchanges chartered here are opened by the coordinator loop. The direction this
+crate opens is the fault it raises, which reaches the record through the coordinator
+loop as author, written as the `fault` event of `weaver-trace-PRD` section 3.1 per the
+fault-carrier ruling of 2026-08-01, and the case set for it is closed, as section 10
+records. A reader should not take a half-chartered direction for an absent one.
 
 **One channel carries the organ's traffic, and decode does not share it.** Apex section
 5.4 names a two-initiator channel, singular, and `weaver-types-PRD` section 2.3 has
@@ -500,7 +505,7 @@ classification that follows from it.
 workflow's answer to the question this paragraph used to leave open.** It
 draws the carrier and the binding it is asked to admit from `weaver-types`,
 and it draws the message model from `weaver-traits`, because the framing
-ruling of 2026-08-02 has the family library rendering the harness's canonical
+ruling of 2026-08-02 has the family library rendering the coordinator loop's canonical
 messages and `weaver-coordinator-spu-decode-contract` section 7 draws that model
 across this crate's second seam. The link follows the draw, per apex section
 5.3. Until that workflow this crate drew no trait and this paragraph said so,
@@ -508,7 +513,7 @@ ending by leaving the answer to the workflow that could give one, which is the
 half-chartered discipline working rather than a claim overturned.
 `provider-trait` is still not implemented here and the reason is unchanged:
 the `provider-trait` of `weaver-traits-PRD` section 3.2 is the abstraction the
-harness issues decode requests through, constructed at the worker composition
+coordinator loop issues decode requests through, constructed at the worker composition
 root and injected there, so it is the far side of this seam's transport rather
 than something this crate implements.
 
@@ -530,9 +535,9 @@ after its final exec** for the same reason and by the same mechanism. The flag r
 check.
 
 **The fork carries exactly two descriptors across and the discipline that holds
-them is the harness's.** The count was one until the token workflow's act: the
+them is the coordinator loop's.** The count was one until the token workflow's act: the
 lifecycle channel's end, and now the decode socket's end beside it, both pairs
-created by the harness before the fork, per the decoder-cut ruling and section
+created by the coordinator loop before the fork, per the decoder-cut ruling and section
 13.2. At the moment of the fork the worker holds the trace descriptor and the
 coordination channel to admin. Both are close-on-exec under the receiver rule of
 `weaver-organ-channel` section 2, bound on that seam by `weaver-admin-coordinator-contract`
@@ -564,8 +569,8 @@ the operator reads which file and which uid rather than a sound binding refused 
 stated reason. Neither repairs anything.
 
 **This crate's code compiles into this crate's processes and into no other.** It is
-not linked into the worker's address space, so no build exists in which harness code
-contains a forward pass it could reach without crossing the seam. This is the same
+not linked into the worker's address space, so no build exists in which coordinator loop
+code contains a forward pass it could reach without crossing the seam. This is the same
 structural argument `weaver-admin-PRD` section 1 makes about admin's code and the
 worker, applied one level down, and it is what keeps the routing claim of
 `weaver-coordinator-PRD` section 3 from being a discipline someone has to keep.
@@ -692,10 +697,10 @@ the lifecycle channel is that channel, the decode socket is additional surface
 this crate owns, and the sockets multiply while the organ does not. The
 measurement this cell once waited on is superseded, because the risk it would
 have measured is answered structurally. How the decode socket reaches the
-harness, the exchanges that cross it, and whether it carries the organ envelope
+coordinator loop, the exchanges that cross it, and whether it carries the organ envelope
 at all, under what encoding, are the token workflow's to charter. The last is
 named because `weaver-types-PRD` section 2.3 has every two-initiator channel with
-the harness carrying that envelope, and this socket is the universal's first
+the coordinator loop carrying that envelope, and this socket is the universal's first
 unclassified instance: either it is such a channel and the envelope's encoding
 on the hot path becomes a live question, the JSON election stopping short of
 the decode seam by `weaver-types-Spec` section 4's own rule, or the universal
@@ -708,7 +713,7 @@ fault-carrier ruling of 2026-08-01 made the stream the fault's carrier and the
 organs owing an enumeration. Section 13.10 carries it, the token workflow's
 act having chartered the run this crate's faults occur in, and the remaining
 two organs landed in the same workflow's gate act of 2026-08-02, the gate's
-at `weaver-gate-PRD` section 13.4 and the harness's at `weaver-coordinator-PRD`
+at `weaver-gate-PRD` section 13.4 and the coordinator loop's at `weaver-coordinator-PRD`
 section 5, which closed the set across all three. The payload's shape is elected
 against the closed set at `weaver-types-Spec` section 4.2, and it is no cell of this
 charter's.
@@ -745,10 +750,10 @@ register. Nothing below is applied by this document.
 An entry leaves this register when the edit lands, because a ruling recorded and not
 landed reads as settled and an entry landed and not cleared reads as outstanding.
 
-- **The harness's never-asks assertions**, owed by 13.7 and 13.14 as amended
-  2026-08-31: the discipline that a serving harness never writes the column
-  ask, and opens the re-feed drive only for a run that plays on from an earlier
-  one (13.14), is watched on the harness, and each assertion lands with the code
+- **The coordinator loop's never-asks assertions**, owed by 13.7 and 13.14 as amended
+  2026-08-31: the discipline that a serving coordinator loop never writes the column
+  ask, and opens the re-feed drive only for a run that plays on from an earlier one
+  (13.14), is watched on the coordinator loop, and each assertion lands with the code
   act that builds its ask.
 - `open-items.md`, the note owed to this crate's stub: discharged by section 2 of this
   charter carrying its substance directly, so the item leaves the list rather than
@@ -763,8 +768,8 @@ landed reads as settled and an entry landed and not cleared reads as outstanding
   neither may depend on the other.
 - `weaver-coordinator-PRD` section 2: landed in this same act. The framing candidate of
   section 13.4 ratified, the per-model assembly paragraph rescopes, the deterministic
-  floor staying the harness's and the renderer's seating in the family module, with the
-  rendered reality returning on the report path.
+  floor staying the coordinator loop's and the renderer's seating in the family module,
+  with the rendered reality returning on the report path.
 - `weaver-trace-PRD`, by the token workflow's trace act: **landed 2026-08-02**
   at that charter's section 3.2 rather than 3.1, which is where the shapes
   went, and covering four payloads rather than the three this entry
@@ -819,8 +824,8 @@ bound early, per apex section 9.
 
 ### 13.2 The token seam
 
-**The second seam to the harness, on its own socket, created by the harness
-before the fork like the first.** The decoder-cut ruling gave decode its own
+**The second seam to the coordinator loop, on its own socket, created by the coordinator
+loop before the fork like the first.** The decoder-cut ruling gave decode its own
 socket, and this section charters what that ruling deferred. The pair is
 created beside the lifecycle pair and crosses the same fork, so possession
 authenticates it the same way, and section 7 counts both ends.
@@ -863,13 +868,13 @@ into it.
 **A session that cannot take the next delta refuses, typed, and sheds
 nothing.** There is no eviction and no compaction inside this crate, because
 either would be this crate deciding which part of the agent's context
-matters, which is cognition and the harness's. The refusal names the
-overflow and the harness decides what a full context means for the turn.
+matters, which is cognition and the operator's loop's. The refusal names the
+overflow and the operator's loop decides what a full context means for the turn.
 
 ### 13.4 Framing, and where it is performed
 
 **Ratified by the operator, 2026-08-02, in this act.** The family library renders. The
-harness sends canonical messages, the message model of `weaver-traits`, and the
+coordinator loop sends canonical messages, the message model of `weaver-traits`, and the
 submodule renders them through the template the resolved entry renders into what the
 model sees. The rendered reality returns on the report path of 13.6, the template's
 identity, the token identifiers, and the block partition, so the record holds the
@@ -879,37 +884,38 @@ resolved entry renders, verified per entry, and output style handled by the trac
 holding both the verbatim emission and the canonical parse.
 
 The grounds. Family knowledge lives in one home, section 14's, rather than
-splitting across two domains or forcing the harness to link an SPU-domain
-member across the topology's grain. The harness's deterministic assembly
+splitting across two domains or forcing the coordinator loop to link an SPU-domain
+member across the topology's grain. The coordinator loop's deterministic assembly
 floor is untouched: order of parts, the message sequence read from the
 working structure, and everything `weaver-coordinator-PRD` section 2 fixes stay
-the harness's, and what moves is only the renderer's application of its template. The
-trace's authorship is untouched, because the render reports back and the
-harness authors the report. The operator ratified the candidate with this
+the coordinator loop's, and what moves is only the renderer's application of its
+template. The trace's authorship is untouched, because the render reports back and the
+coordinator loop authors the report. The operator ratified the candidate with this
 act and directed the whole change in one place, so the
 `weaver-coordinator-PRD` edit lands in this same act rather than riding the
 register as a condition, the change tied to its reason.
 
 ### 13.5 The turn, and the stop
 
-**Append and generate is the turn's shape on this seam.** The harness
+**Append and generate is the turn's shape on this seam.** The coordinator loop
 appends the turn's delta and the generation returns with its measurement,
 the two crossings of the fork the basic loop's section 4 draws.
 
 **Ratified at the act's merge, 2026-08-02.** The stop lands at the token boundary. The
-generation checks for the harness's cancel between sampled tokens, which at production
-decode rates bounds the stop's latency well under the operator's perception, and a
-mid-kernel abort would buy milliseconds at the cost of device-state certainty. **An
-aborted generation still leaves the session well-framed:** the turn terminator of the
-renderer the resolved entry names is made resident before the answer returns, the prior
-program's own lesson, because an append-only session whose last turn ends mid-emission
-is malformed for every turn that follows. The partial output returns marked stopped, the
-harness closes the turn with the stop reason per the grammar, and the run stays open.
+generation checks for the coordinator loop's cancel between sampled tokens, which at
+production decode rates bounds the stop's latency well under the operator's perception,
+and a mid-kernel abort would buy milliseconds at the cost of device-state certainty.
+**An aborted generation still leaves the session well-framed:** the turn terminator of
+the renderer the resolved entry names is made resident before the answer returns, the
+prior program's own lesson, because an append-only session whose last turn ends
+mid-emission is malformed for every turn that follows. The partial output returns marked
+stopped, the coordinator loop closes the turn with the stop reason per the grammar, and
+the run stays open.
 
 ### 13.6 The measurement obligation
 
 **This crate produces what the record requires, at production time, and the
-harness authors it.** `weaver-trace-PRD` section 3.1 is authoritative for
+coordinator loop authors it.** `weaver-trace-PRD` section 3.1 is authoritative for
 the payload's field list. What this charter fixes is the producing side:
 the per-token signals are computed against the pre-sampler distribution,
 positionally paired with the token identifiers, and absent rather than
@@ -1008,10 +1014,10 @@ and no column exists to continue - or where the resolved entry's declaration hol
 column. The Spec and the decode contract cite this registry and add no arm of their own.
 This crate still never learns the binding's kind: it learns one admitted permission that
 admin vouches for, which is the same shape every other admitted election takes. The
-harness's own discipline, that a serving harness never writes the ask, is watched on the
-harness and its assertion lands with the code act, named here as owed. The bar is 13.7's
-unchanged: a load granting what it must not answer fails at its cheapest moment or lies
-at its most expensive one.
+coordinator loop's own discipline, that a serving coordinator loop never writes the ask,
+is watched on the coordinator loop and its assertion lands with the code act, named here
+as owed. The bar is 13.7's unchanged: a load granting what it must not answer fails at
+its cheapest moment or lies at its most expensive one.
 
 **What the tap can answer bounds what may be asked, and the bound's ground
 is the tap's own copy rather than the engine's gather.** Third election: the
@@ -1031,7 +1037,7 @@ mechanism claim.
 **Every generation carries its sampling values, and seed is one of them.** Per
 the operator's ruling of 2026-11-11: the sampler's mechanism is locked at load
 and recorded as theta, and its values ride with the turn. The declaration
-supplies the defaults, the harness's loop sends them with every generation,
+supplies the defaults, the coordinator loop sends them with every generation,
 and the record holds the values each generation ran under. The per-knob
 dispositions of the composability ruling of 2026-08-02 (frozen at the worker's
 composition root or left operator-tunable) retire for the sampling values, as
@@ -1130,26 +1136,27 @@ not.
 
 ### 13.9 The flush
 
-**The harness owns the decision and this seam carries it, the cut included.** The flush
-is the harness's ask on this seam, and since the operator's ruling of 2026-08-19 the ask
-names its cut: after a flush the session's first kept tokens are resident and everything
-beyond them is gone, the kept length being the ask's, bounded below by the identity
-prefix the prefix invariant keeps permanent and above by the resident count. The bound
-is arithmetic rather than refusal, the confirmation's counts carrying what held, so no
-outcome is silent. The cut is the loop's because the loop knows what it does not want to
-re-decode - a fixed outcome made one policy true for every use case, and which part of
-the context matters is cognition, which section 13.3 places outside this crate for
-eviction and this section now places outside it for retention, the same rule facing both
-ways. Where the resolved entry's flush permits truncation to a position the outcome is
-reached by truncating to the kept length, and where it cannot roll back it is reached by
-re-establishing the kept resident sequence fresh, the invariant being the outcome rather
-than the mechanism, and the mechanism the Spec's per resolved entry. The harness still
-holds no handle to the cache and touches nothing, per section 2.
+**The operator's loop owns the decision and this seam carries it, the cut included.**
+The flush is the coordinator loop's ask on this seam, and since the operator's ruling of
+2026-08-19 the ask names its cut: after a flush the session's first kept tokens are
+resident and everything beyond them is gone, the kept length being the ask's, bounded
+below by the identity prefix the prefix invariant keeps permanent and above by the
+resident count. The bound is arithmetic rather than refusal, the confirmation's counts
+carrying what held, so no outcome is silent. The cut is the loop's because the loop
+knows what it does not want to re-decode - a fixed outcome made one policy true for
+every use case, and which part of the context matters is cognition, which section 13.3
+places outside this crate for eviction and this section now places outside it for
+retention, the same rule facing both ways. Where the resolved entry's flush permits
+truncation to a position the outcome is reached by truncating to the kept length, and
+where it cannot roll back it is reached by re-establishing the kept resident sequence
+fresh, the invariant being the outcome rather than the mechanism, and the mechanism the
+Spec's per resolved entry. The coordinator loop still holds no handle to the cache and
+touches nothing, per section 2.
 
 ### 13.10 The faults this submodule raises
 
 The enumeration section 10's cell waited on, each a fault the worker
-survives, reported to the harness and authored by it as the `fault` event:
+survives, reported to the coordinator loop and authored by it as the `fault` event:
 
 - **Device fault during generation.** The device errored mid-forward and
   the generation cannot complete. The turn fails, the residency's
@@ -1311,7 +1318,7 @@ rather than about what they cost.
 
 ### 13.13 The elision
 
-**The harness names a span of the resident sequence and this crate makes it
+**The coordinator loop names a span of the resident sequence and this crate makes it
 absent.** Per the operator's rulings of 2026-08-22. The ask carries the
 span's bounds, the session's resident sequence afterward is what stood
 before with those positions gone and what followed them re-established
@@ -1324,9 +1331,9 @@ program removes anything from a trace.
 way.** Section 13.9 places which part of the context matters outside this
 crate twice over, for eviction and for retention, on the ground that it is
 cognition and belongs to the loop. Naming a span is the loop exercising that
-same possession rather than this crate acquiring it: the harness knows what
-it does not want re-read, says so in positions, and this crate executes what
-the ask names exactly as it executes the flush's cut. **A crate that chose
+same possession rather than this crate acquiring it: the operator's loop knows what
+it does not want re-read, the coordinator loop says so in positions, and this crate
+executes what the ask names exactly as it executes the flush's cut. **A crate that chose
 the span would be judging what a context is worth**, and that is the thing
 the rule refuses in all three directions.
 
@@ -1349,7 +1356,7 @@ smaller true version.
 and does not replace. Whatever should stand where the span stood arrives as
 the next contribution and therefore lands at the end, because this seam
 appends and this act does not change that. **Injection is not this act's to
-charter**: apex section 9 already places it with the harness, a function
+charter**: apex section 9 already places it with the coordinator loop, a function
 loop injecting a computed result where a stochastic one would otherwise go,
 so the two halves the calculator work needs are already divided between two
 parties and only this one was missing.
@@ -1397,12 +1404,12 @@ with a distinct interrupted result naming that prefix's length and the session's
 fullness. It does not represent the remaining supplied path as completed work. Elected
 intermediates already sent remain true observations. A failed engine or broken stream
 still faults, and an interruption is not permission to conceal such a failure. The
-harness ends the replay without certifying the prefix and may release the coherent
-session. A new certification attempt requires a fresh diagnostic load.
+coordinator loop ends the replay without certifying the prefix and may release the
+coherent session. A new certification attempt requires a fresh diagnostic load.
 
 **The permission is admin's, set from the binding's kind, named
 individually beside the column's per the no-bundle rule.** A serving
-harness opens the drive in one case, a run that plays on from an earlier one,
+coordinator loop opens the drive in one case, a run that plays on from an earlier one,
 where admin grants the permission and the drive is over before the gate stands
 (`weaver-admin-operator-contract` section 8.21.1). It cannot usefully lie about any
 other: the drive refuses, typed, where the instruction carries no admitted re-feed
@@ -1410,8 +1417,8 @@ permission. **The registry is this clause's, one arm and no other**: no
 admitted permission. An empty recorded path is no refusal: it is the record of a
 generation that drew nothing, and it re-runs as one. The session and ordering refusals of the seam cover
 the drive as they cover every ask and are no arm of this registry. The
-harness's own discipline is watched on the harness beside the column ask's
-watch, its assertion landing with the code act, named in section 11 as
+coordinator loop's own discipline is watched on the coordinator loop beside the column
+ask's watch, its assertion landing with the code act, named in section 11 as
 owed.
 
 **What the drive does not do bounds it the way the column's bound does.**
@@ -1440,22 +1447,22 @@ line.
 code as it stands.** The module, the lineage, owns its placement, its shared
 orchestration, and the renderers it holds, one or two for a decode lineage and none for
 a classify lineage, whose entries sit in the classify table and render nothing. A
-renderer, the format the module renders and the thing an entry names, owns the rendering
-of an identity prefix and of a turn's delta, the fold where its template names no system
-turn, the marker vocabulary, the parsing of the emission, the stop conditions and the
-turn terminator. A registry entry, which carries one architecture where an architecture
-may carry several entries, owns the architecture string the artifact's header declares
-and the tensor layout it names, the configuration shape, the template identity, the
-generation opener, which renderer it names, the markers that select it where its
-architecture is contested, the flush mechanism with rollback derived from it, the
-readout tap, the column, and the shard widths, which together are the capabilities
-admission judges. Which operation an entry's models serve is which table the entry sits
-in, the decode registry or the classify table, and not a field of the entry. The
-artifact owns its tokenizer and its weights, and a lineage's tokenizer conventions are
-what its renderers' markers ask of that tokenizer, every control marker promoting to one
-token. Where one architecture string carries two formats, the module holds both entries
-and the artifact's own template selects between them. Admission and the decode path read
-an entry's facts from the entry the artifact resolved to, and a renderer's from the
+renderer, the format the module renders and the thing an entry names, owns the
+rendering of an identity prefix and of a turn's delta, the fold where its template
+names no system turn, the marker vocabulary, the parsing of the emission, the stop
+conditions and the turn terminator. A registry entry, which carries one architecture
+where an architecture may carry several entries, owns the architecture string the
+artifact's header declares and the tensor layout it names, the configuration shape, the
+template identity, the generation opener, which renderer it names, the chat forms it
+serves, the flush mechanism with rollback derived from it, the readout tap, the column,
+and the shard widths, which together are the capabilities admission judges. Which
+operation an entry's models serve is which table the entry sits in, the decode registry
+or the classify table, and not a field of the entry. The artifact owns its tokenizer
+and its weights, and a lineage's tokenizer conventions are what its renderers' markers
+ask of that tokenizer, every control marker promoting to one token. Where one
+architecture string carries two formats, the module holds both entries and the
+artifact's own chat form selects between them. Admission and the decode path read an
+entry's facts from the entry the artifact resolved to, and a renderer's from the
 renderer that entry names, never from a module by its name.
 
 **Both directions of the end-to-end template requirement live here and are tested
@@ -1508,8 +1515,8 @@ so each submodule fails alone under the one domain root.
 
 ### 15.2 The label seam
 
-**The third seam to the harness, on its own socket, created by the harness
-before the fork like the other two.** Possession authenticates it, the pair
+**The third seam to the coordinator loop, on its own socket, created by the coordinator
+loop before the fork like the other two.** Possession authenticates it, the pair
 having no name and no second opener, and it is operation surface rather
 than an organ channel, the same classification section 13.2 carries for the
 token seam. It is governed by `weaver-coordinator-spu-classify-contract`, cut
@@ -1522,7 +1529,7 @@ beside its siblings.
 at load under the one authority.** An agent that declares no classifier
 runs none, the submodule optional by presence like every optional leg, and
 the seat's ask then answers as a missing leg. Where the declaration carries
-the binding, the enter fan-out grows an arm: the harness forks the classify
+the binding, the enter fan-out grows an arm: the coordinator loop forks the classify
 process as it forks its siblings, the binding arrives at exec, and the
 process admits before it serves, its readiness or its typed refusal
 traveling in the enter aggregate like any other arm. Admission law is
@@ -1537,7 +1544,7 @@ set.
 
 ### 15.4 The exchange
 
-**Stateless, whole, and turn-attributed.** The harness sends content with
+**Stateless, whole, and turn-attributed.** The coordinator loop sends content with
 the turn's trace context, and the answer carries every label the artifact
 defines, each with its score, in one message. There is no session, no
 accumulation, and nothing retained between exchanges: two identical asks
@@ -1554,7 +1561,7 @@ refuses typed with the bound named, the overflow discipline of section
 
 ### 15.5 The record
 
-**Every exchange is recorded by the harness, per the custody rule.** The
+**Every exchange is recorded by the coordinator loop, per the custody rule.** The
 classify ask and its answer land as their own event kinds, authored by the
 sole writer and distilled through the tee like everything else, because an
 unrecorded semantic exchange would be the first in this program and the
@@ -1566,7 +1573,7 @@ record, never as a side channel.
 ### 15.6 The faults this submodule raises
 
 The set is 13.10's shape at this submodule's size, each survived by the
-worker and authored by the harness as the `fault` event: a device fault
+worker and authored by the coordinator loop as the `fault` event: a device fault
 during a forward, and a residency degraded outside any single exchange. An
 oversized content is a typed refusal on the exchange rather than a fault,
 and a death is observed through closure, both per the contract.

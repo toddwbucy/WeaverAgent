@@ -107,19 +107,19 @@ pub struct TurnRef(pub String);
 #[serde(rename_all = "snake_case")]
 pub enum Subsystem {
     Admin,
-    Harness,
+    Coordinator,
     Spu,
     SpuDecoder,
     Gate,
     Tool,
 }
 
-/// The forty-three event kinds, exhaustive, matching the charter's section 3.1
+/// The forty-four event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of forty-three checked against an
+/// is pinned in `tests/kinds.rs`**, an array of forty-four checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -301,11 +301,17 @@ pub enum Kind {
     /// `turn.started`.
     #[serde(rename = "replay.changed")]
     ReplayChanged,
-    /// What a further model was asked, per section 3's forty-second kind. No
+    /// The list of the files that a tool call changed, per section 3's
+    /// forty-second kind (`weaver-gate-shell-con-contract` section 3). Turned: it
+    /// stands before the call's `tool.call.completed` with the same
+    /// `exchange` and opens no pair of its own. No model is given it.
+    #[serde(rename = "tool.files")]
+    ToolFiles,
+    /// What a further model was asked, per section 3's forty-third kind. No
     /// message, so nothing of it reaches the context. Turned.
     #[serde(rename = "consult.request")]
     ConsultRequest,
-    /// What a further model answered, per section 3's forty-third kind.
+    /// What a further model answered, per section 3's forty-fourth kind.
     /// Turned.
     #[serde(rename = "consult.output")]
     ConsultOutput,
@@ -366,7 +372,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, forty-three kinds and thirty-eight
+/// The kind-to-payload mapping is total, forty-four kinds and thirty-eight
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -386,7 +392,10 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// `model.context` carries `ModelContext`, the five kinds of
 /// `state-management-spec-15` carry `TurnPath`, `Match`, `StateClear`,
 /// `StateAppend` and `ConversationSet`, `state.filtered` carries
-/// `StateFiltered`, and the tool bracket's two carry `Deferred`.
+/// `StateFiltered`, `state.change` and `state.remove` carry `StateChange` and
+/// `StateRemove`, `reply.ended` carries `ReplyEnded`, `model.unrecovered_call`
+/// carries `UnrecoveredCall`, and the tool bracket's two and `tool.files`
+/// carry `Deferred`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
@@ -535,7 +544,7 @@ pub struct Exchange {
 #[serde(rename_all = "snake_case")]
 pub enum Opener {
     Gate,
-    Harness,
+    Coordinator,
 }
 
 /// `turn.closed`'s payload: how the turn closed, and the request whose turn
@@ -1238,6 +1247,11 @@ pub struct SavePointTaken {
     /// leave's cause.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
+    /// The sha256 of the list of the agent's files that the save point
+    /// names (`weaver-shell-con-Spec` section 11). Absent where it names
+    /// none, never null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<String>,
 }
 
 /// The ratio's two terms: what the run measured over what the task supplies,
@@ -1646,6 +1660,12 @@ pub struct Elections {
     /// Absent otherwise, never null.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineage: Option<Box<Lineage>>,
+    /// **The list of the agent's files that the load lays**
+    /// (`weaver-shell-con-Spec` section 12.2), as the member's `restored`
+    /// answer named it: there only where the load restored a save point that
+    /// names a list, and absent otherwise, never null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<String>,
     /// **What the load landed that no save point held**, per
     /// `weaver-trace-Spec` section 3 on the operator's approval of
     /// 2026-12-29: over the save point `lineage` names, and over an empty
@@ -1690,19 +1710,25 @@ pub struct Elections {
     /// unrecoverable from the record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schema: Option<SchemaIdentity>,
-    /// **The runner's interpreter and tree**, per `weaver-trace-Spec`
+    /// **No longer written**, per `weaver-trace-Spec` section 3: shell-con's
+    /// interpreter and tree under the name the program had before. The member
+    /// stays, skipped where absent, since a member is never retired (section
+    /// 3's growth by addition), so a record of that time still reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner: Option<ShellConIdentity>,
+    /// **shell-con's interpreter and tree**, per `weaver-trace-Spec`
     /// section 3 on the operator's approval of 2026-12-21: present only
-    /// where the enter carried the runner's grant, copied from it, and
+    /// where the enter carried shell-con's grant, copied from it, and
     /// absent otherwise, never null.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub runner: Option<RunnerIdentity>,
+    pub shell_con: Option<ShellConIdentity>,
 }
 
-/// **The runner as the load event names it** (`weaver-trace-Spec` section
+/// **shell-con as the load event names it** (`weaver-trace-Spec` section
 /// 3): the pinned interpreter's path and the sha256 hex of its tree's
 /// manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RunnerIdentity {
+pub struct ShellConIdentity {
     pub interpreter: String,
     pub tree_sha256: String,
 }

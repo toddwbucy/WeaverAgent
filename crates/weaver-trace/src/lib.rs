@@ -75,6 +75,7 @@
 //!         Kind::ReplyEnded => "reply.ended",
 //!         Kind::ReplayFed => "replay.fed",
 //!         Kind::ReplayChanged => "replay.changed",
+//!         Kind::ToolFiles => "tool.files",
 //!         Kind::ConsultRequest => "consult.request",
 //!         Kind::ConsultOutput => "consult.output",
 //!     }
@@ -179,8 +180,8 @@ pub use event::{
     ModelContext, ModelField, ModelOutput, Opener, Origin, Pair, Payload, QueryIdentity,
     RecallAccount, RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release, ReleaseOutcome,
     ReplayChanged, ReplayFed, Reply, ReplyEnd, ReplyEnded, Reset, RiskyHit, RowRef, RowWrite,
-    RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef, RunnerIdentity, STATE_WRITE_VALUE_BOUND,
-    SavePointTaken, SchemaIdentity, ScoreRatio, SessionRef, Side, SourceRef, StateAppend,
+    RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef, STATE_WRITE_VALUE_BOUND, SavePointTaken,
+    SchemaIdentity, ScoreRatio, SessionRef, ShellConIdentity, Side, SourceRef, StateAppend,
     StateClear, StateFiltered, StateWrite, StopReason, StoreIdentity, Subsystem, TaskScore,
     Translation, TurnClose, TurnClosed, TurnContext, TurnPath, TurnRef, TurnSource, TurnStarted,
     UnloadClose, Written, raw_payload,

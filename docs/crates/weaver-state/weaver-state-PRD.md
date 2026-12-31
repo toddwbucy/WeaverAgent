@@ -19,7 +19,7 @@ is handed, organizes what it stores, and serves what it is asked for, and it
 does nothing else. The charter is the operator's ruling of 2026-08-18, and the
 sentence is short enough to carry whole: the crate holds state, and the
 management of state as it concerns context for the decoder belongs to the
-harness and its loop.
+harness and its loop, which today is the operator's loop.
 
 **State management is the middle of three layers, and authority runs downward**, per
 the operator's rulings of 2026-10-02 on issue #1 and `weaver-agent-PRD` section 2. The
@@ -35,14 +35,15 @@ how it is judged, or why. The operator's side is the schema, which is enforcemen
 construction, what violates it having nowhere to land, and the loop, which is purpose.
 **The loop is state management**, per apex section 5.5: the wire file laid in the
 agent's loop folder, calling on this crate and on the classifier through the
-harness, organs never linking.
+coordinator loop, organs never linking.
 
 **The store is an in-memory embedded SQLite in this member's own process.** One
 database, never more, with no server, no network and no pool, reached by exactly one
-peer, the harness, over one Unix socket. It keeps save points, files each stamped with
-the trace position it covers and never overwritten, taken at every serving unload and
-on demand, and never under a diagnostic binding. A load restores one, the latest by
-default, and with none state is rebuilt from the trace offline, per section 4.
+peer, the coordinator loop, over one Unix socket. It keeps save points, files each
+stamped with the trace position it covers and never overwritten, taken at every
+serving unload and on demand, and never under a diagnostic binding. A load restores
+one, the latest by default, and with none state is rebuilt from the trace offline, per
+section 4.
 
 **Two functions and no third: ingest and serve.** The tee's distillate flows
 in and is kept, and what is kept answers asks. The two were not symmetric
@@ -87,7 +88,7 @@ to: weaver-types
 
 **It links `weaver-traits` as floor too, and that link has its consumer.** The
 typed landing of `weaver-state-Spec` section 3 reads a message kind's `role` and
-`content` through the message model that crate defines, the model the harness
+`content` through the message model that crate defines, the model the coordinator loop
 renders them from, so custody holds a message as the floor spells it rather than
 under a second definition of its own. `weaver-agent-PRD` section 5.1 rules the
 crate floor and Document Format section 4 admits a floor link to a floor crate, and
@@ -114,20 +115,20 @@ turn at hand. Every one of those is policy, every one is the loop's, and this cr
 answers asks without holding an opinion about why it was asked. **The judging and the
 ranking are the loop's, through the SPU**: where a held fact is classified or ordered
 by worth, the classifier of `weaver-coordinator-spu-classify-contract` or the decoder makes
-the judgment at the loop's call, the harness records it on the trace, and it reaches
-this crate through the tee like any other event, per section 4. The trace charter drew
-this line for recording and it holds here for keeping: custody without policy is the
-whole of the charter, and a member that judged its own contents would be a second
-reasoning loop wearing a filing cabinet's name.
+the judgment at the loop's call, the coordinator loop records it on the trace, and it
+reaches this crate through the tee like any other event, per section 4. The trace
+charter drew this line for recording and it holds here for keeping: custody without
+policy is the whole of the charter, and a member that judged its own contents would be a
+second reasoning loop wearing a filing cabinet's name.
 
 **It does not initiate, and it holds only its schema's shape.** Nothing in this crate
 fires on a condition, watches a threshold, or acts unasked, a save point included: the
-harness asks for one, per section 4. A loop that consults state is the laid loop in
-the harness's seat, per the tool boundary ruling's placement of control loops, and
-this crate is a place that loop reaches rather than a place one lives. What it holds is
-the neutral substrate and what the agent's laid schema admits, a schema Weaver Web
-writes and never the loop, on the operator's ruling of 2026-12-11, so the shape of the
-holdings is never this crate's own.
+coordinator loop asks for one, per section 4. A loop that consults state is the laid
+loop in the coordinator loop's seat, per the tool boundary ruling's placement of
+control loops, and this crate is a place that loop reaches rather than a place one
+lives. What it holds is the neutral substrate and what the agent's laid schema admits,
+a schema Weaver Web writes and never the loop, on the operator's ruling of 2026-12-11,
+so the shape of the holdings is never this crate's own.
 
 **It is not the trace and does not compete with it.** The trace is the primary
 artifact and the one authoritative record, per apex section 1, and what this
@@ -143,7 +144,7 @@ carries the schema (`weaver-state-Spec` section 3), on the operator's rulings of
 2026-12-11. The distillation surface is the tee over
 the canonical event stream, ruled by the operator 2026-08-12: the mechanism is
 `weaver-trace`'s, because what is being tee'd is the trace's own rendering,
-and the harness applies it as the one party that writes. Its output is this
+and the coordinator loop applies it as the one party that writes. Its output is this
 crate's ingress: state receives what the tee elects, holds it organized, and
 answers with it.
 
@@ -151,13 +152,13 @@ answers with it.
 never computes. This crate transforms as part of organizing, per the
 operator's ruling of 2026-08-18: a derived shape, an aggregate, an index are
 custody's work on what was selected, and they carry no judgment about what
-the turn should do with them. The harness's loops decide. A tee that
+the turn should do with them. The operator's loop decides. A tee that
 computed would smuggle state's work into the trace's crate, and a state that
 decided would smuggle the loops' work into custody, and the three-way split
 is what keeps each part answerable to its own charter.
 
-**It is not the agent's to reach.** The harness reads state for its own
-assembly and its loop's decisions, and the model receives only what the loop
+**It is not the agent's to reach.** The coordinator loop reads state for its own
+assembly and the operator's loop's decisions, and the model receives only what the loop
 serves it as composed context, the same wall `weaver-coordinator-PRD` section 5
 holds for the trace. There is no model-facing read path and no tool that opens
 one. **The agent never reaches its own raw trace or its save points**, per the
@@ -168,20 +169,20 @@ own room, which the agent's uid cannot enter, and admin publishes as root into
 ## 3. The seam
 
 The seam is the apex's own prescription read literally: a schema extension plus
-a new socket and contract. State crosses a process line from the harness under
+a new socket and contract. State crosses a process line from the coordinator loop under
 `weaver-coordinator-state-contract`, initiator first in the name because the
-harness asks and state answers, on a Unix socket that authenticates its peer
+coordinator loop asks and state answers, on a Unix socket that authenticates its peer
 per the first invariant. Two kinds of traffic and no third: the tee's
-distillate flowing in as the harness applies its filter, and served answers
-flowing back when the harness or a control loop in its seat asks. Both ride the
-one seam, because both are the harness talking to its member and a second
+distillate flowing in as the coordinator loop applies its filter, and served answers
+flowing back when the coordinator loop or a control loop in its seat asks. Both ride the
+one seam, because both are the coordinator loop talking to its member and a second
 channel would be a topology fact no need has produced.
 
 **The channel is the seam's own and reuses nothing.** Apex section 9 says a new
 socket and this charter reads it literally: the coordination seam keeps its
 one kind of traffic, and state's seam is a second, distinct channel. **It has
 no name, per the operator's ruling of 2026-08-26.** Admin creates a socketpair
-at the member's spawn, this member inherits one end, the harness receives the
+at the member's spawn, this member inherits one end, the coordinator loop receives the
 other at the enter, and the channel authenticates its peer by descriptor
 possession, per the first invariant's rule for a channel with no name. A name
 would have to stand where a dialer can reach, and the one directory the worker
@@ -216,16 +217,16 @@ the tee fed. **The door is also where the trace reaches a rebuild**, the member 
 reading the record itself: the builder lands the whole record's distillates through
 this door, per section 4, honouring every reset the record names, and writes a save
 point a load restores. No tail
-replays on top of a save point by default. A tail landing on a stamped position is a
-door the contract does not yet say, and section 5 names that contract as owed.
+replays on top of a save point by default. No tail lands
+on a stamped position by this door (section 5).
 
 Membership of `weaver-coordinator`'s domain carries nothing else, per apex
 section 5.4: membership is never process topology, and this member
 crossing a process line while the trace links in-process is two right answers
 to two different questions. The trace must be unreachable by the agent and is
 written by exactly one party, so it lives inside that party. State serves reads
-back toward its writer's loops and holds volume the harness's own process
-should not carry, so it stands beside the harness rather than inside it.
+back toward its writer's loops and holds volume the coordinator loop's own process
+should not carry, so it stands beside the coordinator loop rather than inside it.
 
 **Across sessions, under custody.** State management accumulates across runs and
 across sessions, per the operator's ruling of 2026-10-02 on issue #1, which revises
@@ -249,7 +250,7 @@ surface a future act would wish existed, per the no-reserved-slots rule.
 **Losing the member loses the derivative and never the account.** State can
 die while the session lives, and the session goes on: the trace is the
 authoritative record, this crate holds a working derivative of it, and a
-harness whose state member is gone serves turns the way it did before the leg
+coordinator loop whose state member is gone serves turns the way it did before the leg
 existed. **The holdings live in memory, so an unclean stop costs what landed since the
 latest published save point**, and nothing more: the next load resets to that save
 point and records the reset on the trace, which save point and which position, and no
@@ -291,9 +292,9 @@ of 2026-10-02 that the prompt file was authoritative. The system prompt is the f
 bounding of the possibility space the decoder samples from, which is to say it is
 context, and context is this crate's material: the prompt enters through admin's
 `install-state` verb, on the operator's ruling of 2026-12-02 (`weaver-admin-Spec`), the
-harness authors it as the turnless `message.system` event of a run under the `Seeding`
-binding, which raises no gate and generates nothing, and the tee lands it here, every
-later load asks this crate for it and seats
+coordinator loop authors it as the turnless `message.system` event of a run under the
+`Seeding` binding, which raises no gate and generates nothing, and the tee lands it
+here, every later load asks this crate for it and seats
 the answer, authoring nothing, the run's `load` event naming its save point and the
 ask's `recall` naming the answer, on the operator's ruling of 2026-10-06 (later, #1)
 that a session's trace and the state it loaded from are not tied together once the agent
@@ -361,21 +362,21 @@ ask, and each is a judgment about what a turn needs rather than a mechanic of ke
 so each stays custody's until an act moves it, and until then the store serves them as
 it does.
 
-**Save points are custody's mechanics, and their timing is the harness's ask**, on the
-operator's rulings of 2026-10-02 on this act's second and third questions. A save point
-is a file of the whole store, stamped with the trace position it covers, the run and the
-sequence of the last distillate in it, and **never overwritten**: each is its own file,
-and the operator keeps, deletes or archives them. One is taken at every serving unload,
-and one on demand, a diagnostic binding taking none because its holdings are a replay
-and not the agent's state, when the harness asks. Who triggers an on-demand save point,
-the loop on a setting, a later admin verb or WeaverWeb through admin-con under a role,
-is later work, and the primitive supports the ask. **A load restores a chosen save
-point, the latest by default**, chosen by name through admin's `restore` verb, the
-declaration's `restore` retired on the operator's ruling of 2026-12-02. **After an
-unclean stop, the load resets to the latest published save point**, a latest that does
-not stand refusing the load rather than restoring an older one, and the reset is
-recorded on the trace, so a full rebuild honours it, and there is no tail replay by
-default. **With no save point, state is rebuilt from the trace**,
+**Save points are custody's mechanics, and their timing is the coordinator loop's ask**,
+on the operator's rulings of 2026-10-02 on this act's second and third questions. A save
+point is a file of the whole store, stamped with the trace position it covers, the run
+and the sequence of the last distillate in it, and **never overwritten**: each is its
+own file, and the operator keeps, deletes or archives them. One is taken at every
+serving unload, and one on demand, a diagnostic binding taking none because its holdings
+are a replay and not the agent's state, when the coordinator loop asks. Who triggers an
+on-demand save point, the loop on a setting, a later admin verb or WeaverWeb through
+admin-con under a role, is later work, and the primitive supports the ask. **A load
+restores a chosen save point, the latest by default**, chosen by name through admin's
+`restore` verb, the declaration's `restore` retired on the operator's ruling of
+2026-12-02. **After an unclean stop, the load resets to the latest published save
+point**, a latest that does not stand refusing the load rather than restoring an older
+one, and the reset is recorded on the trace, so a full rebuild honours it, and there is
+no tail replay by default. **With no save point, state is rebuilt from the trace**,
 by the offline builder landing every distillate the record holds through the preload
 door of section 3 and writing a save point the next load restores, so deleting save
 points never loses state while the record stands (for an agent with a laid schema, once
@@ -417,10 +418,10 @@ as an input. Rebuildable from the trace then holds from the latest recorded save
 load onward.
 
 **The store is a port, and one engine stands behind it.** This crate's custody holds no
-opinion about a query language, and the seam to the harness names asks and never a
-query, which `weaver-coordinator-state-contract` already holds: what crosses the seam is
-the same whatever answers it, and the only place this crate spells a database is the
-port that integrates one. **The engine is sqlite, embedded and in memory**, on the
+opinion about a query language, and the seam to the coordinator loop names asks and
+never a query, which `weaver-coordinator-state-contract` already holds: what crosses the
+seam is the same whatever answers it, and the only place this crate spells a database is
+the port that integrates one. **The engine is sqlite, embedded and in memory**, on the
 operator's ruling of 2026-10-02 on issue #1, and its ground is the election of
 2026-08-18 carried one step further: the regime's backend comparison held its
 registered prediction that an in-process query is a function call while a service on
@@ -477,10 +478,10 @@ under the same custody.
 connection.** A save point opened from two processes would be a seam crossing a process
 line without a socket, which the first invariant forbids however convenient the driver
 makes it: the member is the one holder of the engine and of its save points, and the
-harness asks the member. The harness's speed rides the seam's standing channel, which
-this workshop has measured well below any control loop's cadence, and a caller that
-someday needs faster than the seam is a ruling for that day rather than a shared file
-today.
+coordinator loop asks the member. The coordinator loop's speed rides the seam's
+standing channel, which this workshop has measured well below any control loop's
+cadence, and a caller that someday needs faster than the seam is a ruling for that day
+rather than a shared file today.
 
 ## 5. Open cells
 
@@ -547,14 +548,13 @@ today.
   implementation in its own act, with its own custody clause, and never in the
   base, and it answers section 4's custody ground: one database per agent, reached by one peer, with nothing another
   agent can reach across.
-- **The preload door's contract, owed.** Section 3 makes the door the path by
-  which the trace reaches a rebuild, landing whole and honouring every reset
-  the record names. `weaver-analysis-state-contract` says the door's opener
-  retires the declared session's holdings and says nothing of a reset event a
-  rebuild must honour, nor of a tail opener keyed to a stamped (run, sequence)
-  position, so that contract is owed both, with every party to it, before the
-  save-point code act lands.
-- **Who else may ask.** Today the harness is the one peer, and every ask
+- **The preload door's contract, closed 2026-12-30.** Section 3 makes the door the path
+  by which the trace reaches a rebuild, landing whole and honouring every reset the
+  record names. `weaver-analysis-state-contract` says that every opener on the door
+  retires the declared session first, and what a rebuild projects where the record
+  names a reset. No opener lands on top of a restored save point: the lines of a
+  play-on come to a serving member through its worker, and never by this door.
+- **Who else may ask.** Today the coordinator loop is the one peer, and every ask
   arrives through it. Whether a later operator surface reads state directly or
   through an admin verb is a cell for the day such a reader exists, refused
   until then by the seam having exactly two ends.
@@ -565,6 +565,6 @@ today.
   vocabulary in `weaver-coordinator-state-contract` section 2, the
   representation in `weaver-state-Spec` section 4.
 - **What a control loop's ask looks like. Closed 2026-08-19.** The loop
-  is the laid loop in the harness's seat, so its asks ride the
-  harness's end of the seam, and the calling shape landed where the loop
+  is the laid loop in the coordinator loop's seat, so its asks ride the
+  coordinator loop's end of the seam, and the calling shape landed where the loop
   surface is: the seat's state port, `weaver-coordinator-Spec` section 6.

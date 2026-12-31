@@ -48,8 +48,8 @@ rather than inside it, which makes the first two a pair of records and not one.
 `weaver-coordinator-Spec`'s: the descriptor numbering with the order of the two ends
 of section 2.2, the OS-surface election of section 2.4, and the fork discipline
 that leaves this process two inherited descriptors, of sections 2.2 and 8, which
-`weaver-coordinator-spu-contract` section 1 requires of the harness and this crate
-relies on rather than re-tests. The ninth is `weaver-trace-Spec`'s, the
+`weaver-coordinator-spu-contract` section 1 requires of the coordinator loop and this
+crate relies on rather than re-tests. The ninth is `weaver-trace-Spec`'s, the
 absent-rather-than-zero serialization of its sections 3 and 10, which this
 crate's own refusal to produce an empty vector meets from the other side.
 
@@ -66,15 +66,15 @@ that keeps the old tree's Specs out of the pass.
 cannot be written truthfully without them,** and both are the token
 workflow's own reach arriving late. The charter's section 6 said this crate
 does not link `weaver-traits`, and the framing ruling made the family library
-render the harness's canonical messages, so it does. The harness Spec's
-handoff placed one inherited descriptor at number 3, and the decoder cut gave
-this crate a second channel, so the placement needs two numbers and an order.
+render the coordinator loop's canonical messages, so it does. The handoff of
+the coordinator loop's Spec placed one inherited descriptor at number 3, and the decoder
+cut gave this crate a second channel, so the placement needs two numbers and an order.
 Each is corrected where it lives, in this act, rather than filed.
 
 ## 1. The crate
 
-**One binary, forked and exec'd by the harness during the enter fan-out,** per
-apex section 12. Nothing links this crate: it is a process the harness starts,
+**One binary, forked and exec'd by the coordinator loop during the enter fan-out,** per
+apex section 12. Nothing links this crate: it is a process the coordinator loop starts,
 not a library it calls, which is what the seam being a socket rather than a
 link means read as a manifest fact.
 
@@ -217,7 +217,7 @@ gates against. **`weaver-traits` is now a second floor link, which corrects
 charter section 6 in this act.** That section said this crate draws no trait
 and ended by leaving the answer to the decode workflow, and the decode workflow
 changed it: the framing ruling of 2026-08-02 has the family library rendering
-the harness's canonical messages, and
+the coordinator loop's canonical messages, and
 `weaver-coordinator-spu-decode-contract` section 7 draws the message model from
 `weaver-traits` into this crate accordingly. The link follows the draw, per apex section
 5.3, which is what makes the party list checkable against the dependency graph. **This
@@ -227,8 +227,8 @@ particular is linked is 5.3's, the draw determining the set. The feature the
 `weaver-types` link is taken without grounds in nothing, being a build election that
 would read the same under any invariant, per 5.1 as corrected on 2026-08-04.
 `provider-trait` is still not implemented here and the charter's reasoning for that
-stands untouched: the abstraction lives at the harness's composition root, on the far
-side of this seam's transport.
+stands untouched: the abstraction lives at the coordinator loop's composition root, on
+the far side of this seam's transport.
 
 ```graph
 node: spu-two-floor-links-types-without-config
@@ -552,9 +552,9 @@ a binding whose ordinals its process mask does not name in binding order (device
 amendment PAIR-1), and one process holds one mask. So each device target admits in a
 process of its own binary under that binding's
 `CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=<ordinals>`, or sets the mask on the
-SPU binary it spawns, as the harness's fork does. The targets run under the lease line
-`CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0,1`, or with no mask. A run with the
-cards hidden (`CUDA_VISIBLE_DEVICES=`) skips every device test, except
+SPU binary it spawns, as the coordinator loop's fork does. The targets run under the
+lease line `CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0,1`, or with no mask. A
+run with the cards hidden (`CUDA_VISIBLE_DEVICES=`) skips every device test, except
 `observed_division.rs`, `lora_proof.rs`, `lora_heldout.rs`, `scale_proof.rs`,
 `engine_settings_identity.rs` and `request_identity.rs`: each is an explicit
 accelerator instrument run with `--ignored`, and each fails by name without its
@@ -699,7 +699,7 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 **Entry verifies that it holds exactly two descriptors beyond the standard
 streams, and refuses to serve if it holds more.** Charter section 7 makes a
 build in which this crate holds a trace descriptor broken whether or not it
-writes through one, and the harness's fork discipline is what keeps that true,
+writes through one, and the coordinator loop's fork discipline is what keeps that true,
 argued at `weaver-coordinator-Spec` sections 2.2 and 8 and relied on rather than
 re-tested here, but a property this crate depends on and cannot see is a
 property worth checking at the one moment it is cheap. The check is a count
@@ -717,11 +717,11 @@ from: weaver-spu
 to: spu-descriptor-count-check
 ```
 
-**Entry arms the parent-death signal to `SIGKILL`, then asks whether the harness's end is
-closed**, and refuses `worker_gone` where it is. The classify arm does the same. The
-kernel clears the signal that the worker armed (`weaver-coordinator-Spec` section 2.2) at
-an exec that changes the SELinux domain. Without it an orphan in a long decode would hold
-the device until it next read its channel.
+**Entry arms the parent-death signal to `SIGKILL`, then asks whether the coordinator
+loop's end is closed**, and refuses `worker_gone` where it is. The classify arm does the
+same. The kernel clears the signal that the worker armed (`weaver-coordinator-Spec`
+section 2.2) at an exec that changes the SELinux domain. Without it an orphan in a long
+decode would hold the device until it next read its channel.
 
 **The lifecycle channel carries the organ envelope and the decode socket does
 not.** Per charter section 13.2 the decode socket is not an organ channel, so
@@ -751,8 +751,8 @@ section 10, and `weaver-gate-Spec` section 6 each naming the same watch. Section
 crate in the corpus carrying this obligation on prose alone. **The two also ground
 in two different invariants, along the same line their instruments took.** The
 envelope's confinement is apex section 5.4 read at this crate's two ends: the
-lifecycle channel is the two-initiator channel with the harness that makes this crate an
-organ, and the decode socket is a second end its own contract governs, so an
+lifecycle channel is the two-initiator channel with the coordinator loop that makes this
+crate an organ, and the decode socket is a second end its own contract governs, so an
 envelope crossing it would put the organ channel's carriage on a channel that is
 not one and leave the organ line unreadable from a capture. The truncation fault
 grounds in apex section 5.1 instead, the obligation existing at all only because a
@@ -1556,8 +1556,8 @@ capacity.
 - **Readouts per context.** Each context is made with the session's residual-readout
   and probability-field elections (sections 7 and 7.5).
 - **Each context's opening is reported when it opens**, as the `context` intermediate
-  sent before the generation's stream, whatever the generation that made it does next, and the harness records it as
-  a `model.context` event (section 6).
+  sent before the generation's stream, whatever the generation that made it does next,
+  and the coordinator loop records it as a `model.context` event (section 6).
 - **One generation in flight per residency** stays: two contexts do not let two
   generations run at once.
 - **Release** of the residency closes every context before the adapter and the model
@@ -1606,8 +1606,8 @@ decision it reverses.
 **The ceiling is the session's room, and each generation carries its own bound
 under it** (section 8, the operator's ruling of 2026-11-11). The ceiling stays an
 admit-time session parameter. Open states it as `generation_limit` (SPU-OPEN), and
-the harness plans room against it. A generation's `max_tokens` above it refuses.
-The loop's default bound is the ceiling as Open states it.
+the coordinator loop plans room against it. A generation's `max_tokens` above it
+refuses. The loop's default bound is the ceiling as Open states it.
 
 ```graph
 node: spu-session-parameters-carry-dispositions
@@ -1621,12 +1621,12 @@ to: spu-session-parameters-carry-dispositions
 
 **Overflow refuses and sheds nothing.** A delta that would exceed the
 session's capacity is refused with the overflow named and the session's own
-account of itself, the harness deciding what a full context means. This crate
+account of itself, the operator's loop deciding what a full context means. This crate
 evicts and compacts nothing, per the charter, because either would be this
 crate deciding which part of the agent's context matters. Review's by
 non-purchase, an overflowing delta being a fixture the family libraries can
 produce with no device present. **It grounds in apex section 5.5.** What a full
-context means is a question about the turn, which is the harness's domain, and
+context means is a question about the turn, which is the operator's loop's domain, and
 an organ that evicted to make room would be reasoning about a domain that is
 not its own, which that invariant names as what a hub carrying traffic alone
 invites. The refusal carrying the session's own account is what lets the loop
@@ -1692,9 +1692,10 @@ to: spu-terminator-on-every-path
 **Append and generate is one call with a token-boundary check.** The delta is rendered
 by that renderer, decoded at the resident end of the context the generation's scale
 names (section 4.2), and the generation loop samples until the
-stop condition of the renderer the resolved entry names, the harness's cancel, or the
-session's capacity. The cancel is checked between sampled tokens, per charter section
-13.5, which bounds the stop by one token's decode rather than by a kernel's completion.
+stop condition of the renderer the resolved entry names, the coordinator loop's cancel,
+or the session's capacity. The cancel is checked between sampled tokens, per charter
+section 13.5, which bounds the stop by one token's decode rather than by a kernel's
+completion.
 
 ```graph
 node: spu-cancel-bounded-by-one-token
@@ -1714,9 +1715,9 @@ token-boundary stop, and nothing asynchronous is introduced. The bound this
 buys is section 10's test and the carrier election beneath it is review's by
 non-purchase, the two being separate claims about one loop. **The carrier election
 grounds in apex section 5.1,** which is why a signal is not the alternative it looks
-like: a cancel is the harness asking this process to stop, so it is a seam, and that
-invariant admits no seam across a process line that is not a socket. Remove it and a
-signal handler becomes a shape a builder could reach for on latency grounds alone.
+like: a cancel is the coordinator loop asking this process to stop, so it is a seam, and
+that invariant admits no seam across a process line that is not a socket. Remove it and
+a signal handler becomes a shape a builder could reach for on latency grounds alone.
 
 ```graph
 node: spu-cancel-polled-not-signalled
@@ -1735,7 +1736,7 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 **A cancelled generation answers with what it produced, marked stopped, after
 the terminator lands.** The partial output, its measurement for the tokens
 that were produced, and the stopped marking, in that one answer, so the
-harness closes the turn with the reason and the record holds what the model
+coordinator loop closes the turn with the reason and the record holds what the model
 said before it was stopped.
 
 ### 4.4 The flush
@@ -1791,22 +1792,22 @@ to: spu-flush-mechanism-from-declaration
 **The outcome is the concatenation and the mechanism is one, narrower than the charter
 permits.** After an elision the resident sequence is what preceded the span followed by
 what followed it, every surviving position in the order it held, per charter section
-13.13: the harness names a half-open span of resident positions, this crate makes it
-absent, and the confirmation carries the resident counts either side, taken around the
-call. The charter permits a rollback to the span's start where the resolved entry's
-flush allows one - `resident[..from]` is a prefix of what stood, so an entry whose flush
-truncates could truncate to the span's start and re-decode the tail alone, a primitive
-the backend seam already supplies - and this Spec elects the one path anyway: **the
-session re-establishes and decodes the kept sequence whole whatever the resolved entry's
-flush mechanism declares.** One path, one instrument, and no per-entry divergence to
-keep honest, which is the divergence the recurrent-architecture failure the survey
-records punishes. The cost is therefore a full re-decode of every survivor, and it is
-stated as the ceiling it is: the unelected rollback path would bound the refill by what
-follows the span for the entries that can roll back, per section 12, and until that
-election the figure a loop's elision policy prices against is a prefill of what remains,
-so a loop consolidates its spans rather than eliding per turn. The discipline of section
-4.2 holds here unweakened - the interior outcome is reached through the re-establish
-path and never through a scoped clear on the backend.
+13.13: the coordinator loop names a half-open span of resident positions, this crate
+makes it absent, and the confirmation carries the resident counts either side, taken
+around the call. The charter permits a rollback to the span's start where the resolved
+entry's flush allows one - `resident[..from]` is a prefix of what stood, so an entry
+whose flush truncates could truncate to the span's start and re-decode the tail alone, a
+primitive the backend seam already supplies - and this Spec elects the one path anyway:
+**the session re-establishes and decodes the kept sequence whole whatever the resolved
+entry's flush mechanism declares.** One path, one instrument, and no per-entry
+divergence to keep honest, which is the divergence the recurrent-architecture failure
+the survey records punishes. The cost is therefore a full re-decode of every survivor,
+and it is stated as the ceiling it is: the unelected rollback path would bound the
+refill by what follows the span for the entries that can roll back, per section 12, and
+until that election the figure a loop's elision policy prices against is a prefill of
+what remains, so a loop consolidates its spans rather than eliding per turn. The
+discipline of section 4.2 holds here unweakened - the interior outcome is reached
+through the re-establish path and never through a scoped clear on the backend.
 
 **The bounds refuse rather than clamp, which is the flush's rule reversed
 and deliberately.** Four spans describe no removable region, per the decode
@@ -1863,7 +1864,7 @@ contract's ordering. **The span is state and never the record**: what the
 span removes is the resident sequence, and no operation in this program
 removes anything from a trace. The record keeps the elided material and
 gains the `elision` event, which carries the bounds the loop named beside
-the resident counts the seam returned, authored by the harness from its own
+the resident counts the seam returned, authored by the coordinator loop from its own
 ask.
 
 ### 4.6 The re-feed drive
@@ -1907,7 +1908,7 @@ handled at rest and answers AtRest. The refusal is the re-feed's terminal.
 A prefill, token or terminator failure, a malformed seam or a failed intermediate send
 remains a fault and cannot become RefeedInterrupted. Token-boundary polling makes no
 wall-time promise about a stuck prefill or kernel. Once cancellation is accepted, the
-harness's section 6.2 interval bounds its cancellation wait and uses ordinary
+coordinator loop's section 6.2 interval bounds its cancellation wait and uses ordinary
 failed-organ cleanup when the SPU cannot settle. It is not a graceful-drain deadline.
 
 The seam instruments cancel before the first path token and after an interior prefix,
@@ -1925,9 +1926,10 @@ read. The re-feed therefore carries the `input_tokens` the generation's
 **Where a token of the replay is not the record's, the answer spells the first pair**
 (`difference`, `weaver-types-Spec` section 4.4): the recorded token's text and the
 recomputed one's, each token decoded alone. The input is searched before the draws, by
-the floor's `first_difference`, which the harness closes the replay by. A side is absent
-where its list had ended, or where the token's bytes alone are not UTF-8, a part of a
-character and no text. It is judged by nothing and changes nothing of the re-feed.
+the floor's `first_difference`, which the coordinator loop closes the replay by. A side
+is absent where its list had ended, or where the token's bytes alone are not UTF-8, a
+part of a character and no text. It is judged by nothing and changes nothing of the
+re-feed.
 
 **The SPU appends its own tokenizer's answer and never the carried list.** It takes
 these steps:
@@ -1941,9 +1943,10 @@ these steps:
    whose tokens the list holds next.
 3. It tokenizes the pieces those cuts leave. Where their tokens equal the carried
    identifiers in full, it appends them.
-4. Where no reading is found, it appends the whole string's tokens. The harness's
-   comparison of the input tokens then reports the divergence at the first position that
-   differs. An empty list ends here, and so does a list the string cannot give.
+4. Where no reading is found, it appends the whole string's tokens. The coordinator
+   loop's comparison of the input tokens then reports the divergence at the first
+   position that differs. An empty list ends here, and so does a list the string cannot
+   give.
 
 So a certified input is one this tokenizer produced from the recorded string, and a
 changed tokenizer still diverges. A carried identifier is compared and never looked up,
@@ -2244,9 +2247,14 @@ the model drew and a rebuilt turn repeats the cache. The rows of Granite and Nem
 open with an empty thought, so a model of them seldom meets this. Qwen 3's row leaves
 the thought to the model, so its talks do.
 
-**The header is read a second time beside the weights hash**, and a chat form or any
-other fact that changed between the two refuses `ArtifactUnreadable`, so the record
-never names a form the selection did not see.
+**The weights hash judges the chat form in the very bytes that it hashes**: a GGUF's
+header, and the two files beside a safetensors export, must say what the header read
+said, or the load refuses `ArtifactUnreadable`. **The header is then read a second
+time**, and any other fact that changed refuses so too. So the record never names a form
+the selection did not see. A binding that names a safetensors file, and not its
+directory, reads no chat form from beside it, since its hash names that file alone. It
+refuses `ChatFormUntested` with `absent`, and standard error says to declare the
+directory.
 
 **The pair of an architecture and a marker set is unique, and the build is what
 says so.** Two entries sharing both would make the table's order the selector,
@@ -2419,9 +2427,9 @@ and a tool result that could write a marker could end its own turn and open anot
   the exchange as a decode fault. No altered text reaches the model.
 - **The system prompt keeps its markers** because it is the operator's own text and it
   is where a call's form is taught. The prefix is tokenized whole, whatever the role of
-  a message in it, and the harness seats nothing there but the prompt the state member
-  holds. The text of the model's own turn keeps them because the message does not say
-  which of them the model drew as markers, and its thought markers are among them.
+  a message in it, and the coordinator loop seats nothing there but the prompt the state
+  member holds. The text of the model's own turn keeps them because the message does not
+  say which of them the model drew as markers, and its thought markers are among them.
 
 **Two limits stand.** A family's textual structure that its vocabulary does not declare
 is ordinary text on both sides, so no tokenizer can tell the framing's from the
@@ -2433,15 +2441,15 @@ when it is rebuilt from its message. A recovered call's names and values do not.
 **The unrecovered call crosses the decode seam as data, with its reason and the grammar
 that judged it**, on the operator's ruling of 2026-10-13 on #31, which retires the
 report on this binary's standard error alone: that report reached no record, so a
-reader could not tell a parse defect from a model defect, and the harness could not
-act on what it was never told. The parse answers three things. **Its content**, in
+reader could not tell a parse defect from a model defect, and the coordinator loop could
+not act on what it was never told. The parse answers three things. **Its content**, in
 emission order, text as `Text`, every recovered call as a `ToolCall`, and every
 unrecovered one as an `UnrecoveredCall` block holding the fragment, per
 `weaver-traits-Spec` section 3, so an assistant turn whose only content was a malformed
 call is a turn holding that call rather than a turn holding nothing. **Its report**, one
 entry per unrecovered block and in the same order, the fragment beside the reason and
 the grammar, which crosses as `Generation`'s `unrecovered` member, per
-`weaver-types-Spec` section 4.4, and which the harness authors as the
+`weaver-types-Spec` section 4.4, and which the coordinator loop authors as the
 `model.unrecovered_call` event. **And nothing on the operator channel**, the report
 having one home, the record, under the decode contract's dataflow rule.
 
@@ -2532,20 +2540,21 @@ it did. Two texts that ask for nothing are still calls:
 - a call shown inside another call's value after a closing marker that stands alone in
   that value, because that marker ends the outer span.
 
-Each is recovered where the family's own recovery reads it, and the harness then runs it
-where the enter grants its tool, per `weaver-coordinator-Spec` section 6. **What bounds such
-a call is the tools the agent elects and each tool's own containment, never the parse.**
-A rule that a call followed by text does not run is held for Granite alone until a first
-live run shows what it writes after a call. The scan reads a marker by its spelling, and
-keying it on the marker's token identifier is not built. Tests pin these limits.
+Each is recovered where the family's own recovery reads it, and the coordinator loop
+then runs it where the enter grants its tool, per `weaver-coordinator-Spec` section 6.
+**What bounds such a call is the tools the agent elects and each tool's own containment,
+never the parse.** A rule that a call followed by text does not run is held for Granite
+alone until a first live run shows what it writes after a call. The scan reads a marker
+by its spelling, and keying it on the marker's token identifier is not built. Tests pin
+these limits.
 
 **The family renders an `UnrecoveredCall` block back as written**, the fragment's bytes
-unchanged and no marker added or dropped, so a context the harness rebuilds from the
-message kinds, at a re-entry after a flush or a recall, gives the model what it emitted.
-A renderer that dropped the block would rebuild a turn the model never had, and one that
-rendered it as text would hand the model a call disguised as prose. **A re-feed's answer
-carries the parse as a generation's does**, its content and its report, the diagnostic
-loop replaying a recorded path and regenerating nothing.
+unchanged and no marker added or dropped, so a context the coordinator loop rebuilds
+from the message kinds, at a re-entry after a flush or a recall, gives the model what it
+emitted. A renderer that dropped the block would rebuild a turn the model never had, and
+one that rendered it as text would hand the model a call disguised as prose. **A
+re-feed's answer carries the parse as a generation's does**, its content and its report,
+the diagnostic loop replaying a recorded path and regenerating nothing.
 
 **Modules become member crates when a second operation type consumes them,
 and not before,** per charter section 14. A directory move is what that
@@ -2589,7 +2598,7 @@ function with no parameter recovers with the empty object. **No value is typed, 
 that is a known limit.** The form writes every value as text and the parse sees no
 schema, so a parse that read `5` as a number or `true` as a boolean would be guessing
 at a type only the offered schema states. The shell reads its `command` as a string,
-and a command spelled `true` must reach it as one. The runner's two tools take strings
+and a command spelled `true` must reach it as one. shell-con's two tools take strings
 too. A tool that takes a number receives that number's text. llama.cpp at the pinned
 revision types a tagged value by the offered tool's schema
 (`common/chat-peg-parser.cpp`), which needs the schemas at the parse. This surface
@@ -2597,8 +2606,8 @@ does not carry them there, and typing by schema is a later act, entered when a t
 needs a value that is not a string (section 12).
 
 **The parse judges the form and never the tool.** A name no tool carries recovers as a
-call like any other. What answers it is the harness, which opens no exchange for a
-tool the enter did not grant, per `weaver-coordinator-Spec` section 6.
+call like any other. What answers it is the coordinator loop, which opens no exchange
+for a tool the enter did not grant, per `weaver-coordinator-Spec` section 6.
 
 **A malformed call is the unrecovered call of section 5, and nothing is added to it
 here.** Each row below keeps the fragment as written in the turn's content, reports it
@@ -2680,8 +2689,8 @@ refuses.
 body holds, for each result, `<tool_response>`, a line feed, the result's content, a
 line feed, `</tool_response>` and a line feed. **Adjacent tool results are one turn**,
 as the template writes them: the renderer's fold joins a run of tool-result messages
-into one message before rendering, and the harness sends a round's results as one
-delta. The join is within one render call and does not span two, as the system fold
+into one message before rendering, and the coordinator loop sends a round's results as
+one delta. The join is within one render call and does not span two, as the system fold
 above does not. A tool-result message holding no result, or any block that is not a
 result, refuses `MalformedForFamily`. **A result's content is written as it stands and
 tokenized as plain text**: the brackets around it are the renderer's and the content is
@@ -2695,12 +2704,12 @@ into its system turn: a `# Tools` preamble, one line of JSON for each tool betwe
 SPU-RENDER (the placement measurement amendment, section 1) the schemas an append
 carries are rendered for every family as one trailing user message, and the system turn
 is the identity prefix, resident before any delta. No family-side wrapping is built, and
-SPU-RENDER stands. **The harness's appends carry no schema today**, its engine sending
-canonical messages alone, so the seated prompt is the one place the model reads which
-tools it has. An operator who seats a Granite agent that calls tools puts the template's
-own words in the system prompt, after the prompt's own text and a blank line. The words
-are those of the revision and digest this subsection opens with, and they are ASCII, as
-the whole template is:
+SPU-RENDER stands. **The coordinator loop's appends carry no schema today**, its engine
+sending canonical messages alone, so the seated prompt is the one place the model reads
+which tools it has. An operator who seats a Granite agent that calls tools puts the
+template's own words in the system prompt, after the prompt's own text and a blank line.
+The words are those of the revision and digest this subsection opens with, and they are
+ASCII, as the whole template is:
 
 ```text
 # Tools
@@ -2820,9 +2829,9 @@ since this form reads no word of it. A person who wants the thought has no way t
 today, and a setting for it is the operator's to rule.
 
 **Known limits.** A talk with no system message gains an empty system turn in the form
-and none here, and an agent always seats one. Offered tools go into the seated prompt, as
-section 5.1 states, and this form's `# Tools` block spells each tool in tags of its own
-where Granite's writes one line of JSON. No model of this form has run here.
+and none here, and an agent always seats one. Offered tools go into the seated prompt,
+as section 5.1 states, and this form's `# Tools` block spells each tool in tags of its
+own where Granite's writes one line of JSON. No model of this form has run here.
 
 ## 6. Measurement production
 
@@ -2935,7 +2944,7 @@ when not produced,** per charter section 13.6 and `weaver-trace-PRD` section
 3.2. This crate produces no empty vector to mean nothing was measured: it
 renders no member for an unproduced reading, so the measurement blob it splices
 carries the absence to the record directly. As of the model-events splice act
-of 2026-08-11 the measurement is this crate's rendering the harness carries
+of 2026-08-11 the measurement is this crate's rendering the coordinator loop carries
 opaque, so the omission is this crate's to produce rather than the trace's to
 serialize: the earlier reading assigned it to `weaver-trace-Spec`'s
 `skip_serializing_if`, and that election retired with the typed measurement
@@ -3019,14 +3028,15 @@ fact, what was asked rather than what was read off the answer, which is the samp
 values' own ground for sitting where they sit, and the earlier text listing it in both
 boxes was one fact in two places with no authority named, the defect G5 files. The code
 and `weaver-trace-PRD` section 3 already carried it this way, and this clause catches up
-to them. The harness carries both opaque, neither assembled from members it would parse
-the splice to read. **The generation's bound renders in the request's box beside the
-sampling values**, per charter section 13.6's clause of this date. It is a `stop` object
-carrying `max_tokens`, the bound the generation carried (section 8), `stop_tokens`, the
-identifier set in force, and `terminator`, the turn ender of the renderer the resolved
-entry names. The box is the request's rather than the measurement's on the rule the
-template identity settles just above: a bound is an input-side fact, what the generation
-was told, and the `finish` it explains is what was read off the answer.
+to them. The coordinator loop carries both opaque, neither assembled from members it
+would parse the splice to read. **The generation's bound renders in the request's box
+beside the sampling values**, per charter section 13.6's clause of this date. It is a
+`stop` object carrying `max_tokens`, the bound the generation carried (section 8),
+`stop_tokens`, the identifier set in force, and `terminator`, the turn ender of the
+renderer the resolved entry names. The box is the request's rather than the
+measurement's on the rule the template identity settles just above: a bound is an
+input-side fact, what the generation was told, and the `finish` it explains is what was
+read off the answer.
 
 **Two names in the request's box are reserved for batching, `sequence` and `batch`**
 (the adapter scale amendment SCL-4). Neither is rendered today, and no other member
@@ -3039,8 +3049,8 @@ The amendment that lifts that rule settles their shapes.
 stream of the generation that made it, per the adapter scale amendment SCL-3 and SCL-4:
 the scale it was attached at, the f32 itself, `0` for the base model, the identity
 prefix's token identifiers and the capture window's records for that context (section
-3). The harness adds the adapter's identity, `artifact` and `sha256`, from the Open
-answer. The harness writes it as the record's
+3). The coordinator loop adds the adapter's identity, `artifact` and `sha256`, from the
+Open answer. The coordinator loop writes it as the record's
 `model.context` event before that answer's own events. The load's context is reported
 by the Open answer it already validates, and its event carries the scale and the
 adapter's identity alone. **Every answer names the scale it ran at**: each generation's
@@ -3052,17 +3062,18 @@ record names a refused ask's scale from the ask. A scale is written `0`, never `
 **The engine and device blocks travel in the measurement, and the Open answer carries
 them too**, per section 3.1 on the operator's ruling of 2026-11-11. They are the
 measurement's members `engine` and `device`, after `adapter`. This crate renders them, as
-it renders `model` and `weights_hash`. The harness carries them opaque, and the trace
-crate learns no member name. They are rendered once where a session opens, after its
-context is made (`decoder::gguf::render_blocks`), and the session holds the bytes. So
-every generation of a session carries the same two blocks byte for byte, and so does its
-Open answer's measurement, per SPU-OPEN ([amendment][open-facts]). On the flow path they
-land once in the boot placement. A backend that renders no blocks yet writes both as
-`null` (3.1.5), and the harness checks each as an object or `null` (HARNESS-OPEN). The
-legacy path checks the Opened answer and drops its evidence, so there a generation's
-measurement is the only record of them. **The `load` event cannot carry them**, because
-the harness authors `load` before it starts the SPU. Admit stays free of payload, per
-`weaver-coordinator-spu-contract` section 2, and no event kind is added.
+it renders `model` and `weights_hash`. The coordinator loop carries them opaque, and the
+trace crate learns no member name. They are rendered once where a session opens, after
+its context is made (`decoder::gguf::render_blocks`), and the session holds the bytes.
+So every generation of a session carries the same two blocks byte for byte, and so does
+its Open answer's measurement, per SPU-OPEN ([amendment][open-facts]). On the flow path
+they land once in the boot placement. A backend that renders no blocks yet writes both
+as `null` (3.1.5), and the coordinator loop checks each as an object or `null`
+(HARNESS-OPEN). The legacy path checks the Opened answer and drops its evidence, so
+there a generation's measurement is the only record of them. **The `load` event cannot
+carry them**, because the coordinator loop authors `load` before it starts the SPU.
+Admit stays free of payload, per `weaver-coordinator-spu-contract` section 2, and no
+event kind is added.
 
 **The blocks cost about 2 KB a generation, and the shape after the cutover is the
 operator's choice.** The blocks the GGUF session rendered on 2026-11-12 measure 2016
@@ -3099,7 +3110,7 @@ absent where the bytes were UTF-8. Putting each entry's bytes back at its offset
 restores the model's bytes exactly, so the text loses nothing the record does
 not hold. The output identifiers stay the record of what was drawn. The member
 is the generation's own typed member, beside resident and capacity, and the
-harness carries it into `model.output` unread. **On the Native container the
+coordinator loop carries it into `model.output` unread. **On the Native container the
 tokenizer replaces before this crate sees bytes**, so there the emission is the
 tokenizer's text and carries no mark: the model's bytes are not recoverable on
 that container, and the mark would claim what was not measured. An unmarked
@@ -3133,7 +3144,7 @@ needing no device.
 **The partition's spans are labelled, and this crate declares the labels, per
 the operator's ruling of 2026-08-10.** The organ originates the service, so the
 organ declares the vocabulary, and the trace's block takes what the organ
-declares with the harness converting nothing and inventing nothing. The names
+declares with the coordinator loop converting nothing and inventing nothing. The names
 are functionally descriptive, saying what a span does in the render, and the
 declared set is `turn-delta`, one span per appended turn in append order,
 and `identity-prefix`, one span covering the complete Open identity render.
@@ -3353,24 +3364,25 @@ generation so a tool round adds its own. Nothing else of the prompt crosses, and
 bound's ground is the tap's one-column copy per 13.7, not the engine's gather, which at
 every layer but the last sees every prompt position.
 
-**The permission is admin's, the ask is the harness's, and this crate judges the pair.**
-`column_permission` arrives at admit inside the instruction, set from the binding's kind
-by admin per 13.7, so this crate still never learns the kind itself. `column_ask`
-crosses once, at session open, per the same clause's cadence election. An open carrying
-the ask refuses typed at the open on the three arms of 13.7's registry - no permission,
-no readout election, no column in the resolved entry's declaration - cited whole rather
-than restated in part, that clause holding the registry so no document decides a share.
-**The no-column arm fires at the open rather than at admit on purpose**: admission
-cannot know an ask will come, the ask being the open's member, and a diagnostic replay
-that elects the readout for norms alone against an entry whose tap holds no column is a
-working configuration - the native tap's own shape - that an admit-time refusal would
-refuse. The open is the cheapest moment that knows the ask, which is 13.7's rule pointed
-at the right fact. An asked column that does not arrive at a sampled position is charter
-13.10's fault, owned there since this act: the draw site faults the session loudly where
-the armed take answers nothing - the native tap's own shape meeting an ask its resolved
-entry's declaration let past - because the silent absence is what the fault rule
-forbids. Perturbation: restore the silent skip at the draw site and an armed generation
-completes with no column and no fault. Watched under exactly that restoration.
+**The permission is admin's, the ask is the coordinator loop's, and this crate judges
+the pair.** `column_permission` arrives at admit inside the instruction, set from the
+binding's kind by admin per 13.7, so this crate still never learns the kind itself.
+`column_ask` crosses once, at session open, per the same clause's cadence election. An
+open carrying the ask refuses typed at the open on the three arms of 13.7's registry -
+no permission, no readout election, no column in the resolved entry's declaration -
+cited whole rather than restated in part, that clause holding the registry so no
+document decides a share. **The no-column arm fires at the open rather than at admit on
+purpose**: admission cannot know an ask will come, the ask being the open's member, and
+a diagnostic replay that elects the readout for norms alone against an entry whose tap
+holds no column is a working configuration - the native tap's own shape - that an
+admit-time refusal would refuse. The open is the cheapest moment that knows the ask,
+which is 13.7's rule pointed at the right fact. An asked column that does not arrive at
+a sampled position is charter 13.10's fault, owned there since this act: the draw site
+faults the session loudly where the armed take answers nothing - the native tap's own
+shape meeting an ask its resolved entry's declaration let past - because the silent
+absence is what the fault rule forbids. Perturbation: restore the silent skip at the
+draw site and an armed generation completes with no column and no fault. Watched under
+exactly that restoration.
 
 ```graph
 node: spu-asked-column-arrives-or-faults
@@ -3483,7 +3495,7 @@ section's. The cutoff is the `top_k` each generation carries (section 8), so thi
 crate judges it at each generation, before any append. A `top_k` above the depth
 refuses as `FieldBelowCutoff`, which carries both numbers. A `top_k` of zero
 refuses the same way, because zero keeps every candidate and its cutoff is the
-whole vocabulary. Under a serving binding the harness judges the declaration's
+whole vocabulary. Under a serving binding the coordinator loop judges the declaration's
 default against the depth at load (`weaver-coordinator-Spec` section 6.1), before the
 admit's device work. Under a diagnostic binding the replay's input identity judges
 each recorded `top_k` before any re-feed (`diagnostic-replay-loop` section 3).
@@ -3530,8 +3542,8 @@ election did not stand is the load event's to say rather than this seam's.
 **Every generation carries the values it samples with**, per the operator's ruling of
 2026-11-11. The sampler's mechanism is theta: it is locked at load, and the engine block
 names it (section 3.1.3). Its values ride with the turn. The declaration supplies the
-defaults, the harness's loop sends them with every generation, and the record states the
-values each generation ran under.
+defaults, the coordinator loop sends them with every generation, and the record states
+the values each generation ran under.
 
 **The carried set is six sampling values and one bound.** `AppendAndGenerate` carries
 `sampling`, which holds `temperature`, `top_k`, `top_p`, `repetition_penalty`,
@@ -3556,8 +3568,8 @@ generation its own.
 **Each value is judged before the generation touches the session.** A value outside its
 range refuses the directive with `SamplingOutOfRange`, which names the member. The
 refusal comes before any append, and the session stays as the directive found it. The
-ask the harness records carries the whole set (`weaver-types-Spec` section 4.4), so the
-refused value is in the record.
+ask the coordinator loop records carries the whole set (`weaver-types-Spec` section
+4.4), so the refused value is in the record.
 
 | Member | Range | Why |
 |---|---|---|
@@ -3583,30 +3595,30 @@ refuse every number. A scale names a context and not a sampler value: it is not 
 request's `sampling` block, and the request's `adapter` records it (section 6).
 
 **The field's depth is judged at each generation now.** Until the carrier it was judged
-at admit, against the frozen `top_k`. Under a serving binding the harness's reader also
-judges the declaration's default at load (`weaver-coordinator-Spec` section 6.1), so a
-declaration that every generation would refuse still fails before any device work. Under
-a diagnostic binding the values arrive with the replay, after admit, so the replay's
-input identity judges each recorded `top_k` against the depth before any re-feed
-(`diagnostic-replay-loop` section 3).
+at admit, against the frozen `top_k`. Under a serving binding the coordinator loop's
+reader also judges the declaration's default at load (`weaver-coordinator-Spec` section
+6.1), so a declaration that every generation would refuse still fails before any device
+work. Under a diagnostic binding the values arrive with the replay, after admit, so the
+replay's input identity judges each recorded `top_k` against the depth before any
+re-feed (`diagnostic-replay-loop` section 3).
 
 **The bound is the generation's, and the ceiling is the session's.** This is the
 operator's ruling of 2026-11-11 and not a departure from it. The value that rides with
 the turn is the generation's bound, per turn as the ruling lists it. The ceiling is the
 room the session was placed with. Section 4.2 keeps it an admit-time session parameter,
-stated at Open as `generation_limit` (SPU-OPEN), and the harness plans room against it.
-A generation that asks for more than the room is refused, not served short. The
-declaration's `max-tokens-per-turn` sets the ceiling. The loop's default bound is that
-ceiling as Open states it, so a binary that freezes the ceiling cannot leave the loop a
-default that every generation would refuse. The key's name is the grammar's, and the
-bound is per generation: each generation of a turn, tool rounds included, is bounded by
-its own `max_tokens`. How a turn's budget splits across its tool rounds is the loop's
+stated at Open as `generation_limit` (SPU-OPEN), and the coordinator loop plans room
+against it. A generation that asks for more than the room is refused, not served short.
+The declaration's `max-tokens-per-turn` sets the ceiling. The loop's default bound is
+that ceiling as Open states it, so a binary that freezes the ceiling cannot leave the
+loop a default that every generation would refuse. The key's name is the grammar's, and
+the bound is per generation: each generation of a turn, tool rounds included, is bounded
+by its own `max_tokens`. How a turn's budget splits across its tool rounds is the loop's
 question, and section 12 lists it.
 
-**Retiring the ceiling was considered and left out.** The harness could plan room
-against the bound it will send, with no `generation_limit` at Open. That would move
+**Retiring the ceiling was considered and left out.** The coordinator loop could plan
+room against the bound it will send, with no `generation_limit` at Open. That would move
 SPU-OPEN, the shared Open corpus, OPEN-FACTS in `state-management-spec-06` and the
-harness's placement fit, for nothing this act reads.
+coordinator loop's placement fit, for nothing this act reads.
 
 **The dispositions retire for the carried set, and that is open for the operator's
 ruling.** Until this act each sampling knob carried a `Disposition`: `Frozen` with its
@@ -3623,8 +3635,8 @@ It would be a value the composition root compiles for a member, held by two refu
 that name the member. The SPU refuses a generation that carries a different value. At
 admit, the SPU refuses an instruction whose default for the member differs, so a
 declaration that every generation would refuse fails at load. For that check alone, the
-lock's act adds the locked members' defaults to what the harness forwards at admit. The
-carrier, the record and the loop's reader do not move.
+lock's act adds the locked members' defaults to what the coordinator loop forwards at
+admit. The carrier, the record and the loop's reader do not move.
 
 **The session parameters keep their dispositions.** The context capacity and the
 generation ceiling are elected at the worker's composition root (section 4.2):
@@ -3669,10 +3681,10 @@ from: weaver-spu
 to: spu-knob-set-includes-the-seed
 ```
 
-**No sampling value reaches this crate at admit.** The harness takes the six sampling
-names out of the map before it forwards the instruction (`weaver-coordinator-spu-contract`
-section 2). An instruction that names one refuses at admit as `ConfigInvalid` on
-`tunable-values.<name>`, so no value arrives by two routes.
+**No sampling value reaches this crate at admit.** The coordinator loop takes the six
+sampling names out of the map before it forwards the instruction
+(`weaver-coordinator-spu-contract` section 2). An instruction that names one refuses at
+admit as `ConfigInvalid` on `tunable-values.<name>`, so no value arrives by two routes.
 
 **Every generation of a turn carries the same set.** The loop reads the defaults once at
 load and sends them with every generation of every turn, the seeding and the tool rounds
@@ -3690,8 +3702,8 @@ section 3), and so does a block naming `seed_rule` 2 without its `tag` or `round
 re-feed carries no bound. It draws no token of its own and runs the length of its
 recorded path, so its request's `max_tokens` renders the session's ceiling, as it did
 before the carrier. A diagnostic binding therefore reads no sampling default. The six
-are not required in its declaration, and the harness takes out any it names and uses
-none of them, so WeaverAnalysis's derived declaration does not move.
+are not required in its declaration, and the coordinator loop takes out any it names and
+uses none of them, so WeaverAnalysis's derived declaration does not move.
 
 **The carrier is the seam that later acts feed.** In this act the loop sends the
 declaration's defaults. A value the world sends with a turn through the gate
@@ -3852,13 +3864,13 @@ The first rule:
     fnv1a("t-2") = 0x5627061943b2a0e8
 
 **The round counts within its decode, and the tag names the decode.** A
-decode runs as many generations as its tool rounds, up to the harness's
+decode runs as many generations as its tool rounds, up to the coordinator loop's
 bound, and two of them sharing a seed would draw one stream twice: the
 model would answer its own tool result with the same run of luck that
 produced the call. Keying to the turn, the tag and the round rather than to
 anything counted across the residency is what keeps the derivation free of
-history. **It is free of the harness's and this crate's timing too**: a pass that
-holds several decodes outstanding draws the same seeds whichever reaches
+history. **It is free of the coordinator loop's and this crate's timing too**: a pass
+that holds several decodes outstanding draws the same seeds whichever reaches
 this crate first. What is left is the loop's choice of tag. A loop that
 names its tags from its request samples alike when it runs twice over the
 same declared material. The board client numbers its tags in the order it
@@ -4152,13 +4164,14 @@ vocabulary and its errors and leaves what happens outside its ordered state to t
 implementation has a hole in it, and a queue is what fills that hole silently.
 **Both also ground in apex section 5.5, and that is a second reason rather than the
 first one restated.** A directive out of order arrived in an order this crate did
-not choose, the harness driving both seams and no organ ordering its own traffic, so
-the mis-ordering is a timing failure between domains and that invariant makes the
-loop answerable for it. Queueing would be this crate reconciling that failure inside
-its own domain, which is the reconciliation 5.5 assigns to the loop by construction,
-and the refusal is what returns the failure to the party answerable for it. The
-decode seam carries the sharper case, an open being valid only after the residency
-it serves is confirmed, which is one contract's ordering read against the other's.
+not choose, the coordinator loop driving both seams and no organ ordering its own
+traffic, so the mis-ordering is a timing failure between domains and that invariant
+makes the loop answerable for it. Queueing would be this crate reconciling that failure
+inside its own domain, which is the reconciliation 5.5 assigns to the loop by
+construction, and the refusal is what returns the failure to the party answerable for
+it. The decode seam carries the sharper case, an open being valid only after the
+residency it serves is confirmed, which is one contract's ordering read against the
+other's.
 
 ```graph
 node: spu-out-of-order-refused-on-residency
@@ -4208,7 +4221,7 @@ Per apex section 11, the threat walks first.
 is a fork discipline that failed upstream, leaving this process holding the
 trace descriptor or the coordination channel to admin, which would put a
 writable handle to the agent's own record inside the agent's model server. The
-mechanism is the harness's close-on-exec discipline at the fork, per
+mechanism is the coordinator loop's close-on-exec discipline at the fork, per
 `weaver-coordinator-spu-contract` section 1, and this crate's own count check at
 entry, per section 2. The test starts the binary with a deliberately leaked
 extra descriptor and confirms it refuses to serve, watched to fail when the
@@ -4563,7 +4576,7 @@ and not by election,** which is the rare case: what the fixtures assert about a
 kernel fires when the kernel drifts, and no suite can watch a comparison that
 was left behind, a test being unable to detect its own absence. Whether the
 comparisons crossed is therefore a fact about the carry that a reader
-establishes and a runner cannot.
+establishes and a shell-con cannot.
 
 **A carried file may be edited afterwards where the edit is recorded** in
 `kernels/PROVENANCE.md`, with its commit, what it changed and the file's hash after it.
@@ -4580,8 +4593,8 @@ states the ordering and the loop is answerable for that ordering holding, and th
 floor-link record of section 1.1, which says at its own clause that it carries both
 edges. **The test applied is whether the axiom is the reason the claim exists, or
 the claim a precondition of the axiom's own stated reason.** Remove the socket
-invariant and this crate has no reason to be a process the harness starts rather
-than a library it calls, no reason to carry a truncation obligation attached to a
+invariant and this crate has no reason to be a process the coordinator loop starts
+rather than a library it calls, no reason to carry a truncation obligation attached to a
 socket type nobody would have elected, and no reason to refuse a signal-borne
 cancel, so those three ground in it. **The two hygiene claims
 of section 2 ground in it by the second relation rather than the first**, that invariant
@@ -4601,21 +4614,21 @@ because that seam's encoding is section 12's open election. The nine claims sect
 names are another Spec's to ground, including the socket election and the envelope bound
 the truncation obligation rests on.
 
-**The loop invariant reaches three claims and stops at this crate's interior.** It
-binds what crosses between domains and says nothing about what happens inside one,
-so the decode submodule's relationship with its own organ, the one service loop over
-two channels, and the placement of each family's code are outside it whatever they
-resemble one level up. The three claims are on the other side of that line, each
-being this crate declining what the harness orchestrates rather than settling it
-here, and each argued at its own clause: the two out-of-order refusals of section 9,
-where the mis-ordering is a timing failure the loop is answerable for, and the
-overflow refusal of section 4.2, where what a full context means is the harness's to
-decide. **Two candidates were weighed and refused.** The envelope's confinement to
-the lifecycle channel grounds in the organ axiom, which is the reason it exists, and
-the loop invariant adds no second reason to it. The entry check on the descriptor
-count exists for the first walk above, a writable handle to the agent's own record
-sitting inside the agent's model server, and the discipline it checks is the
-harness's at the fork rather than the loop's at a seam.
+**The loop invariant reaches three claims and stops at this crate's interior.** It binds
+what crosses between domains and says nothing about what happens inside one, so the
+decode submodule's relationship with its own organ, the one service loop over two
+channels, and the placement of each family's code are outside it whatever they resemble
+one level up. The three claims are on the other side of that line, each being this crate
+declining what the coordinator loop orchestrates rather than settling it here, and each
+argued at its own clause: the two out-of-order refusals of section 9, where the
+mis-ordering is a timing failure the loop is answerable for, and the overflow refusal of
+section 4.2, where what a full context means is the operator's loop's to decide. **Two
+candidates were weighed and refused.** The envelope's confinement to the lifecycle
+channel grounds in the organ axiom, which is the reason it exists, and the loop
+invariant adds no second reason to it. The entry check on the descriptor count exists
+for the first walk above, a writable handle to the agent's own record sitting inside the
+agent's model server, and the discipline it checks is the coordinator loop's at the fork
+rather than the loop's at a seam.
 
 **Seventy-eight claims grounding in no invariant is the expected result and not a gap**,
 per Document Format section 4, and the ratio is low here for a structural reason
@@ -4705,8 +4718,8 @@ and this crate's side of the owing is discharged.** `weaver-types-Spec` section
 5 owes it to each organ and enforces it nowhere, the gate discharged its one seam
 at `weaver-gate-Spec` section 6, and the two bullets above are the residency and
 decode seams answering the same demand against two different ordered states. What
-made this crate's half the largest of the three is that the gate and the harness
-each state the behaviour and lack only a test, while this document stated it
+made this crate's half the largest of the three is that the gate and the coordinator
+loop each state the behaviour and lack only a test, while this document stated it
 nowhere, so the act had to write the claim before it could buy one.
 
 ```graph
@@ -4768,7 +4781,7 @@ obligation stated for this seam explicitly: the receive buffer is sized to
 the election's 64 kibibyte bound, a read returning with `MSG_TRUNC` set is
 a channel fault and never a message, and each side asserts the bound on
 its own writes. A frame that would exceed the bound therefore fails at the
-send, which on the harness's side the seat converts into the same absence
+send, which on the coordinator loop's side the seat converts into the same absence
 every failed ask serves, so the wire bound needs no second refusal name:
 the artifact's token bound is judged after tokenization on the process's
 side, per the trio's `Oversized`, and the datagram bound before any send
@@ -4952,7 +4965,7 @@ Each names what settles it, and none is this Spec's to settle alone.
   difference that matters, and the election is priced against the second instrument the
   per-entry divergence would then need.
 - **The satellite types.** `Disposition<T>`'s companion accessor shape,
-  `ChannelFault`'s spelling against the two identical enums in the harness and
-  gate Specs, the family surface's trait name, and the backend seam's. Choices
-  with no cross-crate consequence, listed so what this Spec leaves to a builder
-  is complete rather than implied.
+  `ChannelFault`'s spelling against the two identical enums in the Specs of
+  the coordinator loop and the gate, the family surface's trait name, and the backend
+  seam's. Choices with no cross-crate consequence, listed so what this Spec leaves to a
+  builder is complete rather than implied.

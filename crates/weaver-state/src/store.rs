@@ -570,8 +570,10 @@ pub enum Ask {
     /// ask of 2026-10-02. Carries `ask`, the harness's ordinal for this
     /// exchange, per residency from 1 (Codex on #94, round 10), which the
     /// answer and the `finished` answer echo, so a late answer is told from
-    /// the retry's by its number.
-    Snapshot { ordinal: u64 },
+    /// the retry's by its number. Carries `files` too, always: the sha256 of
+    /// the list of the agent's files that the save point is to name
+    /// (`weaver-shell-con-Spec` section 11), or `null`.
+    Snapshot { ordinal: u64, files: Option<String> },
     /// What the load restored, per the contract's `restored` ask of 2026-10-02.
     /// Carries no members.
     Restored,
@@ -602,6 +604,10 @@ pub enum Ask {
         ordinal: u64,
         acknowledged: u64,
     },
+    /// **How far behind the drive is**, per the contract's `behind` ask:
+    /// `{"ask":"behind","ordinal":K}`, the coordinator loop's number of the ask,
+    /// which the answer echoes.
+    Behind { ordinal: u64 },
     /// **A named query's run**, per the contract's ninth ask of 2026-12-12:
     /// `{"ask":"query","name":N,"params":{...}}`, the name a string and
     /// `params` an object, its members kept in order as the strict reading
@@ -661,6 +667,9 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
                 ordinal: frame.get("ordinal")?.as_u64()?,
                 acknowledged: frame.get("acknowledged")?.as_u64()?,
             }),
+            "behind" if frame.len() == 2 => Some(Ask::Behind {
+                ordinal: frame.get("ordinal")?.as_u64()?,
+            }),
             // A backstop: `parse_named` reads the frame strictly, so a member
             // named twice is no frame and only `ask`, `name` and the object
             // admit, which makes three; no frame reaches this guard failing.
@@ -686,11 +695,18 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
         "grants" => empty().map(|()| Ask::Grants),
         "identity" => empty().map(|()| Ask::Identity),
         "snapshot" => {
-            if body.len() != 1 {
+            if body.len() != 2 {
                 return None;
             }
             let ordinal = body.get("ask")?.as_u64()?;
-            Some(Ask::Snapshot { ordinal })
+            let files = match body.get("files")? {
+                serde_json::Value::Null => None,
+                serde_json::Value::String(files) if crate::save_point::is_digest(files) => {
+                    Some(files.clone())
+                }
+                _ => return None,
+            };
+            Some(Ask::Snapshot { ordinal, files })
         }
         "restored" => empty().map(|()| Ask::Restored),
         "recall" => {
@@ -858,6 +874,8 @@ pub struct SavePointAnswer {
     pub name: String,
     pub stamp: crate::save_point::Stamp,
     pub digest: String,
+    /// The stamp's `files`, as written.
+    pub files: Option<String>,
 }
 
 fn stamp_members(answer: &SavePointAnswer) -> serde_json::Map<String, serde_json::Value> {
@@ -867,11 +885,12 @@ fn stamp_members(answer: &SavePointAnswer) -> serde_json::Map<String, serde_json
     members.insert("sequence".into(), answer.stamp.sequence.into());
     members.insert("turn".into(), answer.stamp.turn.into());
     members.insert("digest".into(), answer.digest.clone().into());
+    members.insert("files".into(), answer.files.clone().into());
     members
 }
 
 /// The snapshot answer, per the contract:
-/// `{"answer":{"snapshot":{"save-point":..,"run":..,"sequence":..,"turn":..,"digest":..}}}`.
+/// `{"answer":{"snapshot":{"save-point":..,"run":..,"sequence":..,"turn":..,"digest":..,"files":..}}}`.
 /// The `finished` answer to the harness's acknowledgement, per the contract as
 /// of A3.2: `{"answer":{"finished":{"save-point":"<name>"}}}`.
 pub fn render_finished_answer(name: &str, ordinal: u64) -> String {
@@ -882,7 +901,7 @@ pub fn render_finished_answer(name: &str, ordinal: u64) -> String {
     frame
 }
 
-/// The snapshot answer echoes the ask's ordinal beside the stamp's five
+/// The snapshot answer echoes the ask's ordinal beside the stamp's six
 /// members (Codex on #94, round 10).
 pub fn render_snapshot_answer(answer: &SavePointAnswer, ordinal: u64) -> String {
     let mut members = stamp_members(answer);
@@ -901,6 +920,8 @@ pub enum Restored {
     Lineage {
         digest: String,
         stamp: crate::save_point::Stamp,
+        /// The save point's `files`.
+        files: Option<String>,
     },
     /// No save point was handed to the member and it stood empty.
     Empty,
@@ -921,11 +942,16 @@ pub fn render_restored_answer(
     landed: Option<&crate::changes::Landed>,
 ) -> String {
     let mut body = match restored {
-        Restored::Lineage { digest, stamp } => serde_json::json!({"lineage": {
+        Restored::Lineage {
+            digest,
+            stamp,
+            files,
+        } => serde_json::json!({"lineage": {
             "digest": digest,
             "run": stamp.run,
             "sequence": stamp.sequence,
             "turn": stamp.turn,
+            "files": files,
         }}),
         Restored::Empty => serde_json::json!({}),
         Restored::Refused(reason) => serde_json::json!({"refused": reason}),
@@ -1108,7 +1134,7 @@ pub(crate) fn branch_record() -> Vec<Distillate> {
         format!(
             concat!(
                 r#"{{"session":"s-branch","run":"r-branch"{turn},"kind":"{kind}","#,
-                r#""sequence":"{sequence}","subsystem":"harness","wall_ms":1,"#,
+                r#""sequence":"{sequence}","subsystem":"coordinator","wall_ms":1,"#,
                 r#""monotonic_ns":"{sequence}","payload":{{"role":"{role}","#,
                 r#""content":[{{"type":"text","text":"{text}"}}]}}}}"#
             ),

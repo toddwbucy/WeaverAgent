@@ -30,7 +30,8 @@ fn card(needed: u32, found: u32) -> Result<(), LifecycleRefusal> {
 }
 
 /// Perturbations: let a second line replace the first, take a relative path,
-/// or skip an unknown word, and a row is accepted.
+/// or skip an unknown word, and a row is accepted. Keep the path as it is
+/// written, and its slash stays.
 #[test]
 fn the_list_holds_the_two_disks_each_once() {
     assert_eq!(parse(""), Ok(Disks::default()));
@@ -39,6 +40,11 @@ fn the_list_holds_the_two_disks_each_once() {
         models: Some("/m".into()),
     };
     assert_eq!(parse("models_disk /m\nstate_disk /a b"), Ok(both));
+    // By the bytes, since two paths compare equal with and without the slash.
+    for (given, kept) in [("/m/", "/m"), ("/m//", "/m"), ("/m/.", "/m"), ("/", "/")] {
+        let disks = parse(&format!("models_disk {given}")).expect(given);
+        assert_eq!(disks.models.unwrap().as_os_str(), kept, "{given}");
+    }
     for (text, said) in [
         ("cards nvidia", "unknown word cards"),
         ("state_disks /a", "unknown word state_disks"),

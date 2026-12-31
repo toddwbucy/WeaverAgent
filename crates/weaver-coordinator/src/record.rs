@@ -15,6 +15,23 @@ use weaver_trace::{Event, Kind, Pressure, Sequence, Subsystem, TurnClose, Workin
 pub struct Record {
     arm: Arm,
     failed: bool,
+    idle: Idle,
+}
+
+/// **Whether the run has done anything since its load**, for the save point's
+/// `idle_since` (`weaver-coordinator-Spec` section 6). It answers only after
+/// the enter said that the load is over, so a run whose enter did not say it
+/// is never called idle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Idle {
+    /// The enter authors its own events, or never ended.
+    Entering,
+    /// Nothing but a save point was authored since the enter ended.
+    Since,
+    /// Something was.
+    No,
+    /// The leave began on an idle run: what it authors itself is not counted.
+    Leaving,
 }
 
 /// The record's arm.
@@ -50,6 +67,7 @@ impl From<weaver_trace::Recorder> for Record {
         Record {
             arm: Arm::Serving(recorder),
             failed: false,
+            idle: Idle::Entering,
         }
     }
 }
@@ -60,6 +78,7 @@ impl From<weaver_diagnostic::Recorder> for Record {
         Record {
             arm: Arm::Diagnostic(recorder),
             failed: false,
+            idle: Idle::Entering,
         }
     }
 }
@@ -70,6 +89,11 @@ impl Record {
     /// composes one form. The diagnostic arm checks the legacy kind/payload
     /// pairing before copying its envelope and splicing its exact payload.
     pub fn submit(&mut self, event: Event) -> Result<Sequence, RecordFailure> {
+        // **Every kind counts but the save point's own**, so a kind that is
+        // added later makes a run busy until somebody thinks of it.
+        if self.idle == Idle::Since && event.envelope.kind != Kind::SavePoint {
+            self.idle = Idle::No;
+        }
         let submitted = match &mut self.arm {
             Arm::Serving(recorder) => recorder.submit(event).map_err(RecordFailure::Serving),
             Arm::Diagnostic(recorder) => convert(event).and_then(|converted| {
@@ -148,6 +172,24 @@ impl Record {
     /// working: the record's ending is the evidence.
     pub fn failed(&self) -> bool {
         self.failed
+    }
+
+    /// **The enter has ended**: what it authored is the load's own.
+    pub(crate) fn entered(&mut self) {
+        self.idle = Idle::Since;
+    }
+
+    /// **The leave begins**: its closing turn, and what the operator's rules
+    /// land of it, do not make an idle run a busy one.
+    pub(crate) fn leaving(&mut self) {
+        if self.idle == Idle::Since {
+            self.idle = Idle::Leaving;
+        }
+    }
+
+    /// Whether the run did nothing between its enter's end and its leave.
+    pub(crate) fn idle(&self) -> bool {
+        matches!(self.idle, Idle::Since | Idle::Leaving)
     }
 
     /// The latch set on a failed answer, which passes through unchanged.
@@ -371,6 +413,8 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         // `replay.closed`.
         | Kind::ReplayFed
         | Kind::ReplayChanged
+        // Nor a call's list of changed files.
+        | Kind::ToolFiles
         // Nor a consult's two: an agent with a further model is not replayed.
         | Kind::ConsultRequest
         | Kind::ConsultOutput => {
@@ -399,7 +443,7 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         return Err(diagnostic_refusal(refusal));
     }
     let subsystem = match event.envelope.subsystem {
-        Subsystem::Harness => weaver_diagnostic::Subsystem::Harness,
+        Subsystem::Coordinator => weaver_diagnostic::Subsystem::Coordinator,
         Subsystem::Spu => weaver_diagnostic::Subsystem::Spu,
         Subsystem::SpuDecoder => weaver_diagnostic::Subsystem::SpuDecoder,
         _ => return Err(RecordFailure::OutsideDiagnosticVocabulary),
@@ -562,7 +606,9 @@ fn convert_shared(
         | K::Ste100Result
         | K::LoopAsk
         | K::StateWrite
-        | K::AdminAct => return Err(RecordFailure::OutsideDiagnosticVocabulary),
+        | K::AdminAct
+        // Nor a call's list of changed files.
+        | K::ToolFiles => return Err(RecordFailure::OutsideDiagnosticVocabulary),
     };
     let payload = match event.payload {
         None => None,

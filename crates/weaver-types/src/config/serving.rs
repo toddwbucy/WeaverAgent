@@ -119,7 +119,7 @@ pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
     // different TOML document or admitting aliases on the wire types.
     super::check_provided_engine(source)?;
     super::check_lifecycle_bounds(source)?;
-    super::check_runner_bounds(source)?;
+    super::check_shell_con_bounds(source)?;
     super::check_tool_bounds(source)?;
     // **Value checked, election not honored until the cutover** (#423): the
     // foundation's serving path judges the key as the declaration parse does,
@@ -158,12 +158,12 @@ pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
     super::check_gate_gids(&agent)?;
     let state =
         state.ok_or_else(|| grammar::error("state-management", ConfigErrorKind::MissingField))?;
-    // A runner tool's clock is bounded by the declaration's own
-    // `clock-max-seconds`, its default where `[runner]` is silent.
-    let runner_clock_ms = crate::RunnerBounds::resolve(agent.runner.as_ref())
+    // A shell-con tool's clock is bounded by the declaration's own
+    // `clock-max-seconds`, its default where `[shell-con]` is silent.
+    let shell_con_clock_ms = crate::ShellConBounds::resolve(agent.shell_con.as_ref())
         .clock_max_seconds
         .saturating_mul(1000);
-    let state_management = grammar::parse_state(&state, &agent.tool_set, runner_clock_ms)?;
+    let state_management = grammar::parse_state(&state, &agent.tool_set, shell_con_clock_ms)?;
     Ok(ServingDraft {
         agent,
         state_management,
