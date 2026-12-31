@@ -338,8 +338,10 @@ its closure.
 | `reply.ended` | what became of a reply that went to the gate: `delivered`, on the world's own report, or `failed`, where the send failed |
 | `replay.fed` | the turns of an earlier run that the model was fed again before a run that plays on: how many, and whether every token came out again |
 | `replay.changed` | what a run that plays on changed at its first turn, by the digest of the message before and after |
+| `fork.opened` | a side run was opened beside this one: its name, and what it goes on from |
+| `fork.closed` | that side run has ended: how its feeding came out, and how many of its lines were lost |
 
-Forty-two kinds. Adding one is an edit to this charter and to every contract whose
+Forty-four kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position

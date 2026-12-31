@@ -428,7 +428,9 @@ registered prediction that an in-process query is a function call while a servic
 loopback pays a round trip per ask, and a store held in the member's own memory pays
 neither a round trip nor a disk write per landing. **One database, never more**, with
 no server, no network and no pool, and one peer, so the store is one agent's as every
-organ is, per `weaver-agent-PRD` section 6.
+organ is, per `weaver-agent-PRD` section 6. While a fork stands, a second set of tables
+lives beside it in memory. It is the fork's alone, is never written to the drive, and is
+dropped at its end.
 
 **One writer thread of the member appends each landed change to a file**, and nothing
 waits for it (`weaver-state-Spec` section 3.1). Landing a change still costs no wait on

@@ -847,7 +847,7 @@ returns are attributable with more than one turn in flight or none.
 
 ### 13.3 The session
 
-**One resident decode session per residency, append-only, and the discipline is forced
+**One resident decode session at a time, append-only, and the discipline is forced
 rather than elected.** The prior program proved on live hardware that hybrid and
 recurrent decoder architectures cannot roll their state back: a protocol that rewinds
 resident state fails silently on the architectures that keep recurrent layers, and the
