@@ -755,6 +755,21 @@ fn the_run_folder_is_0700_whatever_the_umask() {
     );
 }
 
+/// Whether this process is root, **which a test that asks for an account that is
+/// not says on the terminal**: written to the descriptor, past the harness's
+/// capture, since a test that returns early otherwise reads as one that passed.
+fn left_out_as_root(test: &str) -> bool {
+    use std::io::Write as _;
+    let root = nix::unistd::geteuid().is_root();
+    if root {
+        let _ = writeln!(
+            std::io::stderr(),
+            "NOT RUN as root: gate_con::tests::{test}"
+        );
+    }
+    root
+}
+
 /// **The adopt's command runs under no new privileges** (Spec section 4,
 /// the adopt's step 3): a probe reading `NoNewPrivs` from its own status
 /// reads 1 under the account's pre-exec, and the control, run without it
@@ -762,7 +777,7 @@ fn the_run_folder_is_0700_whatever_the_umask() {
 /// reads 0.
 #[test]
 fn the_adopts_command_runs_under_no_new_privileges() {
-    if nix::unistd::geteuid().is_root() {
+    if left_out_as_root("the_adopts_command_runs_under_no_new_privileges") {
         return;
     }
     let f = ready("no-new-privs");
@@ -1360,7 +1375,7 @@ fn an_adopt_is_committed_at_its_rename() {
 /// account's pre-exec, and the stub runs as the suite.
 #[test]
 fn the_adopts_command_does_not_run_as_another_account() {
-    if nix::unistd::geteuid().is_root() {
+    if left_out_as_root("the_adopts_command_does_not_run_as_another_account") {
         return;
     }
     let mut f = ready("adopt-account");
@@ -1388,7 +1403,7 @@ fn the_adopts_command_does_not_run_as_another_account() {
 /// ignore the hand-over's failure, and the stub runs.
 #[test]
 fn an_adopt_that_cannot_hand_its_folder_over_runs_nothing() {
-    if nix::unistd::geteuid().is_root() {
+    if left_out_as_root("an_adopt_that_cannot_hand_its_folder_over_runs_nothing") {
         return;
     }
     let mut f = ready("adopt-handover");
