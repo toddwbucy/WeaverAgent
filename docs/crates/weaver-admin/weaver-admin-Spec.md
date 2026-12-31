@@ -997,10 +997,11 @@ one ladder**, and every `show` cell of section 3 cites it rather than restating 
   nothing answers `InTransition` naming none, a `show` a moment later reading what
   the exit left.
 
-**Specified, not yet built:** `show` also says how far behind the drive is, on the
-operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The member of the
-answer, and the path by which the state member's figure reaches admin, are written in
-the act that builds it.
+**`show` also says how far behind the drive is**, on the operator's approval of
+2026-12-29 (`weaver-state-Spec` section 3.1). The worker's answer to the observation
+carries the figure in `changes`, between turns alone
+(`weaver-admin-coordinator-contract` section 3), and `show` prints it as it came. Admin
+reads no file for it.
 
 A name with no root
 refuses `NoSuchAgent` as every verb does, and whether a declaration validates stays

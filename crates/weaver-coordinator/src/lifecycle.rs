@@ -2954,6 +2954,7 @@ impl Harness {
                         load: None,
                         constituents: Vec::new(),
                         replay: None,
+                        changes: None,
                     },
                 )?;
                 Ok(None)
@@ -2966,6 +2967,16 @@ impl Harness {
                 };
                 let load = run.load.clone();
                 let replay = run.play_on.as_ref().map(feed::PlayOn::standing);
+                // **No turn waits for this figure**: it is asked between
+                // turns alone, and a member that does not answer leaves it out.
+                let changes = match state {
+                    weaver_types::AgentState::Idle => run
+                        .state
+                        .as_mut()
+                        .and_then(crate::state::StateSeam::ask_behind)
+                        .map(Box::new),
+                    _ => None,
+                };
                 self.answer(
                     connection,
                     &exchange,
@@ -2975,6 +2986,7 @@ impl Harness {
                         load: Some(Box::new(load)),
                         constituents: Vec::new(),
                         replay,
+                        changes,
                     },
                 )?;
                 Ok(None)

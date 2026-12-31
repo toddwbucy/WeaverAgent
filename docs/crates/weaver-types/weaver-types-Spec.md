@@ -2448,6 +2448,7 @@ pub enum LifecycleAnswer {
         load: Option<Box<LoadFacts>>,
         constituents: Vec<u32>,
         replay: Option<Box<ReplayStanding>>,
+        changes: Option<Box<ChangesWaiting>>,
     },
     InTransition,
     LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
@@ -3409,6 +3410,11 @@ lock, and empty is absent on the wire.
 (`weaver-admin-operator-contract` section 8.21): the source, the turns to feed, the
 turns fed whole, and the outcome, `null` until there is one. It is the harness's fact,
 there from before `Ready` on, and absent from every other observation.
+
+**`State` carries `changes` where the state member said how far behind the drive is**
+(`weaver-admin-coordinator-contract` section 3): `ChangesWaiting` of `bytes`, `count`,
+and the optional `oldest_ms` and `stopped`. It is the harness's fact, asked between
+turns alone, and each absent member is absent on the wire.
 
 **`InTransition` is an answer, not a state**, on the same ruling: `show` answers it
 where another invocation holds the agent's invocation lock, a load or an unload in

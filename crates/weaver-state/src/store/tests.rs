@@ -237,6 +237,25 @@ fn the_filtered_ask_parses_exactly() {
     }
 }
 
+/// **The `behind` ask carries its number and nothing else**. Perturbation: admit
+/// any length, and the frame with a third member is one.
+#[test]
+fn the_behind_ask_parses_exactly() {
+    assert_eq!(
+        parse_ask(r#"{"ask":"behind","ordinal":3}"#),
+        Some(Ask::Behind { ordinal: 3 })
+    );
+    for frame in [
+        r#"{"ask":"behind"}"#,
+        r#"{"ask":"behind","ordinal":3,"more":1}"#,
+        r#"{"ask":"behind","ordinal":"3"}"#,
+        r#"{"ask":"behind","ordinal":-1}"#,
+        r#"{"ask":{"behind":{"ordinal":3}}}"#,
+    ] {
+        assert_eq!(parse_ask(frame), None, "{frame}");
+    }
+}
+
 /// **A frame's `carried` pairs and `elided` paths are read apart from its
 /// pairs**, the values raw as they crossed, and each absent where the tee sent
 /// none (`weaver-trace-Spec` section 11). One of another shape refuses the
