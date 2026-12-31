@@ -218,6 +218,9 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 == The agent ==
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
+This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
+This machine lacks shell-con's program, so the agent cannot be given Python.
+The agent is made with no tools.
 The agent's folder goes on the state disk, at /mnt/weaver/state.
 The agent's model is read from the models' place, /srv/weaver-models.
 Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
@@ -248,6 +251,9 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 == The agent ==
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
+This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
+This machine lacks shell-con's program, so the agent cannot be given Python.
+The agent is made with no tools.
 The agent's folder goes on the state disk, at /mnt/weaver/state.
 
 An agent already stands on this machine, with its models under /mnt/weaver/models, so setup does not move where models are read.
@@ -268,6 +274,9 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 == The agent ==
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
+This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
+This machine lacks shell-con's program, so the agent cannot be given Python.
+The agent is made with no tools.
 The agent's folder goes on the state disk, at /mnt/weaver/state.
 The agent's model is read from the models' place, /mnt/weaver/models.
 Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
@@ -298,6 +307,9 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 == The agent ==
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
+This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
+This machine lacks shell-con's program, so the agent cannot be given Python.
+The agent is made with no tools.
 The agent's folder goes on the state disk, at /mnt/weaver/state.
 
 Setup cannot record where the models are read.
@@ -318,6 +330,9 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 == The agent ==
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
+This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
+This machine lacks shell-con's program, so the agent cannot be given Python.
+The agent is made with no tools.
 The agent's folder goes on the state disk, at /mnt/weaver/state.
 
 The models are at /root/models, which create-agent.sh does not take: the models root /root/models is, lies inside or holds /root, which check-model would read as root.
@@ -338,6 +353,9 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 == The agent ==
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
+This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
+This machine lacks shell-con's program, so the agent cannot be given Python.
+The agent is made with no tools.
 The agent's folder goes on the state disk, at /srv/weaver-state.
 
 The models are at /srv/weaver-state/models, which create-agent.sh does not take: the models root /srv/weaver-state/models is, lies inside or holds /srv/weaver-state, which check-model would read as root.

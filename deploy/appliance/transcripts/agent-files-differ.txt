@@ -14,6 +14,9 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 == The agent ==
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
+This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
+This machine lacks shell-con's program, so the agent cannot be given Python.
+The agent is made with no tools.
 
 The agent's programs are not as this appliance was made, so setup does not run them.
 Each file is named in /var/lib/weaver-setup/files.log. Make this machine again from the appliance file.

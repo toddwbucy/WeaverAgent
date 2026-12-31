@@ -2280,7 +2280,8 @@ model_step() {
 #                confirmed choices
 #   the check    the answer names this agent, and each choice is one create-agent.sh takes
 #                (read-lines.py, describe)
-#   the making   WeaverAgent's create-agent.sh, with the confirmed choices and
+#   the tools    the person asked which tools the agent may use (agent_tools, below)
+#   the making   WeaverAgent's create-agent.sh, with the confirmed choices, the tools and
 #                --no-schema, so the walk lays no state schema. Whether this run made the
 #                agent is told by its config root alone
 #   the service  the weaver-admin service looked at, as after the pairing, since
@@ -2292,9 +2293,10 @@ model_step() {
 # section 8.3 at 63354bf5).
 #
 # The step's records, in the walk's record:
-#   making             the confirmed choices' identity (dt-...) from the moment
-#                      create-agent.sh is started, then its exit and the outcome once it
-#                      ended with the agent standing
+#   making             the agent's tools, from the person's answer on, then the confirmed
+#                      choices' identity (dt-...) from the moment create-agent.sh is
+#                      started, then its exit and the outcome once it ended with the agent
+#                      standing. Where it ended with none, the tools alone again
 #   made               written last, once validate's answer is shown
 #   create-agent.out, create-agent.err
 #                      the two streams of create-agent.sh's last run
@@ -2514,6 +2516,102 @@ show_validate() {
     *) refuse "Setup cannot read what weaver-admin answered when asked to validate the agent $agent." "Its reason is in /var/lib/weaver-setup/validate.log. Type $START to ask again." ;;
     esac
 }
+# tool_file KEY [TAIL]: whether the stack's list names KEY, and the file it names, with TAIL
+# after its name, stands as a regular file and no link. create-agent.sh judges more: who
+# may write each file, and where the Python tree lies.
+tool_file() {
+    local v
+    v=$(head -n 1 -- "$STACK_DIR/$1" 2>/dev/null) && [[ $v == /* ]] && [ -f "$R$v${2-}" ] && [ ! -L "$R$v${2-}" ]
+}
+# tools_lack CHOICE: the part this machine lacks for the choice shell or python, in words,
+# or nothing. The parts are those create-agent.sh asks for before it makes anything.
+tools_lack() {
+    local v
+    if [ "$1" = shell ]; then
+        tool_file shell-binary && tool_file shell-binary .applets || echo "the shell's program, with its list of commands"
+        return 0
+    fi
+    tool_file shell-con-binary || { echo "shell-con's program"; return 0; }
+    v=$(head -n 1 -- "$STACK_DIR/shell-con-binary" 2>/dev/null); v=$R${v%/*/*}/lib/weaver-shell-con-python.manifest
+    tool_file python-interpreter && [ -f "$v" ] && [ ! -L "$v" ] || echo "shell-con's Python"
+}
+# tools_words TOOLS: the recorded tools in words. It fails for a value setup never writes.
+tools_words() {
+    case $1 in
+    none) echo "no tools" ;;
+    sh) echo "this machine's shell (sh)" ;;
+    run_python,write_file) echo "write files and run Python (write_file, run_python)" ;;
+    sh,run_python,write_file) echo "this machine's shell (sh), and write files and run Python (write_file, run_python)" ;;
+    *) return 1 ;;
+    esac
+}
+# agent_tools: the agent's tools into TOOLS, as the walk's record names them. It is called
+# where no config root stands. The answer is recorded before create-agent.sh runs. A record
+# that also holds the confirmed choices' identity is of a create-agent.sh that was started
+# and whose end left the identity there: that agent stood or may stand, so its tools are
+# taken as recorded and nobody is asked. A record of the tools alone is of no agent, since
+# create-agent.sh was not started or made no config root: the recorded answer is shown and
+# the person asked again. A record that holds no tools is an earlier setup's, which made
+# every agent without them. Weaver Web's confirmed choices hold no tools yet:
+# once they do, they take this question's place (README, "The agent's tools").
+agent_tools() {
+    local words why shell python offer before=none
+    if [ -f "$STATE/making" ]; then
+        TOOLS=$(rec_get "$STATE/making" tools)
+        if [ -z "$TOOLS" ]; then
+            say "An earlier setup, which gave no agent tools, began to make this one. It gets no tools."
+            TOOLS=none; return 0
+        fi
+        words=$(tools_words "$TOOLS") || refuse "Setup cannot read which tools its record gives this agent." "Make this machine again from the appliance file."
+        if [ -n "$(rec_get "$STATE/making" confirmed)" ]; then
+            say "An earlier run of setup recorded the agent's tools: $words."
+            for offer in shell python; do
+                case $offer/$TOOLS in shell/sh* | python/*run_python*) ;; *) continue ;; esac
+                why=$(tools_lack "$offer")
+                [ -z "$why" ] || refuse "This machine lacks $why, which those tools need." "Make this machine again from an appliance file that holds it."
+            done
+            return 0
+        fi
+        before=$TOOLS
+        say "The tools recorded before: $words. No agent was made with them."
+    fi
+    shell=$(tools_lack shell); python=$(tools_lack python)
+    [ -z "$shell" ] || say "This machine lacks $shell, so the agent cannot be given the shell."
+    [ -z "$python" ] || say "This machine lacks $python, so the agent cannot be given Python."
+    if [ -n "$shell" ] && [ -n "$python" ]; then
+        [ "$before" = none ] || refuse "So no tool that was recorded before can be given." "Make this machine again from an appliance file that holds those parts."
+        say "The agent is made with no tools."
+        rec_put "$STATE/making" tools=none || rec_fail
+        TOOLS=none; return 0
+    fi
+    blank; say "The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here."
+    [ -n "$shell" ] || say "  shell    it may run commands in this machine's shell"
+    [ -n "$python" ] || say "  python   it may write files and run Python programs"
+    if [ -n "$python" ]; then offer="Type shell"; elif [ -n "$shell" ]; then offer="Type python"
+    else say "  both     it may do both"; offer="Type shell, python or both"
+    fi
+    while :; do
+        ask "$offer, or press Enter for no tools:"
+        TOOLS=
+        case $REPLY in
+        '') TOOLS=none ;;
+        shell) [ -n "$shell" ] || TOOLS=sh ;;
+        python) [ -n "$python" ] || TOOLS=run_python,write_file ;;
+        both) [ -n "$shell$python" ] || TOOLS=sh,run_python,write_file ;;
+        esac
+        [ -n "$TOOLS" ] || { again "That is not one of the choices." "$offer, or press Enter for no tools."; continue; }
+        say "The agent's tools: $(tools_words "$TOOLS")."
+        while :; do
+            ask "Is this right? Type yes to make the agent so, or no to choose again:"
+            case $REPLY in
+            yes) rec_put "$STATE/making" "tools=$TOOLS" || rec_fail; return 0 ;;
+            no) break ;;
+            '') again "Enter alone answers nothing here, so nothing is made yet." "Type yes to make the agent so, or no to choose again." ;;
+            *) again "That is not yes or no." "Type yes to make the agent so, or no to choose again." ;;
+            esac
+        done
+    done
+}
 # link_left: what the operator is told once the agent stands. This step never starts the
 # management link again (the operator's ruling of 2026-12-25). admin-con reads the agent's
 # grants at its hello alone, and it said hello before the agent stood, so Weaver Web holds
@@ -2562,10 +2660,11 @@ make_agent() {
         # stopped while create-agent.sh ran, which left its record with no outcome, or by
         # hand. This run cannot judge it, and never runs create-agent.sh over it.
         if [ -e "$root" ] || [ -L "$root" ]; then
-            [ ! -f "$STATE/making" ] || { blank; say "An earlier run of setup stopped while create-agent.sh ran. What it said is in /var/lib/weaver-setup/create-agent.log."; }
+            [ -z "$(rec_get "$STATE/making" confirmed)" ] || { blank; say "An earlier run of setup stopped while create-agent.sh ran. What it said is in /var/lib/weaver-setup/create-agent.log."; }
             refuse "The agent's config root, $ADMIN_BASE/$agent, stood before this run, so setup did not run create-agent.sh over it." \
                 "To set it up again, take the agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7. Then type $START."
         fi
+        agent_tools
         # Before anything is written for the agent, the files this run is about to run.
         agent_files
         place=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
@@ -2577,11 +2676,13 @@ make_agent() {
             --base-blake3 "${CONFIRMED[10]}" --adapter-scale "${CONFIRMED[11]}")
         # --no-schema: the agent's state comes from Weaver Web's pages, so the walk lays
         # no schema (the operator's ruling of 2026-12-22).
-        # shell-con's tools are not asked for here: the walk does not pass
-        # create-agent.sh's --tools or --shell-con yet. They are added on this line, for a
-        # state disk with project quotas alone (disk-state's quota, state_quota_note).
+        # --shell-con beside the tools shell-con runs: create-agent.sh lays its account and
+        # its folder for it, and refuses those tools without it. It needs no project quotas:
+        # shell-con counts what its folder holds itself (weaver-gate-shell-con-contract).
+        [ "$TOOLS" = none ] || args+=(--tools "$TOOLS")
+        [[ $TOOLS != *run_python* ]] || args+=(--shell-con)
         args+=(--no-schema --connector-role operator --apply)
-        rec_put "$STATE/making" "confirmed=$confirmed" || rec_fail
+        rec_put "$STATE/making" "tools=$TOOLS" "confirmed=$confirmed" || rec_fail
         say "Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute."
         create_agent "${args[@]}"
         # Judged by the look, not the status: the config root standing is the agent made.
@@ -2589,11 +2690,11 @@ make_agent() {
             if [ "$CREATED" = 0 ]; then outcome=made stream=$STATE/create-agent.out
             else outcome=stopped stream=$STATE/create-agent.err
             fi
-            rec_put "$STATE/making" "confirmed=$confirmed" "exit=$CREATED" "outcome=$outcome" || rec_fail
+            rec_put "$STATE/making" "tools=$TOOLS" "confirmed=$confirmed" "exit=$CREATED" "outcome=$outcome" || rec_fail
         else
             outcome=
             if [ "$CREATED" = 0 ]; then stream=$STATE/create-agent.out; else stream=$STATE/create-agent.err; fi
-            rm -f -- "$STATE/making"
+            rec_put "$STATE/making" "tools=$TOOLS" || rec_fail
         fi
         blank; say "create-agent.sh ended with $CREATED. Its last words:"; shown "$stream"
         [ -n "$outcome" ] || refuse "The agent was not set up: create-agent.sh made no config root for it." \
@@ -2606,7 +2707,8 @@ make_agent() {
     link_left "$agent"
     show_validate "$agent"
     today=$(date -u +%Y-%m-%d)
-    rec_put "$STATE/made" "confirmed=$(rec_get "$STATE/making" confirmed)" "exit=$(rec_get "$STATE/making" exit)" "outcome=$outcome" \
+    TOOLS=$(rec_get "$STATE/making" tools)
+    rec_put "$STATE/made" "tools=${TOOLS:-none}" "confirmed=$(rec_get "$STATE/making" confirmed)" "exit=$(rec_get "$STATE/making" exit)" "outcome=$outcome" \
         "validate=$VALIDATED" "since=$today" || rec_fail
     rm -f -- "$STATE/making"
     if [ "$outcome" = made ]; then say "The agent $agent is set up."
