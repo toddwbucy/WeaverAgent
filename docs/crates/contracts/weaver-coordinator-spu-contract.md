@@ -162,16 +162,18 @@ further model reaches an SPU at admit either.
 identity prefix, before every ask it makes of it: `Flush` with `keep` 0 and no scale. No
 loop names that model in a `flush`, and no rule of the decoder's context governs it.
 
-**Admit the model.** Opened by the coordinator loop during the enter fan-out, carrying
-the SPU instruction admin supplied in the enter directive, the model binding and the
-readout election together. The SPU resolves the binding, reads what the artifact
-declares about itself without loading it, judges the assigned devices against what
-admission requires, judges the election against what the family's engine can honor, per
-`weaver-spu-PRD` section 13.7, takes the devices in the binding's shard order, and loads
-the weights. It answers residency confirmed, or it refuses. **The refusal carries a
-reason the coordinator loop places in the enter aggregate without translation,** which
-is what makes `weaver-admin-coordinator-contract` section 6's refusing-organ case one
-refusal rather than a report to parse. The answer, either way, closes the exchange.
+**Admit the model.** Opened by the coordinator loop during the enter fan-out. The
+decoder's admit carries the SPU instruction admin supplied in the enter directive, the
+model binding and the readout election together. A further model's carries the
+instruction that the coordinator loop built for it, with no election. The SPU resolves
+the binding, reads what the artifact declares about itself without loading it, judges
+the assigned devices against what admission requires, judges the election against what
+the family's engine can honor, per `weaver-spu-PRD` section 13.7, takes the devices in
+the binding's shard order, and loads the weights. It answers residency confirmed, or it
+refuses. **The refusal carries a reason the coordinator loop places in the enter
+aggregate without translation,** which is what makes `weaver-admin-coordinator-contract`
+section 6's refusing-organ case one refusal rather than a report to parse. The answer,
+either way, closes the exchange.
 
 **Release the model.** Opened by the coordinator loop during the leave fan-out. The SPU
 stops serving against the residency, frees the device, and answers released. **The
@@ -207,11 +209,12 @@ routes. The session's ceiling, which the same section names, stays in the
 instruction. The loop's default bound is that ceiling as the Open answer
 states it (`weaver-spu-Spec` section 4.2).
 
-**No exchange carries a path.** The coordinator loop sends the instruction it was
-handed, less the sampling defaults its loop holds, and the SPU resolves the binding
-inside it against what it can reach, and neither party learns a trace path or a record
-name from the other. This is the handle discipline of `weaver-coordinator-PRD` section 5
-reaching a second seam.
+**No exchange carries a path.** The coordinator loop sends the decoder the instruction
+it was handed, less the sampling defaults its loop holds and less `consults`, and it
+sends each further model the instruction it built for that model. Each SPU resolves the
+binding inside its own against what it can reach, and neither party learns a trace path
+or a record name from the other. This is the handle discipline of
+`weaver-coordinator-PRD` section 5 reaching a second seam.
 
 **No exchange carries turn context, because neither exchange belongs to a turn.** Apex
 section 5.2 has every request crossing a seam carrying the trace context of the turn it
@@ -257,19 +260,21 @@ exchange payload change is a supplies change by construction and a Spec writer r
 this list.
 
 **The coordinator loop supplies** the SPU instruction it was handed in the enter
-directive, and the directive to release.
+directive to the decoder, the instruction it builds from each further model's entry
+(section 2) to that model's SPU, and the directive to release.
 
-**The coordinator loop guarantees** that the instruction it sends is the instruction
-admin sent it, unaltered and uninterpreted but for the sampling names and the further
-models that section 2 states, because a coordinator loop that adjusted one further would
-put a second reading of the agent's configuration between the operator's declaration and
-the device. It guarantees that it opens no exchange this document does not enumerate. It
-guarantees that it creates this seam's channel and passes its handle across the child it
-creates, and that every handle it holds on another party's behalf is withheld from
-children at that moment, per section 1. It guarantees that its own end of this channel
-is withheld from children from the pair's creation, per section 1, so that no process it
-forks for the life of this seam inherits it. It guarantees that it does not treat a
-confirmation as authorization for anything beyond the exchange that produced it.
+**The coordinator loop guarantees** that the instruction it sends the decoder is the
+instruction admin sent it, unaltered and uninterpreted but for the sampling names and
+the further models that section 2 states, because a coordinator loop that adjusted one
+further would put a second reading of the agent's configuration between the operator's
+declaration and the device. It guarantees that it opens no exchange this document does
+not enumerate. It guarantees that it creates this seam's channel and passes its handle
+across the child it creates, and that every handle it holds on another party's behalf is
+withheld from children at that moment, per section 1. It guarantees that its own end of
+this channel is withheld from children from the pair's creation, per section 1, so that
+no process it forks for the life of this seam inherits it. It guarantees that it does
+not treat a confirmation as authorization for anything beyond the exchange that produced
+it.
 
 **The SPU supplies** its confirmation of residency, its confirmation of release, and its
 refusal with the reason.
