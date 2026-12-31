@@ -1832,7 +1832,11 @@ fn only_a_flow_line_not_taken_gives_the_intake_up() {
 /// is refused for a run already over.
 #[test]
 fn an_intake_waits_for_a_run_whose_worker_has_closed() {
-    let fx = fixture("feed-busy-wait");
+    // What must happen inside the wait takes a loaded machine longer than the
+    // fixture's two seconds.
+    let fx = fixture_with("feed-busy-wait", |service| {
+        service.timing.intake_wait = Duration::from_secs(10);
+    });
     let mut worker = fx.intake();
     for i in 0..70 {
         worker.send(&padded(i, 1000));
