@@ -617,7 +617,7 @@ const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 
 fn report_holding(prompt: HeldPrompt) -> SavePointReport {
     SavePointReport {
-        same_state_as: None,
+        idle_since: None,
         save_point: "ab".into(),
         name: "ab.save-point".into(),
         run: RunId("r-0".into()),

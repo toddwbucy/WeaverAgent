@@ -438,12 +438,13 @@ pub struct SavePointReport {
     /// bytes. Admin writes it on that run's manifest line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<SeedEntries>,
-    /// **The save point this one holds the same state as**, by its sha256
-    /// (`weaver-admin-coordinator-contract` section 3): the one the run
-    /// loaded, where the run then changed nothing. Absent wherever the run
-    /// changed anything, loaded none, or cannot say.
+    /// **The save point the run loaded, where it then served nothing**, by its
+    /// sha256 (`weaver-admin-coordinator-contract` section 3): between its load
+    /// and its leave the run authored nothing, and no change of a crash landed
+    /// at the load. The leave's own closing turn is not counted. Absent
+    /// wherever the run did anything, loaded none, or cannot say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub same_state_as: Option<String>,
+    pub idle_since: Option<String>,
 }
 
 /// **A state-form seed's entries, named by digest and count**

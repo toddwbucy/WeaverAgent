@@ -678,6 +678,11 @@ struct Run {
     /// `entries` (`weaver-admin-coordinator-contract` section 3). `None` on every
     /// other run.
     seeded_entries: Option<weaver_types::SeedEntries>,
+    /// **The save point the run was loaded from**, by its sha256, for the
+    /// report's `idle_since` (`weaver-admin-coordinator-contract` section 3).
+    /// `None` where it loaded none, where a crash's changes landed over it,
+    /// and in a run that is no serving one of the agent's own.
+    loaded: Option<String>,
     /// **The run's turn-context election**, from the enter alone (#423,
     /// `weaver-coordinator-Spec` section 6's turn-context read): resolved by
     /// admin, lent to every seat and named on the load event.
@@ -2553,6 +2558,9 @@ impl Harness {
         // at once. **A declared bound passing, or a join, turns the leave
         // forced from where it stands** (S4 and S5 x a bound passes and x
         // force-unload): past the drain, the wind-down is skipped.
+        if let ChannelState::Entered(run) = &mut self.state {
+            run.recorder.leaving();
+        }
         if !forced_now(&held)
             && !rollback
             && let ChannelState::Entered(run) = &mut self.state
@@ -3753,6 +3761,7 @@ impl Harness {
         // the save point it restores, and the answer must carry its stamp.
         // Its member must stand, since a prompt held nowhere is seated
         // nowhere.
+        let mut loaded = None;
         if seeding_run && state_seam.is_none() {
             return Err(EnterFailure::BeforeLoad(
                 LifecycleRefusal::DescriptorsUnusable,
@@ -3804,6 +3813,14 @@ impl Harness {
             // run and the last line handed. It may count fewer than were
             // handed, since a line that the schema refuses lands nowhere.
             elections.changes = state_seam.as_mut().and_then(|seam| seam.landed.take());
+            // A `Seeding` run writes its own state, and what a crash left, or a
+            // run that plays on brings, is not in the save point that was loaded.
+            if !seeding_run && played.is_none() && elections.changes.is_none() {
+                loaded = payload
+                    .restore
+                    .as_ref()
+                    .map(|lineage| lineage.save_point.clone());
+            }
             let landed = elections.changes.as_ref();
             let as_asked = match played.as_ref() {
                 None => landed.is_none() || payload.land_changes,
@@ -3920,6 +3937,7 @@ impl Harness {
             seated: false,
             held_prompt: Vec::new(),
             seeded_entries: None,
+            loaded,
             turn_context: payload.turn_context,
             operator: payload.operator,
             run: payload.run.clone(),
@@ -4550,7 +4568,10 @@ impl Harness {
             return Ok(run);
         }
         match self.stand_doors(&mut run, &payload.binding, payload.wires.as_ref()) {
-            Ok(()) => Ok(run),
+            Ok(()) => {
+                run.recorder.entered();
+                Ok(run)
+            }
             Err(refusal) => after_load!(run, refusal),
         }
     }
@@ -6959,6 +6980,7 @@ fn take_save_point(
         position: position.0,
         prompt: weaver_types::HeldPrompt::of(&run.held_prompt),
         entries: run.seeded_entries.clone(),
+        idle_since: run.loaded.clone().filter(|_| run.recorder.idle()),
     }))
 }
 
