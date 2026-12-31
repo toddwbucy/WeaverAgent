@@ -246,13 +246,6 @@ impl<'repo> Capture<'repo> {
         ))
     }
 
-    /// The agent's own answer to whether it has files, which its leave's bound
-    /// follows.
-    pub(crate) fn of_files(mut self, files: bool) -> Self {
-        self.windows = self.windows.of_files(files);
-        self
-    }
-
     pub(crate) fn begin(
         observed: Observed,
         repository: &'repo mut Repository,
