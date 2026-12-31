@@ -513,6 +513,8 @@ Process section 6 names the two invocations that reach them.
 | `granite_heldout.rs` | `gguf` | `WEAVER_GRANITE_R1_HELDOUT`, `WEAVER_VOCAB_GRANITE` |
 | `granite_codebench.rs` | `gguf` | `WEAVER_CODEBENCH_PROMPTS`, `WEAVER_VOCAB_GRANITE` |
 | `selection.rs` | `gguf` | `WEAVER_ARTIFACT_GEMMA4`, `WEAVER_ARTIFACT_MISTRAL_SMALL`, `WEAVER_ARTIFACT_PHI4`, `WEAVER_ARTIFACT_PHI4_MINI`, `WEAVER_ARTIFACT_SMOLLM2` |
+| `classifier_room.rs` | `cuda` | none |
+| `classifier_scores.rs` | `cuda` | none |
 | `native_loaded.rs` | `cuda` | `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_QWEN25_32B`, `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_MEASURE_PACE` |
 | `loaded.rs` | `cuda` and `gguf` | `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_ARTIFACT_COLUMN_WIDTH` |
 | `two_card.rs` | `cuda` and `gguf` | `WEAVER_ARTIFACT_TWO_CARD`, `WEAVER_ARTIFACT_SPLIT` |
@@ -1751,12 +1753,13 @@ re-establishing the session and decoding the kept slice again, which is expensiv
 correct where the cheap path is silently wrong. **The session retains its resident token
 sequence** for exactly this reach: the re-establishing mechanism needs the tokens it
 re-decodes, the identity prefix alone stopped sufficing when the cut became the ask's,
-and the retention is bounded by the capacity the load resolved. **The registry entry the
-artifact resolves to declares which it is** and the decode path reads that entry's
-declaration rather than inferring it from a version string, so two architectures in one
-lineage can flush differently, as qwen2 and qwen35 do. Review's by non-purchase, an
-entry declaring each way being two fixtures and one assertion about the resident length
-after the flush.
+and the retention is bounded by the capacity the load resolved. **A flush that cuts
+nothing**, its kept length the resident count, does nothing under either mechanism.
+**The registry entry the artifact resolves to declares which it is** and the decode path
+reads that entry's declaration rather than inferring it from a version string, so two
+architectures in one lineage can flush differently, as qwen2 and qwen35 do. Review's by
+non-purchase, an entry declaring each way being two fixtures and one assertion about the
+resident length after the flush.
 
 **A flush cuts one context, named by its scale** (the adapter scale amendment, SCL-2
 and SCL-3). `Flush` carries `scale`, `null` naming the declared scale's context, and a
@@ -2047,14 +2050,13 @@ Nothing family-specific lives outside its module, and the kernels beneath are sh
 which is the archived tree's share-kernels-own-orchestration rule promoted to structure.
 Review's by non-purchase, the placement of a family's code being as readable to a
 module-boundary test as to a reader and neither being bought here. The registry in
-`family/mod.rs` is where entries are declared, `qwen2::renderer` serves seven entries
-across vendors, SmolLM2's `llama` and NVIDIA's `nemotron_h_moe` among them, and where
+`family/mod.rs` is where entries are declared, `qwen2::renderer` serves six entries,
+SmolLM2's `llama` among them, and where
 one architecture string carries two formats the module holds both entries and the
-artifact's own template selects between them, which is the contested-architecture
-mechanism below: phi holds two `phi3` entries with disjoint templates and renderers.
-**The code keeps the older name for the key:** `Declaration::family`, the header's
-`FamilyName` and the `UnknownFamily` refusal name the architecture string, not the
-lineage.
+artifact's own chat form selects between them, by the list below: phi holds two `phi3`
+entries with disjoint templates and renderers. **The code keeps the older name for the
+key:** `Declaration::family`, the header's `FamilyName` and the `UnknownFamily` refusal
+name the architecture string, not the lineage.
 
 **Four things own a lineage's facts, per charter section 14, and this table says which
 owns each and where it is read.** A sentence in this document naming a fact's owner
@@ -2067,7 +2069,7 @@ agrees with the table or is a defect.
 | the renderers a lineage holds, one or two for a decode lineage and none for a classify lineage | x | | | | `qwen2::renderer`, `phi::tag_renderer` and `phi::sep_renderer`, and none in `modernbert`, whose entries sit in `modernbert::CLASSIFY_FAMILIES` |
 | rendering an identity prefix and a turn's delta | | x | | | `Family::render_identity`, `Family::render_delta` |
 | the fold where the template names no system turn | | x | | | `Family::fold_for_template` |
-| the fold where the template writes adjacent tool results as one turn | | x | | | `Family::fold_for_template`, in `granite`, per section 5.1 |
+| the fold where the template writes adjacent tool results as one turn | | x | | | `Family::fold_for_template`, in `granite` and `nemotron`, per sections 5.1 and 5.2 |
 | the marker vocabulary | | x | | | the module's markers, `qwen2::RENDERED_MARKERS` |
 | the parse of an emission | | x | | | `Family::parse` |
 | the stop conditions and the turn terminator | | x | | | `Family::stop_conditions` |
@@ -2076,13 +2078,14 @@ agrees with the table or is a defect.
 | the template identity | | | x | | `Declaration::template` |
 | the generation opener | | | x | | `Declaration::generation_opener` |
 | which renderer | | | x | | `Declaration::renderer` |
-| the markers that select it where contested | | | x | | `Declaration::selecting_markers`, `select` |
+| the chat forms it serves, by its row's name | | | x | | `Declaration::row`, `weaver_types::chat_forms::CHAT_FORMS`, `select` |
+| the markers it is told from its siblings by, an instrument | | | x | | `Declaration::selecting_markers`, `tests/markers.rs` |
 | the flush, and rollback derived from it | | | x | | `Declaration::flush`, `Declaration::permits_truncation` |
 | the readout tap, and the column | | | x | | `Declaration::taps_readout`, `Declaration::taps_column` |
 | the shard widths | | | x | | `Declaration::shard_widths`, `Declaration::shards_across` |
 | the operation served, by the table the entry sits in | | | x | | `REGISTRY` for decode, `modernbert::CLASSIFY_FAMILIES` for classify |
 | the tokenizer | | | | x | `tokenizer.json` beside the weights, or the GGUF vocabulary |
-| the chat template, the selector where contested | | | | x | the header's `tokenizer.chat_template`, read by `select` |
+| the chat template, the selector | | | | x | the header's `tokenizer.chat_template`, or a safetensors export's two files, read by `select` |
 | the weights | | | | x | the container |
 
 **A seated `System` prefix folds where the resolved entry's template names no system
@@ -2150,9 +2153,9 @@ writes, parse an emission into canonical content with its markers recognized,
 declare the stop conditions, and hand over a declaration. **A renderer's facts are read
 from the renderer the resolved entry names, and an entry's from the entry itself, never
 from a module by its name.** The entry is the one admission resolved for the artifact,
-by `lookup` against the architecture its header declares or, where that architecture is
-contested, by `select` against the artifact's own chat template, and that entry is
-retained for the session. `lookup` alone refuses a contested architecture, and the
+by `select` against the architecture its header declares and the artifact's own chat
+template, and that entry is retained for the session. `lookup`, which reads the
+architecture alone, is no admission door and refuses one with several entries, and the
 trait's `declaration()` answers for the entry its module is named after, so neither is
 where a per-artifact fact is read. The entry's declaration carries the capabilities
 admission judges against, per charter section 14, which are the readout tap and **the
@@ -2210,11 +2213,43 @@ than absent. Reading it keeps the key what the artifact's header declares,
 which is what the clause below has always said, and widens what is read from
 one field to two.
 
-**Where one architecture carries one template the key is unchanged**, which is every
-entry this binary carried before this act. Where an architecture carries more than one,
-the artifact's own marker set selects among the entries sharing that architecture, and
-an artifact matching none of them is refused naming the architecture it declared, per
-the rule below rather than as an exception to it.
+**The chat form decides, for every architecture** (the template identity amendment,
+TID-2 to TID-4). The SHA-256 of the artifact's chat template, byte for byte as the file
+carries it, is looked up under its architecture in one list,
+`weaver_types::chat_forms::CHAT_FORMS`. Each line of the list is one form: the kind, the
+registry row that writes it, the sum, how far it was tested and where it was read.
+
+| The word | What it says | Served |
+| --- | --- | --- |
+| `OnACard` | the row writes the form's own characters, and a model of the form has answered on a card | yes |
+| `Compared` | the row writes the form's own characters, and no model of the form has run | yes |
+| `Differs` | the row writes other characters than the form | no |
+
+A form that is not listed, or that is listed as differing, refuses `ChatFormUntested`,
+naming the architecture and the sum. A kind that was served in the wrong form is refused
+until its row is mended, on the operator's approval of 2026-12-30. A file with no form
+refuses with `absent` in the sum's place, and one with two that differ with `conflict`.
+An architecture no entry carries refuses first, before its form is read. An entry no
+line names admits nothing, Llama 3's at present. The list stands on the floor because
+admin's `check-model` reads it too (`weaver-admin-Spec` section 4) and admin links no
+organ.
+
+**A served form is held to a rendering of its own.** `tests/fixtures/chat_forms/` holds
+each served form's text and what Jinja2 writes from it, set as Transformers sets it, for
+a system prompt with a message and for a longer talk, and
+`every_served_form_is_written_in_its_own_characters` holds the row to it. A new form is
+one line and its text. **Two kinds of turn are not compared, and both are named
+limits.** A tool call and its result: Qwen's rows write the call's two members in
+another order than the form does. Granite's row and Nemotron's are compared with calls
+too. And an earlier answer that holds a thought: the forms of Qwen 3, Granite and
+Nemotron drop the thought when the user speaks again, while the live cache keeps what
+the model drew and a rebuilt turn repeats the cache. The rows of Granite and Nemotron
+open with an empty thought, so a model of them seldom meets this. Qwen 3's row leaves
+the thought to the model, so its talks do.
+
+**The header is read a second time beside the weights hash**, and a chat form or any
+other fact that changed between the two refuses `ArtifactUnreadable`, so the record
+never names a form the selection did not see.
 
 **The pair of an architecture and a marker set is unique, and the build is what
 says so.** Two entries sharing both would make the table's order the selector,
@@ -2223,108 +2258,22 @@ resolve differently after a reordering that changed no declaration. The
 uniqueness is a compile-time property of the table for the reason the widths set
 is, so a duplicate stops the build rather than reaching an admit.
 
-**And an ambiguous match refuses rather than picking.** The compile-time check is
-what should make ambiguity unreachable, and the refusal is what happens if it
-ever is reached, because a table this crate cannot read unambiguously is one it
-must not read by position. The two are belt and braces on purpose: order decides
-nothing at either.
+**And a sum names one row at most, which the build also says.** A sum stands once under
+one architecture, every line names exactly one row, and no two rows of an architecture
+share a name, so order decides nothing. One sum may stand under two architectures.
 
-**The artifact's marker set is derived by rendering, not by reading the template text.**
-A template is a program and a marker it emits need not appear in its source: Phi-4-mini
-builds one as `'<|' + message['role'] + '|>'`, so `<|user|>` and `<|system|>` exist only
-after the program runs while `<|assistant|>` and `<|end|>` sit there literally. Measured
-2026-08-17 over a range request against the first-party artifact. A reading derivation
-therefore finds two markers of four and refuses a model that renders exactly what a
-carried entry renders, which is a false refusal naming the architecture as though it
-were uncarried.
+**The markers are an instrument and select nothing.** `tests/markers.rs` renders a
+frozen probe conversation through `llama_chat_apply_template` and matches an entry's
+markers against the output. That call evaluates no template: it matches the text
+against a table of families by substring and emits its own rendering of the one it
+settled on, so every `<|im_start|>` form reads alike to it and Gemma 4's reads as
+nothing. That is why it left admission, where a sum is compared instead.
 
-So a canonical conversation is rendered and the entry's markers are matched
-against the **output**.
-
-**What renders it is a detector, not an evaluator, and the difference is
-load-bearing.** `llama_chat_apply_template` does not evaluate the artifact's
-template. It matches the template text against a table of template families it
-carries, by substring, first match winning, and then emits its own rendering of
-the family it settled on. The upstream source says so in terms: it uses
-heuristic checks and it is not a jinja parser. So the derivation is not the
-artifact's program run to completion, and a clause claiming that would rest on
-a mechanism the dependency does not implement.
-
-**It nonetheless answers the case that motivated it, and that is measured
-rather than reasoned.** Phi-4-mini renders `<|system|>`, `<|user|>`, `<|end|>`
-and `<|assistant|>` through this path, where its template source carries only
-the second pair. The markers arrive because the detector recognised the family
-and knows what that family emits, which is a different reason from the one the
-finding proposed and the same answer.
-
-**The detector's table is a property of the pinned revision, so the measurements
-below name it.** Which families it recognises, and which it settles on first,
-change with the dependency rather than with this crate, so a revision bump can
-move a marker set this crate never edited. Everything measured here was read
-against `llama-cpp-rs` at `277e4100`, the revision this crate pinned when the
-readings were taken. The pin moved to `ecce255b` on 2026-08-17 and these
-readings were not re-taken there, so they stand as readings of the earlier
-revision, and a bump reopens them rather than inheriting them.
-
-**It fails closed on a template it does not recognise, and one lineage this binary
-already carries publishes such a template.** Gemma4 returns an error rather than a
-rendering, measured 2026-08-17 against `gemma4-31b-it-Q8_0.gguf` as this workshop holds
-it. The Phi-4-mini reading above is against `unsloth/Phi-4-mini-instruct-GGUF`, header
-read over a range request rather than a held artifact. An unconditional render would
-therefore refuse an entry the registry serves today, which is why the render is reached
-only where an architecture is contested. An architecture carrying one entry selects on
-the architecture and renders nothing, so the artifacts that fail the detector never meet
-it.
-
-**The residual risk is mis-detection, and filtering narrows it rather than closing it.**
-A first-match heuristic can settle on the wrong family and this crate cannot audit that
-judgment. Because the rendering only ever chooses among entries that already agree with
-the artifact about its architecture, a wrong detection cannot reach an architecture the
-artifact never declared. Within the declared architecture it can still pick the wrong
-sibling, and that outcome is a silent substitution: the artifact would be served a
-template it was not trained against, with nothing refusing. So this act narrows the
-substitution surface from every entry in the table to the entries sharing one
-architecture, and it does not eliminate it. An act that closes the remainder has to
-compare something the detector does not decide.
-
-**The render needs no weights and no model handle, so the refusal lands before
-any weight is read.** The call takes the template text, the canonical messages,
-and an output buffer, and nothing else: no model pointer reaches it, which is
-what lets this run on the string the header already yielded. The safe wrapper
-`LlamaModel::apply_chat_template` requires a `&self` it does not pass down, so
-taking that path would order a weight load ahead of a refusal this crate can
-reach without one. The election is the lower call, and the reason is admission
-order rather than cost.
-
-The probe conversation is a frozen input of this crate, pinned where the marker
-sets are pinned rather than built where it is called, because a derivation whose
-input varies by call site compares two artifacts against two different
-questions.
-
-**It also closes the error the other way.** A marker present in an artifact's
-token table but never emitted by its template would match a vocabulary scan and
-should not, and a rendered probe cannot be fooled by it, because what it reads
-is what the artifact emits.
-
-**Marker sets are compared and templates are not.** A chat template is a program, and
-two that render the same turns can differ in whitespace, in comments, and in branches no
-turn of this program reaches, so comparing them whole would refuse artifacts that agree
-about everything this crate uses. What this crate renders is a renderer's control
-markers, so what it compares is those, and the comparison is the same property
-`spu-marker-promotion` already tests from the other side.
-
-**Two artifacts differing only in whitespace are the standing case rather than
-the hypothetical one.** Phi-3.5-mini and Phi-4-mini render the same markers and
-differ in trailing newlines, so one entry serving both is what this clause buys,
-and a later act proposing to compare more than markers is proposing to refuse
-them.
-
-**The several-templates branch is reachable on the first artifacts anyone
-tries.** This workshop holds SmolLM2 rendering ChatML and Mistral Small
-rendering `[INST]`, both declaring `llama`, beside the Llama 3 artifacts the
-entry was written for. It is not a contingency waiting on an unusual model,
-which is why the code act follows this one closely rather than leaving the
-branch unexercised.
+**Whole forms are compared, whitespace included.** Two forms that differ by one line
+feed are two lines of the list, each held to its own rendering. That costs a line for
+each text a publisher ships and refuses a form nobody has compared, which is the point:
+a model given a shape it was not trained on answers badly, and nothing in the record
+says why.
 
 **The registry is compile-time and admission consults it.** A table of the architecture
 entries this binary carries, keyed by what the artifact's header declares, with no
@@ -2377,12 +2326,12 @@ stands as written, the key the entry declares and the key the artifact carries b
 passing through the same fold before they meet. The registry's spelling is unchanged,
 each entry keeping the spelling it was declared with, and the refusal still names the
 spelling the artifact's header declared. Two entries spelled differently may not fold to
-one key, and the build says so beside the marker-set uniqueness above, so the
-contested-architecture reading is what it was: entries sharing a key compete on their
-markers. **A spelling difference that is a different architecture is not the fold's to
-bridge.** Safetensors `mistral` and the registry's `mistral3` are two names for two
-things and stay two keys, and an architecture the registry spells otherwise than a
-container does is a registry question, answered by a row and never by widening the fold.
+one key, and the build says so beside the marker-set uniqueness above: entries sharing a
+key are told apart by the forms the list names them for. **A spelling difference that is
+a different architecture is not the fold's to bridge.** Safetensors `mistral` and the
+registry's `mistral3` are two names for two things and stay two keys, and an
+architecture the registry spells otherwise than a container does is a registry question,
+answered by a row and never by widening the fold.
 
 **Both directions of the template requirement bind here, per the charter, and both are
 bought.** Inbound, the reference test shape is the archived tree's marker promotion:
@@ -2553,7 +2502,7 @@ without it.
 |---|---|---|---|
 | qwen2 | `<tool_call>` | `</tool_call>` | Recovers where the inner one is the text of a JSON string, which the argument then holds. Any other is no JSON and is `unparsed` |
 | llama | `<\|python_tag\|>` | `<\|eom_id\|>` | As qwen2. The closing marker is a stop, so a live generation ends at the first one drawn, and a call that holds another is then `unclosed` |
-| granite | `<tool_call>` | `</tool_call>` | `unparsed` where the inner one has a parameter, and recovers where it has none, per section 5.1 |
+| granite, nemotron | `<tool_call>` | `</tool_call>` | `unparsed` where the inner one has a parameter, and recovers where it has none, per section 5.1 |
 | gemma4 | `<\|tool_call>` | `<tool_call\|>` | Recovers where the inner one stands inside a string and the brace that opens the arguments closes at their end, a brace inside a string not counted. The arguments are the text from that brace as written. `unparsed` otherwise |
 | gpt-oss | `<\|call\|>` | `<\|end\|>` | Recovers where the text after the first message marker, which is the arguments, is one JSON value. `unparsed` otherwise. The closing marker is a stop, as llama's is. It also ends a message, and inside a call the scan counts it whatever it ended. The channel marker is no call marker |
 | mistral3 | `[TOOL_CALLS]` | Nothing | There is no depth. The first opening marker takes the rest of the emission, and a later one is text inside that call |
@@ -2851,6 +2800,33 @@ Three more need the Granite vocabulary and no model. They are explicit instrumen
 | A tool result that spells every special token the vocabulary declares is plain text, one result and two in one turn | `a_marker_spelled_in_a_granite_tool_result_reaches_the_model_as_plain_text` | Push the result's content as the renderer's own, or tokenize the render whole |
 | An ordinary conversation of a call, its results and the answer tokenizes as its whole render does | `an_ordinary_granite_tool_conversation_tokenizes_as_the_whole_render_does` | Cut at every span's bounds, or push the recovered call as outside text |
 | The call and response markers are one token each, and the function and parameter tags are none | `granite_declares_its_bracket_markers_and_not_its_function_tags` | Move a tag from one list to the other |
+
+### 5.2 Nemotron's form
+
+**The `nemotron` module holds its own copy of all that it renders with**, per TID-1, and
+its row serves three texts: NVIDIA's own for Nemotron 3 Nano 30B, Unsloth's mended one,
+and that of a cascade in 8 bits. With thinking off, the three write what Granite's form
+writes for every conversation that begins with a system message, calls and results
+included. So section 5.1 states the call, the result, what refuses and what is plain
+text for this family too, and `family/nemotron/tests.rs` holds the module to it. The two
+modules share no code, and either may change alone.
+
+**The model's turn opens with an empty thought**, `<think></think>`, and every earlier
+answer carries it, as the form writes for `enable_thinking=false`. The form's default
+opens `<think>` and a line feed. It then drops the thought from the talk when the user
+speaks again, while the live cache keeps what the model drew, so from the second turn on
+the model would stand on characters its form never writes. With thinking off the live
+turn and the form agree at every turn.
+
+**No member of the declaration says whether the model thinks aloud**, for this family or
+any other: the opener is the registry row's. Neither can the system prompt ask for it,
+since this form reads no word of it. A person who wants the thought has no way to it
+today, and a setting for it is the operator's to rule.
+
+**Known limits.** A talk with no system message gains an empty system turn in the form
+and none here, and an agent always seats one. Offered tools go into the seated prompt,
+as section 5.1 states, and this form's `# Tools` block spells each tool in tags of its
+own where Granite's writes one line of JSON. No model of this form has run here.
 
 ## 6. Measurement production
 
@@ -4818,10 +4794,41 @@ stays two and this act moves neither.
 
 **The binding rides `spu-instruction` as a `classify` subsection beside `decoder`**, per
 `weaver-types-Spec` section 2: the artifact and its device assignment, the same shape at
-the smaller size, handed to the classify process at its exec per charter section 15.3.
+the smaller size, and the longest text where the operator sets one, handed to the
+classify process at its exec per charter section 15.3.
 Admission judges the binding against the resolved entry's declared capabilities and the
 device's room exactly as the decoder's admission judges its own, the model first per the
 charter's ordering, and the readiness emission is the label seam's first message.
+
+**The room is judged before any weight is read onto the card**, by section 3's one
+inequality, over the same driver and the same headroom as the decoder's. The need is
+three terms:
+
+| Term | Content |
+| --- | --- |
+| Weights | Every tensor of the file at four bytes an element, since the engine works in 32-bit floats whatever the file holds |
+| Rotary tables | Positions times the width of a head, times eight bytes, the two embeddings together |
+| Working memory | What one forward pass over the longest text holds at once |
+
+For a text of n tokens the working memory is four bytes times the larger of two sums,
+and three masks of n times n are in each. The attention adds five tables of heads times
+n times n and twelve rows of n times the hidden width. The feed-forward part adds n
+times six hidden widths and five intermediate ones. **It grows with the square of the
+text's length**: with 12 heads by 768 it is 0.3 GiB at 1024 tokens, 1.1 GiB at 2048 and
+16 GiB at 8192. The number of layers does not enter, since a layer's tables are freed
+before the next one's. The count is taken from the pinned engine's code and held to it
+by `the_count_covers_the_engines_forward_pass`, which counts the live memory of a pass
+on the processor. What a card's allocator adds is not measured, and the headroom stands
+for it.
+
+**The longest text is the declaration's `max-tokens`, on the operator's approval of
+2026-12-30, and the model's own limit where the declaration has none.** The room is
+judged for it, and a longer text answers `Oversized` with it as the bound. A
+`max-tokens` above the model's own limit refuses the load, naming both, rather than
+being lowered in silence. **Too little room refuses the load**, and the reason names the
+device, the length, the bytes needed, the bytes free and the card's whole. It stands on
+the record in the classifier's turnless `fault` and in the worker's log. The load's own
+answer stays `no_residency` (`weaver-coordinator-Spec` section 6).
 
 **The first classify family is `modernbert`, and it enters a table of its own beside
 section 5's registry, `modernbert::CLASSIFY_FAMILIES`, keyed by architecture and
@@ -4835,10 +4842,11 @@ operation alone. The decoder's selection behavior does not move. `modernbert` se
 classify and nothing else, renders no template, and reads its head from the artifact's
 own declaration, the label names being the artifact's `id2label` in index order, which
 is the head defining its labels the charter requires. The scores are the head's softmax,
-finite by construction over finite logits, one per label. Where the logits arrive
-non-finite the exchange faults rather than answers, per the trio's finiteness rule. The
-forward is the fork's `ModernBertForSequenceClassification`, and the tokenizer walks the
-same artifact-sidecar path the native decode path walks.
+which the engine's own forward ends in and this crate applies no second time, finite by
+construction over finite logits, one per label. Where the logits arrive non-finite the
+exchange faults rather than answers, per the trio's finiteness rule. The forward is the
+fork's `ModernBertForSequenceClassification`, and the tokenizer walks the same
+artifact-sidecar path the native decode path walks.
 
 **Statelessness is structural.** The process holds the admitted artifact
 and no session type: each exchange tokenizes, forwards, and answers from

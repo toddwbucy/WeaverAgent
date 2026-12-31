@@ -1887,6 +1887,7 @@ fn the_loop_pass_bounds_are_the_contracts() {
     assert_eq!(weaver_types::LOOP_PASS_BOUND_MS, 10_000);
     assert_eq!(weaver_types::LOOP_STOP_BOUND_MS, 250);
     assert_eq!(weaver_types::LOOP_PASS_ASKS, 64);
+    assert_eq!(weaver_types::LOOP_EXIT_BOUND_MS, 2_000);
 }
 
 /// **A `Seeding` enter carries its prompt and no SPU instruction**, per
@@ -2549,5 +2550,47 @@ fn a_request_line_names_its_conversation_and_person_by_one_rule() {
         let line = format!(r#"{{"text":"hi","{member}":"a","{member}":"b"}}"#);
         let reason = parse(&line).expect_err("a repeated member");
         assert!(reason.contains("duplicate field"), "{reason}");
+    }
+}
+
+/// **`not_ready` names what is missing**, and the counts of cards stand only
+/// where they are given. Perturbation: drop `skip_serializing_if` and the disk
+/// rows carry two nulls.
+#[test]
+fn a_not_ready_refusal_names_the_missing_part() {
+    use weaver_types::NotReadyPart;
+    let rows = [
+        (
+            NotReadyPart::ModelsDisk,
+            None,
+            r#"{"kind":"not_ready","missing":"models_disk"}"#,
+        ),
+        (
+            NotReadyPart::StateDisk,
+            None,
+            r#"{"kind":"not_ready","missing":"state_disk"}"#,
+        ),
+        (
+            NotReadyPart::Driver,
+            None,
+            r#"{"kind":"not_ready","missing":"driver"}"#,
+        ),
+        (
+            NotReadyPart::Card,
+            Some((2, 1)),
+            r#"{"kind":"not_ready","missing":"card","needed":2,"found":1}"#,
+        ),
+    ];
+    for (missing, counts, wire) in rows {
+        let refusal = LifecycleRefusal::NotReady {
+            missing,
+            needed: counts.map(|(needed, _)| needed),
+            found: counts.map(|(_, found)| found),
+        };
+        assert_eq!(serde_json::to_string(&refusal).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_str::<LifecycleRefusal>(wire).unwrap(),
+            refusal
+        );
     }
 }

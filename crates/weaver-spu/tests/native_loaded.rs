@@ -86,10 +86,10 @@ fn the_header_reads_the_sidecars() {
     assert_eq!(header.hidden_size, Some(896));
     assert_eq!(header.layer_count, Some(24));
     assert!(
-        header
-            .chat_template
-            .as_deref()
-            .is_some_and(|t| t.contains("<|im_start|>")),
+        matches!(
+            header.chat_templates.reading(),
+            weaver_spu::family::TemplateReading::One(t) if t.contains("<|im_start|>")
+        ),
         "the template arrives from tokenizer_config.json"
     );
 }

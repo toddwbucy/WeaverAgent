@@ -87,6 +87,38 @@ fn each_fault_of_the_states_stream_refuses() {
     );
 }
 
+/// **No fault of the state's stream repeats what a line holds**, as of the
+/// first one's. Perturbation: give a reason serde's text.
+#[test]
+fn a_fault_of_the_states_stream_names_no_value() {
+    const PLANTED: &str = "PLANTED-7f3a";
+    let member = format!("{{\"{PLANTED}\":1,");
+    for at in [0, 4] {
+        for text in [
+            lines()[at].replacen('{', &member, 1),
+            format!("{{\"envelope\":\"{PLANTED}\"}}"),
+            format!("\"{PLANTED}"),
+        ] {
+            let mut lines = lines();
+            lines[at] = text;
+            let why = format!("{:?}", read(&lines).expect_err("refuses"));
+            assert!(why.contains(&format!("line {} is no", at + 1)), "{why}");
+            assert!(why.contains("column ") && !why.contains(PLANTED), "{why}");
+        }
+    }
+    for (from, to) in [("\"sequence\":\"5\"", "sequence"), ("\"t-1\"", "turn")] {
+        let mut lines = lines();
+        assert!(lines[4].contains(from));
+        let planted = match to {
+            "turn" => format!("\"{PLANTED}\""),
+            _ => format!("\"sequence\":\"{PLANTED}\""),
+        };
+        lines[4] = lines[4].replace(from, &planted);
+        let why = format!("{:?}", read(&lines).expect_err("refuses"));
+        assert!(!why.contains(PLANTED), "{why}");
+    }
+}
+
 /// **A run that had died stands before the source and never after it or within
 /// it**, its turns being its own and not judged by the source's cut. A line
 /// may carry `carried` and `elided`. Perturbation: hold every run to the cut,

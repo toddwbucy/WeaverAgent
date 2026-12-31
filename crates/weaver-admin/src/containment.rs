@@ -24,10 +24,10 @@ use nix::unistd::{Gid, Uid, UnlinkatFlags, fchownat, unlinkat};
 
 // ------------------------------------------------------------- the election
 
-/// **The containment bound**, 6.1's election, provisional and measured: how
-/// long a waiter waits for `populated 0` after a `cgroup.kill`, each waiter
-/// from its own first kill.
-pub const CONTAINMENT_BOUND: Duration = Duration::from_secs(30);
+/// **The containment bound**, the floor's `CONTAINMENT_BOUND_MS`: how long a
+/// waiter waits for `populated 0` after a `cgroup.kill`, each waiter from its
+/// own first kill.
+pub const CONTAINMENT_BOUND: Duration = Duration::from_millis(weaver_types::CONTAINMENT_BOUND_MS);
 
 /// How often a wait reads `cgroup.events`.
 const WAIT_SLICE: Duration = Duration::from_millis(10);

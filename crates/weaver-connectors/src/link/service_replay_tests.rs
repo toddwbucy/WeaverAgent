@@ -146,12 +146,14 @@ async fn a_service_lost_between_frames_is_read_by_its_run() {
     assert_eq!(fake.with(|s| s.replay_frames.len()), 1);
 }
 
-/// **A service below version 13 is sent no replay**, and states none.
+/// **A service below version 13 is sent no replay**, and states none. It is
+/// asked 13 once more, and held at 11 from then on.
 #[tokio::test]
 async fn a_version_11_service_is_sent_no_replay() {
     let (fake, invoker, _entries) = service(11);
     assert_eq!(invoker.grants().await.unwrap().len(), 23);
-    assert_eq!(fake.with(|s| s.asked.clone()), [13, 11]);
+    invoker.grants().await.unwrap();
+    assert_eq!(fake.with(|s| s.asked.clone()), [13, 11, 13, 11]);
     assert!(!invoker.speaks_replay());
     let bytes = stream(9);
     let fault = replay(&invoker, &named(&bytes), &bytes).await.unwrap_err();

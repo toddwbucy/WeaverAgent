@@ -1,11 +1,12 @@
 //! **The verified blobs, remembered in the models place** (Spec 8.3): a
 //! hidden file, `.weaver-verified`, at the place's root, so the memory
 //! travels with the disk. Each blob the transfer hashed to its SHA-256, or
-//! placed on a match, is kept by its path under the root, its size, inode,
-//! modification time and SHA-256. A later transfer takes a blob whose size,
-//! inode and modification time are the remembered ones, under the same
-//! SHA-256, as found without reading it; any of them differing, the blob is
-//! hashed again.
+//! placed on a match, is kept by its path under the root, its size, device,
+//! inode, modification and change times and SHA-256. A later transfer takes
+//! a blob whose size, device, inode and times are the remembered ones, under
+//! the same SHA-256, as found without reading it; any of them differing, the
+//! blob is hashed again. The change time is kept because a writer can put a
+//! modification time back and cannot set a change time.
 //!
 //! **The memory is a help and never a source**: a file missing, unreadable,
 //! of no shape, or standing as anything but a regular file reads as an
@@ -30,9 +31,12 @@ const BOUND: u64 = 4 * 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Entry {
     bytes: u64,
+    dev: u64,
     inode: u64,
     mtime: i64,
     mtime_nsec: i64,
+    ctime: i64,
+    ctime_nsec: i64,
     sha256: String,
 }
 
@@ -40,9 +44,12 @@ impl Entry {
     fn of(meta: &Metadata, sha256: &str) -> Entry {
         Entry {
             bytes: meta.len(),
+            dev: meta.dev(),
             inode: meta.ino(),
             mtime: meta.mtime(),
             mtime_nsec: meta.mtime_nsec(),
+            ctime: meta.ctime(),
+            ctime_nsec: meta.ctime_nsec(),
             sha256: sha256.to_owned(),
         }
     }
@@ -80,7 +87,7 @@ impl Verified {
     }
 
     /// **Whether `blob`, standing as `meta`, is remembered verified under
-    /// `sha256`**: its size, inode and modification time the remembered.
+    /// `sha256`**: its size, device, inode and times the remembered.
     pub fn knows(&self, blob: &Path, meta: &Metadata, sha256: &str) -> bool {
         self.key(blob)
             .and_then(|key| self.memory.blobs.get(&key))
@@ -194,6 +201,65 @@ mod tests {
         assert!(!v.knows(&blob, &std::fs::metadata(&blob).unwrap(), "s"));
         std::fs::write(root.join(NAME), b"not json").unwrap();
         assert!(!Verified::read(root).knows(&blob, &meta, "s"));
+    }
+
+    /// **A blob written again in place is not known** (Spec 8.3): the same
+    /// inode, the same size and the modification time put back still leave
+    /// its change time moved.
+    ///
+    /// Perturbation: leave the change time out of the entry, and the
+    /// rewritten blob is known.
+    #[test]
+    fn a_blob_written_again_with_its_mtime_put_back_is_not_known() {
+        let dir = crate::test_dir::tempdir().unwrap();
+        let root = dir.path();
+        let blob = root.join("b");
+        std::fs::write(&blob, b"bytes").unwrap();
+        let meta = std::fs::metadata(&blob).unwrap();
+        let mut v = Verified::read(root);
+        v.remember(&blob, &meta, "s");
+        // Past the file system's timestamp step.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::fs::write(&blob, b"other").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&blob)
+            .unwrap()
+            .set_modified(meta.modified().unwrap())
+            .unwrap();
+        let now = std::fs::metadata(&blob).unwrap();
+        assert_eq!(
+            (now.ino(), now.len(), now.mtime(), now.mtime_nsec()),
+            (meta.ino(), meta.len(), meta.mtime(), meta.mtime_nsec())
+        );
+        assert!(!v.knows(&blob, &now, "s"));
+    }
+
+    /// **A memory written without the device and change time knows nothing**:
+    /// its blobs are hashed once more, and the next write replaces it.
+    ///
+    /// Perturbation: default the new members when a memory lacks them and
+    /// compare only the old, and the old entry is known.
+    #[test]
+    fn a_memory_of_the_earlier_shape_knows_nothing_and_is_written_over() {
+        let dir = crate::test_dir::tempdir().unwrap();
+        let root = dir.path();
+        let blob = root.join("b");
+        std::fs::write(&blob, b"bytes").unwrap();
+        let meta = std::fs::metadata(&blob).unwrap();
+        let earlier = serde_json::json!({"blobs": {"b": {
+            "bytes": meta.len(),
+            "inode": meta.ino(),
+            "mtime": meta.mtime(),
+            "mtime_nsec": meta.mtime_nsec(),
+            "sha256": "s",
+        }}});
+        std::fs::write(root.join(NAME), earlier.to_string()).unwrap();
+        let mut v = Verified::read(root);
+        assert!(!v.knows(&blob, &meta, "s"));
+        v.remember(&blob, &meta, "s");
+        v.write().unwrap();
+        assert!(Verified::read(root).knows(&blob, &meta, "s"));
     }
 
     /// **A FIFO at the staged name fails the write without waiting**

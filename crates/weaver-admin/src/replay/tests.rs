@@ -25,6 +25,7 @@ fn stream(model: &str, capacity: u64) -> Vec<u8> {
     ];
     for turn in ["t-1", "t-2"] {
         for (kind, pairs) in [
+            ("model.request", serde_json::json!({"rendered": "r"})),
             ("model.output", serde_json::json!({"capacity": capacity})),
             ("model.measurement", serde_json::json!({"model": model})),
         ] {
@@ -712,6 +713,7 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
     }
     mode(&base, 0o755);
     config.worker = bin.join("worker");
+    crate::tests::stand_in_driver(&mut config, &base);
     let answer = |to: &str, payload: Payload| {
         std::fs::write(
             bin.join("answers").join(format!("{to}.json")),

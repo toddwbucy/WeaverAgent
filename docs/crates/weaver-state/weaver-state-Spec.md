@@ -1168,7 +1168,8 @@ election of section 6. The `recall` ask reads the event rows of the four message
 and of `message.restored`, which records written before 2026-10-02 carry, with their
 pairs, ordered by the `id` column like every landing-order answer, and where
 `last-turns` bounds it the bound resolves as the distinct session, run, and turn triples
-of the most recent turns by id, the rows outside them left unread, a turn label
+of the most recent turns by id that hold a row of those kinds, the rows outside them
+left unread, a turn label
 recurring across runs naming two different turns. The answer serves each event as the
 distillate's own shape, envelope and pairs, each pair the value that crossed: read back
 from `field`, or rendered from section 3's typed rows through the renderer the landing
@@ -1658,27 +1659,26 @@ lands, per the contract's section 2. The same transaction drops every elected in
 standing and builds the preload election's, as an adoption does (section 3). An election
 is the store's, not a session's, since its indexes are partial over the whole `field`
 table, so after a preload the indexes standing are that election's alone, and a save
-point taken under it loads under it. The path is thereby idempotent at the preload
-grain - re-running it replaces the session's holdings rather than appending to them -
-and a dead driver's prefix needs no cleanup act, the next opener being the cleanup. The
-first door's path performs no retirement and gains no branch: the delete hangs on the
-preload opener alone. **The preload opener carries no schema in this act**: the door
-stands under a diagnostic binding alone, whose enter names no schema
-(`weaver-admin-Spec` section 4), so the member the door stands holds no declared table
-and proves no named query, and the election its landings follow is the one the preload
-opener declares, as above. **It lands no `state.append`, `state.change` or
-`state.remove`**: with no schema the member knows no write of the name, so each is
-refused as it lands and dropped whole, its event row included, and the member says
-nothing of it. Bringing the schema to this opener is a later act's, reaching
-WeaverAnalysis (section 3, the rebuild). **A tail, where one is ever elected over a save
-point, is the one preload that must not retire**, landing on top of the save point
-section 3 loaded, so its opener names the position it follows and retires nothing, where
-the builder's rebuild opener retires everything the member held and honours every reset
-the record names. `weaver-analysis-state-contract` carries neither the tail opener nor
-the reset event yet, and the charter's section 5 names both owed. What is new is the
-door's standing and its judgment, and both are conditioned facts: the member binds the
-preload name only where the party that stands it names one, and that party names it
-under a diagnostic binding alone, the record restore of issue
+point taken under it loads under it. The path is thereby idempotent at the preload grain
+- re-running it replaces the session's holdings rather than appending to them - and a
+dead driver's prefix needs no cleanup act, the next opener being the cleanup. The first
+door's path performs no retirement and gains no branch: the delete hangs on the preload
+opener alone. **The preload opener carries no schema in this act**: the door stands
+under a diagnostic binding alone, whose enter names no schema (`weaver-admin-Spec`
+section 4), so the member the door stands holds no declared table and proves no named
+query, and the election its landings follow is the one the preload opener declares, as
+above. **It lands no `state.append`, `state.change` or `state.remove`**: with no schema
+the member knows no write of the name, so each is refused as it lands and dropped whole,
+its event row included, and the member says nothing of it. Bringing the schema to this
+opener is a later act's, reaching WeaverAnalysis (section 3, the rebuild). **No opener
+on this door lands on top of a restored save point**: every one retires the declared
+session first, and what a reset left standing is the builder's to project
+(`weaver-analysis-state-contract`). The lines that a play-on lands over its save point
+come to a serving member through its worker, before the gate opens
+(`weaver-admin-operator-contract` section 8.21.1), and never by this door. What is new
+is the door's standing and its judgment, and both are conditioned facts: the member
+binds the preload name only where the party that stands it names one, and that party
+names it under a diagnostic binding alone, the record restore of issue
 #432 retiring on the operator's rulings of 2026-10-02 on #58, holding the resolved kind
 from the inventory per `weaver-admin-Spec` section 4. **That party is `weaver-admin` and
 the name rides the vector**, per that Spec's section 6 as amended 2026-08-25, no

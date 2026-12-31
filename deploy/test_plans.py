@@ -917,7 +917,19 @@ if name == 'selinuxenabled':
 if name == 'findmnt':
     # **The mount under a path** (#585), a look and not logged: FIXTURE_MOUNT
     # is "fstype|options|target", and without it a filesystem with no
-    # project quota answers.
+    # project quota answers. **FIXTURE_DISKS says what lies under each mount**,
+    # as "target=source" with a btrfs subvolume in brackets at the source's
+    # end, which -v leaves out as the real one does: -M answers for a mount at
+    # exactly that path, and --target for the nearest one above it.
+    disks = dict(d.split('=') for d in os.environ.get('FIXTURE_DISKS', '').split(os.pathsep) if d)
+    if disks:
+        at = args[-1]
+        if '-M' not in args:
+            while at not in disks: at = os.path.dirname(at)
+        if at not in disks: sys.exit(1)
+        source = disks[at].split('[')[0] if '-vn' in args else disks[at]
+        print({'SOURCE': source, 'TARGET': at}[args[args.index('-o') + 1]])
+        sys.exit(0)
     fstype, options, target = os.environ.get('FIXTURE_MOUNT', 'xfs|rw,noquota|/').split('|')
     print({'FSTYPE': fstype, 'OPTIONS': options, 'TARGET': target}[args[args.index('-o') + 1]])
     sys.exit(0)
@@ -1924,6 +1936,8 @@ class PlanTests(unittest.TestCase):
                     "WEAVER_ADMIN_CONFIG": str(self.config), "CALLS": str(self.log),
                     "WEAVER_ADMIN_SERVED_BASE": str(self.config),
                     "WEAVER_STACK_RECORD": str(self.stack),
+                    # No appliance's record, so no case reads the host's.
+                    "WEAVER_APPLIANCE_RECORD": str(self.root / "appliance" / "MANIFEST"),
                     "CARGO_TARGET_DIR": str(self.root / 'target with "quotes"'),
                     "USER": "fixture-no-home", "PROBE": str(self.root / "probe"),
                     "FIXTURE_ROOT": str(self.root),
@@ -1937,11 +1951,11 @@ class PlanTests(unittest.TestCase):
                     # The settle before the units' is-active check, none here.
                     "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
-        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "CONNECTOR_FAILS", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "RUNNER_WALL_OPEN",
+        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "CONNECTOR_FAILS", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_DISKS", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "RUNNER_WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "LOADED_LATER", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
-                     "KEEP_CGROUP", "SHOW_ANSWER", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
+                     "KEEP_CGROUP", "SLOW_END", "SHOW_ANSWER", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
                      "LDD_MISSING", "CUDA_LIB_DIR", "DECOY_ENGINE", "LDD_ELSEWHERE", "LDD_STATIC",
                      "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE",
                      "BOX_PASSWD", "BOX_GROUP", "EXTRA_PASSWD", "STANDING_PASSWD", "GATECON_GROUPS", "ADMINCON_GROUPS",
@@ -3936,6 +3950,72 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.config / "m1" / "models-root").read_text(), "/srv/weaver-models\n")
 
+    def test_required_at_load_names_both_disks_on_an_appliance_alone(self):
+        # weaver-admin-Spec-vm-environment section 1: the list follows what the
+        # machine is, not what is mounted at the moment. With no appliance
+        # record it is written empty; with the record it names both disks, and
+        # a disk that is away stops the plan and the apply before anything is
+        # made. **A subvolume of the system disk is no disk of its own**: the
+        # image mounts its /var so, and a list naming it guards nothing.
+        # Perturbations: write the list by what is mounted, drop either
+        # refusal, or keep the subvolume in either compared source, and a
+        # case fails.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        record = Path(self.env["WEAVER_APPLIANCE_RECORD"])
+        system = "/=/dev/vda3[/root]"
+        models = "/mnt/weaver/models=/dev/vdb"
+        agents = self.root / "agents"
+        state = f"{agents}=/dev/vdc"
+        written = self.config / "m1" / "required-at-load"
+
+        def made(*disks):
+            self.reset_made()
+            self.env["FIXTURE_DISKS"] = os.pathsep.join(disks)
+            plan = self.create()
+            self.assertEqual(plan.returncode, 0, plan.stderr)
+            result = self.create("--apply")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((self.config / "m1" / "driver-folder").exists())
+            return plan.stdout, written.read_text()
+
+        plan, listed = made(system, models, state)
+        self.assertIn("required at load  nothing:", plan)
+        self.assertEqual(listed, "")
+
+        record.parent.mkdir()
+        record.write_text("the record\n")
+        plan, listed = made(system, models, state)
+        self.assertIn("required at load  models_disk /mnt/weaver/models\n", plan)
+        self.assertIn(f"required at load  state_disk {agents}\n", plan)
+        self.assertEqual(listed, f"models_disk /mnt/weaver/models\nstate_disk {agents}\n")
+
+        no_models = "no disk of its own is mounted at the models folder /mnt/weaver/models"
+        no_state = f"the agents' folder {agents} lies on the system disk"
+        away = (
+            ((system, state), no_models),
+            ((system, "/mnt/weaver/models=/dev/vda3[/models]", state), no_models),
+            ((system, models), no_state),
+            ((system, models, f"{self.root}=/dev/vda3[/var]"), no_state),
+        )
+        for disks, words in away:
+            for mode in ((), ("--apply",)):
+                with self.subTest(disks=disks, mode=mode):
+                    self.reset_made()
+                    self.env["FIXTURE_DISKS"] = os.pathsep.join(disks)
+                    self.log.write_text("")
+                    result = self.create(*mode)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("REFUSED:", result.stderr)
+                    self.assertIn(words, result.stderr)
+                    self.assertIn("run this again", result.stderr)
+                    if words == no_state:
+                        self.assertIn(f"/mnt/weaver/state, where setup mounts it) into {self.stack}/agent-directory",
+                                      result.stderr)
+                    self.assertFalse((self.config / "m1").exists())
+                    making = {"useradd", "groupadd", "tee", "install", "mkdir"}
+                    self.assertFalse(
+                        [c for c in self.calls() if making & {Path(str(w)).name for w in c}], self.calls())
+
     def test_gate_cons_instance_waits_for_weaver_webs_template(self):
         # The planning seat's note of 2026-12-01: where Weaver Web's `.path`
         # template does not stand, the part and the keys are laid, the plan
@@ -5341,7 +5421,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         process standing in for the run's constituents, lists it in the agent's
         cgroup beneath the agent's scope under a stand-in cgroup mount, `show`
         names it, `unload` ends it and removes the cgroup unless KEEP_ALIVE is
-        set (or, for the cgroup, KEEP_CGROUP)."""
+        set (or, for the cgroup, KEEP_CGROUP). It answers once the process has
+        ended, as admin does, which waits for the empty cgroup: a process just
+        signalled still reads as running for some milliseconds. SLOW_END makes
+        the process take a while to end."""
         # verify-load.sh probes its drop as nobody before anything loads
         # (#590), which the double answers only under ALLOW_APPLY_CHECKS.
         self.env.update(FIXTURE_UID="0", FIXTURE_ACCOUNT_UID=str(os.getuid()), ALLOW_APPLY_CHECKS="1")
@@ -5361,7 +5444,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         stub.write_text(f"""#!/bin/sh
 case "$1" in
   validate) echo '{{"kind":"validated"}}' ;;
-  load) sleep 300 >/dev/null 2>&1 &
+  load) if [ -n "$SLOW_END" ]; then
+          /bin/sh -c 'trap "sleep 0.5; exit 0" TERM; while :; do sleep 0.1; done' >/dev/null 2>&1 &
+        else sleep 300 >/dev/null 2>&1 & fi
         echo $! > {state}/pid
         mkdir -p {agent_cgroup}/constituents {agent_cgroup}/worker/run
         [ -n "$MISPLACED" ] || echo $! > {agent_cgroup}/${{STAND_IN_LEAF:-constituents}}/cgroup.procs
@@ -5370,7 +5455,13 @@ case "$1" in
           echo "{{\\"kind\\":\\"state\\",\\"state\\":\\"idle\\",\\"constituents\\":[$(cat {state}/pid)]}}"
         else echo '{{"kind":"state","state":"unloaded"}}'; fi ;;
   unload) if [ -f {state}/pid ]; then
-            [ -n "$KEEP_ALIVE" ] || kill $(cat {state}/pid)
+            if [ -z "$KEEP_ALIVE" ]; then
+              pid=$(cat {state}/pid); kill "$pid"; looks=0
+              while [ "$looks" -lt 500 ]; do
+                case $(cat "/proc/$pid/stat" 2>/dev/null) in ''|*') Z '*) break ;; esac
+                sleep 0.02; looks=$((looks + 1))
+              done
+            fi
             cp {state}/pid {state}/last; rm {state}/pid
           fi
           [ -n "$KEEP_ALIVE$KEEP_CGROUP" ] || rm -rf {agent_cgroup}
@@ -5919,6 +6010,19 @@ esac
             self.env.pop("KEEP_ALIVE", None)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("outlived the unload", result.stderr)
+
+    def test_verify_load_passes_a_run_whose_process_is_slow_to_end(self):
+        # The unload answers once the run's processes have ended, so the look
+        # after it meets none, however long one took. Perturbation: drop the
+        # stand-in's wait, and the process still reads as running at the look.
+        state = self.verify_fixture()
+        self.env["SLOW_END"] = "1"
+        try:
+            result = self.run_script("verify-load.sh", "m1")
+        finally:
+            self.end_stand_in(state)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("every constituent gone", result.stdout)
 
     def test_the_territory_is_passage_for_the_member_and_holds_no_trace(self):
         # The operator's ruling of 2026-10-02 (#28) as refined on #56 and by the
@@ -14560,14 +14664,14 @@ class SuiteGuardTests(unittest.TestCase):
         the box's program in the view, or drop the set from the guard, and no
         reach is recorded."""
         line = next(l.strip() for l in (DEPLOY / "decommission.sh").read_text().splitlines()
-                    if l.strip().startswith("mapfile -t UNITS < <(systemctl list-units"))
+                    if l.strip().startswith("if listed=$(systemctl list-units"))
         run, record_dir = self.suite_child(
             f"line = {line!r}\n"
             "import shutil, tempfile\n"
             "class Planted(unittest.TestCase):\n"
             "    def test_omitted(self):\n"
             "        with tempfile.TemporaryDirectory() as stand_ins:\n"
-            "            copied = line + '\\nprintf %s ${#UNITS[@]}'\n"
+            "            copied = 'set -- \"weaver-worker@*\"\\n' + line + '\\nprintf answered\\nelse printf refused\\nfi'\n"
             "            box = stand_ins + os.pathsep + '/usr/bin' + os.pathsep + '/bin'\n"
             "            inherited = stand_ins + os.pathsep + os.environ['PATH']\n"
             "            self.assertEqual(t.drawn_from(['bash', '-c', copied]), {'decommission.sh'})\n"
@@ -14577,7 +14681,7 @@ class SuiteGuardTests(unittest.TestCase):
             "                self.assertEqual(found and os.path.realpath(found), guard, path)\n"
             "            took = subprocess.run(['bash', '-c', copied], env={**os.environ, 'PATH': box},\n"
             "                                  capture_output=True, text=True, timeout=60)\n"
-            "            self.assertEqual((took.returncode, took.stdout), (0, '0'), took.stderr)\n"
+            "            self.assertEqual((took.returncode, took.stdout), (0, 'refused'), took.stderr)\n"
             "            took = subprocess.run(['bash', '-c', 'systemctl is-active weaver-planted'],\n"
             "                                  env={**os.environ, 'PATH': inherited}, capture_output=True, text=True,\n"
             "                                  timeout=60)\n"
@@ -21817,7 +21921,7 @@ class PurgeRecordTests(unittest.TestCase):
         return box
 
     def run_purge(self, box, phases=None, removals=None, failing=None, record_remove_fails=False, units=(),
-                  quota_folder=None):
+                  quota_folder=None, discover=False):
         """One `--purge` over BOX from the record's decision on: every phase,
         or the first PHASES of them in the script's own order, then a stop, or
         a stop after its REMOVALS-th `rm`, mid-phase, as an interrupt lands. A
@@ -21826,7 +21930,8 @@ class PurgeRecordTests(unittest.TestCase):
         QUOTA_FOLDER, the home quotas' own discovery over that agent folder
         and the refusal that follows it run first, as the script runs them
         before either mode acts, and the derivation keeps a listed limit only
-        where discovery found it (#585)."""
+        where discovery found it (#585). With DISCOVER, the legacy units are
+        the script's own look at the model's systemctl, not UNITS."""
         text = self.script
         cut = lambda a, b: text[text.index(a):text.index(b, text.index(a))]
         helpers = cut("RECORD_PARENT=/var/lib", "# **Everything under DEST is read as the operator**")
@@ -21871,12 +21976,14 @@ class PurgeRecordTests(unittest.TestCase):
                    + f"PURGE_LIST={shlex.quote(str(box / 'PURGE-LIST'))}\nPURGE_ACTED=$(mktemp)\n"
                    + "trap 'command rm -f -- \"$PURGE_ACTED\"' EXIT\n"
                    + 'COPY_SUM=$(sha256sum < "$PURGE_LIST" | cut -d" " -f1)\nDEST=archive\n'
-                   + f"declare -A PREFIXES=([{shlex.quote(str(box / 'opt/weaver'))}]=1)\nACTIVE_UNITS=() RUNNING=()\n"
+                   + f"declare -A PREFIXES=([{shlex.quote(str(box / 'opt/weaver'))}]=1)\nACTIVE_UNITS=() RUNNING=() UNITS_UNREAD=0\n"
                    # The roots discovery found, as it finds them on a first run.
                    + "AGENT_ROOTS=(); for r in /etc/weaver/admin*/*/; do [ -d \"$r\" ] && AGENT_ROOTS+=(\"${r%/}\"); done\n"
                    # The rules and the legacy units discovery finds, as it finds them.
                    + f"mapfile -t SUDO_RULES < <(sudo_rules {shlex.quote(str(box / 'etc/sudoers.d'))})\n"
-                   + "UNITS=(" + " ".join(shlex.quote(u) for u in units) + ")\nSLICE=weaver.slice\n"
+                   + (cut('say "units"\n', "# **The connectors' files that this stack laid**") if discover
+                      else "UNITS=(" + " ".join(shlex.quote(u) for u in units) + ")\n")
+                   + "SLICE=weaver.slice\n"
                    + ("" if quota_folder is None else
                       shell_function(text, "home_projects") + shell_function(text, "plan_home_quotas")
                       + f"AGENT_FOLDERS=({shlex.quote(str(quota_folder))})\n"
@@ -22357,11 +22464,13 @@ class PurgeRecordTests(unittest.TestCase):
             '#!/bin/sh\necho "systemctl $*" >> "$MODEL/calls"\n[ "$1" = disable ] && exit 1\nexit 0\n')
         ran = self.run_purge(refusing, units=gate)
         self.assertNotEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-        self.assertIn("weaver-web-gate-con@a.path: not disabled", ran.stdout)
+        self.assertIn("systemctl did not disable and stop weaver-web-gate-con@a.path", ran.stderr)
+        self.assertTrue((refusing / "etc/weaver/admin/a").is_dir(), "nothing went")
+        self.assertTrue(self.record(refusing).exists())
         text = self.script
         discovery = text[text.index('say "units"'):text.index('say "runs"')]
         self.assertLess(discovery.index("ACTIVE_UNITS+="), discovery.index('UNITS+=("${GATE_UNITS[@]}")'))
-        self.assertIn("list-units 'weaver-web-gate-con@*'", discovery)
+        self.assertIn("units_listed 'weaver-web-gate-con@*'", discovery)
 
     ADMIN_UNITS = ("weaver-admin.socket", "weaver-admin.service")
 
@@ -22574,6 +22683,136 @@ class PurgeRecordTests(unittest.TestCase):
         self.assertIn(f"systemctl stop {socket}", self.calls(box))
         self.assert_purged(box)
 
+    def unit_box(self, listed="weaver-worker@a.service loaded inactive dead x\n"):
+        """The model box whose systemctl lists LISTED as its legacy units and
+        reads each inactive. It answers nothing while `no-manager` stands in
+        the model, no state while `no-state` does, and no list of a
+        connector's units while `no-gate-con` or `no-admin-con` does."""
+        box = self.box()
+        (box / "model/units").write_text(listed)
+        (box / "model/systemctl").write_text(
+            '#!/bin/sh\necho "systemctl $*" >> "$MODEL/calls"\n'
+            '[ -e "$MODEL/no-manager" ] && { echo "Failed to connect to bus" >&2; exit 1; }\n'
+            'case $1 in\n'
+            '  list-units) case $2 in "weaver-worker@*") cat "$MODEL/units" ;;\n'
+            '    "weaver-web-gate-con@*") [ ! -e "$MODEL/no-gate-con" ] || exit 1 ;;\n'
+            '    "weaver-web-admin-con@*") [ ! -e "$MODEL/no-admin-con" ] || exit 1 ;; esac ;;\n'
+            '  is-active) [ -e "$MODEL/no-state" ] && exit 1; echo inactive ;;\n'
+            'esac\nexit 0\n')
+        return box
+
+    UNREAD = "could not be read from systemd"
+
+    def test_units_systemd_does_not_answer_for_stop_the_purge(self):
+        """**No answer is not no units**: where systemd manages the box and
+        cannot be reached, or lists a legacy unit and reads it no state, the
+        purge stops before anything goes, a first run writing no record and a
+        rerun keeping its own, and it finishes once systemd answers. Where
+        systemd does not manage the box, no unit can run and the purge goes
+        on. Perturbations: read a failed list as no units, take no state read
+        as stopped, or drop the purge's refusal."""
+        for flag in ("no-manager", "no-state", "no-gate-con", "no-admin-con"):
+            with self.subTest(flag=flag, run="first"):
+                box = self.unit_box()
+                (box / "model" / flag).write_text("")
+                ran = self.run_purge(box, discover=True)
+                self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                self.assertIn(f"{self.UNREAD}, so the archive and the purge refuse", ran.stdout)
+                self.assertIn(f"units {self.UNREAD} (above), so nothing is purged", ran.stderr)
+                for connector in ("gate-con", "admin-con"):
+                    if flag in ("no-manager", f"no-{connector}"):
+                        self.assertIn(f"the weaver-web-{connector}@* units {self.UNREAD}", ran.stdout)
+                self.assertNotIn("no weaver-worker@ units", ran.stdout)
+                self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+                self.assertIn("weaver-a:x:2001:", (box / "model/passwd").read_text())
+                self.assertTrue((box / "etc/sudoers.d/.weaver-a.decommissioning").exists())
+                self.assertFalse(self.record(box).exists())
+            with self.subTest(flag=flag, run="rerun"):
+                box = self.unit_box()
+                self.assertEqual(self.run_purge(box, phases=0, discover=True).returncode, 0)
+                (box / "model" / flag).write_text("")
+                ran = self.run_purge(box, discover=True)
+                self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                self.assertIn(self.UNREAD, ran.stderr)
+                self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+                self.assertTrue(self.record(box).exists(), "root's record is kept")
+                (box / "model" / flag).unlink()
+                ran = self.run_purge(box, discover=True)
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertIn("systemctl stop weaver-worker@a.service", self.calls(box))
+                self.assert_purged(box)
+        with self.subTest(case="systemd does not manage the box"):
+            box = self.unit_box()
+            (box / "run/systemd/system").rmdir()
+            (box / "model/no-manager").write_text("")
+            ran = self.run_purge(box, discover=True)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertIn("no weaver-worker@ units", ran.stdout)
+            self.assert_purged(box)
+
+    def test_a_unit_that_is_not_stopped_stops_the_purge(self):
+        """**A refused stop is said as refused**: where systemctl refuses a
+        legacy unit's stop or a connector's disable, and reads the unit
+        active, or in no state, or still enabled, nothing is removed and the
+        record is kept, and a rerun finishes once it stops. A unit it reads
+        down is passed, as a rerun meets one whose file is gone.
+        Perturbations: pass over the refusal, or read no state as down."""
+        units = {"weaver-worker@a.service": "stop", "weaver-web-gate-con@a.path": "disable",
+                 "weaver-web-admin-con@a.service": "disable"}
+        for unit, act in units.items():
+            for state, enabled in (("active", "disabled"), ("", "disabled"), ("inactive", "enabled"),
+                                   ("inactive", "disabled"), ("failed", "")):
+                with self.subTest(unit=unit, state=state, enabled=enabled):
+                    box = self.box()
+                    (box / "model/systemctl").write_text(
+                        '#!/bin/sh\necho "systemctl $*" >> "$MODEL/calls"\n'
+                        '[ -e "$MODEL/mended" ] && exit 0\n'
+                        f'case $1 in {act}) exit 1 ;; is-active) echo "{state}" ;; is-enabled) echo "{enabled}" ;; esac\nexit 0\n')
+                    ran = self.run_purge(box, units=[unit])
+                    self.assertNotIn(f"stopped {unit}", ran.stdout)
+                    if state in ("inactive", "failed") and enabled != "enabled":
+                        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                        self.assert_purged(box)
+                        continue
+                    self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                    self.assertRegex(ran.stderr, rf"systemctl did not (disable and )?stop {re.escape(unit)} \(above\)")
+                    self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+                    self.assertIn("weaver-a:x:2001:", (box / "model/passwd").read_text())
+                    self.assertTrue(self.record(box).exists(), "root's record is kept")
+                    (box / "model/mended").write_text("")
+                    ran = self.run_purge(box, units=[unit])
+                    self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                    self.assert_purged(box)
+
+    def test_units_systemd_does_not_answer_for_stop_the_archive(self):
+        """The script's own look and the head of its archive mode, run alone.
+        Perturbation: drop the archive's refusal."""
+        text = self.script
+        look = text[text.index('say "units"\n'):text.index("# **The connectors' files that this stack laid**")]
+        head = text.index('if [ "$MODE" = archive ]; then\n  [ ')
+        refusals = text[head:text.index("  ! op_has -e", head)] + "fi\n"
+        program = ("set -euo pipefail\nsay() { :; }\nplan() { printf '%s\\n' \"$*\"; }\n"
+                   "die() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }\n"
+                   f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                   "MODE=archive RUNNING=()\ndeclare -A AGENTS=()\n" + look + refusals + "echo ARCHIVING\n")
+        for flag in (None, "no-manager", "no-state", "no-gate-con", "no-admin-con"):
+            with self.subTest(flag=flag):
+                box = self.unit_box()
+                if flag:
+                    (box / "model" / flag).write_text("")
+                env = {**os.environ, "PATH": f"{box}/model" + os.pathsep + os.environ["PATH"],
+                       "MODEL": str(box / "model"), "WEAVER_SYSTEMD_RUN": str(box / "run/systemd/system")}
+                env.pop("BASH_ENV", None)
+                ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
+                if flag:
+                    self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                    self.assertIn(f"units {self.UNREAD} (above), so nothing is archived", ran.stderr)
+                    self.assertNotIn("ARCHIVING", ran.stdout)
+                else:
+                    self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                    self.assertIn("weaver-worker@a.service  inactive", ran.stdout)
+                    self.assertIn("ARCHIVING", ran.stdout)
+
     def test_discovery_records_each_agents_gate_con_pair_loaded_or_enabled(self):
         """**An agent's gate-con instances are found loaded or enabled**: an
         instance listed as loaded, or a `.path` enabled though stopped and
@@ -22583,7 +22822,8 @@ class PurgeRecordTests(unittest.TestCase):
         enabled look, or record the listed unit alone, and a case fails."""
         text = self.script
         region = text[text.index("# **Each agent's gate-con instances**"):text.index('UNITS+=("${GATE_UNITS[@]}")')]
-        program = ("plan() { :; }\n"
+        lister = shell_function(text, "units_listed")
+        program = ("plan() { :; }\nadmin_systemd() { :; }\nUNITS_UNREAD=0\n" + lister +
                    "systemctl() { case $1 in\n"
                    "  list-units) printf 'weaver-web-gate-con@b.path loaded active waiting x\\n' ;;\n"
                    "  is-enabled) [ \"$2\" = weaver-web-gate-con@a.path ] && echo enabled || { echo disabled; return 1; } ;;\n"
@@ -24906,6 +25146,105 @@ class BusyboxBuildTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("not the pinned b8cc24c9", result.stderr)
             self.assertFalse((Path(out) / "busybox").exists())
+
+
+class InstallScriptOptionTests(unittest.TestCase):
+    """**An option of an install script that takes a value is given once**, as
+    create-agent.sh holds it. The box is PlanTests' own."""
+
+    setUp = PlanTests.setUp
+    install_libraries = PlanTests.install_libraries
+    install_stack = PlanTests.install_stack
+    run_script = PlanTests.run_script
+    script_env = PlanTests.script_env
+    calls = PlanTests.calls
+    bootstrap = PlanTests.bootstrap
+
+    def value_options(self, script):
+        """The options whose arm in SCRIPT's option loop reads a value."""
+        text = (DEPLOY / script).read_text()
+        loop = text[text.index("\nwhile [ $# -gt 0 ]; do\n"):]
+        loop = loop[:loop.index("\ndone\n")]
+        found = set()
+        for arm in re.split(r";;[ \t]*\n", loop):
+            label = re.search(r"^    (--[a-z0-9-]+)\)", arm, re.M)
+            if label and re.search(r"\$\{?2", arm[label.end():]):
+                found.add(label.group(1))
+        return found
+
+    def assert_given_once(self, script, table, run, switches=()):
+        """RUN gives SCRIPT its arguments. TABLE names each option that takes
+        a value, with two values its own arm accepts."""
+        self.assertEqual(self.value_options(script), set(table))
+        for option, (one, other) in table.items():
+            for first, second in ((one, other), (one, one)):
+                with self.subTest(option=option, first=first, second=second):
+                    self.log.unlink(missing_ok=True)
+                    result = run(option, first, option, second)
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(f"{option} is given twice, '{first}' and then '{second}', and neither is taken",
+                                  result.stderr)
+                    # Who runs it is asked before the loop, and nothing else is.
+                    self.assertEqual([c for c in self.calls() if c != ["id", "-u"]], [])
+            with self.subTest(option=option, second="printed escaped"):
+                result = run(option, one, option, "a\nREFUSED: \x1b[2J")
+                self.assertIn(f"and then $'a\\nREFUSED: \\E[2J', and neither is taken", result.stderr)
+                self.assertNotIn("\x1b", result.stderr)
+            with self.subTest(option=option, second="no value"):
+                result = run(option, one, option)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("is given twice", result.stderr)
+                self.assertIn(f"{option} takes " if script != "verify-lifecycle.sh" else f"{option} needs ",
+                              result.stderr)
+        for switch in switches:
+            with self.subTest(switch=switch):
+                result = run(switch, switch, "--stop-here")
+                self.assertNotIn("is given twice", result.stderr)
+                self.assertRegex(result.stderr, r"unknown argument:? (\S+: )?--stop-here")
+
+    def test_bootstrap_stack_takes_a_value_once(self):
+        """Perturbations: drop the check, and the run goes on to the last
+        value; name `--carry` among the switches, and its cases run on."""
+        self.assert_given_once(
+            "bootstrap-stack.sh",
+            {"--models-root": ("/m/a", "/m/b"), "--carry": ("/c/a", "/c/b")},
+            self.bootstrap, switches=("--install",))
+
+    def test_install_carry_takes_a_value_once(self):
+        """Perturbation: drop the check, and the run goes on to read the set."""
+        self.assert_given_once(
+            "install-carry.sh", {"--models-root": ("/m/a", "/m/b")},
+            lambda *args: self.run_script("install-carry.sh", "set", "0" * 64, *args), switches=("--install",))
+
+    def test_update_stack_takes_a_value_once(self):
+        """Perturbation: drop the check, and the run plans with the last
+        value."""
+        self.assert_given_once(
+            "update-stack.sh", {"--unload-timeout": ("30", "600")},
+            lambda *args: self.run_script("update-stack.sh", *args), switches=("--install",))
+
+    def test_build_busybox_takes_its_tarball_once(self):
+        """The real script, which setUp stands in for in the fixture's tree.
+        Perturbation: drop the check, and the run goes on to read the last
+        tarball."""
+        out = self.root / "out"
+        out.mkdir()
+        self.assert_given_once(
+            "build-busybox.sh", {"--tarball": ("/t/a.tar.bz2", "/t/b.tar.bz2")},
+            lambda *args: subprocess.run(["bash", str(DEPLOY / "build-busybox.sh"), str(out), *args],
+                                         env=self.env, text=True, capture_output=True, timeout=60))
+        self.assertEqual(list(out.iterdir()), [])
+
+    def test_verify_lifecycle_takes_a_value_once(self):
+        """Perturbation: drop the check, and the run goes on with the last
+        value."""
+        self.install_stack()
+        table = {"--agent": ("m1", "m2"), "--artifact": ("/m/a.gguf", "/m/b.gguf"), "--sha256": ("a" * 64, "b" * 64),
+                 "--file-type": ("bf16", "f16"), "--archive": ("/a/one", "/a/two"), "--checkout": ("/c/a", "/c/b"),
+                 "--admin-base": ("/e/a", "/e/b"), "--stack-record": ("/s/a", "/s/b"), "--prefix": ("/p/a", "/p/b")}
+        self.assert_given_once(
+            "verify-lifecycle.sh", table, lambda *args: self.run_script("verify-lifecycle.sh", *args),
+            switches=("--cleanup", "--keep", "--root-operator", "--apply"))
 
 
 def _agent_tuple():

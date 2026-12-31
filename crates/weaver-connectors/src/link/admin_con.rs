@@ -12,7 +12,8 @@
 //! relaying every event with its position, replaying from the acknowledged
 //! position at every opening of the door and marking every discontinuity.
 //! It declares its ceiling in the hello, exactly what
-//! its invoker's `grants` answers; and it answers verb asks through that
+//! its invoker's `grants` answers, and says no hello until it has that
+//! answer; and it answers verb asks through that
 //! invoker, one at a time, each answer placed in the stream at its
 //! invocation.
 //!
@@ -37,7 +38,7 @@ use crate::link::client::{
     self, Backoff, Connection, Ended, Incoming, Link, LinkConfig, LinkStatus,
 };
 use crate::link::entries::Entries;
-use crate::link::feed_door::FeedDoor;
+use crate::link::feed_door::{FeedDoor, FeedSource};
 use crate::link::frames::{
     FromClient, KeptPrompt, LINE_BOUND, LaidLoop, Plane, Position, Principal, ToClient,
     TraceFullRefused, UnkeptPrompt, UnknownPrompt, VerbFault, VerbOutcome, WireBytes, capability,
@@ -46,6 +47,7 @@ pub use crate::link::frames::{TRACE_FULL_BOUND, VERB_QUEUE};
 use crate::link::relay::{self, Dial, Read};
 use crate::link::replay;
 use crate::link::replay_parts::{Collecting, Held, Taken};
+use crate::link::schema_lay::SchemaLay;
 use crate::link::service_invoker;
 use crate::traceview::{TraceEvent, parse_line};
 use futures::StreamExt;
@@ -53,6 +55,7 @@ use serde::Deserialize;
 use std::collections::{BTreeSet, VecDeque};
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -141,7 +144,7 @@ struct TraceFullAsk {
 /// confirmed and asks again at the next opening.
 fn trace_full_worker<I: Invoker>(
     invoker: Arc<I>,
-    tx: tokio::sync::mpsc::Sender<FromClient>,
+    tx: client::FrameSender,
 ) -> (tokio::sync::mpsc::Sender<TraceFullAsk>, TraceFullWorker) {
     let (asks, mut taken) = tokio::sync::mpsc::channel::<TraceFullAsk>(TRACE_FULL_WAITING);
     let worker = tokio::spawn(async move {
@@ -402,16 +405,12 @@ pub trait Invoker: Send + Sync + 'static {
         false
     }
     /// **Lay the agent's schema** (Spec 7.5; the contract's section 8.16),
-    /// a verb ask by `lay-schema` in everything, its frame already checked
-    /// by admin-con against `sha256`, the file's grammar and the members'
-    /// rules. An invoker that carries no lay answers `not_started`.
+    /// a verb ask by `lay-schema` in everything, its schema already judged
+    /// against its digest, the file's grammar and the members' rules. An invoker that carries no lay answers `not_started`.
     fn lay_schema(
         &self,
         _agent: &str,
-        _sha256: &str,
-        _version: u64,
-        _origin: &str,
-        _bytes: &[u8],
+        _lay: &SchemaLay,
         _principal: &Principal,
     ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
         std::future::ready(Err(VerbFault {
@@ -2064,6 +2063,9 @@ pub async fn run<I: Invoker>(
         Some(entries.clone()),
     );
     let hello_entries = entries.clone();
+    // Whether the last `grants` ask failed, so that one stretch of failures
+    // is one entry, however many attempts it holds.
+    let grants_failing = Arc::new(AtomicBool::new(false));
     let transfers = Arc::new(crate::link::transfer_box::TransferSlot::paced(
         cfg.models_dir.clone(),
         cfg.transfer_pace,
@@ -2105,65 +2107,56 @@ pub async fn run<I: Invoker>(
             let invoker = hello_invoker.clone();
             let socket = socket.clone();
             let entries = hello_entries.clone();
+            let failing = grants_failing.clone();
             // **The transfer is offered where the models place stands as
             // admin-con's own** (Spec 8.3), read at each hello, so a place
             // the kit hands over later is offered at the next.
             let offered = hello_transfers.at_hello(link);
             async move {
-                // **The ceiling is exactly what `grants` answers** (Spec 8);
-                // an ask that fails declares nothing rather than guessing.
-                // **The ask is bounded**, by the hello's own bound: an
-                // invoker that never answers declares the empty ceiling and
-                // the hello goes on, so a hung `grants` cannot hold the
-                // link down.
-                let mut loops = false;
-                let mut gates = false;
-                let mut prompts = false;
-                let mut checks = false;
-                let mut seeds = false;
-                let mut moves = false;
-                let mut holds = false;
-                let mut conversations = false;
-                let mut named = false;
-                let mut replays = false;
-                let mut feed = false;
-                let ceiling: BTreeSet<String> =
-                    match tokio::time::timeout(grants_bound, invoker.grants()).await {
-                        Ok(Ok(verbs)) => {
-                            loops = invoker.speaks_loop();
-                            gates = invoker.speaks_gate();
-                            prompts = invoker.speaks_prompt();
-                            checks = invoker.speaks_check();
-                            seeds = invoker.speaks_seed();
-                            moves = invoker.speaks_move();
-                            holds = invoker.speaks_hold();
-                            conversations = invoker.speaks_conversation();
-                            named = invoker.speaks_named();
-                            replays = invoker.speaks_replay();
-                            feed = invoker.speaks_feed();
-                            verbs.into_iter().collect()
-                        }
-                        Ok(Err(e)) => {
-                            tracing::warn!(
-                                "the grants ask failed ({e:#}); declaring an empty ceiling"
-                            );
+                // **The ceiling is exactly what `grants` answers** (Spec 8),
+                // and an empty list is an answer. **An ask that fails is
+                // not one**: a hello sent without it would declare that
+                // nothing is granted, and the server would hold that for
+                // the whole connection, with the agent not to be loaded and
+                // nothing to say why. So the attempt fails, and
+                // `client::run` tries again on its backoff. **The ask is
+                // bounded**, by the hello's own bound: a `grants` that
+                // hangs holds the link down on purpose, and the bound ends
+                // that ask so that the next can be made.
+                let answered = match tokio::time::timeout(grants_bound, invoker.grants()).await {
+                    Ok(Ok(verbs)) => Ok(verbs),
+                    Ok(Err(e)) => Err(format!("the grants ask failed ({e:#})")),
+                    Err(_) => Err(format!("the grants ask passed its {grants_bound:?} bound")),
+                };
+                let ceiling: BTreeSet<String> = match answered {
+                    Ok(verbs) => {
+                        failing.store(false, Ordering::Relaxed);
+                        verbs.into_iter().collect()
+                    }
+                    Err(why) => {
+                        // The entry reaches the server once the link is up.
+                        if !failing.swap(true, Ordering::Relaxed) {
                             entries.failure(
                                 "ceiling_not_read",
-                                format!("the grants ask failed ({e:#}); the hello declares an empty ceiling"),
+                                format!("{why}; no hello is said until the ask is answered"),
                             );
-                            BTreeSet::new()
                         }
-                        Err(_) => {
-                            tracing::warn!(
-                                "the grants ask passed its {grants_bound:?} bound; declaring an empty ceiling"
-                            );
-                            entries.failure(
-                                "ceiling_not_read",
-                                format!("the grants ask passed its {grants_bound:?} bound; the hello declares an empty ceiling"),
-                            );
-                            BTreeSet::new()
-                        }
-                    };
+                        return Err(why);
+                    }
+                };
+                let speaks = Speaks {
+                    loops: invoker.speaks_loop(),
+                    gates: invoker.speaks_gate(),
+                    prompts: invoker.speaks_prompt(),
+                    checks: invoker.speaks_check(),
+                    seeds: invoker.speaks_seed(),
+                    moves: invoker.speaks_move(),
+                    holds: invoker.speaks_hold(),
+                    conversations: invoker.speaks_conversation(),
+                    named: invoker.speaks_named(),
+                    replays: invoker.speaks_replay(),
+                    feed: invoker.speaks_feed(),
+                };
                 // **The hello reports the door, and an open door's boundary**
                 // (Spec 7.2): an opening taken now, before any verb of this
                 // connection, its boundary measured at the header's length
@@ -2176,7 +2169,7 @@ pub async fn run<I: Invoker>(
                 // the feed's connection opens only once the server has named
                 // the instance and the next number, which it does after the
                 // hello's answer, and no relay is measured.
-                let opened = if feed {
+                let opened = if speaks.feed {
                     None
                 } else {
                     match measure(&socket, &from, backfill, boundary_bound).await {
@@ -2190,8 +2183,8 @@ pub async fn run<I: Invoker>(
                 let tail = opened.as_ref().map(|o| o.boundary.clone());
                 shared.prepared = Some(Prepared {
                     ceiling: ceiling.clone(),
-                    moves,
-                    feed,
+                    moves: speaks.moves,
+                    feed: speaks.feed,
                     opened,
                     measured: tokio::time::Instant::now(),
                 });
@@ -2211,22 +2204,7 @@ pub async fn run<I: Invoker>(
                     // 6, `move` where it speaks 8 and `hold` where it speaks
                     // 9; **`transfer` only where the models place stands**
                     // (Spec 8.3).
-                    capabilities: Some(capabilities(
-                        Speaks {
-                            loops,
-                            gates,
-                            prompts,
-                            checks,
-                            seeds,
-                            moves,
-                            holds,
-                            conversations,
-                            named,
-                            feed,
-                            replays,
-                        },
-                        offered.is_ok(),
-                    )),
+                    capabilities: Some(capabilities(speaks, offered.is_ok())),
                     no_transfer: offered.err().map(str::to_owned),
                     uid: None,
                 })
@@ -2402,14 +2380,8 @@ enum AskKind {
         sha256: String,
         bytes: Vec<u8>,
     },
-    /// The agent's schema laid: the file's digest, the server's version for
-    /// it, its origin and the bytes, checked when the frame came.
-    LaySchema {
-        sha256: String,
-        version: u64,
-        origin: String,
-        bytes: Vec<u8>,
-    },
+    /// The agent's schema laid, judged when the frame came.
+    LaySchema(SchemaLay),
     /// The agent's state installed: as a seed's, checked when it came.
     InstallState {
         sha256: String,
@@ -2793,8 +2765,10 @@ async fn relay<I: Invoker>(
     );
     // **The replay's frames wait here and go out one at a time**, the
     // connection read and any ask served between each (Spec 7.2), so an ask
-    // waits behind at most one frame and never behind a whole step, which
-    // on a slow link could outlast the admission `show`'s deadline. The
+    // never waits behind a whole step, which on a slow link could outlast
+    // the admission `show`'s deadline. Its answer waits behind at most the
+    // large frame being written and the one more this loop had in hand,
+    // since no ask is read while a send waits (`client::FrameSender`). The
     // frame that ends the replay is the last one queued.
     let mut outbox: VecDeque<Out> = VecDeque::new();
     // **A closed door's hello has no replay**: the server takes `caught_up`
@@ -3059,13 +3033,8 @@ async fn relay<I: Invoker>(
                                 .seed_state(&agent, &sha256, &bytes, &principal)
                                 .await
                                 .map(Done::Verb),
-                            AskKind::LaySchema {
-                                sha256,
-                                version,
-                                origin,
-                                bytes,
-                            } => invoker
-                                .lay_schema(&agent, &sha256, version, &origin, &bytes, &principal)
+                            AskKind::LaySchema(lay) => invoker
+                                .lay_schema(&agent, &lay, &principal)
                                 .await
                                 .map(Done::Verb),
                             AskKind::InstallState { sha256, bytes } => invoker
@@ -3211,8 +3180,8 @@ async fn relay<I: Invoker>(
         if replaying {
             // **The connection is read before every frame, the first
             // included**, so a `show` the server asked is served before the
-            // next frame and waits behind at most the one being sent, and
-            // the server's acknowledgements never back up behind the replay.
+            // next frame, and the server's acknowledgements never back up
+            // behind the replay.
             if let Some(end) =
                 take_incoming(conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await
             {
@@ -3689,7 +3658,11 @@ async fn drain(
 /// it says nothing at version 10: what the socket already holds is read
 /// first, without waiting, and only then is the last `idle` trusted, since
 /// a line read clears it.
-async fn drain_feed(conn: &Connection, feed: &mut FeedDoor, bound: Duration) -> Result<(), Ended> {
+async fn drain_feed(
+    conn: &Connection,
+    feed: &mut impl FeedSource,
+    bound: Duration,
+) -> Result<(), Ended> {
     // **The bound covers the whole drain**, its first step too: a socket
     // that never runs dry (a backlog after a reconnection, a worker
     // writing faster than the link) would otherwise hold the verb past
@@ -4474,19 +4447,15 @@ async fn handle(
             // (Spec 7.5; the contract's section 8.16): bytes that do not
             // decode, do not match the digest, or are not a file the schema
             // grammar admits within its bound, or a version or origin
-            // outside their rules (`admin_service::check_schema`), are the
-            // server's defect, answered `not_started` and never written to
-            // the service.
-            let checked = bytes.decode().map_err(String::from).and_then(|bytes| {
-                if crate::link::admin_service::sha256_hex(&bytes) != sha256 {
-                    Err("its bytes are not the digest it names".to_owned())
-                } else {
-                    crate::link::admin_service::check_schema(&bytes, version, &origin)
-                        .map(|()| bytes)
-                }
-            });
-            match checked {
-                Ok(bytes) => {
+            // outside their rules (`SchemaLay::judged`), are the server's
+            // defect, answered `not_started` and never written to the
+            // service.
+            let judged = bytes
+                .decode()
+                .map_err(String::from)
+                .and_then(|bytes| SchemaLay::judged(sha256, version, origin, bytes));
+            match judged {
+                Ok(lay) => {
                     admit(
                         conn,
                         queue,
@@ -4495,12 +4464,7 @@ async fn handle(
                         id,
                         LAY_SCHEMA.to_owned(),
                         principal,
-                        AskKind::LaySchema {
-                            sha256,
-                            version,
-                            origin,
-                            bytes,
-                        },
+                        AskKind::LaySchema(lay),
                     )
                     .await
                 }
@@ -4793,6 +4757,9 @@ async fn handle(
         Incoming::Lost(why) => Some(Ended::Lost(why)),
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 mod bound_tests {

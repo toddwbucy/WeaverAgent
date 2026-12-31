@@ -79,8 +79,10 @@ def _scalar(node):
 
 
 def _literal(node):
+    # A tuple's elements are literals in their turn, to any depth, so a rule table
+    # can be a tuple of tuples.
     if isinstance(node, ast.Tuple):
-        return all(_scalar(e) for e in node.elts)
+        return all(_literal(e) for e in node.elts)
     return _scalar(node)
 
 

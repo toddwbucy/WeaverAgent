@@ -39,6 +39,9 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     carried SPU resolves against it. The SPU is placed but never run, because each test
     agent names the stub SPU.
   - `nvidia-smi` prints one fixed line, names no driver version and exits 9.
+  - The place step lays a stand-in driver's folder at `/var/lib/weaver-ct-driver`, with
+    `version` and one card, and the driver names it in each test agent's root as
+    `driver-folder`, so admin's load finds the card the declaration asks for.
   - Neither is ever part of a carry set. The driver's place step lays them in
     `/usr/lib64` and `/usr/local/bin`. It judges both places before it lays either and
     refuses where a file stands at one. Its remove step takes away only a file whose

@@ -92,8 +92,9 @@ class Steps(unittest.TestCase):
         self.src = os.path.join(self.scratch.name, "src")
         self.root = os.path.join(self.scratch.name, "root")
         self.sums = standins.build(self.src)
-        for target in standins.PLACES.values():
-            os.makedirs(os.path.join(self.root, os.path.dirname(target).lstrip("/")))
+        for target in (*standins.PLACES.values(), standins.DRIVER_FOLDER):
+            os.makedirs(os.path.join(self.root, os.path.dirname(target).lstrip("/")),
+                        exist_ok=True)
 
     def tearDown(self):
         self.scratch.cleanup()
@@ -114,6 +115,22 @@ class Steps(unittest.TestCase):
         self.assertEqual(removed.returncode, 0, removed.stderr)
         for name in standins.PLACES:
             self.assertFalse(os.path.lexists(self.target(name)))
+
+    def test_the_drivers_folder_is_laid_with_one_card_and_removed_as_laid(self):
+        folder = os.path.join(self.root, standins.DRIVER_FOLDER.lstrip("/"))
+        self.assertEqual(self.sh(standins.place_step(self.sums, self.src, self.root)).returncode, 0)
+        self.assertTrue(os.path.isfile(os.path.join(folder, "version")))
+        self.assertEqual(os.listdir(os.path.join(folder, "gpus")), ["0"])
+        self.assertEqual(os.stat(folder).st_mode & 0o022, 0)
+        self.assertEqual(self.sh(standins.remove_step(self.sums, self.root)).returncode, 0)
+        self.assertFalse(os.path.lexists(folder))
+
+    def test_place_lays_nothing_where_the_drivers_folder_stands(self):
+        folder = os.path.join(self.root, standins.DRIVER_FOLDER.lstrip("/"))
+        os.makedirs(folder)
+        self.assertEqual(self.sh(standins.place_step(self.sums, self.src, self.root)).returncode, 1)
+        for name in standins.PLACES:
+            self.assertFalse(os.path.lexists(self.target(name)), name)
 
     def test_place_refuses_where_a_file_stands(self):
         with open(self.target("libcuda.so.1"), "w") as f:

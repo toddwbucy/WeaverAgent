@@ -720,10 +720,14 @@ def manifest(root, path, ldd, bash, record):
 
 
 def report_of(text):
+    """A report, its fractional numbers kept as written. A float holds about seventeen
+    digits, so two numbers that differ past them would read as one."""
+    import decimal
     if len(text) > REPORT_MOST:
         raise Bad()
     try:
-        obj = json.loads(text.decode("utf-8"), object_pairs_hook=no_twice, parse_constant=no_constant)
+        obj = json.loads(text.decode("utf-8"), object_pairs_hook=no_twice, parse_constant=no_constant,
+                         parse_float=decimal.Decimal)
     except ValueError:
         raise Bad()
     if not isinstance(obj, dict):
@@ -753,9 +757,16 @@ def report(path):
             raise Bad()
         old = report_of(f.read(REPORT_MOST + 1))
     new = report_of(sys.stdin.buffer.read(REPORT_MOST + 1))
-    # Values are compared as JSON writes them, so true and 1, or 1 and 1.0, differ.
+    # Values are compared by kind and then by value, at every depth, so true and 1, or 1
+    # and 1.0, differ.
     def differ(a, b):
-        return json.dumps(a, sort_keys=True) != json.dumps(b, sort_keys=True)
+        if type(a) is not type(b):
+            return True
+        if isinstance(a, dict):
+            return a.keys() != b.keys() or any(differ(a[k], b[k]) for k in a)
+        if isinstance(a, list):
+            return len(a) != len(b) or any(map(differ, a, b))
+        return a != b
 
     what = []
     if differ(old.get("format"), new.get("format")) or differ(old.get("stage"), new.get("stage")):

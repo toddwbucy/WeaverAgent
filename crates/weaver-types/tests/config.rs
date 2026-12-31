@@ -565,6 +565,29 @@ fn the_classify_role_is_optional_by_presence() {
         vec![weaver_types::DeviceOrdinal(0)]
     );
 
+    assert_eq!(classify.max_tokens, None);
+
+    // The longest text it takes, which is the operator's to lower.
+    let limited = |value: &str| {
+        parse(&with.replace(
+            "[spu-instruction.classify.model-binding]",
+            &format!(
+                "[spu-instruction.classify]\nmax-tokens = {value}\n\n\
+                 [spu-instruction.classify.model-binding]"
+            ),
+        ))
+    };
+    let config = limited("2048").expect("parses with the limit");
+    let classify = config.spu_instruction.classify.expect("present");
+    assert_eq!(classify.max_tokens, Some(2048));
+    let zero = limited("0").expect_err("a classifier that takes no text");
+    assert!(matches!(zero.kind, ConfigErrorKind::BadValue), "{zero:?}");
+    assert_eq!(zero.field.expect("named").0, "classify.max-tokens");
+    for wrong in ["-1", "2048.5", "\"2048\""] {
+        let error = limited(wrong).expect_err(wrong);
+        assert!(matches!(error.kind, ConfigErrorKind::BadValue), "{error:?}");
+    }
+
     let missing_binding = format!("{}\n[spu-instruction.classify]\n", full_config());
     let err = parse(&missing_binding).expect_err("a present section is whole");
     assert!(matches!(err.kind, ConfigErrorKind::MissingField), "{err:?}");

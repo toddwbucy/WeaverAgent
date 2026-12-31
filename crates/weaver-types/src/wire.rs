@@ -64,6 +64,12 @@ pub const LOOP_PASS_BOUND_MS: u64 = 10_000;
 /// ends a loop that does not answer.
 pub const LOOP_STOP_BOUND_MS: u64 = 250;
 
+/// **What the loop has to exit in a leave**, per `weaver-coordinator-Spec`
+/// section 2.5 on the Planner's ruling of 2026-12-30 on #170: its socket is
+/// closed, and past this it is killed, so a loop that does not read its end
+/// of file never holds the save point back, and admin's window outlasts it.
+pub const LOOP_EXIT_BOUND_MS: u64 = 2_000;
+
 /// **The asks one pass may make**, per `weaver-coordinator-loop-contract` section
 /// 3: the relay counts the asks of the open pass, and the next past this is a
 /// break, so a loop that asks without end cannot hold its pass open.
@@ -1054,6 +1060,18 @@ pub enum LifecycleRefusal {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         declared: Option<String>,
     },
+    /// **Something the start needs is not there yet**, nothing started:
+    /// `missing` names it. A machine may be up before its disks or its card
+    /// are, and without this a reader takes that for a broken agent, a lost
+    /// model or a card too small. `needed` and `found` count cards, and stand
+    /// only beside `card`.
+    NotReady {
+        missing: NotReadyPart,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        needed: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        found: Option<u32>,
+    },
     /// **`lay-schema` refused, nothing written**, per `weaver-types-Spec`
     /// section 4.2: `cause` names which part failed, and `field`, a sibling
     /// present only beside `grammar`, the member the schema grammar names,
@@ -1135,6 +1153,16 @@ pub enum LifecycleRefusal {
         found: String,
         path: String,
     },
+    /// **The model's chat form is not one this agent was tested with**, per
+    /// `weaver-types-Spec` section 4 and [`crate::chat_forms`]: the load's
+    /// refusal and `check-model`'s. `architecture` is the kind the file names,
+    /// as it spells it, and `form` the SHA-256 of the form's text, or
+    /// [`FORM_ABSENT`] or [`FORM_CONFLICT`] where the file carries none or
+    /// two that differ.
+    ChatFormUntested {
+        architecture: String,
+        form: String,
+    },
     /// **`check-model` could not read a file of the artifact as root**, per
     /// `weaver-types-Spec` section 4: `path` is the file, or the directory
     /// whose containers are ambiguous, and `reason` one word of the closed
@@ -1146,6 +1174,12 @@ pub enum LifecycleRefusal {
         reason: String,
     },
 }
+
+/// `form` where the model carries no chat form.
+pub const FORM_ABSENT: &str = "absent";
+
+/// `form` where the model carries two chat forms that differ.
+pub const FORM_CONFLICT: &str = "conflict";
 
 /// **Which of `check-model`'s two comparisons failed**, per
 /// `weaver-types-Spec` section 4.
@@ -1210,6 +1244,21 @@ pub enum ReplayInput {
     Context,
     /// `go_on`, out of its shape or asking what is not built.
     GoOn,
+}
+
+/// **What a start found missing**, per `weaver-admin-Spec-vm-environment`
+/// section 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotReadyPart {
+    /// Nothing is mounted where the agent's models are.
+    ModelsDisk,
+    /// Nothing is mounted where the agent's territory is.
+    StateDisk,
+    /// The card's driver is not loaded.
+    Driver,
+    /// Fewer cards than the declaration names.
+    Card,
 }
 
 /// **What in an install's input failed**, per `weaver-admin-Spec` section 4.
@@ -3115,7 +3164,8 @@ pub struct ScoredLabel {
 /// The label seam's typed refusals, per `weaver-types-Spec` section 4.5.
 /// `NotAdmitted` is the readiness edge's failure, traveling in the enter
 /// aggregate. `Oversized` counts in the artifact's own tokens, the
-/// tokenizer's count of the content against the bound the artifact resolved.
+/// tokenizer's count of the content against the bound of this load: the
+/// declaration's `max-tokens`, or else the artifact's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LabelRefusal {

@@ -239,7 +239,8 @@ impl StreamEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplayStream {
     pub events: Vec<StreamEvent>,
-    /// The number of turns in it.
+    /// The number of its turns that hold a `model.request`, which are the turns
+    /// that a replay feeds. A turn refused before it reached the model has none.
     pub turns: u64,
     /// Every model its `model.measurement` lines name.
     pub models: BTreeSet<String>,
@@ -361,6 +362,20 @@ fn decode_lines(bytes: &[u8]) -> Result<std::str::Split<'_, char>, StreamFault> 
     Ok(body.split('\n'))
 }
 
+/// **Where a line stopped reading, and never what it holds**: the column and
+/// the kind of the fault. serde's own text quotes the member or the value that
+/// it met, and a stream holds what a person wrote and what a model answered,
+/// while this goes to `admin.log`, to `worker.log` and to a page.
+fn unread(error: &serde_json::Error) -> String {
+    use serde_json::error::Category;
+    let kind = match error.classify() {
+        Category::Eof => "it ends early",
+        Category::Syntax | Category::Io => "it is not JSON",
+        Category::Data => "a member is unknown, missing, named twice or of another type",
+    };
+    format!("{kind}, at column {}", error.column())
+}
+
 /// The number of a turn spelled `t-N`, `N` with no sign and no leading zero.
 fn turn_number(turn: &str) -> Option<u64> {
     let number: u64 = turn.strip_prefix("t-")?.parse().ok()?;
@@ -370,11 +385,13 @@ fn turn_number(turn: &str) -> Option<u64> {
 /// **The stream judged whole** (section 8.21): UTF-8; an opener, events and
 /// one seal with nothing after it, each a line of its own; every line under
 /// `session`; the opener's election naming what a replay reads; every event of
-/// `source.run` but the prompt's; none past the cut, and the cut's turn there.
+/// `source.run` but the prompt's; none past the cut, and the cut's turn there
+/// with a `model.request`, without which it has nothing to feed.
 ///
 /// It answers the models and the sizes of the context the lines name, for
 /// admin to hold to the declaration, and says nothing of whether the record
-/// can be replayed: that is the walk's input identity.
+/// can be replayed: that is the walk's input identity. **A fault names a line,
+/// a column and a kind, and no value of the stream.**
 pub fn read_replay_stream(
     bytes: &[u8],
     session: &str,
@@ -386,7 +403,8 @@ pub fn read_replay_stream(
         .next()
         .ok_or_else(|| fault("the stream holds no opener".into()))
         .and_then(|line| {
-            decode_strict(line).map_err(|why| fault(format!("line 1 is no opener: {why}")))
+            decode_strict(line)
+                .map_err(|why| fault(format!("line 1 is no opener: {}", unread(&why))))
         })?;
     if opener.session != session {
         return Err(fault("the opener stands under another session".into()));
@@ -418,8 +436,8 @@ pub fn read_replay_stream(
     let mut turns = BTreeSet::new();
     for (index, line) in lines.enumerate() {
         let at = index + 2;
-        let Line { envelope, pairs } =
-            decode_strict(line).map_err(|why| fault(format!("line {at} is no event: {why}")))?;
+        let Line { envelope, pairs } = decode_strict(line)
+            .map_err(|why| fault(format!("line {at} is no event: {}", unread(&why))))?;
         if envelope.session != session {
             return Err(fault(format!("line {at} stands under another session")));
         }
@@ -431,10 +449,7 @@ pub fn read_replay_stream(
             pairs: pairs.0,
         };
         if event.run != source.run && !event.is_prompt() {
-            return Err(fault(format!(
-                "line {at} is a {} of another run",
-                event.kind
-            )));
+            return Err(fault(format!("line {at} is an event of another run")));
         }
         if let Some(turn) = event.turn.as_deref() {
             let number = turn_number(turn)
@@ -442,7 +457,9 @@ pub fn read_replay_stream(
             if number > source.through {
                 return Err(fault(format!("line {at} is past the cut")));
             }
-            turns.insert(number);
+            if event.kind == "model.request" {
+                turns.insert(number);
+            }
         }
         match event.kind.as_str() {
             "model.measurement" => {
@@ -465,7 +482,7 @@ pub fn read_replay_stream(
     }
     if !turns.contains(&source.through) {
         return Err(fault(format!(
-            "the stream holds no turn {}",
+            "the stream holds no model.request of turn {}, the cut",
             source.through
         )));
     }
@@ -480,7 +497,7 @@ pub fn stream_session(bytes: &[u8]) -> Result<String, StreamFault> {
     let opener = decode_lines(bytes)?.next().unwrap_or_default();
     decode_strict::<Opener>(opener)
         .map(|opener| opener.session)
-        .map_err(|why| StreamFault::Stream(format!("line 1 is no opener: {why}")))
+        .map_err(|why| StreamFault::Stream(format!("line 1 is no opener: {}", unread(&why))))
 }
 
 /// The first place where a replayed generation's tokens are not the record's.

@@ -64,7 +64,7 @@ table.
 | Install record | `<territory>/seeding.pending` | made by admin's `install-state` or `install-tables` directly before its run empties the conversations, root:weaver-<name>-admin 0640, naming the verb; removed once the install answers or the next serving load publishes the room, and while it stands `set-conversation` refuses beside an unconcluded install |
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
-| Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary`, `runner-binary` and `runner-interpreter` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (the stack's scripts write it, since they lay gate-con) with `gate-con-config` and `gate-con-key` beside it, plus `models-root` (the stack record's, or `/mnt/weaver/models` where it names none), `territory` (the territory's path) and `operator` (the operator's uid, 0 where root is the operator) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
+| Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary`, `runner-binary` and `runner-interpreter` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (the stack's scripts write it, since they lay gate-con) with `gate-con-config` and `gate-con-key` beside it, plus `models-root` (the stack record's, or `/mnt/weaver/models` where it names none), `required-at-load` (the disks that a load waits for: both on an appliance, none elsewhere, `weaver-admin-Spec-vm-environment` section 1), `territory` (the territory's path) and `operator` (the operator's uid, 0 where root is the operator) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
 | Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with up to 8 loops by name, each `<name>.py` beside its cap file `<name>.cap`, goes in it, laid through `weaver-admin install-loop` with the loop the operator builds | root:root 0755, made by create-agent once the agent is admitted, with no loop in it: no loop ships with the stack (the operator's ruling of 2026-12-08); admin's inventory looks in it for `loop/`, and a serving load of an agent without it is refused `ConfigInvalid` naming `loop` (`weaver-admin-Spec` section 4) until the first loop is laid (section 4) |
 | Gate-con's part of the agent's folder | `/etc/weaver/<name>/gate/`: `gate-con.key`, which the root program's `gate-request` has gate-con write, and `gate-con.toml`, which its `gate-adopt` lays, each named by the agent's root's `gate-con-key` and `gate-con-config` | the folder root:weaver-gatecon 0750 with one access entry, weaver-admin's `r-x`, made by create-agent after the agent's folder where the stack record names `gate-con-binary`; the config root:weaver-gatecon 0640 with weaver-admin's one `r--` entry, laid by admin; the key root:weaver-gatecon 0640 with none, read by gate-con's group alone (`weaver-admin-Spec` section 4) |
 | Gate-con's start | `weaver-web-gate-con@<name>.path`, the agent's instance of the connector's `.path` template, which starts `weaver-web-gate-con@<name>.service` once the config stands | enabled and started by create-agent where the stack record names `gate-con-binary`, the `.path` unit alone, which only waits; the service starts when `gate-adopt` lays the config. Admin starts no unit, and the stack's scripts lay the templates |
@@ -566,6 +566,14 @@ too, and a rollback puts back every move the update may have made. The loop libr
 from the identity prefix, or an empty context where nothing is seated, one decode, for a
 baseline. Seeding the prompt (below) needs no loop.
 
+**Who owns the models folder.** On an appliance the setup hands the model mount to the
+account of admin-con, `weaver-admincon`, mode 0755, and it stays that account's, since a
+model is fetched whenever the operator confirms one in Weaver Web. What the fetch lays is
+that account's too, folders 0755 and files 0644. So every agent's account reads a model
+there and none can write one, and no agent joins a group for it. On a box that root
+provisions by hand, keep the folder and its files root's, or another account's that is no
+agent's, open to read and closed to every other writer.
+
 **Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at
 pairing). With the agent down, `check-model` reads the declared base as root beneath the
 agent's models root, its root's `models-root` (by default the model mount
@@ -579,7 +587,8 @@ sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin check-mo
 
 It answers `{"kind":"model_checked","file_type":"bf16","files":1,...}`, or
 `model_mismatch` naming the check, the declared and the found value and the path, or
-`model_unread` naming the path and the reason (the operator contract section 8.13). It
+`model_unread` naming the path and the reason, or `chat_form_untested` naming the kind
+of model and its chat form (the operator contract section 8.13). It
 reads the whole base, about 58.6 GB for a 30B model at 16 bits, and loads nothing.
 
 ```sh
