@@ -197,12 +197,8 @@ server speak.
    transfer asked in the wait ends `failed` and is not begun.
 6. **An election may name every kind that the tee sends**: the trace's kinds less
    `save_point` and `admin.act`. A test reads them from the agent's source. A trace
-<<<<<<< HEAD
    filter rule may name `reply.ended`, `replay.fed`, `replay.changed`, `consult.request`
    and `consult.output`, as the agent's own reading of a rule takes them.
-=======
-   filter rule may name `reply.ended`, `replay.fed` and `replay.changed`, as the agent's
-   own reading of a rule takes them.
 7. **A line of a read that does not parse, or is past its bound, is admin-con's
    `fault`**: a loop's read, the list of the loops and the prompt's read. A read changes
    nothing, so its outcome is known. A lost connection and a line cut short are still
@@ -232,4 +228,3 @@ server speak.
     holds unsent. The second one is there since that loop reads no ask while a send
     waits. What goes ahead of an answer by the trace's order is not bounded by this
     rule.
->>>>>>> origin/code/a-load-that-comes-too-early
