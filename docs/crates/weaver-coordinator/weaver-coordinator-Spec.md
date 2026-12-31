@@ -4459,7 +4459,8 @@ interval is closed.
 **The frame's parse is loop 0's, at the seat's threshold, and it refuses rather than
 faults.** A frame's member decodes per the election of `weaver-types-Spec` section 4.1,
 and the octets parse as one JSON value against the request shape `weaver-gate-Spec`
-section 4 fixes: one object with its `text`, at most `conversation` and `person` beside
+section 4 fixes: one object with its `text`, at most `conversation`, `person` and `run`
+beside
 it, and nothing else: a `role` member, of any value and from any dialer, is a refused
 turn, on the operator's ruling of 2026-12-02 (section 6.1). What parses becomes the
 turn's text, handed to the loop as the pass's `text`, roles never the client's to name.

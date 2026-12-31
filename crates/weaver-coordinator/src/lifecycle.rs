@@ -97,8 +97,8 @@ enum Asked {
 
 /// The line's parse, per `weaver-gate-Spec` section 4. A report is a line of
 /// its own form (`weaver-gate-world-contract` section 2). A request is one JSON object,
-/// one `text` member, a string, and at most `conversation` and `person` beside
-/// it. **Every `system` line
+/// one `text` member, a string, and at most `conversation`, `person` and `run`
+/// beside it. **Every `system` line
 /// is refused** (`weaver-coordinator-Spec` section 6.1, the operator's ruling of
 /// 2026-12-02): a line carrying `role`, of any value, from any dialer, is a
 /// refused turn naming the role, the system prompt entering state through
@@ -1849,6 +1849,18 @@ impl Harness {
             Err(reason) => {
                 author_world_refusal(run, &exchange, weaver_types::WorldRefusal::Unreadable);
                 render_close("refused", "reason", &reason, None)
+            }
+            // **A line meant for another run is never this one's turn**
+            // (`weaver-gate-world-contract` section 2). It is judged here,
+            // where its turn would open, since the line may have waited.
+            Ok(Asked::Turn(request)) if request.run.as_ref().is_some_and(|at| *at != run.run) => {
+                author_world_refusal(run, &exchange, weaver_types::WorldRefusal::OtherRun);
+                render_close(
+                    "refused",
+                    "reason",
+                    "the line is meant for another run",
+                    None,
+                )
             }
             Ok(Asked::Turn(request)) => 'turn: {
                 // **A loop that is gone is replaced before the pass**, once
