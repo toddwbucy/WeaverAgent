@@ -966,6 +966,25 @@ fn unwalled_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
     (arm, dir)
 }
 
+/// **A loop that does not exit when its socket closes**: the launcher stays
+/// after its runner has gone, so the pid the worker reaps never ends itself.
+fn staying_arm(dir: &std::path::Path) -> crate::loop_arm::LoopArm {
+    let (launch, election) = unwalled_launch(dir);
+    let script = std::fs::read_to_string(&launch.launcher).expect("the script");
+    let stays = script.replace("exec ", "") + "exec sleep 300\n";
+    assert_ne!(script, stays);
+    std::fs::write(&launch.launcher, stays).expect("the script");
+    // SAFETY: the arm is started and stopped on this test's thread.
+    unsafe {
+        crate::loop_arm::LoopArm::start_bounded(
+            &launch,
+            &election,
+            crate::loop_relay::Bounds::contract(weaver_types::laid_loop::DECODES_DEFAULT),
+        )
+    }
+    .expect("the staying loop starts")
+}
+
 /// **A run's loop that turns the request's text unchanged**: an arm over the
 /// real runner and `tests/fixtures/loop-wires-echo.py`, started as
 /// [`unwalled_arm`] starts its own. Each pass is one `turn` of one user
@@ -1612,6 +1631,75 @@ fn every_leave_stops_the_loop_after_the_lower() {
         "the rollback leave reaped the runner"
     );
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
+}
+
+/// **A loop that does not exit is killed at its own bound, is named, and the
+/// save point follows** (`weaver-coordinator-Spec` section 2.5; the Planner's
+/// ruling of 2026-12-30 on #170): under the graceful leave and the forced one,
+/// the record holds a turnless `loop_broken` saying so, then the save point,
+/// then `unload`, and `Left` names the save point, long before the shared
+/// deadline of 150 s. Perturbations: hold the runner to the shared deadline
+/// alone, and the leave outlasts the test's bound; kill it and say nothing, and
+/// no fault is found; stop the loop after the save point, and the order fails.
+#[test]
+fn a_loop_that_does_not_exit_is_killed_and_the_save_point_follows() {
+    for forced in [false, true] {
+        let started = std::time::Instant::now();
+        let (events, _, read, answer, still_entered) = enter_against_a_member_leaving(
+            None,
+            false,
+            EMPTY_RESTORED,
+            LeaveMode::LoopStays { forced },
+        );
+        let took = started.elapsed();
+        assert!(
+            took >= std::time::Duration::from_millis(weaver_types::LOOP_EXIT_BOUND_MS)
+                && took < std::time::Duration::from_secs(30),
+            "forced {forced}: {took:?}"
+        );
+        assert!(!still_entered, "forced {forced}: the leave completes");
+        assert!(
+            matches!(
+                &answer,
+                Some(weaver_types::Payload::Answer(LifecycleAnswer::Left {
+                    save_point: Some(_),
+                    ..
+                }))
+            ),
+            "forced {forced}: {answer:?}"
+        );
+        let at = |what: &str, found: &dyn Fn(&serde_json::Value) -> bool| {
+            events
+                .iter()
+                .position(found)
+                .unwrap_or_else(|| panic!("forced {forced}: no {what}: {events:?}"))
+        };
+        let killed = at("fault", &|event| {
+            event["kind"] == "fault"
+                && event.to_string().contains("loop_broken")
+                && event.to_string().contains("was killed in the leave")
+        });
+        assert!(events[killed].get("turn").is_none(), "turnless");
+        let save_point = at("save point", &|event| event["kind"] == "save_point");
+        let unload = at("unload", &|event| event["kind"] == "unload");
+        assert!(killed < save_point && save_point < unload);
+        let lowered = read.iter().position(|line| line == "<gate lowered>");
+        let asked = read
+            .iter()
+            .position(|line| line.contains(r#"{"ask":{"snapshot""#));
+        assert!(lowered.is_some() && lowered < asked, "{read:?}");
+    }
+}
+
+/// **A loop that exits is not named**: the ordinary stop writes no fault.
+#[test]
+fn a_loop_that_exits_leaves_no_fault() {
+    let (arm, _dir) = unwalled_arm();
+    let stopped = arm.stop(Some(
+        std::time::Instant::now()
+            + std::time::Duration::from_millis(weaver_types::LOOP_EXIT_BOUND_MS),
+    ));
+    assert!(!stopped.killed, "{stopped:?}");
 }
 
 /// **A gate stand-in that reads the runner when the lower reaches it**: set
@@ -2464,6 +2552,10 @@ enum LeaveMode {
     /// `finished` answer never comes, so the leave stops in S9; then a
     /// forced `Leave` from S9, whose answer is the one captured (#140, S15).
     RefusedLowerThenForced,
+    /// A `Leave` whose loop does not exit when its socket closes (#170).
+    LoopStays {
+        forced: bool,
+    },
 }
 
 /// The enter against a member stub, left as `mode` says. Answers the
@@ -2736,6 +2828,7 @@ fn enter_against_a_member_filtering(
                 | LeaveMode::QueuedFrame
                 | LeaveMode::FrameDuringLower
                 | LeaveMode::Rollback
+                | LeaveMode::LoopStays { .. }
                 | LeaveMode::RefusedLowerThenForced => {
                     // The fixture's SPU never admitted, its exec having
                     // failed: its dead arm is dropped and reaped here so
@@ -2767,6 +2860,9 @@ fn enter_against_a_member_filtering(
                         last_word: crate::spawn::LastWord::quiet(),
                         granted: crate::tools::GrantedTools::of(true, None),
                     });
+                    if matches!(mode, LeaveMode::LoopStays { .. }) {
+                        run.loop_arm = Some(staying_arm(&dir));
+                    }
                     let gate_order = order.clone();
                     let queue_frame = matches!(mode, LeaveMode::QueuedFrame);
                     let frame_during_lower = matches!(mode, LeaveMode::FrameDuringLower);
@@ -2946,11 +3042,13 @@ fn enter_against_a_member_filtering(
                         }
                     }
                     let directive = match mode {
-                        LeaveMode::Directive { forced, .. } => LifecycleDirective::Leave {
-                            cause: weaver_types::Cause { uid: 1000 },
-                            forced,
-                            rollback: false,
-                        },
+                        LeaveMode::Directive { forced, .. } | LeaveMode::LoopStays { forced } => {
+                            LifecycleDirective::Leave {
+                                cause: weaver_types::Cause { uid: 1000 },
+                                forced,
+                                rollback: false,
+                            }
+                        }
                         LeaveMode::Rollback => LifecycleDirective::Leave {
                             cause: weaver_types::Cause { uid: 1000 },
                             forced: true,

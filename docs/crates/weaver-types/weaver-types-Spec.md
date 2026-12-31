@@ -4463,6 +4463,10 @@ absolute interval as specified in weaver-coordinator-Spec section 6.2. This is a
 diagnostic cancellation bound, not an added Enter member or a change to admin's Stop
 exchange deadline.
 
+`CONTAINMENT_BOUND_MS` is `weaver-admin-Spec` section 6.1's containment bound in
+milliseconds, defined in this crate once, so admin, the coordinator and the gate
+wait the same bound.
+
 **A cancel with nothing in flight answers `AtRest` rather than refusing**, per
 the contract's section 2, an answer because it is not a failure of the ask.
 **The fault report takes no answer at all, and its case is `Fault`**, per the

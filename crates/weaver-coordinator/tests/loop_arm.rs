@@ -466,7 +466,9 @@ fn a_case_in_the_namespace() {
                 nix::unistd::ForkResult::Parent { child } => child,
             };
             let stopping = Instant::now();
-            let status = arm.stop(Some(Instant::now() + Duration::from_secs(30)));
+            let status = arm
+                .stop(Some(Instant::now() + Duration::from_secs(30)))
+                .status;
             let _ = nix::sys::signal::kill(holder, nix::sys::signal::Signal::SIGKILL);
             let _ = nix::sys::wait::waitpid(holder, None);
             assert!(
@@ -481,7 +483,9 @@ fn a_case_in_the_namespace() {
         }
         "probe" => {
             let arm = started.expect("the probe's hello is accepted");
-            let status = arm.stop(Some(Instant::now() + Duration::from_secs(30)));
+            let status = arm
+                .stop(Some(Instant::now() + Duration::from_secs(30)))
+                .status;
             assert!(
                 matches!(status, Some(nix::sys::wait::WaitStatus::Exited(_, 0))),
                 "{status:?}"
@@ -568,7 +572,9 @@ fn a_case_in_the_namespace() {
                 }
             });
             let stopping = Instant::now();
-            let status = arm.stop(Some(Instant::now() + Duration::from_secs(30)));
+            let status = arm
+                .stop(Some(Instant::now() + Duration::from_secs(30)))
+                .status;
             let stopped_after = stopping.elapsed();
             drainer.join().unwrap();
             let mut after = Vec::new();

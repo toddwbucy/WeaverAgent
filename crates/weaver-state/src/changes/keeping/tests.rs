@@ -114,15 +114,18 @@ fn a_file_cut_off_in_its_making_is_cleared() {
 /// stands once the drive takes one.
 #[test]
 fn a_file_that_cannot_be_begun_stops_the_writing_until_a_save_point() {
+    use std::os::unix::fs::PermissionsExt;
     let room = Room::new("refused");
+    let writable = |mode| {
+        std::fs::set_permissions(&room.path, std::fs::Permissions::from_mode(mode)).expect("sets")
+    };
     let mut landed = Vec::new();
+    writable(0o500);
     let mut run = stand(&room, SERVING, &mut landed);
-    let blocked = room.path.join("changes-1");
-    std::fs::create_dir(&blocked).expect("a folder in its place");
     assert!(run.landed(b"one", false));
     let why = run.behind().stopped.expect("it stopped");
     assert!(why.contains("changes-1"), "{why}");
-    std::fs::remove_dir(&blocked).expect("removes");
+    writable(0o700);
     assert!(run.landed(b"end", true));
     assert!(room.names().is_empty(), "nothing over a hole");
     run.taken();
@@ -168,4 +171,35 @@ fn a_save_point_never_acknowledged_is_given_up_at_the_bound() {
     run.proved([7; 32]);
     run.leave();
     assert_eq!(room.names(), ["changes-2"]);
+}
+
+/// **No question waits on the making of the run's file** (`weaver-state-Spec`
+/// section 3.1): on a drive whose every sync is slow, the file is made while
+/// the load is still unanswered, and the first change, the `load` event that
+/// the `grants` ask stands behind, waits for no sync at all. Perturbation:
+/// make the file at the first change, as before 2026-12-30, and that change
+/// waits for three.
+#[test]
+fn the_first_change_waits_for_no_sync_of_a_slow_drive() {
+    let slow = Duration::from_millis(300);
+    let room = Room::new("slow");
+    super::super::SYNCS.set((0, slow));
+    let began = Instant::now();
+    let mut run = stand(&room, SERVING, &mut Vec::new());
+    let (made, _) = super::super::SYNCS.get();
+    assert_eq!(made, 3, "the file and its name are on the drive");
+    assert!(began.elapsed() >= 3 * slow);
+    assert_eq!(room.names(), ["changes-1"]);
+
+    let began = Instant::now();
+    assert!(run.landed(b"load", false));
+    assert!(began.elapsed() < slow, "{:?}", began.elapsed());
+    assert_eq!(super::super::SYNCS.get().0, made);
+
+    // A run that ended with no turn leaves no file behind.
+    super::super::SYNCS.set((0, Duration::ZERO));
+    run.leave();
+    assert!(room.names().is_empty());
+    stand(&room, SERVING, &mut Vec::new()).leave();
+    assert!(room.names().is_empty(), "nor one that changed nothing");
 }

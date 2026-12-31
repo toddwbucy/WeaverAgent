@@ -30,8 +30,10 @@ pub(crate) const ANSWER_BOUND_MS: u64 = 2_000;
 /// **The bound on the snapshot's answer leg**, per `weaver-coordinator-Spec`
 /// section 6 on the operator's ruling of 2026-10-08: the member writes the
 /// image before it answers, so the leg is waited on for 120 seconds, enough
-/// to write a 1 GiB image. The ask leg and the finished leg, and the small
-/// asks, keep `ANSWER_BOUND_MS`; `restored` and the parked asks have their
+/// to write a 1 GiB image. **The finished leg has what is left of the same
+/// 120 seconds**, and never less than `ANSWER_BOUND_MS`, since the member
+/// syncs its room and reads the image back before that answer. The ask leg
+/// and the small asks keep `ANSWER_BOUND_MS`; `restored` and the parked asks have their
 /// own bounds below.
 pub(crate) const SNAPSHOT_ANSWER_BOUND_MS: u64 = 120_000;
 
@@ -871,8 +873,9 @@ impl StateSeam {
     /// late before it is sent; a late frame landing after that drain is
     /// dropped by its number at a snapshot ask and by its kind at every
     /// other. **The answer leg waits `SNAPSHOT_ANSWER_BOUND_MS`**, the
-    /// image being written before it, and the finished leg the small
-    /// asks' bound. A write that does not send is the dead peer as every
+    /// image being written before it, and the finished leg what is left of
+    /// it, never less than the small asks' bound: the two together wait no
+    /// longer than one, which is what admin's bound on a leave counts. A write that does not send is the dead peer as every
     /// send failure is.
     pub(crate) fn ask_snapshot(&mut self) -> Result<SavePointTaken, weaver_types::SavePointLeg> {
         use weaver_types::SavePointLeg;
@@ -908,8 +911,8 @@ impl StateSeam {
             self.dead = true;
             return Err(SavePointLeg::MemberDead);
         }
-        let deadline =
-            std::time::Instant::now() + std::time::Duration::from_millis(ANSWER_BOUND_MS);
+        let deadline = deadline
+            .max(std::time::Instant::now() + std::time::Duration::from_millis(ANSWER_BOUND_MS));
         let Some(finished) = self.await_numbered(deadline, ordinal, parse_finished_answer) else {
             self.unsettled = true;
             return Err(SavePointLeg::Finished);

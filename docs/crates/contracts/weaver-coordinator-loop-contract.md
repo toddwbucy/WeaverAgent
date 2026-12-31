@@ -1258,7 +1258,8 @@ never a field to add after the fact. Adding a step or a field is a change of thi
   harness's breach is told by what the board met (a frame the harness sent that breaks
   the contract, its end closed inside a segment series, or the end gone inside a pass),
   and never by what `on_turn` raised. Then the runner exits 1, whatever the wires did
-  after. At the harness's end of file between passes it exits 0.
+  after. At the harness's end of file between passes it exits 0. A leave gives it 2
+  seconds for that, and then kills it (`weaver-coordinator-Spec` section 2.5).
 - **A limit of the interpreter's** (`RecursionError`, `MemoryError`) met while the board
   parses a return loses no frame. The board keeps the frame's bytes before it parses
   them. A limit met in a wire file's wait is raised to the wires as it is, and the

@@ -514,6 +514,7 @@ Process section 6 names the two invocations that reach them.
 | `granite_codebench.rs` | `gguf` | `WEAVER_CODEBENCH_PROMPTS`, `WEAVER_VOCAB_GRANITE` |
 | `selection.rs` | `gguf` | `WEAVER_ARTIFACT_GEMMA4`, `WEAVER_ARTIFACT_MISTRAL_SMALL`, `WEAVER_ARTIFACT_PHI4`, `WEAVER_ARTIFACT_PHI4_MINI`, `WEAVER_ARTIFACT_SMOLLM2` |
 | `classifier_room.rs` | `cuda` | none |
+| `classifier_scores.rs` | `cuda` | none |
 | `native_loaded.rs` | `cuda` | `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_QWEN25_32B`, `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_MEASURE_PACE` |
 | `loaded.rs` | `cuda` and `gguf` | `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_ARTIFACT_COLUMN_WIDTH` |
 | `two_card.rs` | `cuda` and `gguf` | `WEAVER_ARTIFACT_TWO_CARD`, `WEAVER_ARTIFACT_SPLIT` |
@@ -1751,12 +1752,13 @@ re-establishing the session and decoding the kept slice again, which is expensiv
 correct where the cheap path is silently wrong. **The session retains its resident token
 sequence** for exactly this reach: the re-establishing mechanism needs the tokens it
 re-decodes, the identity prefix alone stopped sufficing when the cut became the ask's,
-and the retention is bounded by the capacity the load resolved. **The registry entry the
-artifact resolves to declares which it is** and the decode path reads that entry's
-declaration rather than inferring it from a version string, so two architectures in one
-lineage can flush differently, as qwen2 and qwen35 do. Review's by non-purchase, an
-entry declaring each way being two fixtures and one assertion about the resident length
-after the flush.
+and the retention is bounded by the capacity the load resolved. **A flush that cuts
+nothing**, its kept length the resident count, does nothing under either mechanism.
+**The registry entry the artifact resolves to declares which it is** and the decode path
+reads that entry's declaration rather than inferring it from a version string, so two
+architectures in one lineage can flush differently, as qwen2 and qwen35 do. Review's by
+non-purchase, an entry declaring each way being two fixtures and one assertion about the
+resident length after the flush.
 
 **A flush cuts one context, named by its scale** (the adapter scale amendment, SCL-2
 and SCL-3). `Flush` carries `scale`, `null` naming the declared scale's context, and a
@@ -4832,10 +4834,11 @@ operation alone. The decoder's selection behavior does not move. `modernbert` se
 classify and nothing else, renders no template, and reads its head from the artifact's
 own declaration, the label names being the artifact's `id2label` in index order, which
 is the head defining its labels the charter requires. The scores are the head's softmax,
-finite by construction over finite logits, one per label. Where the logits arrive
-non-finite the exchange faults rather than answers, per the trio's finiteness rule. The
-forward is the fork's `ModernBertForSequenceClassification`, and the tokenizer walks the
-same artifact-sidecar path the native decode path walks.
+which the engine's own forward ends in and this crate applies no second time, finite by
+construction over finite logits, one per label. Where the logits arrive non-finite the
+exchange faults rather than answers, per the trio's finiteness rule. The forward is the
+fork's `ModernBertForSequenceClassification`, and the tokenizer walks the same
+artifact-sidecar path the native decode path walks.
 
 **Statelessness is structural.** The process holds the admitted artifact
 and no session type: each exchange tokenizes, forwards, and answers from
