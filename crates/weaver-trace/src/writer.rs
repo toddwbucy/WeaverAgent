@@ -347,6 +347,9 @@ pub struct Recorder {
     /// failed, which the harness records (`weaver-trace-Spec` section 3,
     /// `state.filtered`'s `tee_lost_at`).
     tee_lost: Option<Sequence>,
+    /// Whether the tee is lent to a side run's recorder now
+    /// (`weaver-coordinator-Spec` section 6.3).
+    tee_lent: bool,
     /// **Whether this run's turn rule admits a turnless `state.write`**,
     /// fixed at the receive (`weaver-trace-Spec` section 3).
     turnless_writes: TurnlessWrites,
@@ -394,6 +397,7 @@ impl Recorder {
             writer: Writer::start(sink),
             tee: None,
             tee_lost: None,
+            tee_lent: false,
             cleared: false,
         })
     }
@@ -405,6 +409,29 @@ impl Recorder {
     /// turn, per the contract's dead-peer clause.
     pub fn attach_tee(&mut self, tee: Tee) {
         self.tee = Some(tee);
+    }
+
+    /// **Lends the tee to a side run's recorder** (`weaver-coordinator-Spec`
+    /// section 6.3): while it is lent, no line of this record reaches the
+    /// member. It is the same tee on the same stream, so the member reads no
+    /// second opener. `None` where none stands, and then nothing is lent.
+    pub fn lend_tee(&mut self) -> Option<Tee> {
+        let tee = self.tee.take();
+        self.tee_lent = tee.is_some();
+        tee
+    }
+
+    /// **Takes a lent tee back from the side run's recorder.** `None` says
+    /// that it detached there, and so this record's next line is the first
+    /// one that it does not carry. Where nothing was lent nothing changes.
+    pub fn take_tee_back(&mut self, tee: Option<Tee>) {
+        if !std::mem::take(&mut self.tee_lent) {
+            return;
+        }
+        if tee.is_none() {
+            self.tee_lost = Some(Sequence(self.next));
+        }
+        self.tee = tee;
     }
 
     /// Whether a tee once attached has detached, its distillates since lost.

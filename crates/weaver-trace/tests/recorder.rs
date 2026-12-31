@@ -2962,6 +2962,90 @@ fn a_lost_tee_names_the_first_line_it_did_not_carry() {
     assert!(r.tee_lost());
 }
 
+/// **A lent tee carries the side run's lines and none of its lender's**, on
+/// one stream with one opener (`weaver-coordinator-Spec` section 6.3, FK1),
+/// and carries the lender's again once it is back. One that detached while it
+/// was lent comes back as none, and the lender's next line is the first it did
+/// not carry. A recorder that had no tee lends none, and none comes back as no
+/// loss.
+///
+/// Perturbations: lend a clone and keep the tee; open a second one; take none
+/// back as nothing lost; mark a loss where nothing was lent.
+#[test]
+fn a_lent_tee_carries_one_record_at_a_time() {
+    use std::io::Read;
+    let every_kind = || weaver_trace::Election {
+        all_kinds: true,
+        ..electing_nothing()
+    };
+    let load = |r: &mut Recorder| {
+        r.submit(empty_event(Kind::Load, None, Some(elections())))
+            .unwrap()
+    };
+    let turn = |r: &mut Recorder| {
+        r.submit(empty_event(Kind::TurnStarted, Some(""), started()))
+            .unwrap()
+    };
+    let (mut real, _real_path) = empty_recorder();
+    let (mut side, _side_path) = empty_recorder();
+    let (ours, mut theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    theirs.set_nonblocking(true).unwrap();
+    let mut came = || {
+        let mut text = String::new();
+        let _ = theirs.read_to_string(&mut text);
+        text.lines().count()
+    };
+    real.attach_tee(weaver_trace::Tee::open(ours, String::new(), every_kind(), None).unwrap());
+    load(&mut real);
+    let opener = came() - 1;
+
+    side.attach_tee(real.lend_tee().expect("a tee stands"));
+    assert!(!real.tee_standing());
+    assert_eq!(came(), 0, "a lent tee opens no second time");
+    turn(&mut real);
+    assert_eq!(came(), 0, "the lender's line does not cross");
+    assert!(!real.tee_lost(), "lent is not lost");
+    load(&mut side);
+    assert_eq!(came(), 1);
+
+    real.take_tee_back(side.lend_tee());
+    assert!(real.tee_standing());
+    turn(&mut side);
+    assert_eq!(came(), 0, "the side run's line does not cross any more");
+    real.submit(empty_event(
+        Kind::StateWrite,
+        Some(""),
+        Some(state_write("k", "1")),
+    ))
+    .unwrap();
+    assert_eq!(came(), 1);
+    assert!(opener <= 1, "one opener at most");
+
+    side.attach_tee(real.lend_tee().expect("it stands again"));
+    drop(theirs);
+    side.submit(empty_event(
+        Kind::StateWrite,
+        Some(""),
+        Some(state_write("k", "1")),
+    ))
+    .unwrap();
+    assert!(side.tee_lost());
+    real.take_tee_back(side.lend_tee());
+    let next = real
+        .submit(empty_event(
+            Kind::StateWrite,
+            Some(""),
+            Some(state_write("k", "2")),
+        ))
+        .unwrap();
+    assert_eq!(real.tee_lost_at(), Some(next));
+
+    let (mut bare, _bare_path) = empty_recorder();
+    assert!(bare.lend_tee().is_none());
+    bare.take_tee_back(None);
+    assert!(!bare.tee_lost(), "nothing was lent");
+}
+
 /// **The worst `state.write` distills to 63,100 bytes and crosses an undrained
 /// socket whole**, per `weaver-coordinator-loop-contract` section 2.2 and
 /// `weaver-trace-Spec` section 3: the bound keeps the distillate under a third
