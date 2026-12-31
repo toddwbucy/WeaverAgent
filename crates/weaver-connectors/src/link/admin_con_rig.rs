@@ -254,6 +254,14 @@ impl Invoker for Service {
         Invoker::replay(&self.invoker, agent, named, bytes, principal).await
     }
 
+    fn speaks_fork(&self) -> bool {
+        self.invoker.speaks_fork()
+    }
+
+    async fn end_fork(&self, agent: &str, principal: &Principal) -> Result<VerbOutcome, VerbFault> {
+        Invoker::end_fork(&self.invoker, agent, principal).await
+    }
+
     async fn held_turn(
         &self,
         agent: &str,

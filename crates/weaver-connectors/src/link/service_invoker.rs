@@ -111,7 +111,7 @@ use crate::link::admin_service::{
     GATE_ANSWER_BOUND, GATE_VERSION, HOLD_VERSION, HeldAnswer, KEEP_VERSION, KeepAsk, LOOP_BOUND,
     LOOP_VERSION, LineError, ListedLoop, LoopAnswer, MAX_DECODES, MOVE_VERSION, NAMED_VERSION,
     Opened, PROMPT_BOUND, PROMPT_VERSION, PromptAnswer, Purpose, REPLAY_VERSION, Refused,
-    RunAnswer, SEED_VERSION, UNSPOKEN, VERSION, word,
+    RunAnswer, SEED_VERSION, SIDE_VERSION, UNSPOKEN, VERSION, word,
 };
 use crate::link::entries::Entries;
 use crate::link::frames::{Principal, TraceFullRefused, VerbFault, VerbOutcome};
@@ -143,11 +143,12 @@ const DEFECTS: [&str; 7] = [
 
 /// The words a verb's control connection can be refused with before its
 /// start and that say only that nothing ran, raising no entry.
-const QUIET: [&str; 4] = [
+const QUIET: [&str; 5] = [
     word::OPENING_LATE,
     word::FULL,
     word::GRANT_UNREAD,
     word::NOT_STARTED,
+    word::SIDE_FEED_CLOSED,
 ];
 
 /// Whether `word` says admin-con or its config is at fault, so a refusal
@@ -387,12 +388,13 @@ enum Sent<'a> {
         bytes: &'a [u8],
         principal: &'a Principal,
     },
-    /// A replay's line, its frames sent after `started`.
+    /// A replay's or a fork's line, its frames sent after `started`.
     Replay {
         named: &'a replay::Named,
         bytes: &'a [u8],
         principal: &'a Principal,
     },
+    EndFork(&'a Principal),
 }
 
 impl Sent<'_> {
@@ -423,7 +425,11 @@ impl Sent<'_> {
             Sent::InstallState { .. } => Some((MOVE_VERSION, "no state install")),
             Sent::HeldTurn { .. } => Some((HOLD_VERSION, "no held turn's answer")),
             Sent::InstallTables { .. } => Some((HOLD_VERSION, "no tables' install")),
-            Sent::Replay { .. } => Some((REPLAY_VERSION, "no replay")),
+            Sent::Replay { named, .. } => Some(match named.line {
+                replay::Line::Replay => (REPLAY_VERSION, "no replay"),
+                replay::Line::Fork => (SIDE_VERSION, "no fork"),
+            }),
+            Sent::EndFork(_) => Some((SIDE_VERSION, "no fork")),
             Sent::KeepSavePoints { .. } => Some((KEEP_VERSION, "no save points kept")),
         }
     }
@@ -466,7 +472,7 @@ struct Baseline {
 /// (`weaver-admin-operator-contract` section 8.2): another word, from a
 /// later service, may follow a run's admission, so it goes to the drop
 /// table.
-const VERB_WORDS: [&str; 13] = [
+const VERB_WORDS: [&str; 14] = [
     word::OPENING_MALFORMED,
     word::OPENING_LATE,
     word::VERSION_UNKNOWN,
@@ -480,6 +486,7 @@ const VERB_WORDS: [&str; 13] = [
     word::GRANT_UNREAD,
     word::BUSY,
     word::NOT_STARTED,
+    word::SIDE_FEED_CLOSED,
 ];
 
 /// **The next frame of a series, where one is left**: its number, for its
@@ -641,12 +648,19 @@ impl ServiceInvoker {
                     refusal.detail
                 ),
             ),
+            // **A `busy` that names no run says why in its own words**: a
+            // fork's, while lines of the last one are not taken (section 8.23).
             word::BUSY => fault(
                 VerbFault::BUSY,
-                format!(
-                    "the service holds run {} of this agent; {verb} did not run",
-                    refusal.run.as_deref().unwrap_or("(unnamed)")
-                ),
+                match refusal.run.as_deref() {
+                    Some(run) => {
+                        format!("the service holds run {run} of this agent; {verb} did not run")
+                    }
+                    None => format!(
+                        "the service is busy: {}; {verb} did not run",
+                        refusal.detail
+                    ),
+                },
             ),
             w => {
                 let message = format!(
@@ -829,15 +843,43 @@ impl ServiceInvoker {
                 bytes: _,
                 principal,
             } => {
-                let named = named.clone();
-                conn.ask(&Ask::Replay {
-                    frames: named.frames(),
-                    source: named.source,
-                    session: named.session,
-                    go_on: named.go_on,
-                    elect: named.elect,
-                    bytes: named.bytes,
-                    sha256: named.sha256,
+                let frames = named.frames();
+                let principal = principal.clone();
+                let replay::Named {
+                    line,
+                    source,
+                    session,
+                    go_on,
+                    elect,
+                    bytes,
+                    sha256,
+                } = named.clone();
+                conn.ask(&match line {
+                    replay::Line::Replay => Ask::Replay {
+                        source,
+                        session,
+                        go_on,
+                        elect,
+                        frames,
+                        bytes,
+                        sha256,
+                        principal,
+                    },
+                    replay::Line::Fork => Ask::Fork {
+                        source,
+                        session,
+                        go_on,
+                        elect,
+                        frames,
+                        bytes,
+                        sha256,
+                        principal,
+                    },
+                })
+                .await
+            }
+            Sent::EndFork(principal) => {
+                conn.ask(&Ask::EndFork {
                     principal: principal.clone(),
                 })
                 .await
@@ -2181,7 +2223,8 @@ impl ServiceInvoker {
     /// contract's section 8.21): the service's `replay`, a verb ask by the
     /// line of that name, its stream sent in the contract's frames. admin-con
     /// judges the stream's digest as its parts come, and the root program
-    /// judges it again.
+    /// judges it again. **A `fork` goes the same way by its own line** (section
+    /// 8.23), as `named.line` says.
     pub async fn replay(
         &self,
         agent: &str,
@@ -2189,7 +2232,7 @@ impl ServiceInvoker {
         bytes: &[u8],
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
-        const VERB: &str = "replay";
+        let verb = named.line.word();
         let wrong = named.judge().err().or_else(|| {
             (bytes.len() as u64 != named.bytes)
                 .then(|| "the stream is not of the length its ask names".to_owned())
@@ -2197,13 +2240,13 @@ impl ServiceInvoker {
         if let Some(why) = wrong {
             return Err(VerbFault {
                 kind: VerbFault::NOT_STARTED.into(),
-                message: format!("{why}; {VERB} was not asked and did not run"),
+                message: format!("{why}; {verb} was not asked and did not run"),
             });
         }
         // **The log names the source, the cut, the size and the digest**, and
         // nothing of what was said.
         tracing::info!(
-            "{agent}: asking the service {VERB} of run {:?} through turn {}, {} bytes of sha256 {}, for {principal:?}",
+            "{agent}: asking the service {verb} of run {:?} through turn {}, {} bytes of sha256 {}, for {principal:?}",
             named.source.run,
             named.source.through,
             named.bytes,
@@ -2214,7 +2257,22 @@ impl ServiceInvoker {
             bytes,
             principal,
         };
-        match self.ask_verb(agent, VERB, sent).await {
+        match self.ask_verb(agent, verb, sent).await {
+            Ok(done) => done,
+            Err(dropped) => self.after_drop(agent, verb, dropped).await,
+        }
+    }
+
+    /// **The fork ended** (`weaver-link-Spec` section 8; the contract's
+    /// section 8.23): the service's `end_fork`, a verb ask by `end-fork`.
+    pub async fn end_fork(
+        &self,
+        agent: &str,
+        principal: &Principal,
+    ) -> Result<VerbOutcome, VerbFault> {
+        const VERB: &str = "end-fork";
+        tracing::info!("{agent}: asking the service {VERB}, for {principal:?}");
+        match self.ask_verb(agent, VERB, Sent::EndFork(principal)).await {
             Ok(done) => done,
             Err(dropped) => self.after_drop(agent, VERB, dropped).await,
         }
@@ -2476,6 +2534,16 @@ impl Invoker for ServiceInvoker {
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
         ServiceInvoker::replay(self, agent, named, bytes, principal).await
+    }
+
+    /// **`fork` is stated where the grants' connection opened at version 15**
+    /// (`weaver-link-Spec` section 8), read as `replay` is.
+    fn speaks_fork(&self) -> bool {
+        self.version().is_some_and(|v| v >= SIDE_VERSION)
+    }
+
+    async fn end_fork(&self, agent: &str, principal: &Principal) -> Result<VerbOutcome, VerbFault> {
+        ServiceInvoker::end_fork(self, agent, principal).await
     }
 
     /// **`keep` is stated where the grants' connection opened at version

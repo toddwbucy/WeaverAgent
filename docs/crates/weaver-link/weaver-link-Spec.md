@@ -297,3 +297,42 @@ connection before the server's word, and none for a word sent to a connection th
 not state it; the instance and `beside` before the first side line; one count over both
 connections; a `feed_stored` of each instance taken on its own connection; and the
 agent's own line first where both wait.
+
+## 8. A fork, from a page
+
+This section is new text and replaces no section of `weaver-web-Spec`. It says how a
+page's fork reaches the service, on the operator's approval of 2026-12-31. What a fork
+is, what it needs and what it answers is section 8.23 of the contract.
+
+**admin-con states the capability `fork`** only where its service opened at the
+contract's version 15. The server sends each frame where the hello has the word and the
+frame's line, `fork` or `end-fork`, stands in the ceiling.
+
+**`fork` is `replay` in everything of section 5**, by its own name: the same members,
+the same parts by `replay_part` and `replay_held`, the same bounds and waits, and the
+same `verb` frame at the end, its verb `fork`. Two things differ:
+
+- `go_on` is always an object. A `null` is answered `not_started` before any part.
+- admin-con holds one stream, of a replay or of a fork. While it holds one, an ask of
+  either is answered `busy`.
+
+**`end_fork` holds `id` and `principal`**, and the `verb` frame answers it, its verb
+`end-fork`:
+
+```json
+{"svc":"end_fork","id":7,"principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}
+```
+
+**What the server reads.** `answer` is the contract's object, untouched: `forking`,
+`fork_ended` or a refusal. So is `fork_cut` beside an unload's. Two refusals are the
+service's and come before anything ran, each with its reason in `message`:
+
+| `error` | When | What the server does |
+| --- | --- | --- |
+| `not_started`, naming `side_feed_closed` | no side connection stands at the service | waits for the side feed (section 7) and asks again |
+| `busy`, naming no run | lines of the last side run are not all taken | takes them, and asks again |
+
+The tests prove each: the capability stated at version 15 and not below; a stream of two
+parts handed to the service byte for byte under `fork`; a replay asked meanwhile
+answered `busy`; a `null` in `go_on`, and either line in a `verb` frame, answered with
+nothing sent; `side_feed_closed` told with its word; and a ceiling without the lines.

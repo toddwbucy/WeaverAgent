@@ -74,6 +74,11 @@ impl Collecting {
         }
     }
 
+    /// The ask that the stream comes with.
+    pub fn line(&self) -> crate::link::replay::Line {
+        self.named.line
+    }
+
     /// When the wait for the next part ends.
     pub fn by(&self) -> Instant {
         self.part_by.min(self.parts_by)

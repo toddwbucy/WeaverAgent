@@ -283,7 +283,9 @@ on the operator's approval of 2026-12-17, `remove-loop`, which removes one laid 
 (section 4, `remove-loop`), and, on the operator's word of 2026-12-30, `replay`, which
 generates a finished run again from a stream it reads (section 4.2), and, on the
 operator's approval of 2026-12-29, `keep-save-points`, which sets how many save points
-the agent keeps and which are marked to stay (section 4, the save points kept), with
+the agent keeps and which are marked to stay (section 4, the save points kept), and, on
+the operator's approval of 2026-12-31, `fork` and `end-fork`, which let an earlier turn
+be talked on from beside the run that stands (section 4.3), with
 the agent name as the one further argument, which every verb takes. `seed` is renamed
 `install-state` on the operator's ruling of 2026-12-11, the old word kept as its alias
 while the service speaks version 8 to 12 (section 4, the prompt
@@ -350,8 +352,8 @@ grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operato
 `validate`, `load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`,
 `install-loop`, `gate-request`, `gate-adopt`, `install-state`, its alias `seed`,
 `check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables`,
-`set-conversation`, `remove-loop`, `replay` and `keep-save-points`, the operator's sudo
-rule granting the two answers of a held turn apart where it chooses
+`set-conversation`, `remove-loop`, `replay`, `keep-save-points`, `fork` and `end-fork`,
+the operator's sudo rule granting the two answers of a held turn apart where it chooses
 (`weaver-admin-operator-contract` section 8.17).
 `deploy/create-agent.sh --connector-role` names the role, `operator` where it is not
 given. The script refuses a second one before it makes anything, as it refuses any
@@ -367,8 +369,8 @@ section 4 states, `install-state`'s state also in the series section 4.1 states,
 its conversation), `read-loop`'s (the loop's name, or the list asked, one line of at
 most 128 bytes, `{"name":"<name>"}` or `{"list":{}}`), `remove-loop`'s (the loop's name,
 the same line, `{"name":"<name>"}` alone), `restore`'s, the save point's name,
-`keep-save-points`' (the number, or one mark, section 4), and `replay`'s, the first line
-and the frames section 4.2 states, each
+`keep-save-points`' (the number, or one mark, section 4), and `replay`'s and `fork`'s,
+the first line and the frames section 4.2 states, each
 judged before a byte is laid or handed on, and never an argument or a path. **The cause
 is the uid sudo reports and nothing else**: where the invocation runs as root under
 sudo, this crate reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a
@@ -4118,6 +4120,11 @@ what it answers. Its wait is the load's bound, since the way back makes a contex
 **Neither writes the marker, `conversations`, the manifest or the member's room**, so
 the next `load` knows of no fork. Each takes its line in `admin.log`, with the side run
 and the source, and nothing of what was said.
+
+**A leave that meets a fork waits 10 seconds more**, `SIDE_DRAIN_BOUND`
+(`weaver-admin-operator-contract` section 8.23), since the side run's last lines are
+written within the leave. This crate adds them to its wait where the observation before
+the leave shows a fork.
 
 **The lifecycle's table** (section 3.0) gains no state of its own: a fork stands inside
 S2 and S3, and `weaver-coordinator-Spec` section 6.3 divides them. Both verbs are

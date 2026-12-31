@@ -45,7 +45,7 @@ use super::tests::SOON;
 /// **The transcript's SHA-256**, compared with WeaverAgent's at every push
 /// word. A change on WeaverAgent's side moves it in a commit of its own.
 pub(crate) const TRANSCRIPT_SHA256: &str =
-    "197c6010ff0a9317409c9d1d00a8d35368bb74a11deaf5c96d3e8599d1d7ee9b";
+    "e001f3f7146c3c85dc928a1fd7e93725cda56bc125343176adee9be5d7969a31";
 
 /// The connector's lines no type of this repository can say, in the
 /// transcript's order: the contract's deliberate refusals (a purpose it does
@@ -65,13 +65,18 @@ const UNSAYABLE: [&str; 10] = [
     "held turn malformed",
 ];
 
-/// **The frames of version 13's `replay`**, which are no ask: the connection
-/// says them, as [`the_invoker_speaks_version_13s_replay`] drives.
-const FRAMES: [&str; 4] = [
+/// **The frames of version 13's `replay` and version 15's `fork`**, which are
+/// no ask: the connection says them, as [`the_invoker_speaks_version_13s_replay`]
+/// and [`the_invoker_speaks_version_15s_fork`] drive.
+const FRAMES: [&str; 8] = [
     "replay",
     "replay refused: stream",
     "replay refused: go_on",
     "replay refused: running",
+    "fork from the member",
+    "fork from a save point",
+    "fork refused: memory",
+    "fork refused: cut",
 ];
 
 /// The connector's lines on the feed's connection, in the transcript's
@@ -97,7 +102,7 @@ const FEED_ASKS: [&str; 5] = [
 fn the_transcript_is_its_pin() {
     assert_eq!(admin_service::sha256_hex(TRANSCRIPT), TRANSCRIPT_SHA256);
     let said = said();
-    assert_eq!(said.len(), 306);
+    assert_eq!(said.len(), 345);
     let others: Vec<(&str, &str)> = said
         .iter()
         .filter(|s| s.from != "connector" && s.from != "service")
@@ -227,6 +232,11 @@ fn every_connector_line_our_types_can_say_is_said_byte_for_byte() {
         (
             "keep_save_points",
             asks.iter().any(|a| matches!(a, Ask::KeepSavePoints { .. })),
+        ),
+        ("fork", asks.iter().any(|a| matches!(a, Ask::Fork { .. }))),
+        (
+            "end_fork",
+            asks.iter().any(|a| matches!(a, Ask::EndFork { .. })),
         ),
         ("loops", asks.iter().any(|a| matches!(a, Ask::Loops { .. }))),
         (
@@ -646,6 +656,7 @@ async fn the_invoker_speaks_version_13s_replay() {
     assert_eq!(a1.version(), Some(14));
     assert!(grants.contains(&"keep-save-points".to_string()));
     let named = super::replay::Named {
+        line: super::replay::Line::Replay,
         source: super::replay::Source {
             session: "s-a1".into(),
             run: "2026-12-30T04:19:02.113Z-a1-0123456789abcdef".into(),
@@ -705,6 +716,62 @@ async fn the_invoker_speaks_version_14s_save_points_kept() {
         let done = tokio::time::timeout(SOON, kept).await.unwrap().unwrap();
         assert_eq!(done.answer.unwrap()["kind"], kind, "{asked:?}");
     }
+    let strays = strays.lock().unwrap();
+    assert!(strays.is_empty(), "{strays:?}");
+}
+
+/// **admin-con's invoker speaks version 15's fork**: one that no side
+/// connection hears is `not_started`, one from a save point goes out as the
+/// transcript's line and its frame, and its end comes back as admin wrote it.
+///
+/// Perturbations: ask it as a `replay`, or name a member beside the principal
+/// in its end, and the server holds no such line, closes, and it is named.
+#[tokio::test]
+async fn the_invoker_speaks_version_15s_fork() {
+    const ONE: &[u8] = b"{\"run\":{}}\n{\"frame\"";
+    let (_dir, socket, strays) = replay_server();
+    let a1 = ServiceInvoker::new(&socket, "a1", SOON);
+    let grants = tokio::time::timeout(SOON, a1.grants()).await.unwrap();
+    let grants = grants.unwrap();
+    assert_eq!(a1.version(), Some(15));
+    assert_eq!(&grants[grants.len() - 2..], ["fork", "end-fork"]);
+    let mut named = super::replay::Named {
+        line: super::replay::Line::Fork,
+        source: super::replay::Source {
+            session: "s-a1".into(),
+            run: "2026-12-30T04:19:02.113Z-a1-0123456789abcdef".into(),
+            through: 1,
+        },
+        session: "s-a1.replay-1".into(),
+        go_on: serde_json::json!({
+            "change": {"kind": "message"}, "state": {"from": "member"}, "tools": "off",
+        }),
+        elect: super::replay::Elect {
+            readout: false,
+            surprisal: true,
+            field: Some(4),
+        },
+        bytes: ONE.len() as u64,
+        sha256: admin_service::sha256_hex(ONE),
+    };
+    let unheard = tokio::time::timeout(SOON, a1.replay("a1", &named, ONE, &Principal::Server));
+    let unheard = unheard.await.unwrap().unwrap_err();
+    assert_eq!(unheard.kind, VerbFault::NOT_STARTED);
+    assert!(unheard.message.contains("side_feed_closed"), "{unheard:?}");
+    named.go_on["state"] = serde_json::json!({
+        "save_point": "a".repeat(64), "bytes": 0, "sha256": admin_service::sha256_hex(b""),
+    });
+    let forking = tokio::time::timeout(SOON, a1.replay("a1", &named, ONE, &Principal::Server));
+    let forking = forking.await.unwrap().unwrap();
+    assert_eq!(
+        (forking.verb.as_str(), forking.exit_code),
+        ("fork", Some(0))
+    );
+    assert_eq!(forking.answer.unwrap()["kind"], "forking");
+    let ended = tokio::time::timeout(SOON, a1.end_fork("a1", &Principal::Server));
+    let ended = ended.await.unwrap().unwrap();
+    assert_eq!(ended.verb, "end-fork");
+    assert_eq!(ended.answer.unwrap()["kind"], "fork_ended");
     let strays = strays.lock().unwrap();
     assert!(strays.is_empty(), "{strays:?}");
 }

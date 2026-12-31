@@ -904,7 +904,7 @@ has no `remove-loop` line, so on a connection of version 10 a `remove_loop` answ
 `not_granted`, and it is recreated too (section 8.9). One made before the
 `keep-save-points` verb has no `keep-save-points` line, so that ask answers
 `not_granted`, and it is recreated, or its rule takes the line by hand as
-`REDEPLOY.md` shows for `replay`. `deploy/prompt-trial.py` drives version 4's four
+`REDEPLOY.md` shows for `replay`. The same holds of `fork` and `end-fork`. `deploy/prompt-trial.py` drives version 4's four
 asks against the standing service as the connector's account; its header gives the
 command line. Its `seated` door, which read the next load's `seated` from a trace file,
 refuses as retired until Weaver Web exports a run record.
@@ -1040,15 +1040,15 @@ for the box's weaver-admin account, which `weaver-admin-service` runs as:
 
 ```text
 Defaults:weaver-admin !pam_session
-weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>, /opt/weaver/bin/weaver-admin release-turn <name>, /opt/weaver/bin/weaver-admin refuse-turn <name>, /opt/weaver/bin/weaver-admin install-tables <name>, /opt/weaver/bin/weaver-admin set-conversation <name>, /opt/weaver/bin/weaver-admin remove-loop <name>, /opt/weaver/bin/weaver-admin replay <name>, /opt/weaver/bin/weaver-admin keep-save-points <name>
+weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>, /opt/weaver/bin/weaver-admin release-turn <name>, /opt/weaver/bin/weaver-admin refuse-turn <name>, /opt/weaver/bin/weaver-admin install-tables <name>, /opt/weaver/bin/weaver-admin set-conversation <name>, /opt/weaver/bin/weaver-admin remove-loop <name>, /opt/weaver/bin/weaver-admin replay <name>, /opt/weaver/bin/weaver-admin keep-save-points <name>, /opt/weaver/bin/weaver-admin fork <name>, /opt/weaver/bin/weaver-admin end-fork <name>
 ```
 
-That is the operator role's twenty-five lines, `seed` staying as `install-state`'s
+That is the operator role's twenty-seven lines, `seed` staying as `install-state`'s
 alias, whose removal moves to a later version of the service, not yet named. The
 observer role's rule grants `show`, `read-loop`, `read-prompt` and `list-save-points`
 alone, and never `seed`, `install-state`, `lay-schema`, `check-model`, `release-turn`,
-`refuse-turn`, `install-tables`, `set-conversation`, `remove-loop`, `replay` or
-`keep-save-points`. Each grant is one
+`refuse-turn`, `install-tables`, `set-conversation`, `remove-loop`, `replay`,
+`keep-save-points`, `fork` or `end-fork`. Each grant is one
 fixed command line, so the service can pass no argument of its own, and it runs them
 with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out

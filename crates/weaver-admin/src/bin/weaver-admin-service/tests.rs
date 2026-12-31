@@ -6,6 +6,8 @@ use super::*;
 use std::io::BufRead;
 use std::os::unix::fs::PermissionsExt;
 
+#[path = "tests_fork.rs"]
+mod fork;
 #[path = "tests_keep.rs"]
 mod keep;
 #[path = "tests_replay.rs"]
@@ -3341,6 +3343,7 @@ fn the_transcript_is_the_services_own() {
     r.answer("feed taken malformed", &mut f);
     replay::transcript(&fx, &mut r);
     keep::transcript(&fx, &mut r);
+    fork::transcript(&fx, &mut r);
     side::transcript(&fx, &mut r);
     let mut text = r.lines.join("\n");
     text.push('\n');

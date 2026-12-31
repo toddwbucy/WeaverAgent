@@ -92,7 +92,8 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
 /// **The contract version this connector opens at** (section 8.2): 15, the
-/// feed of a fork (section 8.5.6, [`SIDE_VERSION`]), beside version 14's, the
+/// feed of a fork (section 8.5.6, [`SIDE_VERSION`]) and the fork itself
+/// (section 8.23), beside version 14's, the
 /// save points an agent keeps (section 8.22, [`KEEP_VERSION`]), beside a
 /// replay (section 8.21, [`REPLAY_VERSION`]), beside version 11's, the trace
 /// streamed to Weaver Web as the agent's feed (section 8.5,
@@ -121,7 +122,9 @@ pub const REPLAY_VERSION: u64 = 13;
 pub const KEEP_VERSION: u64 = 14;
 
 /// **The version of a fork's own feed** (the contract's section 8.5.6): the
-/// purpose `side-trace`, whose `open` names the agent's own feed too.
+/// purpose `side-trace`, whose `open` names the agent's own feed too; and of
+/// the fork (section 8.23): `fork` and `end_fork`, by the lines `fork`, its
+/// frames after its `started`, and `end-fork`.
 pub const SIDE_VERSION: u64 = 15;
 
 /// **The version of the trace's feed** (section 8.5): a `trace` opening at it
@@ -364,6 +367,8 @@ pub mod word {
     pub const AGENT_UNKNOWN: &str = "agent_unknown";
     pub const BUFFER_REFUSED: &str = "buffer_refused";
     pub const BUFFER_FULL: &str = "buffer_full";
+    /// A `fork` with no side connection to hear it (section 8.23).
+    pub const SIDE_FEED_CLOSED: &str = "side_feed_closed";
 
     /// The words that can answer an opening, on any purpose but the two
     /// that name their own.
@@ -419,6 +424,10 @@ pub const REPLAY_LINES: [&str; 1] = ["replay"];
 /// **The line version 14 adds to the grants** (section 8.22), the
 /// twenty-fifth.
 pub const KEEP_LINES: [&str; 1] = ["keep-save-points"];
+
+/// **The lines version 15 adds to the grants** (section 8.23), the
+/// twenty-sixth and the twenty-seventh.
+pub const FORK_LINES: [&str; 2] = ["fork", "end-fork"];
 
 /// **The largest number of save points to keep** (section 8.22).
 pub const KEEP_MAX: u64 = 1000;
@@ -606,9 +615,9 @@ pub const ORIGIN_BOUND: usize = 255;
 /// the schema's lay and the state's install after those, eighteen, at 9 a
 /// held turn's two answers, the tables' install and a channel's
 /// conversation after those, twenty-two, at 10 the loop's removal after
-/// those, twenty-three, at 13 the replay, twenty-four, and at 14 the save
-/// points kept, twenty-five. Versions 6 and 7 add no line: `seed_state` is
-/// asked by `seed` (section 8.14).
+/// those, twenty-three, at 13 the replay, twenty-four, at 14 the save points
+/// kept, twenty-five, and at 15 a fork and its end, twenty-seven. Versions 6
+/// and 7 add no line: `seed_state` is asked by `seed` (section 8.14).
 pub fn lines(version: u64) -> Vec<&'static str> {
     let mut lines = VERBS.to_vec();
     if version >= LOOP_VERSION {
@@ -637,6 +646,9 @@ pub fn lines(version: u64) -> Vec<&'static str> {
     }
     if version >= KEEP_VERSION {
         lines.extend(KEEP_LINES);
+    }
+    if version >= SIDE_VERSION {
+        lines.extend(FORK_LINES);
     }
     lines
 }
@@ -908,6 +920,24 @@ pub enum Ask {
         frames: u64,
         bytes: u64,
         sha256: String,
+        principal: Principal,
+    },
+    /// **An earlier turn talked on from beside the run that stands** (section
+    /// 8.23), at version 15: a `replay`'s members and frames, its `go_on`
+    /// always an object. A verb ask by `fork`.
+    Fork {
+        source: crate::link::replay::Source,
+        session: String,
+        go_on: serde_json::Value,
+        elect: crate::link::replay::Elect,
+        frames: u64,
+        bytes: u64,
+        sha256: String,
+        principal: Principal,
+    },
+    /// **The fork ended** (section 8.23), at version 15. A verb ask by
+    /// `end-fork`; nothing beside the line.
+    EndFork {
         principal: Principal,
     },
     /// **A channel's conversation set** (section 8.19), at version 9: the

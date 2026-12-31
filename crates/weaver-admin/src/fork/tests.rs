@@ -462,5 +462,5 @@ fn only_a_fork_takes_its_tables_from_the_member() {
     ));
     let read = replay::read_fork(&sent[..]).expect("it judges");
     assert_eq!(read.state_bytes(), None);
-    assert_ne!(StateAt::Member.lines().is_some(), true);
+    assert!(StateAt::Member.lines().is_none());
 }

@@ -3,14 +3,14 @@
 
 use super::*;
 
-fn side(agent: &str) -> feed::At<'_> {
+pub(super) fn side(agent: &str) -> feed::At<'_> {
     feed::At {
         agent,
         which: feed::Which::Side,
     }
 }
 
-fn opening_v15(purpose: &str, agent: &str) -> String {
+pub(super) fn opening_v15(purpose: &str, agent: &str) -> String {
     format!(r#"{{"weaver_admin":{{"version":15,"purpose":"{purpose}","agent":"{agent}"}}}}"#)
 }
 
@@ -29,7 +29,7 @@ fn opened(fx: &Fixture, purpose: &str) -> (Client, String) {
 }
 
 /// The side intake standing, and the side feed's instance.
-fn side_intake(fx: &Fixture) -> (Client, String) {
+pub(super) fn side_intake(fx: &Fixture) -> (Client, String) {
     let (worker, instance) = opened(fx, "side-intake");
     eventually("the side run stands", || {
         fx.service.seen_at(side("a1")).intake
@@ -37,7 +37,7 @@ fn side_intake(fx: &Fixture) -> (Client, String) {
     (worker, instance)
 }
 
-fn side_from(fx: &Fixture, n: u64) -> (Client, String) {
+pub(super) fn side_from(fx: &Fixture, n: u64) -> (Client, String) {
     let (mut feed, instance) = opened(fx, "side-trace");
     feed.send(&format!(r#"{{"from":{{"n":{n}}}}}"#));
     (feed, instance)

@@ -3794,8 +3794,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                           "read-loop", "install-loop", "gate-request", "gate-adopt", "seed", "read-prompt",
                           "list-save-points", "check-model", "lay-schema", "install-state",
                           "release-turn", "refuse-turn", "install-tables", "set-conversation",
-                          "remove-loop", "replay", "keep-save-points"])
+                          "remove-loop", "replay", "keep-save-points", "fork", "end-fork"])
         self.assertIn(" keep-save-points m1", self.rule.read_text())
+        self.assertIn(" end-fork m1", self.rule.read_text())
         # **No loop is installed, and the closing lines say so** (the
         # operator's ruling of 2026-12-08): the first loop is built in Weaver
         # Web, and validate follows it, since validate refuses an agent with
@@ -4115,11 +4116,11 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # check its model, answer a held turn, set a channel's conversation,
         # replay a run or set the save points it keeps as root, each a fixed
         # line (the operator contract sections 2, 8.9, 8.11, 8.12, 8.13, 8.16
-        # to 8.19, 8.21 and 8.22, twenty-five in all). An observer is never
+        # to 8.19 and 8.21 to 8.23, twenty-seven in all). An observer is never
         # granted `seed`, `install-state`, `lay-schema`, `check-model`,
-        # `remove-loop`, `replay`, `keep-save-points` or any of version 9's
+        # `remove-loop`, `replay`, `keep-save-points`, `fork`, `end-fork` or any of version 9's
         # four. Perturbation: ignore --connector-role and the observer gets all
-        # twenty-five.
+        # twenty-seven.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--connector-role", "observer", "--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -4129,7 +4130,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertNotIn(" install-state m1", self.rule.read_text())
         self.assertNotIn(" lay-schema m1", self.rule.read_text())
         for line in ("release-turn", "refuse-turn", "install-tables", "set-conversation", "remove-loop", "replay",
-                     "keep-save-points"):
+                     "keep-save-points", "fork", "end-fork"):
             self.assertNotIn(f" {line} m1", self.rule.read_text())
         self.assertNotIn(" load m1", self.rule.read_text())
         self.assertNotIn(" install-loop m1", self.rule.read_text())

@@ -60,10 +60,30 @@ pub struct Elect {
     pub field: Option<u32>,
 }
 
-/// **What a replay's ask names**, on the link and in the contract alike, but
-/// for the id, the principal and the count of the contract's frames.
+/// **The ask a stream comes with**: a finished run replayed, or an earlier turn
+/// talked on from beside the run that stands (the contract's section 8.23).
+/// The two name the same members and cross alike.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Line {
+    Replay,
+    Fork,
+}
+
+impl Line {
+    /// The root line it runs, which is also the name of its ask and its frame.
+    pub fn word(self) -> &'static str {
+        match self {
+            Line::Replay => "replay",
+            Line::Fork => "fork",
+        }
+    }
+}
+
+/// **What a replay's or a fork's ask names**, on the link and in the contract
+/// alike, but for the id, the principal and the count of the contract's frames.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Named {
+    pub line: Line,
     pub source: Source,
     pub session: String,
     pub go_on: serde_json::Value,
@@ -101,6 +121,9 @@ impl Named {
         }
         if !self.go_on.is_null() && !self.go_on.is_object() {
             return Err("go_on is neither null nor an object".to_owned());
+        }
+        if self.line == Line::Fork && self.go_on.is_null() {
+            return Err("a fork's go_on is null".to_owned());
         }
         if !(1..=STREAM_BOUND).contains(&self.bytes) {
             return out("bytes");

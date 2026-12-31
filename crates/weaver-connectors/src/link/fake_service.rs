@@ -224,6 +224,8 @@ pub enum Act {
     /// **A replay** (section 8.21): what [`State::replay_answer`] holds, once
     /// its last frame is in, or at once where [`State::replay_early`] says so.
     Replay { whole: Arc<Notify> },
+    /// **A fork's end** (section 8.23): what [`State::fork_ended`] holds.
+    EndFork,
     /// The schema's lay, the bytes and the frame's members: what an
     /// unscripted `lay_schema` answers.
     LaySchema {
@@ -507,8 +509,13 @@ pub struct State {
     pub replays: Vec<serde_json::Value>,
     /// Each frame of a replay as it came: its number and its bytes.
     pub replay_frames: Vec<(u64, Vec<u8>)>,
-    /// What the root program answers a replay: its exit and its object.
+    /// What the root program answers a replay or a fork: its exit and its
+    /// object.
     pub replay_answer: (i32, serde_json::Value),
+    /// Whether a side connection stands, as a fork needs it (section 8.23).
+    pub side_heard: bool,
+    /// What the root program answers a fork's end.
+    pub fork_ended: (i32, serde_json::Value),
     /// **The root program answers after this many frames**, before its
     /// input's end: the service sends its final line in place of a `fed`.
     pub replay_early: Option<u64>,
@@ -678,6 +685,8 @@ impl FakeService {
             replays: Vec::new(),
             replay_frames: Vec::new(),
             replay_answer: (0, serde_json::json!({"kind": "replaying"})),
+            side_heard: true,
+            fork_ended: (0, serde_json::json!({"kind": "fork_ended", "lost": 0})),
             replay_early: None,
             replay_cut: None,
             gate_dir: Some(crate::test_dir::tempdir().unwrap()),
@@ -1749,7 +1758,13 @@ async fn control(
                     .await;
                 });
             }
-            "replay" if version >= admin_service::REPLAY_VERSION => {
+            "replay" | "fork"
+                if version
+                    >= match name.as_str() {
+                        "fork" => admin_service::SIDE_VERSION,
+                        _ => admin_service::REPLAY_VERSION,
+                    } =>
+            {
                 let (Some(frames), Some(principal)) = (
                     body.get("frames").and_then(|f| f.as_u64()),
                     body.get("principal").and_then(principal),
@@ -1758,6 +1773,12 @@ async fn control(
                     close(&writer).await;
                     return;
                 };
+                // **A fork needs a side connection** (section 8.23).
+                if name == "fork" && !state.lock().unwrap().side_heard {
+                    let closed = Refused::new(word::SIDE_FEED_CLOSED, "no side connection stands");
+                    say(&writer, &refused(closed)).await;
+                    continue;
+                }
                 state.lock().unwrap().replays.push(body.clone());
                 let whole = Arc::new(Notify::new());
                 series = Some((1, frames, Whole(whole.clone())));
@@ -1766,7 +1787,7 @@ async fn control(
                     (state.clone(), writer.clone(), outstanding.clone());
                 tokio::spawn(async move {
                     let act = Act::Replay { whole };
-                    let verb = "replay".into();
+                    let verb = name;
                     run(&state, &writer, &outstanding, version, verb, principal, act).await;
                 });
             }
@@ -2076,6 +2097,23 @@ async fn control(
                 tokio::spawn(async move {
                     let act = Act::KeepSavePoints { asked };
                     let verb = "keep-save-points".into();
+                    run(&state, &writer, &outstanding, version, verb, principal, act).await;
+                });
+            }
+            "end_fork" if version >= admin_service::SIDE_VERSION => {
+                let principal = body.get("principal").and_then(principal);
+                let Some(principal) =
+                    principal.filter(|_| body.as_object().is_some_and(|b| b.len() == 1))
+                else {
+                    say(&writer, &malformed()).await;
+                    close(&writer).await;
+                    return;
+                };
+                outstanding.store(true, Ordering::SeqCst);
+                let (state, writer, outstanding) =
+                    (state.clone(), writer.clone(), outstanding.clone());
+                tokio::spawn(async move {
+                    let (act, verb) = (Act::EndFork, "end-fork".into());
                     run(&state, &writer, &outstanding, version, verb, principal, act).await;
                 });
             }
@@ -2828,6 +2866,19 @@ async fn run(
             }
             Act::Replay { .. } => {
                 let (exit_code, answer) = s.replay_answer.clone();
+                Final::Ran(Ran {
+                    run: run.clone(),
+                    verb: verb.clone(),
+                    started_ms: None,
+                    elapsed_ms: None,
+                    exit_code,
+                    answer,
+                    stderr: String::new(),
+                    stderr_cut: false,
+                })
+            }
+            Act::EndFork => {
+                let (exit_code, answer) = s.fork_ended.clone();
                 Final::Ran(Ran {
                     run: run.clone(),
                     verb: verb.clone(),

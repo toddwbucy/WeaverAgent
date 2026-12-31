@@ -9,7 +9,7 @@ use super::frames::{
     FromClient, Line, LineReader, Principal, ToClient, VerbFault, VerbOutcome, WireBytes,
     capability,
 };
-use super::replay::{Named, Waits};
+use super::replay::{Line as Asked, Named, Waits};
 use super::service_replay_tests::{named, stream};
 use super::tests::SOON;
 use serde_json::json;
@@ -88,15 +88,37 @@ impl Link {
     }
 
     async fn ask(&mut self, id: u64, named: &Named) {
-        self.say(ToClient::Replay {
-            id,
-            principal: person(),
-            source: named.source.clone(),
-            session: named.session.clone(),
-            go_on: named.go_on.clone(),
-            elect: named.elect.clone(),
-            bytes: named.bytes,
-            sha256: named.sha256.clone(),
+        let principal = person();
+        let Named {
+            line,
+            source,
+            session,
+            go_on,
+            elect,
+            bytes,
+            sha256,
+        } = named.clone();
+        self.say(match line {
+            Asked::Replay => ToClient::Replay {
+                id,
+                principal,
+                source,
+                session,
+                go_on,
+                elect,
+                bytes,
+                sha256,
+            },
+            Asked::Fork => ToClient::Fork {
+                id,
+                principal,
+                source,
+                session,
+                go_on,
+                elect,
+                bytes,
+                sha256,
+            },
         })
         .await;
     }
@@ -515,4 +537,91 @@ async fn a_stop_answers_a_stream_that_is_collected() {
     let fault = link.fault(1).await;
     assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
     assert!(fault.message.contains("stopped"), "{fault:?}");
+}
+
+/// A fork of `bytes`, its state the member's.
+fn forked(bytes: &[u8]) -> Named {
+    let mut named = named(bytes);
+    named.line = Asked::Fork;
+    named.go_on = json!({"tools": "off", "state": {"from": "member"}});
+    named
+}
+
+/// **A fork crosses as a replay does and is answered under its own line**, its
+/// end and an unload that cut one as admin wrote them. The hello states `fork`
+/// at version 15 and not below, and without its line in the ceiling, or below
+/// that version, nothing is asked.
+///
+/// Perturbations: answer it as `replay`, state it at version 14, or judge its
+/// ceiling by `replay`'s line.
+#[tokio::test]
+async fn a_fork_crosses_as_a_replay_and_ends() {
+    let bytes = stream(PART_BYTES + 7);
+    let (rig, mut link) = Rig::up(15, &admin_service::lines(15), Waits::default()).await;
+    assert!(link.capabilities.contains(&capability::FORK.to_owned()));
+    let answer = json!({"kind": "forking", "run": "r-9-play-on", "beside": "r-9"});
+    rig.service
+        .fake
+        .with(|s| s.replay_answer = (0, answer.clone()));
+    link.ask(1, &forked(&bytes)).await;
+    link.held(1, 0).await;
+    link.ask(2, &named(b"another")).await;
+    assert_eq!(link.fault(2).await.kind, VerbFault::BUSY, "one is held");
+    for (n, part) in (1..).zip(bytes.chunks(PART_BYTES)) {
+        link.part(1, n, part).await;
+        link.held(1, n).await;
+    }
+    let outcome = link.outcome(1).await;
+    assert_eq!(outcome.verb, "fork");
+    assert_eq!(outcome.answer, Some(answer));
+    let sent = rig.service.fake.with(|s| s.replay_frames.clone());
+    assert!(sent.into_iter().flat_map(|(_, b)| b).eq(bytes));
+    link.say(ToClient::EndFork {
+        id: 3,
+        principal: person(),
+    })
+    .await;
+    let ended = link.outcome(3).await;
+    assert_eq!(ended.verb, "end-fork");
+    assert_eq!(ended.answer.unwrap()["lost"], 0);
+
+    let mut null = forked(b"x");
+    null.go_on = serde_json::Value::Null;
+    link.ask(4, &null).await;
+    let fault = link.fault(4).await;
+    assert!(
+        fault.message.contains("go_on is null; fork did"),
+        "{fault:?}"
+    );
+    for (id, line) in [(5, "fork"), (6, "end-fork")] {
+        link.verb(id, line).await;
+        let fault = link.fault(id).await;
+        assert!(fault.message.contains("own frame"), "{fault:?}");
+    }
+    rig.service.fake.with(|s| s.side_heard = false);
+    link.ask(7, &forked(b"x")).await;
+    link.held(7, 0).await;
+    link.part(7, 1, b"x").await;
+    link.held(7, 1).await;
+    let fault = link.fault(7).await;
+    assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
+    assert!(fault.message.contains("side_feed_closed"), "{fault:?}");
+
+    for (speaks, grants, states) in [
+        (14, admin_service::lines(14), false),
+        (15, admin_service::lines(14), true),
+    ] {
+        let (rig, mut link) = Rig::up(speaks, &grants, Waits::default()).await;
+        let stated = link.capabilities.contains(&capability::FORK.to_owned());
+        assert_eq!(stated, states, "{speaks}");
+        link.ask(1, &forked(b"x")).await;
+        assert_eq!(link.fault(1).await.kind, VerbFault::OUTSIDE_CEILING);
+        link.say(ToClient::EndFork {
+            id: 2,
+            principal: person(),
+        })
+        .await;
+        assert_eq!(link.fault(2).await.kind, VerbFault::OUTSIDE_CEILING);
+        assert_eq!(rig.asks(), 0);
+    }
 }

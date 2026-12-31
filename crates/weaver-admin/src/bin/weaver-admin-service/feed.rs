@@ -282,6 +282,27 @@ struct RunSpan {
 }
 
 impl Trace {
+    /// **Whether a side feed can take a fork's run** (section 8.23): a
+    /// connection stands that hears it, and every line of the run before was
+    /// taken, so a page never meets two side runs in one buffer. `busy` names
+    /// no `run`, since what holds the fork back is no run of machine A.
+    pub(super) fn admits_a_fork(&self) -> Result<(), Refusal> {
+        if self.reader.is_none() {
+            return Err(Refusal::new(
+                "side_feed_closed",
+                "no side connection of the agent stands, and a fork's trace has no other reader",
+            ));
+        }
+        let held = self.feed.as_ref().is_some_and(|f| !f.held.is_empty());
+        if held || self.intake.is_some() || self.opening {
+            return Err(Refusal::new(
+                "busy",
+                "the last side run's lines are not all taken",
+            ));
+        }
+        Ok(())
+    }
+
     /// **The size the room for the service's own lines counts from**
     /// (section 8.5.2): the largest of the run standing's and the sizes of
     /// the runs whose lines are still held, 0 where there are none, so the

@@ -5,12 +5,12 @@
 use super::*;
 
 const RUN: &str = "2026-12-30T04:19:02.113Z-a1-0123456789abcdef";
-const SERVER: &str = r#""principal":{"kind":"server"}"#;
+pub(super) const SERVER: &str = r#""principal":{"kind":"server"}"#;
 /// The stand-in reads its whole input, keeps it, and answers.
 const READS_ALL: &str = "cat > \"$d/stdin\"\n";
 
 /// The ask's members but the principal, for `frames` of `bytes` in all.
-fn members(frames: &[&[u8]]) -> String {
+pub(super) fn members(frames: &[&[u8]]) -> String {
     let whole = frames.concat();
     format!(
         r#""source":{{"session":"s-a1","run":"{RUN}","through":1}},"session":"s-a1.replay-1","go_on":null,"elect":{{"readout":false,"surprisal":true,"field":4}},"frames":{},"bytes":{},"sha256":"{}""#,
@@ -24,7 +24,7 @@ fn ask(members: &str) -> String {
     format!(r#"{{"replay":{{{members},{SERVER}}}}}"#)
 }
 
-fn frame_line(n: u64, bytes: &[u8]) -> String {
+pub(super) fn frame_line(n: u64, bytes: &[u8]) -> String {
     format!(
         r#"{{"frame":{{"n":{n},"length":{},"sha256":"{}"}}}}"#,
         bytes.len(),
@@ -39,7 +39,7 @@ impl Client {
     }
 }
 
-fn opened(fx: &Fixture, version: u64) -> Client {
+pub(super) fn opened(fx: &Fixture, version: u64) -> Client {
     let mut client = fx.client();
     client.send(&format!(
         r#"{{"weaver_admin":{{"version":{version},"purpose":"control","agent":"a1"}}}}"#
@@ -71,7 +71,7 @@ fn given(fx: &Fixture) -> Vec<u8> {
     std::fs::read(fx.dir.join("stdin")).unwrap_or_default()
 }
 
-const ONE: &[u8] = b"{\"run\":{}}\n{\"frame\"";
+pub(super) const ONE: &[u8] = b"{\"run\":{}}\n{\"frame\"";
 const TWO: &[u8] = b":1}\n{}\n";
 
 /// **The transcript's lines of version 13** (section 8.21's list): what the

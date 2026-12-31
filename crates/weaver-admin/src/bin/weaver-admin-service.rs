@@ -51,7 +51,10 @@
 //! to 10 a trace opening is refused `relay_unreachable`. Version 13 adds
 //! `replay` (section 8.21), and version 14 `keep_save_points` (section 8.22),
 //! run as `keep-save-points` with its one line on standard input; their
-//! grants name twenty-four and twenty-five. It runs the
+//! grants name twenty-four and twenty-five. Version 15 adds `fork` and
+//! `end_fork` (section 8.23), run as `fork`, framed as a `replay` is, and
+//! `end-fork`, and the side feed (section 8.5.6); its grants name
+//! twenty-seven. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -104,7 +107,8 @@ const REPLAY: u64 = 13;
 const KEEP: u64 = 14;
 
 /// The first version that speaks a side feed's two purposes, `side-trace` and
-/// `side-intake` (section 8.5.6).
+/// `side-intake` (section 8.5.6), and the asks `fork` and `end_fork`
+/// (section 8.23).
 const SIDE: u64 = 15;
 
 /// The first version whose `ran` and `fault` carry the run's time,
@@ -199,6 +203,15 @@ const REPLAY_LINES: [&str; 1] = ["replay"];
 /// `keep_save_points` runs, a verb's run of machine A. It is no verb of the
 /// `verb` ask.
 const KEEP_LINES: [&str; 1] = ["keep-save-points"];
+
+/// **Version 15's two lines** (section 8.23), named after `keep-save-points`
+/// in a grants answer of a version 15 connection: `fork` and `end-fork`,
+/// which the asks `fork` and `end_fork` run, each a verb's run of machine A.
+/// Neither is a verb of the `verb` ask.
+const FORK_LINES: [&str; 2] = [FORK, "end-fork"];
+
+/// The root line that `fork` runs.
+const FORK: &str = "fork";
 
 /// `read-loop`'s line for the list, the `loops` ask's.
 const LIST_LINE: &str = r#"{"list":{}}"#;
@@ -1257,10 +1270,11 @@ enum Ask {
         said: String,
         principal: String,
     },
-    /// Version 13's `replay` (section 8.21): the root line of that name, its
-    /// standard input the line `said`, then `frames` frames as the connector
-    /// sends them, one at a time.
+    /// Version 13's `replay` (section 8.21) or version 15's `fork` (section
+    /// 8.23): the root line `line`, its standard input the line `said`, then
+    /// `frames` frames as the connector sends them, one at a time.
     Series {
+        line: &'static str,
         said: String,
         frames: u64,
         principal: String,
@@ -1743,7 +1757,21 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 principal,
             })
         }
-        "replay" if version >= REPLAY => judge_replay(body),
+        "replay" if version >= REPLAY => judge_replay(body, "replay"),
+        "fork" if version >= SIDE => judge_replay(body, FORK),
+        "end_fork" if version >= SIDE => {
+            if body.keys().any(|k| k != "principal") {
+                return Err(malformed(
+                    "the end_fork names a member other than the principal",
+                ));
+            }
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            Ok(Ask::RootLine {
+                line: "end-fork",
+                principal,
+            })
+        }
         "gate_request" if gate_asks => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
@@ -1833,19 +1861,29 @@ fn with_form(ask: Ask, form: FrameForm) -> Ask {
 /// what is left is the root program's first line, by the one reader of that
 /// line's shape and ranges, and is written on as that reader spells it. A
 /// `go_on` that is an object is the root program's to refuse.
-fn judge_replay(body: &serde_json::Map<String, Value>) -> Result<Ask, Judged> {
+///
+/// **A `fork`'s is the same line** (section 8.23), its `go_on` always an
+/// object, and the root line it runs says which of the two it is.
+fn judge_replay(
+    body: &serde_json::Map<String, Value>,
+    root_line: &'static str,
+) -> Result<Ask, Judged> {
     let malformed = |detail: String| Judged::Close(Refusal::new("ask_malformed", detail));
     let mut line = body.clone();
     let principal = judge_principal(line.remove("principal").as_ref())
         .ok_or_else(|| malformed("the principal is not of its shape".into()))?;
     if line.insert("form".into(), "replay".into()).is_some() {
-        return Err(malformed("the replay names a member form".into()));
+        return Err(malformed(format!("the {root_line} names a member form")));
     }
     let read = weaver_types::replay_stream::ReplayLine::read(&Value::Object(line).to_string())
-        .map_err(|why| malformed(format!("the replay is not of its shape: {why}")))?;
+        .map_err(|why| malformed(format!("the {root_line} is not of its shape: {why}")))?;
+    if root_line == FORK && !read.go_on.is_object() {
+        return Err(malformed("the fork's go_on is not an object".into()));
+    }
     let said = serde_json::to_string(&read)
-        .map_err(|why| malformed(format!("the replay does not spell: {why}")))?;
+        .map_err(|why| malformed(format!("the {root_line} does not spell: {why}")))?;
     Ok(Ask::Series {
+        line: root_line,
         said,
         frames: read.frames,
         principal,
@@ -2082,6 +2120,7 @@ fn control(
                 version,
             ),
             Ask::Series {
+                line,
                 said,
                 frames,
                 principal,
@@ -2090,7 +2129,7 @@ fn control(
                 &mut stream,
                 &mut pending,
                 agent,
-                "replay",
+                line,
                 principal,
                 asked,
                 (format!("{said}\n").into_bytes(), frames),
@@ -3023,9 +3062,9 @@ impl Service {
     /// `lay-schema` and `install-state` after it, and at version 9
     /// `release-turn`, `refuse-turn`, `install-tables` and `set-conversation`
     /// after those, at version 10 `remove-loop` after those, at version 13
-    /// `replay` and at version 14 `keep-save-points` after those, all by 10
-    /// seconds from the
-    /// ask, or `grants_unread`, never a shorter list.
+    /// `replay`, at version 14 `keep-save-points` and at version 15 `fork`
+    /// and `end-fork` after those, all by 10 seconds from the ask, or
+    /// `grants_unread`, never a shorter list.
     fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
         let deadline = asked + self.timing.grant;
         let mut granted = Vec::new();
@@ -3049,6 +3088,7 @@ impl Service {
             &[]
         };
         let keep_lines: &[&str] = if version >= KEEP { &KEEP_LINES } else { &[] };
+        let fork_lines: &[&str] = if version >= SIDE { &FORK_LINES } else { &[] };
         let replay_lines: &[&str] = if version >= REPLAY {
             &REPLAY_LINES
         } else {
@@ -3065,6 +3105,7 @@ impl Service {
             .chain(named_lines)
             .chain(replay_lines)
             .chain(keep_lines)
+            .chain(fork_lines)
         {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
@@ -3126,6 +3167,11 @@ impl Service {
                     refusal.extra = Some(("run", js(&a.standing[0].id)));
                     return Err(refusal);
                 }
+            }
+            // **A fork needs its feed heard and clear** (section 8.23): read
+            // with machine A, so a refused one runs no root line.
+            if verb == FORK {
+                a.side.admits_a_fork()?;
             }
             let id = (self.ids)()
                 .map_err(|e| Refusal::new("not_started", format!("no run id is drawn: {e}")))?;
@@ -3189,6 +3235,7 @@ impl Service {
                     || NAMED_LINES.contains(&verb)
                     || REPLAY_LINES.contains(&verb)
                     || KEEP_LINES.contains(&verb)
+                    || FORK_LINES.contains(&verb)
                 {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {

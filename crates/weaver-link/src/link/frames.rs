@@ -73,6 +73,8 @@ pub fn to_client_name(frame: &ToClient) -> &'static str {
         ToClient::RemoveLoop { .. } => "remove_loop",
         ToClient::SetConversation { .. } => "set_conversation",
         ToClient::KeepSavePoints { .. } => "keep_save_points",
+        ToClient::Fork { .. } => "fork",
+        ToClient::EndFork { .. } => "end_fork",
         ToClient::ReadPrompt { .. } => "read_prompt",
         ToClient::RestoreNamed { .. } => "restore_named",
         ToClient::Ack { .. } => "ack",
@@ -186,6 +188,11 @@ pub mod capability {
     /// connector whose service speaks an earlier one is never sent it. Its
     /// line is `keep-save-points`.
     pub const KEEP: &str = "keep";
+    /// **The connector takes the `fork` and `end_fork` frames**
+    /// (`weaver-link-Spec` section 8): stated only where its service opened
+    /// at the operator contract's version 15 (its section 8.23), beside
+    /// `side_feed`. Their lines are `fork` and `end-fork`.
+    pub const FORK: &str = "fork";
 }
 
 /// **A wire file's bytes on the link, in standard base64** (Spec 7.4): at
@@ -1223,7 +1230,27 @@ pub enum ToClient {
         bytes: u64,
         sha256: String,
     },
-    /// **A piece of the stream** a `replay` named, `n` from 1: 1048576 bytes
+    /// **An earlier turn talked on from beside the run that stands**
+    /// (`weaver-link-Spec` section 8), sent only to an admin-con that stated
+    /// [`capability::FORK`] and whose ceiling carries `fork`. It is a
+    /// `replay` in everything of the link, its `go_on` always an object.
+    Fork {
+        id: u64,
+        principal: Principal,
+        source: crate::link::replay::Source,
+        session: String,
+        go_on: serde_json::Value,
+        elect: crate::link::replay::Elect,
+        bytes: u64,
+        sha256: String,
+    },
+    /// **The fork ended and the real run served again**, under the same
+    /// conditions with `end-fork`. Answered by a `verb` frame.
+    EndFork {
+        id: u64,
+        principal: Principal,
+    },
+    /// **A piece of the stream** a `replay` or a `fork` named, `n` from 1: 1048576 bytes
     /// in base64, the last what remains. Sent after the `replay_held` before
     /// it.
     ReplayPart {

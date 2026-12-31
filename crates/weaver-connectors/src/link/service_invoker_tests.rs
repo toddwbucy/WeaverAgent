@@ -83,6 +83,7 @@ async fn every_word_at_a_verb_is_placed() {
         (word::GRANT_UNREAD, VerbFault::NOT_STARTED, false),
         (word::BUSY, VerbFault::BUSY, false),
         (word::NOT_STARTED, VerbFault::NOT_STARTED, false),
+        (word::SIDE_FEED_CLOSED, VerbFault::NOT_STARTED, false),
     ];
     for (w, kind, entry) in asked {
         let fake = FakeService::start(&["load"], "idle");
@@ -115,7 +116,7 @@ async fn every_word_at_a_verb_is_placed() {
         assert!(fake.with(|s| s.ran.is_empty()), "{w}: nothing ran");
         placed += 1;
     }
-    assert_eq!(placed, 14, "the six of the opening and the eight of a verb");
+    assert_eq!(placed, 15, "the six of the opening and the nine of a verb");
 }
 
 /// **The service's own judgments reach the same places**: a verb outside

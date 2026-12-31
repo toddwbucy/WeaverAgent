@@ -6,7 +6,8 @@ use super::admin_service::word;
 /// **The twenty-one words are spelled as the contract's section 8.2 writes
 /// them**, each constant checked once against the literal, so the fake and
 /// the client cannot agree on a misspelling. They are every word a
-/// connector can be refused with at version 11. The section's table holds
+/// connector can be refused with at version 11, and `side_feed_closed` of
+/// version 15. The section's table holds
 /// two more: `stopping`, which answers an `intake` opening alone, admin's
 /// own, and `buffer_short`, which answers an ask of version 12 or an
 /// `intake` opening. The count is of the constants the module declares, so
@@ -15,7 +16,7 @@ use super::admin_service::word;
 /// Perturbation (measured 2026-12-27): spell `AGENT_UNKNOWN` as
 /// `unknown_agent`, and its row fails.
 #[test]
-fn the_twenty_one_words_are_spelled_as_the_contract_writes_them() {
+fn the_twenty_two_words_are_spelled_as_the_contract_writes_them() {
     let spelled = [
         (word::OPENING_MALFORMED, "opening_malformed"),
         (word::OPENING_LATE, "opening_late"),
@@ -38,6 +39,7 @@ fn the_twenty_one_words_are_spelled_as_the_contract_writes_them() {
         (word::AGENT_UNKNOWN, "agent_unknown"),
         (word::BUFFER_REFUSED, "buffer_refused"),
         (word::BUFFER_FULL, "buffer_full"),
+        (word::SIDE_FEED_CLOSED, "side_feed_closed"),
     ];
     let source = include_str!("admin_service.rs");
     let (_, module) = source.split_once("pub mod word {").unwrap();
@@ -152,16 +154,19 @@ fn the_save_points_ask_is_spelled_in_three_forms() {
 }
 
 /// **Version 14's grants name twenty-five lines**, `keep-save-points` after
-/// `replay` (section 8.22), and version 15 adds none.
+/// `replay` (section 8.22), and version 15's twenty-seven, a fork's two after
+/// it (section 8.23).
 ///
-/// Perturbation: leave `KEEP_LINES` out of `lines`.
+/// Perturbation: leave `KEEP_LINES` or `FORK_LINES` out of `lines`.
 #[test]
-fn version_14_names_twenty_five_lines() {
+fn versions_14_and_15_name_their_own_lines() {
     use super::admin_service::{VERSION, lines};
     assert_eq!(VERSION, 15);
     let at14 = lines(14);
     assert_eq!(at14.len(), 25);
     assert_eq!(&at14[23..], ["replay", "keep-save-points"]);
     assert_eq!(lines(13), &at14[..24]);
-    assert_eq!(lines(15), at14);
+    let at15 = lines(15);
+    assert_eq!(&at15[..25], at14);
+    assert_eq!(&at15[25..], ["fork", "end-fork"]);
 }

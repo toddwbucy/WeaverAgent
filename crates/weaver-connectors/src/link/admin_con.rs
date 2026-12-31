@@ -499,6 +499,27 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no replay; replay did not run".into(),
         }))
     }
+    /// **Whether the hello states `fork`** (`weaver-link-Spec` section 8):
+    /// read after [`Invoker::grants`], true only where the service the grants
+    /// were read from speaks the operator contract's version 15. One that says
+    /// no is sent neither a `fork`, which [`Invoker::replay`] carries by its
+    /// own line, nor an `end_fork`.
+    fn speaks_fork(&self) -> bool {
+        false
+    }
+    /// **End the fork** (the contract's section 8.23), a verb ask by
+    /// `end-fork` in everything. An invoker that carries none answers
+    /// `not_started`.
+    fn end_fork(
+        &self,
+        _agent: &str,
+        _principal: &Principal,
+    ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
+        std::future::ready(Err(VerbFault {
+            kind: VerbFault::NOT_STARTED.into(),
+            message: "this invoker carries no fork; end-fork did not run".into(),
+        }))
+    }
     /// **Whether the hello states `keep`** (`weaver-link-Spec` section 6):
     /// read after [`Invoker::grants`], true only where the service the grants
     /// were read from speaks the operator contract's version 14 and the
@@ -2186,6 +2207,7 @@ pub async fn run<I: Invoker>(
                     named: invoker.speaks_named(),
                     replays: invoker.speaks_replay(),
                     keeps: invoker.speaks_keep(),
+                    forks: invoker.speaks_fork(),
                     feed: invoker.speaks_feed(),
                     side_feed: invoker.speaks_side_feed(),
                 };
@@ -2436,9 +2458,10 @@ enum AskKind {
         sha256: String,
         bytes: Vec<u8>,
     },
-    /// A finished run replayed: its ask and its whole stream, judged as the
-    /// parts came.
+    /// A finished run replayed, or a fork: its ask and its whole stream,
+    /// judged as the parts came.
     Replay(Held),
+    EndFork,
 }
 
 /// **The bound on an ask** (Spec 7.2): the model's check has its own, one
@@ -2478,6 +2501,9 @@ const REMOVE_LOOP: &str = "remove-loop";
 const SET_CONVERSATION: &str = "set-conversation";
 /// The line of a `replay`, which answers in a `verb` frame.
 const REPLAY: &str = "replay";
+/// The lines of a `fork` and an `end_fork`, each answered in a `verb` frame.
+const FORK: &str = "fork";
+const END_FORK: &str = "end-fork";
 /// The line of a `keep_save_points`, which answers in a `verb` frame.
 const KEEP_SAVE_POINTS: &str = "keep-save-points";
 /// The line of a `read_prompt`, which answers in a `prompt` frame of its own.
@@ -3108,6 +3134,10 @@ async fn relay<I: Invoker>(
                                 .replay(&agent, &held.named, &held.bytes, &principal)
                                 .await
                                 .map(Done::Verb),
+                            AskKind::EndFork => invoker
+                                .end_fork(&agent, &principal)
+                                .await
+                                .map(Done::Verb),
                         };
                         *slot.running.lock().unwrap() = None;
                         drop(permit);
@@ -3599,7 +3629,10 @@ fn answer(id: u64, verb: &str, invocation: Invocation, bound: Duration) -> FromC
 /// cannot be (Spec 7.2). The whole stop stays under `serve`'s one grace.
 async fn decline_waiting(conn: &Connection, queue: &mut Asks) {
     if let Some(collecting) = queue.collecting.take()
-        && conn.send(not_started(collecting.id, REPLAY)).await.is_err()
+        && conn
+            .send(not_started(collecting.id, collecting.line().word()))
+            .await
+            .is_err()
     {
         return;
     }
@@ -3898,13 +3931,14 @@ struct Speaks {
     side_feed: bool,
     replays: bool,
     keeps: bool,
+    forks: bool,
 }
 
 /// **The capabilities admin-con's hello states** (Spec 8): `close_show`
 /// always, `transfer` where the models place stands (Spec 8.3), and a word for
 /// each thing [`Speaks`] holds, where the service speaks the version that
 /// brought it (Spec 7.4, 7.5; `weaver-link-Spec` section 5.1 for `replay` and
-/// section 6 for `keep`).
+/// section 6 for `keep` and section 8 for `fork`).
 fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     let Speaks {
         loops,
@@ -3920,6 +3954,7 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
         side_feed,
         replays,
         keeps,
+        forks,
     } = speaks;
     let mut names = vec![capability::CLOSE_SHOW.to_owned()];
     if transfer {
@@ -3965,6 +4000,9 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     if keeps {
         names.push(capability::KEEP.to_owned());
     }
+    if forks {
+        names.push(capability::FORK.to_owned());
+    }
     names
 }
 
@@ -3984,20 +4022,21 @@ async fn hear(conn: &mut Connection, by: Option<tokio::time::Instant>) -> Option
     }
 }
 
-/// A `replay` answered and not run, in its `verb` frame.
+/// A `replay` or a `fork` answered and not run, in its `verb` frame.
 async fn no_replay(
     conn: &Connection,
     agent: &str,
-    id: u64,
+    (id, line): (u64, replay::Line),
     kind: &str,
     why: String,
 ) -> Option<Ended> {
-    tracing::warn!("{agent}: replay {id} answered {kind} and not run: {why}");
+    let verb = line.word();
+    tracing::warn!("{agent}: {verb} {id} answered {kind} and not run: {why}");
     let fault = VerbFault {
         kind: kind.into(),
-        message: format!("{why}; replay did not run"),
+        message: format!("{why}; {verb} did not run"),
     };
-    conn.send(fault_frame(id, REPLAY, fault))
+    conn.send(fault_frame(id, verb, fault))
         .await
         .err()
         .map(Ended::Lost)
@@ -4015,20 +4054,23 @@ async fn begin_replay(
     principal: Principal,
     named: replay::Named,
 ) -> Option<Ended> {
-    if !ceiling.contains(REPLAY) {
-        let why = "replay is outside the ceiling admin-con declared".to_owned();
-        return no_replay(conn, agent, id, VerbFault::OUTSIDE_CEILING, why).await;
+    let asked = (id, named.line);
+    let verb = named.line.word();
+    if !ceiling.contains(verb) {
+        let why = format!("{verb} is outside the ceiling admin-con declared");
+        return no_replay(conn, agent, asked, VerbFault::OUTSIDE_CEILING, why).await;
     }
     if let Err(why) = named.judge() {
-        let why = format!("the replay frame was malformed: {why}");
-        return no_replay(conn, agent, id, VerbFault::NOT_STARTED, why).await;
+        let why = format!("the {verb} frame was malformed: {why}");
+        return no_replay(conn, agent, asked, VerbFault::NOT_STARTED, why).await;
     }
     let Ok(one) = queue.replay_one.clone().try_acquire_owned() else {
-        let why = "admin-con holds another replay, collected, waiting or running".to_owned();
-        return no_replay(conn, agent, id, VerbFault::BUSY, why).await;
+        let why =
+            "admin-con holds another replay or fork, collected, waiting or running".to_owned();
+        return no_replay(conn, agent, asked, VerbFault::BUSY, why).await;
     };
     tracing::info!(
-        "{agent}: replay {id} of run {:?} through turn {} asked: {} bytes of sha256 {}",
+        "{agent}: {verb} {id} of run {:?} through turn {} asked: {} bytes of sha256 {}",
         named.source.run,
         named.source.through,
         named.bytes,
@@ -4060,20 +4102,21 @@ async fn take_part(
     bytes: &WireBytes,
 ) -> Option<Ended> {
     let collecting = queue.collecting.take_if(|c| c.id == id)?;
+    let asked = (id, collecting.line());
     let held = match collecting.take(n, bytes) {
-        Err(why) => return no_replay(conn, agent, id, VerbFault::NOT_STARTED, why).await,
+        Err(why) => return no_replay(conn, agent, asked, VerbFault::NOT_STARTED, why).await,
         Ok(Taken::More(collecting, held)) => {
             queue.collecting = Some(collecting);
             held
         }
         Ok(Taken::Whole(_)) if queue.full() => {
             let why = format!("admin-con holds {VERB_QUEUE} asks waiting, its bound");
-            return no_replay(conn, agent, id, VerbFault::BUSY, why).await;
+            return no_replay(conn, agent, asked, VerbFault::BUSY, why).await;
         }
         Ok(Taken::Whole(whole)) => {
             queue.waiting.push_back(Ask {
                 id: whole.id,
-                verb: REPLAY.to_owned(),
+                verb: asked.1.word().to_owned(),
                 principal: whole.principal,
                 kind: AskKind::Replay(whole.replay),
             });
@@ -4097,7 +4140,14 @@ async fn handle(
 ) -> Option<Ended> {
     let Some(incoming) = incoming else {
         let late = queue.collecting.take()?;
-        return no_replay(conn, agent, late.id, VerbFault::NOT_STARTED, late.late()).await;
+        return no_replay(
+            conn,
+            agent,
+            (late.id, late.line()),
+            VerbFault::NOT_STARTED,
+            late.late(),
+        )
+        .await;
     };
     match incoming {
         // **A transfer asked** (Spec 8.3): run beside the relay, in a task
@@ -4176,6 +4226,7 @@ async fn handle(
             sha256,
         }) => {
             let named = replay::Named {
+                line: replay::Line::Replay,
                 source,
                 session,
                 go_on,
@@ -4184,6 +4235,40 @@ async fn handle(
                 sha256,
             };
             begin_replay(conn, queue, ceiling, agent, id, principal, named).await
+        }
+        Incoming::Frame(ToClient::Fork {
+            id,
+            principal,
+            source,
+            session,
+            go_on,
+            elect,
+            bytes,
+            sha256,
+        }) => {
+            let named = replay::Named {
+                line: replay::Line::Fork,
+                source,
+                session,
+                go_on,
+                elect,
+                bytes,
+                sha256,
+            };
+            begin_replay(conn, queue, ceiling, agent, id, principal, named).await
+        }
+        Incoming::Frame(ToClient::EndFork { id, principal }) => {
+            admit(
+                conn,
+                queue,
+                ceiling,
+                agent,
+                id,
+                END_FORK.to_owned(),
+                principal,
+                AskKind::EndFork,
+            )
+            .await
         }
         Incoming::Frame(ToClient::ReplayPart { id, n, bytes }) => {
             take_part(conn, queue, agent, id, n, &bytes).await
@@ -4230,6 +4315,8 @@ async fn handle(
                 SET_CONVERSATION,
                 REPLAY,
                 KEEP_SAVE_POINTS,
+                FORK,
+                END_FORK,
             ]
             .contains(&verb.as_str())
             {

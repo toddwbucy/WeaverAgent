@@ -2856,6 +2856,14 @@ forty-fourth kinds.
   `built_from` in it, and `changes` as at a run that plays on: the run and the sequence
   of the last line landed over the save point, and how many landed.
 
+- **Two refusals of a line that opened no turn** (`weaver-types-Spec` section 4.2), each
+  a `refusal` with the exchange that it answers. **`other_run`**: the line names a `run`
+  that is not the one that would take it, in a fork or out of one. It stands in the
+  record of the run that turned the line away, which is the side run's while a fork
+  stands. **`in_fork`**: the line came while the fork's turns were fed, or where the
+  feeding was not certified, so that no turn may open. It stands in the side run's
+  record alone.
+
 **A side run is written by a recorder of its own**, on its own sink, with its own
 numbers from 1. The two share nothing.
 

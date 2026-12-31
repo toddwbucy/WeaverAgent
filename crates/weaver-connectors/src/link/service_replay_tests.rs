@@ -7,7 +7,7 @@ use super::admin_service::{self, sha256_hex};
 use super::entries::Entries;
 use super::fake_service::FakeService;
 use super::frames::{Principal, VerbFault, VerbOutcome};
-use super::replay::{Elect, Named, Source};
+use super::replay::{Elect, Line, Named, Source};
 use super::service_invoker::ServiceInvoker;
 use super::tests::SOON;
 use serde_json::{Value, json};
@@ -27,6 +27,7 @@ pub(super) fn stream(length: usize) -> Vec<u8> {
 
 pub(super) fn named(bytes: &[u8]) -> Named {
     Named {
+        line: Line::Replay,
         source: Source {
             session: "s-karl".into(),
             run: "2026-12-30T04:19:02.113Z-karl-0123456789abcdef".into(),

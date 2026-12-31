@@ -123,7 +123,9 @@ observer's none of the four. Since the named loops' act, on the operator's appro
 observer's does not. Since the replay's act, on the operator's rulings of 2026-12-30, an
 operator's rule also grants `replay` (section 8.21), and since the act of the save
 points kept, on the operator's approval of 2026-12-29, `keep-save-points` (section
-8.22), and an observer's neither. Nothing else crosses in: no argument the caller
+8.22), and an observer's neither. Since the fork's act, on the operator's approval of
+2026-12-31, an operator's rule also grants `fork` and `end-fork` (section 8.23), and an
+observer's neither. Nothing else crosses in: no argument the caller
 chooses, no standard input but `install-loop`'s, which carries the loop's text in
 section 8.9's
 frame, `gate-adopt`'s, which carries the console's answer in section 8.11's,
@@ -136,6 +138,8 @@ section 8.17's line, `install-tables`'s, which carries the nine tables in sectio
 frame, `set-conversation`'s, which carries the channel and its conversation in section
 8.19's line, `remove-loop`'s, which carries the loop's name in section 8.9's line,
 `replay`'s, which carries a finished run's turns in section 8.21's frames,
+`fork`'s, which carries the turns of the run that stands or of a finished one in the
+same frames (section 8.23),
 `keep-save-points`', which carries a number or one mark in section 8.22's line, and
 no claim of who asked. **The cause the record carries is the uid sudo
 reports**, and which person asked is WeaverWeb's record and never the agent's. **The
@@ -770,7 +774,11 @@ operator's rulings of 2026-12-30: a finished run is generated again and compared
 through one more root line, `replay`, the twenty-fourth. **Version 14 adds one control
 ask, `keep_save_points`** (section 8.22), on the operator's approval of 2026-12-29: how
 many save points an agent keeps, and which are marked to stay, through one more root
-line, `keep-save-points`, the twenty-fifth.
+line, `keep-save-points`, the twenty-fifth. **Version 15 adds two control asks, `fork`
+and `end_fork`** (section 8.23), and the side feed (section 8.5.6), on the operator's
+approval of 2026-12-31: an earlier turn talked on from while the agent stays loaded,
+through two more root lines, `fork` and `end-fork`, the twenty-sixth and the
+twenty-seventh.
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -901,7 +909,8 @@ log connection `log_behind` and `ask_malformed` close it.
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
 | `not_granted` | control | the grant read of the verb, or of an ask's root line, answers not granted (sections 8.4 and 8.9) |
 | `grant_unread` | control | that grant cannot be read within 10 seconds |
-| `busy` | control, opening | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run`. On an `intake` it answers the opening line where an intake of the agent stands, and names no `run`, since an intake has none. Where that intake's worker has closed, the service first waits up to 5 seconds for its run to end. It also answers a `trace_full` that changes `on_full` from the intake of a series' run to that run's `end` (section 8.5.4), and names no `run` there either |
+| `busy` | control, opening | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run`. On an `intake` it answers the opening line where an intake of the agent stands, and names no `run`, since an intake has none. Where that intake's worker has closed, the service first waits up to 5 seconds for its run to end. It also answers a `trace_full` that changes `on_full` from the intake of a series' run to that run's `end` (section 8.5.4), and a `fork` while the last side run's lines are not all taken (section 8.23), and names no `run` there either |
+| `side_feed_closed` | control | the ask is a `fork` and no side connection of the agent stands (section 8.23). The connection stands |
 | `no_run` | opening | the purpose is `side-intake` and no intake of the agent's own stands for the side run to stand beside (section 8.5.6) |
 | `stopping` | opening | the purpose is `intake` or `side-intake` and the service is stopping (`weaver-admin-Spec` section 5) |
 | `buffer_full` | opening, control | the purpose is `intake` or `side-intake`, or the ask is a `trace_full` that changes `on_full`, and the agent's buffer has no room for the service's own lines until lines are taken (section 8.5.2). On a control connection it changes nothing, `buffer` included, and the connection stands |
@@ -945,7 +954,8 @@ the opening named.
   since section 8.20's ask runs the `install-state` line. At version 13 it is
   twenty-four: the twenty-three, then `replay`, the line section 8.21's ask runs. At
   version 14 it is twenty-five: the twenty-four, then `keep-save-points`, the line
-  section 8.22's ask runs.
+  section 8.22's ask runs. At version 15 it is twenty-seven: the twenty-five, then
+  `fork` and `end-fork`, the lines section 8.23's two asks run.
 - **A read that does not answer is not a guess.** Where any of the reads does not
   answer (an exit other than 0 or 1, a read that does not start), or they are not all
   read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
@@ -1651,6 +1661,8 @@ the M events.
 | K2 | C: `remove_loop` on a connection of version 10 or later, with a `name` and a principal of their shapes | K4. The grant of `remove-loop` is read now |
 | K2 | C: `run` | K6 |
 | K2 | C: `keep_save_points` on a connection of version 14 or later, with one of `keep`, `mark` and `unmark` and a principal of their shapes | K4. The grant of `keep-save-points` is read now |
+| K2 | C: `fork` on a connection of version 15 or later, with section 8.21's members, `go_on` an object, and a principal of its shape | K4. The grant of `fork` is read now, before any frame is sent. Machine A admits it only with a side connection standing and every line of the last side run taken |
+| K2 | C: `end_fork` on a connection of version 15 or later, with a principal of its shape and nothing more | K4. The grant of `end-fork` is read now |
 | K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `agent_unknown`, `buffer_refused` or `buffer_full`. No run of the agent's makes it wait. It is `refused` `busy` in one case, a change of `on_full` from the intake of a series' run to that run's `end` |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
 | K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask at any version whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
@@ -2131,6 +2143,11 @@ of the connector account's, and can:
   `started` and a configured `SavePointsKept`, `SavePointNotHere` or refusal, recording
   the ask, and a `save_points` with a configured `keep` and `marks`. On a connection
   below version 14 it answers the ask `ask_unknown` (section 8.22).
+- at version 15, answer the twenty-seven grants. It answers a `fork` as it answers a
+  `replay`, with a configured `Forking` or refusal, and `side_feed_closed` where no side
+  connection stands. It answers an `end_fork` with `started` and a configured
+  `ForkEnded` or refusal. On a connection below version 15 it answers either ask
+  `ask_unknown` (section 8.23).
 
 It reaches no agent and no privileged program.
 
@@ -4439,7 +4456,7 @@ whole, in this order:
 | a save point stands: the one that the ask names, or the one that the member's file follows | `NoSavePoint` |
 | the member's file reaches the cut, where the ask names the member | `fork_refused` naming `cut` |
 | the machine has room | `fork_refused` naming `memory`, with `needed` and `free` in bytes |
-| the last side run's lines are read to their end | the service answers `busy` |
+| every line of the last side run is `taken` (section 8.5.3) | the service answers `busy`, which names no `run`, before it runs the root line |
 
 **The room is judged roughly, and only a clear lack refuses.** `needed` is three times
 the save point's bytes and once those of the lines over it, since the member holds up to
@@ -4500,7 +4517,15 @@ where no fork stood:
 It stands beside whatever else an `unload` or a `force-unload` answers, a refusal at the
 leave's end among them, and `lost` is `end_fork`'s. **The worker says it**, so a force
 that ended a worker which answered nothing can not carry it. The side feed says it then:
-its run has an `end` and no `unload` before it.
+its run has an `end` and no `unload` before it. **A leave that the worker itself refuses
+can not carry it either**: `SavePointNotTaken` comes back in the worker's own words, the
+fork is cut all the same, and the agent stands in the real run. The trace says it, and
+`show` names no fork from then on.
+
+**A leave of an agent that stands in a fork may take 10 seconds longer** than one of an
+agent that does not, since the side run's last lines are written within it
+(`SIDE_DRAIN_BOUND`), and admin waits that much longer before it takes the worker for
+dead.
 
 `weaver-coordinator-Spec` section 6.3 holds the states, and what each death does.
 
