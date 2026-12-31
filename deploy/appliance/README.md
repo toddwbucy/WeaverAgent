@@ -652,9 +652,18 @@ stops the walk before `create-agent.sh` runs, with nothing written:
 Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
 
 **3. The making.** In this order:
+- **A config root that stood before this run is never run over.** Where
+  `/etc/weaver/admin/<agent>` stands, the walk stops: "The agent's config root,
+  /etc/weaver/admin/`<agent>`, stood before this run, so setup did not run
+  create-agent.sh over it." "To set it up again, take the agent down first, by
+  WeaverAgent's deploy/HowToDeployANewAgent.md section 7. Then type weaver-setup." Where
+  an earlier run of the walk stopped while `create-agent.sh` ran, it says so first, and
+  names `create-agent.log`.
+- **The person is asked which tools the agent may use,** once ("The agent's tools",
+  below), and the answer is recorded.
 - **The files it runs are compared again.** The start check compares the appliance's
   files in a first run alone, and this step also runs in a second run and in a walk
-  resumed after the pairing, perhaps long after. So `create-agent.sh`, the three files
+  resumed after the pairing, perhaps long after. So `create-agent.sh`, the four files
   it sources and `weaver-admin` with its libraries are compared with the MANIFEST here,
   before anything is written for the agent, and again before validate is asked. A file
   that differs stops the walk: "The agent's programs are not as this appliance was made,
@@ -665,13 +674,6 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
   again from the appliance file." Where the comparison itself fails: "Setup cannot check
   the agent's programs against the appliance's record." "Its reason is in
   /var/lib/weaver-setup/files.log. Type weaver-setup to try again."
-- **A config root that stood before this run is never run over.** Where
-  `/etc/weaver/admin/<agent>` stands, the walk stops: "The agent's config root,
-  /etc/weaver/admin/`<agent>`, stood before this run, so setup did not run
-  create-agent.sh over it." "To set it up again, take the agent down first, by
-  WeaverAgent's deploy/HowToDeployANewAgent.md section 7. Then type weaver-setup." Where
-  an earlier run of the walk stopped while `create-agent.sh` ran, it says so first, and
-  names `create-agent.log`.
 - **Where the agent goes:** the stack's `agent-directory` is written as the state disk's
   place, root's, 0644, renamed into place, so each agent's folder is on the state disk
   (the layout the operator picked on 2026-12-12, and WeaverAgent's
@@ -703,9 +705,9 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
   --context-capacity <n> --turn-context <word>`, the adapter's four options where one is
   chosen, then `--no-schema --connector-role operator --apply`. **`--no-schema`** makes
   the agent with no state schema: its state comes from Weaver Web's pages, and the walk
-  lays no template. The call asks for no tools: the walk does not pass
-  `create-agent.sh`'s `--tools` or `--shell-con` yet, and its call is where they are added,
-  for a state disk with project quotas. From root's own login it runs as root with `--root-operator`, with
+  lays no template. The person's tools go before it as `--tools`, with `--shell-con`
+  where they hold `run_python` or `write_file` ("The agent's tools", below), and no tools
+  pass neither. From root's own login it runs as root with `--root-operator`, with
   `WEAVER_ADMIN_CONFIG` and `WEAVER_STACK_RECORD` cleared, so the agent is made where
   the walk looks. Through `sudo` it runs as the person who ran the walk (`SUDO_USER`),
   with their groups and a new environment and without `--root-operator`, which
@@ -783,9 +785,10 @@ twice:**
 |---|---|
 | `made` | says "The agent `<agent>` was set up on `<date>`.", and nothing more of the step |
 | `making` with an outcome, the config root standing | says "Setup made the agent `<agent>` before, and stopped before its last step. Setup goes on from there.", then what is said of the link, then asks validate |
-| `making` with an outcome, the config root gone | starts at the wait, as if the record were absent |
-| `making` with no outcome, the config root standing | waits, then refuses: the root stood before this run, and an earlier run stopped while `create-agent.sh` ran |
-| `making` with no outcome, no config root | starts at the wait, and runs `create-agent.sh` |
+| `making` with an outcome, the config root gone | starts at the wait, and takes the tools the record holds |
+| `making` with the tools alone | waits, takes those tools without asking, and runs `create-agent.sh`. Where a config root stands, refuses: it stood before this run |
+| `making` with the choices' identity and no outcome, the config root standing | waits, then refuses: the root stood before this run, and an earlier run stopped while `create-agent.sh` ran |
+| `making` with the choices' identity and no outcome, no config root | starts at the wait, takes the tools the record holds, and runs `create-agent.sh` |
 
 **Read, not measured.** No run of this step has met a real Weaver Web or a real
 `create-agent.sh`:
@@ -802,14 +805,62 @@ twice:**
   name stops at the making with `create-agent.sh`'s own words. What keeping means for
   the agent of the same name is not ruled.
 
-## The agent's tools, at Confirm: a member not built yet
+## The agent's tools
+
+**Setup asks which tools the agent may use** (the operator's approval of 2026-12-31),
+once Weaver Web's confirmed choices are in, no config root stands, and nothing is made:
+
+```text
+The agent can only talk, unless you give it tools. It keeps what you choose here.
+  shell    it may run commands in this machine's shell
+  python   it may write files and run Python programs
+  both     it may do both
+Type shell, python or both, or press Enter for no tools:
+```
+
+| The answer | The tools | What `create-agent.sh` is given |
+|---|---|---|
+| Enter alone | none | neither option |
+| `shell` | `sh` | `--tools sh` |
+| `python` | `run_python`, `write_file` | `--tools run_python,write_file --shell-con` |
+| `both` | all three | `--tools sh,run_python,write_file --shell-con` |
+
+Setup shows the answer back and asks "Is this right? Type yes to make the agent so, or no
+to choose again:". Enter alone answers nothing there, so an Enter typed while setup waited
+for Weaver Web never settles the tools by itself.
+
+- **The answer is recorded once and never changes.** At the yes it goes into the record
+  `making`, before anything is made, and `made` keeps it. A later run says "An earlier run
+  of setup recorded the agent's tools: `<tools>`." and does not ask, after a refusal by
+  `create-agent.sh` too. A `making` that names no tools is an earlier setup's, which gave
+  none, so its agent gets none. A person who wants other tools makes the machine again.
+- **A tool whose parts this machine lacks is not offered**, and setup says which part
+  before it asks: "This machine lacks `<part>`, so the agent cannot be given the shell.",
+  or "... given Python." Where it lacks both, it asks nothing and says "The agent is made
+  with no tools." Where a recorded tool's part is gone, the run stops and names it.
+  `write_file` and `run_python` are offered together alone, so a machine without
+  shell-con's Python is offered neither.
+
+| Tools | The parts, by the stack's list |
+|---|---|
+| `sh` | `shell-binary`, with `<shell-binary>.applets` beside it |
+| `run_python`, `write_file` | `shell-con-binary`, `python-interpreter`, and `lib/weaver-shell-con-python.manifest` under shell-con's prefix |
+
+Setup looks whether each stands as a regular file. Who may write each, and where the
+Python tree lies, `create-agent.sh` judges before it makes anything. No project quota is
+asked for: shell-con counts what its folder holds itself
+(`weaver-gate-shell-con-contract`).
+
+**The question stands in for the walk's fixed set** that the operator's approval of
+2026-12-24 named as the first of two steps. The second is the member below: once the
+laying carries it, it takes the question's place.
+
+### The member `tools`, not built yet
 
 This section is text for WeaverWeb to build from. The laying is the agent's confirmed
 choices as `admin-con setup describe` answers them, and WeaverWeb owns it. It carries no
 tools yet, and nothing in this repository reads such a member until the walk's act takes
-it. On the operator's approval of 2026-12-24 the tools go in two steps: first the walk
-passes a fixed set to `create-agent.sh --tools`, then the laying carries the set that
-Weaver Web's setup page sends.
+it.
 
 **The member:**
 
@@ -828,7 +879,7 @@ and a name given twice. The refusal names `tools`.
 **What its reader does with it:** a list with names goes to `create-agent.sh` as
 `--tools`, the names joined by commas, with `--shell-con` where it holds `run_python` or
 `write_file`. An absent or empty one passes neither option. The act that takes the
-member also retires the walk's fixed set, since an absent member would otherwise mean
+member also retires the walk's question, since an absent member would otherwise mean
 two things.
 
 **Open, for WeaverWeb to settle: the tool set in the tuple's identity.** A changed tool
@@ -907,13 +958,15 @@ The walk keeps its own record in `/var/lib/weaver-setup/`:
   checked. A rerun with it goes on after the pairing and never pairs again.
 - `paired`: written last, once Weaver Web has admitted the management link, with
   `console=`, `agent=` and `since=`. W0 and W9 read it.
-- `making`: the agent's step, as far as it came. `confirmed=`, the confirmed choices'
-  identity, is written just before `create-agent.sh` starts. `exit=` and `outcome=`
+- `making`: the agent's step, as far as it came. `tools=` is written at the person's yes:
+  `none`, `sh`, `run_python,write_file` or `sh,run_python,write_file`. `confirmed=`, the
+  confirmed choices' identity, is added just before `create-agent.sh` starts. `exit=` and `outcome=`
   (`made`, or `stopped` where `create-agent.sh` ended with another status than 0 and the
-  agent stands) are added once it ended with the config root standing. It is removed
-  where `create-agent.sh` made no config root, and once `made` is written.
-- `made`: written last, once validate's answer is shown, with `confirmed=`, `exit=`,
-  `outcome=`, `validate=` (`loop`, `state-schema` or `validated`) and `since=`. A rerun
+  agent stands) are added once it ended with the config root standing. It holds `tools=`
+  alone again where `create-agent.sh` made no config root, and is removed once `made` is
+  written.
+- `made`: written last, once validate's answer is shown, with `tools=`, `confirmed=`,
+  `exit=`, `outcome=`, `validate=` (`loop`, `state-schema` or `validated`) and `since=`. A rerun
   with it says when the agent was set up and does nothing more of the step.
 - `create-agent.out` and `create-agent.err`: the two streams of `create-agent.sh`'s last
   run. `create-agent.log`: its whole output, each run's, with its arguments and status.

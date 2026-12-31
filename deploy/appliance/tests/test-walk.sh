@@ -1183,6 +1183,17 @@ world() {
     disk "$1" sdb 120 drive-scsi1
     disk "$1" sdc 500 drive-scsi2 fstype=ext4 label=old uuid=2222cccc-0000-4000-8000-000000000002
 }
+# tool_parts WORLD: the parts the agent's tools need, as the stack's list names them and
+# create-agent.sh asks for them. A world without them stands for an appliance that has none.
+tool_parts() {
+    local r=$S/w/$1/root
+    mkdir -p "$r/opt/weaver/lib/weaver-shell-con-python/bin"
+    printf '#!/bin/sh\nexit 0\n' | tee "$r/opt/weaver/bin/brush" "$r/opt/weaver/bin/weaver-shell-con" >"$r/opt/weaver/lib/weaver-shell-con-python/bin/python3.10"
+    chmod 0755 "$r/opt/weaver/bin/brush" "$r/opt/weaver/bin/weaver-shell-con" "$r/opt/weaver/lib/weaver-shell-con-python/bin/python3.10"
+    echo ls >"$r/opt/weaver/bin/brush.applets"; echo tree >"$r/opt/weaver/lib/weaver-shell-con-python.manifest"
+    echo /opt/weaver/bin/brush >"$r/etc/weaver/stack/shell-binary"; echo /opt/weaver/bin/weaver-shell-con >"$r/etc/weaver/stack/shell-con-binary"
+    echo /opt/weaver/lib/weaver-shell-con-python/bin/python3.10 >"$r/etc/weaver/stack/python-interpreter"
+}
 # seal WORLD: the world's MANIFEST, in the seal's form (make/seal): every regular file
 # under its root, less the MANIFEST, then the files outside it that the walk calls there
 # (the kits, the stand-ins and the system's programs, by the PATH the walk runs with),
@@ -1266,12 +1277,12 @@ FP_ADMIN_ROWS=('      a001 b102 c203 d304' '      e405 f506 0607 1708' '      28
 # a Fedora appliance whose kernel line has no quiet (7 at the console, 2026-11-28)
 printk() { mkdir -p "$S/w/$1/root/proc/sys/kernel"; printf '7\t4\t1\t7\n' >"$S/w/$1/root/proc/sys/kernel/printk"; }
 # ---------------------------------------------------------------- the clean pass, W0 to W5
-world clean; echo /dev/tty1 >"$S/w/clean/tty"; echo 1000 >"$S/w/clean/uid"; printk clean
+world clean; tool_parts clean; echo /dev/tty1 >"$S/w/clean/tty"; echo 1000 >"$S/w/clean/uid"; printk clean
 { printf '## clean-pass\n## A new machine: the prompt at login, then the walk from start to end.\n\n'
   printf '## (W0: the login at the console, as the account the machine came with)\n'; prompt clean; printf '## (the person types sudo weaver-setup)\n'; } >"$T/clean-pass.w0"
 rm -f "$S/w/clean/uid"
 rc=$(rc_of walk sudo clean clean-pass "" SUDO_USER=weaver SUDO_TTY=/dev/tty1 \
-    < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n\nweaver-web.example:7443\nappliance-one\n\n'))
+    < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n\nweaver-web.example:7443\nappliance-one\nboth\nyes\n'))
 { cat "$T/clean-pass.w0"; sed '1,3d' "$T/clean-pass.txt"; } >"$T/clean-pass.new" && mv "$T/clean-pass.new" "$T/clean-pass.txt"; rm -f "$T/clean-pass.w0"
 want "the clean pass runs from start to end" clean-pass 0 "$rc" \
     'This machine is not set up yet' 'Type sudo weaver-setup to finish' 'This machine.s network cards:$' \
@@ -1290,6 +1301,7 @@ want "the clean pass runs from start to end" clean-pass 0 "$rc" \
     '^Type the agent.s name in "Name the agent", and this code in "Code on the console":$' \
     '^      HWX5R 0F74A$' '^Then press "Pair"\.$' 'The code is good for 10 more minutes' \
     '^This screen goes on by itself once this machine is paired\.$' \
+    '^Type shell, python or both, or press Enter for no tools: both$' '^The agent.s tools: this machine.s shell \(sh\), and write files and run Python \(write_file, run_python\)\.$' \
     'Weaver Web paired this machine, appliance-one, as the agent first' \
     '^Setup waits up to 30 seconds for Weaver Web to admit the management link\.$' '^The management link to Weaver Web is up: Weaver Web admitted it\.$' \
     '^The survey of this machine, /etc/weaver/survey\.json, reached Weaver Web with the pairing\.$' \
@@ -2977,6 +2989,99 @@ want "The agent: once the agent is set up, a later run says so" agent-made-again
 lacks "  and shows nothing more of the step" agent-made-again '== The agent =='
 [ "$(asked ag1)" = "$n" ] && [ "$n" = "1 1 0 1" ] && ok "  and it neither asks Weaver Web, runs create-agent.sh, starts the link nor asks validate" || bad "The agent: a later run did the step again: $(asked ag1)"
 
+# ---- the agent's tools: asked once, shown back, recorded before create-agent.sh runs
+# tools_args WORLD: what create-agent.sh's last call was given for the tools
+tools_args() { ca_line "$1" | tail -n 1 | grep -oE -- ' --turn-context continuous.* --no-schema' | sed 's/^ --turn-context continuous//; s/ *--no-schema$//; s/^ //'; }
+tools_rec() { grep '^tools=' "$S/w/$1/root$V/$2" 2>/dev/null; }
+for row in "both|both|sh,run_python,write_file|--tools sh,run_python,write_file --shell-con|this machine's shell \\(sh\\), and write files and run Python \\(write_file, run_python\\)" \
+    "shell|shell|sh|--tools sh|this machine's shell \\(sh\\)" \
+    "python|python|run_python,write_file|--tools run_python,write_file --shell-con|write files and run Python \\(write_file, run_python\\)" \
+    "none||none||no tools"; do
+    IFS='|' read -r n typed rec opts words <<<"$row"
+    agent_world "agt-$n"; tool_parts "agt-$n"
+    rc=$(rc_of walk root "agt-$n" "agent-tools-$n" "This machine holds every tool's parts, and the person answers ${typed:-with Enter alone}." < <(printf '%s\nyes\n' "$typed"))
+    want "The agent's tools: the answer ${typed:-Enter} is shown back, and the agent is made so" "agent-tools-$n" 0 "$rc" \
+        '^The agent can only talk, unless you give it tools\. It keeps what you choose here\.$' \
+        '^  shell    it may run commands in this machine.s shell$' '^  python   it may write files and run Python programs$' '^  both     it may do both$' \
+        "^Type shell, python or both, or press Enter for no tools: $typed\$" "^The agent's tools: $words\.\$" \
+        '^Is this right\? Type yes to make the agent so, or no to choose again: yes$' '^The agent first is set up\.$'
+    [ "$(tools_args "agt-$n")" = "$opts" ] && [ "$(tools_rec "agt-$n" made)" = "tools=$rec" ] \
+        && ok "  and create-agent.sh is given ${opts:-neither option}, and the record made says $rec" || bad "The agent's tools: $n gave [$(tools_args "agt-$n")] and [$(tools_rec "agt-$n" made)]"
+done
+agent_world agt-again; tool_parts agt-again
+rc=$(rc_of walk root agt-again agent-tools-again "The person types a word that is no choice, a slash, Enter where a yes is asked, another word there, then chooses again." \
+    < <(printf 'Python3\n/\nboth\n\nmaybe\nno\nshell\nyes\n'))
+want "The agent's tools: a word that is no choice is asked again, and no answer stands before a yes" agent-tools-again 0 "$rc" \
+    '^That is not one of the choices\.$' '^Enter alone answers nothing here, so nothing is made yet\.$' '^That is not yes or no\.$'
+[ "$(grep -c '^That is not one of the choices\.$' "$T/agent-tools-again.txt") $(tools_args agt-again) $(calls agt-again 'create-agent ')" = "2 --tools sh 1" ] \
+    && ok "  and the agent is made once, with the answer the yes stood for" || bad "The agent's tools: chosen again gave $(tools_args agt-again)"
+# A stop between the question and the making: a file create-agent.sh sources differs. The
+# next run asks nothing, though its input holds another answer.
+agent_world agt-cut; tool_parts agt-cut
+seal agt-cut; : >"$S/w/agt-cut/keep-manifest"; echo '# changed' >>"$S/w/agt-cut/root/opt/weaver/deploy/account-drop.sh"
+rc=$(rc_of walk root agt-cut agent-tools-cut "The person chooses, and setup stops before it makes the agent." < <(printf 'python\nyes\n'))
+want "The agent's tools: a stop between the answer and the making leaves the answer recorded" agent-tools-cut 1 "$rc" '^The agent.s programs are not as this appliance was made'
+[ "$(cat "$S/w/agt-cut/root$V/making")" = tools=run_python,write_file ] && [ "$(calls agt-cut 'create-agent ')" = 0 ] \
+    && ok "  alone in the record making, and create-agent.sh has not run" || bad "The agent's tools: the record after the stop: $(tr '\n' '|' <"$S/w/agt-cut/root$V/making")"
+rm -f "$S/w/agt-cut/keep-manifest"; echo refused >"$S/w/agt-cut/create"
+rc=$(rc_of walk_more root agt-cut agent-tools-cut "The walk again, with another answer typed: create-agent.sh refuses." < <(printf 'both\nyes\n'))
+last want "The agent's tools: the run after the stop says what was chosen and does not ask" agent-tools-cut 1 "$rc" \
+    '^An earlier run of setup recorded the agent.s tools: write files and run Python \(write_file, run_python\)\.$' '^  REFUSED: --context-capacity 2048'
+last lacks "  and shows no question" agent-tools-cut 'Is this right|press Enter for no tools'
+[ "$(tools_args agt-cut)" = "--tools run_python,write_file --shell-con" ] && [ "$(cat "$S/w/agt-cut/root$V/making")" = tools=run_python,write_file ] \
+    && ok "  and the refused making had them, and leaves the answer alone in the record" || bad "The agent's tools: after a refused making: [$(tools_args agt-cut)] $(tr '\n' '|' <"$S/w/agt-cut/root$V/making")"
+mv "$S/w/agt-cut/root/opt/weaver/bin/weaver-shell-con" "$S/w/agt-cut/shell-con.aside"
+rc=$(rc_of walk_more root agt-cut agent-tools-cut "The walk again: shell-con's program is gone." </dev/null)
+last want "The agent's tools: a recorded tool whose part is gone stops the run, and is not dropped" agent-tools-cut 1 "$rc" \
+    '^This machine lacks shell-con.s program, which those tools need\.$' '^Make this machine again from an appliance file that holds it\.$'
+mv "$S/w/agt-cut/shell-con.aside" "$S/w/agt-cut/root/opt/weaver/bin/weaver-shell-con"; rm -f "$S/w/agt-cut/create"
+rc=$(rc_of walk_more root agt-cut agent-tools-cut "The walk again: the part stands, and create-agent.sh makes the agent." </dev/null)
+last want "The agent's tools: once it can be made, the agent is made with the first answer" agent-tools-cut 0 "$rc" '^The agent first is set up\.$'
+[ "$(calls agt-cut 'create-agent ') $(tools_args agt-cut) $(tools_rec agt-cut made)" = "2 --tools run_python,write_file --shell-con tools=run_python,write_file" ] \
+    && ok "  after three stops, unchanged" || bad "The agent's tools: the last run gave $(tools_args agt-cut)"
+# An answer cut short, and a config root made by hand after one, are neither recorded nor
+# taken for a making.
+agent_world agt-eof; tool_parts agt-eof
+rc=$(rc_of walk root agt-eof agent-tools-unanswered "The person chooses, and the console's input ends before the yes." < <(printf 'both\n'))
+want "The agent's tools: an answer with no yes after it is not recorded" agent-tools-unanswered 1 "$rc" '^Setup stopped without an answer\.$'
+[ ! -e "$S/w/agt-eof/root$V/making" ] && ok "  so the next run asks" || bad "The agent's tools: recorded without a yes: $(cat "$S/w/agt-eof/root$V/making")"
+echo tools=sh >"$S/w/agt-eof/root$V/making"; mkdir -p "$S/w/agt-eof/root/etc/weaver/admin/first"
+rc=$(rc_of walk_more root agt-eof agent-tools-unanswered "The walk again: the tools are recorded, and a config root was made by hand." </dev/null)
+last want "The agent's tools: a config root met with the answer alone recorded is refused" agent-tools-unanswered 1 "$rc" '^The agent.s config root, /etc/weaver/admin/first, stood before this run'
+last lacks "  and create-agent.sh is not said to have run" agent-tools-unanswered 'stopped while create-agent'
+# A record of a making from before the question: its agent had no tools, and gets none.
+agent_world agt-old; tool_parts agt-old; echo confirmed=dt-0123456789abcdef >"$S/w/agt-old/root$V/making"
+rc=$(rc_of walk root agt-old agent-tools-old "An earlier setup, which asked for no tools, stopped before the agent was made." < <(printf 'both\nyes\n'))
+want "The agent's tools: a record of the making from before the question counts as no tools" agent-tools-old 0 "$rc" '^An earlier run of setup recorded the agent.s tools: no tools\.$'
+lacks "  and nothing is asked" agent-tools-old 'press Enter for no tools'
+[ -z "$(tools_args agt-old)" ] && [ "$(tools_rec agt-old made)" = tools=none ] && ok "  and create-agent.sh is given neither option" || bad "The agent's tools: an old record gave $(tools_args agt-old)"
+agent_world agt-bad; tool_parts agt-bad; echo tools=sh,curl >"$S/w/agt-bad/root$V/making"
+rc=$(rc_of walk root agt-bad agent-tools-bad "The record names a tool setup never offers." </dev/null)
+want "The agent's tools: a recorded value setup never writes stops the run" agent-tools-bad 1 "$rc" '^Setup cannot read which tools its record gives this agent\.$'
+# A missing part: named before the question, and its tool not offered, each part alone.
+for row in "shell-binary|opt/weaver/bin/brush|the shell's program, with its list of commands|shell|python" "applets|opt/weaver/bin/brush.applets|the shell's program, with its list of commands|shell|python" \
+    "shell-key|etc/weaver/stack/shell-binary|the shell's program, with its list of commands|shell|python" \
+    "shell-con|opt/weaver/bin/weaver-shell-con|shell-con's program|python|shell" "shell-con-key|etc/weaver/stack/shell-con-binary|shell-con's program|python|shell" \
+    "manifest|opt/weaver/lib/weaver-shell-con-python.manifest|shell-con's Python|python|shell" "python|opt/weaver/lib/weaver-shell-con-python/bin/python3.10|shell-con's Python|python|shell" \
+    "python-key|etc/weaver/stack/python-interpreter|shell-con's Python|python|shell"; do
+    IFS='|' read -r n part words gone left <<<"$row"; c=agent-tools-lack-$gone
+    agent_world "agl-$n"; tool_parts "agl-$n"; rm -- "$S/w/agl-$n/root/$part"
+    runs=walk; [ ! -f "$T/$c.txt" ] || [ ! "$T/$c.txt" -nt "$S/started" ] || runs=walk_more
+    rc=$(rc_of "$runs" root "agl-$n" "$c" "This machine lacks /$part, and the person asks for both, then $gone, then $left." < <(printf 'both\n%s\n%s\nyes\n' "$gone" "$left"))
+    [ "$gone" = shell ] && g="the shell" || g=Python
+    last want "The agent's tools: without /$part the machine's lack is named" "$c" 0 "$rc" "^This machine lacks $words, so the agent cannot be given $g\.\$" "^Type $left, or press Enter for no tools: $left\$"
+    last lacks "  and its tool is not offered" "$c" "^  ($gone|both) "
+    [ "$(grep -c 'That is not one of the choices' "$S/last/$c.txt")" = 2 ] && { [ "$left" = shell ] && w="--tools sh" || w="--tools run_python,write_file --shell-con"; [ "$(tools_args "agl-$n")" = "$w" ]; } \
+        && ok "  nor taken when typed, and the other one is" || bad "The agent's tools: without /$part: $(tools_args "agl-$n")"
+done
+agent_world agl-link; tool_parts agl-link; f=$S/w/agl-link/root/opt/weaver/bin/weaver-shell-con; mv "$f" "$f.real"; ln -s weaver-shell-con.real "$f"
+rc=$(rc_of walk_more root agl-link agent-tools-lack-python "A link stands where shell-con's program does, and the person presses Enter." < <(printf '\nyes\n'))
+last want "The agent's tools: a link in a part's place is no part" agent-tools-lack-python 0 "$rc" "^This machine lacks shell-con's program, so the agent cannot be given Python\\.\$"
+lacks "The agent's tools: a machine with no part of any tool asks nothing" agent-made 'press Enter for no tools|Is this right'
+want "  and says what it lacks, and that the agent is made with none" agent-made 0 0 "^This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell\.\$" \
+    "^This machine lacks shell-con's program, so the agent cannot be given Python\.\$" '^The agent is made with no tools\.$'
+[ "$(tools_rec ag1 made)" = tools=none ] && ok "  and the record made says so" || bad "The agent's tools: the record made of a machine with no parts: $(tools_rec ag1 made)"
+
 # Through sudo, create-agent.sh runs as the person, without --root-operator.
 agent_world ag2; printf '%s\n' '0 {"kind":"validated"}' >"$S/w/ag2/validate"
 rc=$(rc_of walk sudo ag2 agent-sudo "sudo weaver-setup by weaver, and validate answers validated." SUDO_USER=weaver SUDO_TTY=/dev/tty1 </dev/null)
@@ -3171,7 +3276,7 @@ rc=$(rc_of walk root agf agent-files-differ "On a paired machine, a file create-
 want "The agent: a file of create-agent.sh's that differs stops a second run before create-agent.sh" agent-files-differ 1 "$rc" \
     '^Weaver Web confirmed the agent.s setup\.$' '^The agent.s programs are not as this appliance was made, so setup does not run them\.$' \
     '^Each file is named in /var/lib/weaver-setup/files\.log\. Make this machine again from the appliance file\.$'
-[ "$(asked agf)" = "1 0 0 0" ] && [ ! -e "$S/w/agf/root$V/making" ] && [ "$(cat "$S/w/agf/root/etc/weaver/stack/agent-directory")" = "$before" ] \
+[ "$(asked agf)" = "1 0 0 0" ] && [ "$(cat "$S/w/agf/root$V/making")" = tools=none ] && [ "$(cat "$S/w/agf/root/etc/weaver/stack/agent-directory")" = "$before" ] \
     && grep -qx 'differs /opt/weaver/deploy/account-drop.sh' "$S/w/agf/root$V/files.log" \
     && ok "  and create-agent.sh is not run, nothing is written for the agent, and files.log names the file" || bad "The agent: a differing file of create-agent.sh's: $(asked agf) $(tail -n 3 "$S/w/agf/root$V/files.log" | tr '\n' '|')"
 # The same before validate, in a run that goes on after the agent was made.
@@ -3219,8 +3324,8 @@ rc=$(rc_of walk root ag-refused agent-refused "create-agent.sh refuses before it
 want "The agent: a refusal by create-agent.sh stops the walk, with its words" agent-refused 1 "$rc" \
     '^create-agent\.sh ended with 1\. Its last words:$' '^  REFUSED: --context-capacity 2048' '^The agent was not set up: create-agent\.sh made no config root for it\.$' \
     '^What stopped it is above, and all of it is in /var/lib/weaver-setup/create-agent\.log\. Correct it, then type weaver-setup, and setup asks Weaver Web again\.$'
-[ "$(asked ag-refused)" = "1 1 0 0" ] && [ ! -e "$S/w/ag-refused/root$V/making" ] && [ ! -e "$S/w/ag-refused/root$V/made" ] \
-    && ok "  and validate is not asked, and no record is left" || bad "The agent: after a refusal: $(asked ag-refused) $(ls "$S/w/ag-refused/root$V" | tr '\n' ' ')"
+[ "$(asked ag-refused)" = "1 1 0 0" ] && [ "$(cat "$S/w/ag-refused/root$V/making")" = tools=none ] && [ ! -e "$S/w/ag-refused/root$V/made" ] \
+    && ok "  and validate is not asked, and the record holds the tools alone" || bad "The agent: after a refusal: $(asked ag-refused) $(ls "$S/w/ag-refused/root$V" | tr '\n' ' ')"
 rm -f "$S/w/ag-refused/create"
 rc=$(rc_of walk root ag-refused agent-refused-again "The walk again, once what create-agent.sh refused is corrected." </dev/null)
 want "The agent: after a refusal, a rerun asks Weaver Web again and makes the agent" agent-refused-again 0 "$rc" '^Weaver Web confirmed the agent.s setup\.$' \
@@ -3252,8 +3357,8 @@ lacks "  and no earlier run is blamed where setup left no record" agent-stood 'A
 # record holds no outcome, and the next run does not run create-agent.sh over the root.
 agent_world ag10; : >"$S/w/ag10/create-stops-walk"
 rc=$( { rc_of walk root ag10 agent-cut "The walk is killed while create-agent.sh runs, once the config root is made." </dev/null; } 2>/dev/null)
-[ "$rc" = 137 ] && [ "$(cat "$S/w/ag10/root$V/making" 2>&1)" = 'confirmed=dt-0123456789abcdef' ] && [ -d "$S/w/ag10/root/etc/weaver/admin/first" ] \
-    && ok "The agent: the record making stands, with the choices' identity alone, before create-agent.sh starts" || bad "The agent: the record before create-agent.sh: exit $rc, $(cat "$S/w/ag10/root$V/making" 2>&1 | tr '\n' ' ')"
+[ "$rc" = 137 ] && [ "$(cat "$S/w/ag10/root$V/making" 2>&1)" = $'tools=none\nconfirmed=dt-0123456789abcdef' ] && [ -d "$S/w/ag10/root/etc/weaver/admin/first" ] \
+    && ok "The agent: the record making stands, with the tools and the choices' identity alone, before create-agent.sh starts" || bad "The agent: the record before create-agent.sh: exit $rc, $(cat "$S/w/ag10/root$V/making" 2>&1 | tr '\n' ' ')"
 rc=$(rc_of walk root ag10 agent-cut-again "The walk again, after one that was killed while create-agent.sh ran." </dev/null)
 want "The agent: a run that stopped while create-agent.sh ran is said, and its root is not run over" agent-cut-again 1 "$rc" \
     '^An earlier run of setup stopped while create-agent\.sh ran\. What it said is in /var/lib/weaver-setup/create-agent\.log\.$' \

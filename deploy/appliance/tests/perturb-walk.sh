@@ -580,19 +580,19 @@ finish@@the steps' order"
  "the adapter is left out@@$F@@        [ \"\${CONFIRMED[8]}\" = - ] || args+=(@@        true || args+=(@@The agent: the adapter's options"
  "create-agent.log is not kept@@$F@@cat -- \"\$out\"; printf -- '--- its standard error\\n'; cat -- \"\$err\"; } >>\"\$LOGS/create-agent.log\"@@cat -- \"\$out\"; printf -- '--- its standard error\\n'; cat -- \"\$err\"; } >/dev/null@@The agent: create-agent.log"
  "the shell's notice of a death reaches the console@@$F@@--root-operator >\"\$out\" 2>\"\$err\" </dev/null ); } 2>>\"\$LOGS/create-agent.log\"@@--root-operator >\"\$out\" 2>\"\$err\" </dev/null ); }@@The agent: the signal's record"
- "the record making is written after create-agent.sh@@$F@@        rec_put \"\$STATE/making\" \"confirmed=\$confirmed\" || rec_fail
+ "the record making is written after create-agent.sh@@$F@@        rec_put \"\$STATE/making\" \"tools=\$TOOLS\" \"confirmed=\$confirmed\" || rec_fail
         say \"Setup runs create-agent.sh@@        say \"Setup runs create-agent.sh@@The agent: create-agent.sh ran with no record"
- "the record making is not there while create-agent.sh runs@@$F@@        rec_put \"\$STATE/making\" \"confirmed=\$confirmed\" || rec_fail
+ "the record making is not there while create-agent.sh runs@@$F@@        rec_put \"\$STATE/making\" \"tools=\$TOOLS\" \"confirmed=\$confirmed\" || rec_fail
         say \"Setup runs create-agent.sh@@        : >\"\$STATE/making.not\" || rec_fail
         say \"Setup runs create-agent.sh@@The agent: the record before create-agent.sh"
  "create-agent.sh runs over a config root that stood@@$F@@        if [ -e \"\$root\" ] || [ -L \"\$root\" ]; then@@        if false; then@@The agent: a config root that stood is not run over"
- "a run that stopped while create-agent.sh ran is not said@@$F@@            [ ! -f \"\$STATE/making\" ] || { blank; say \"An earlier run@@            true || { blank; say \"An earlier run@@The agent: a run that stopped while create-agent.sh ran is said"
- "an earlier run is blamed where setup left no record@@$F@@            [ ! -f \"\$STATE/making\" ] || { blank; say \"An earlier run@@            false || { blank; say \"An earlier run@@and no earlier run is blamed where setup left no record"
+ "a run that stopped while create-agent.sh ran is not said@@$F@@            [ -z \"\$(rec_get \"\$STATE/making\" confirmed)\" ] || { blank; say \"An earlier run@@            true || { blank; say \"An earlier run@@The agent: a run that stopped while create-agent.sh ran is said"
+ "an earlier run is blamed where setup left no record@@$F@@            [ -z \"\$(rec_get \"\$STATE/making\" confirmed)\" ] || { blank; say \"An earlier run@@            false || { blank; say \"An earlier run@@and no earlier run is blamed where setup left no record"
  "the status judges whether the agent was made@@$F@@        if stands \"\$root\"; then
             if [ \"\$CREATED\" = 0 ]; then outcome=made@@        if [ \"\$CREATED\" = 0 ]; then
             if [ \"\$CREATED\" = 0 ]; then outcome=made@@The agent: create-agent.sh ending 0 with no config root is refused by the look"
  "an agent create-agent.sh left early is said set up@@$F@@            else outcome=stopped stream=\$STATE/create-agent.err@@            else outcome=made stream=\$STATE/create-agent.err@@The agent: an agent made before create-agent.sh failed stands"
- "a refusal leaves the record making@@$F@@            rm -f -- \"\$STATE/making\"
+ "a refusal leaves the record making@@$F@@            rec_put \"\$STATE/making\" \"tools=\$TOOLS\" || rec_fail
         fi
         blank; say \"create-agent.sh ended@@        fi
         blank; say \"create-agent.sh ended@@The agent: after a refusal"
@@ -720,6 +720,41 @@ finish@@the steps' order"
  "a scale past f32's largest is taken@@walk/read-lines.py@@    if not 0 <= value <= SCALE_MOST:@@    if not 0 <= value:@@the reader and create-agent.sh part on scale"
  "a repeated device is taken@@walk/read-lines.py@@        if len(set(devices)) != len(devices):@@        if False:@@the reader and create-agent.sh part on devices"
  "a capacity below the turn's bound is taken@@walk/read-lines.py@@CAPACITY_LEAST = 4096@@CAPACITY_LEAST = 1@@the reader and create-agent.sh part on context_capacity"
+ "the chosen tools are not passed@@$F@@        [ \"\$TOOLS\" = none ] || args+=(--tools \"\$TOOLS\")
+@@@@The agent's tools: both gave"
+ "shell-con is not asked for beside its tools@@$F@@        [[ \$TOOLS != *run_python* ]] || args+=(--shell-con)
+@@@@The agent's tools: both gave"
+ "Enter alone settles the tools@@$F@@            yes) rec_put \"\$STATE/making\"@@            yes | \"\") rec_put \"\$STATE/making\"@@no answer stands before a yes"
+ "the tools are not recorded at the yes@@$F@@            yes) rec_put \"\$STATE/making\" \"tools=\$TOOLS\" || rec_fail; return 0 ;;@@            yes) return 0 ;;@@The agent's tools: the record after the stop"
+ "a refused making forgets the tools@@$F@@            rec_put \"\$STATE/making\" \"tools=\$TOOLS\" || rec_fail
+        fi
+@@            rm -f -- \"\$STATE/making\"
+        fi
+@@The agent's tools: after a refused making"
+ "a later run asks for the tools again@@$F@@    if [ -f \"\$STATE/making\" ]; then
+        TOOLS=@@    if false; then
+        TOOLS=@@the run after the stop says what was chosen and does not ask"
+ "an old record counts as the shell@@$F@@TOOLS=\${TOOLS:-none}
+@@TOOLS=\${TOOLS:-sh}
+@@from before the question counts as no tools"
+ "a recorded tool's part is not looked for@@$F@@            [ -z \"\$why\" ] || refuse \"This machine lacks@@            true || refuse \"This machine lacks@@a recorded tool whose part is gone stops the run"
+ "a recorded value setup never writes is taken@@$F@@    *) return 1 ;;
+    esac
+}
+# agent_tools@@    *) echo \"\$1\" ;;
+    esac
+}
+# agent_tools@@a recorded value setup never writes stops the run"
+ "the shell is taken where its part is missing@@$F@@        shell) [ -n \"\$shell\" ] || TOOLS=sh ;;@@        shell) TOOLS=sh ;;@@The agent's tools: without /opt/weaver/bin/brush"
+ "Python is taken where its part is missing@@$F@@        python) [ -n \"\$python\" ] || TOOLS=run_python,write_file ;;@@        python) TOOLS=run_python,write_file ;;@@The agent's tools: without /opt/weaver/bin/weaver-shell-con"
+ "the shell's list of commands is not looked for@@$F@@ && tool_file shell-binary .applets@@@@without /opt/weaver/bin/brush.applets the machine's lack is named"
+ "the manifest of shell-con's Python is not looked for@@$F@@tool_file python-interpreter && [ -f \"\$v\" ] && [ ! -L \"\$v\" ] ||@@tool_file python-interpreter ||@@without /opt/weaver/lib/weaver-shell-con-python.manifest the machine's lack is named"
+ "a link stands for a tool's part@@$F@@[ -f \"\$R\$v\${2-}\" ] && [ ! -L \"\$R\$v\${2-}\" ]@@[ -f \"\$R\$v\${2-}\" ]@@a link in a part's place is no part"
+ "the tools alone recorded read as a making@@$F@@            [ -z \"\$(rec_get \"\$STATE/making\" confirmed)\" ] ||@@            [ ! -f \"\$STATE/making\" ] ||@@  and create-agent.sh is not said to have run"
+ "the record made does not name the tools@@$F@@\"tools=\${TOOLS:-none}\" \"confirmed=@@\"confirmed=@@The agent's tools: both gave"
+ "a machine with no tool's part is asked@@$F@@    if [ -n \"\$shell\" ] && [ -n \"\$python\" ]; then
+@@    if false; then
+@@a machine with no part of any tool asks nothing"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file
 # it perturbs, before any row runs: a row that matches nothing, or two places or more, is
