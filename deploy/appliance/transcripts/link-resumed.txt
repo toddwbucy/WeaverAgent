@@ -20,6 +20,9 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 == The agent ==
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
+This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
+This machine lacks shell-con's program, so the agent cannot be given Python.
+The agent is made with no tools.
 The agent's folder goes on the state disk, at /mnt/weaver/state.
 The agent's model is read from the models' place, /mnt/weaver/models.
 Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
