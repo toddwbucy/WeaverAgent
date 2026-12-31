@@ -1113,7 +1113,7 @@ On the operator's approval of 2026-12-31 (`weaver-admin-operator-contract` secti
 agent's own, and nothing touches it. The second is the side run's, in memory alone.
 
 **How it is made.** It begins as the save point whose descriptor the ask brings, judged
-as at a load, or empty where the agent's own file follows none. Over it land, by the
+as at a load. An ask that brings none is refused. Over it land, by the
 code of section 3.1 and 3.2, one of two:
 
 - **the member's own changes file**, up to the last change of the cut's turn. What

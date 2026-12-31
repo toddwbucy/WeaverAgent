@@ -4670,18 +4670,29 @@ through F6 is refused, and so is one that names the real run and waited through 
    `fork`). A refusal of it is the directive's.
 4. The prompt that the second set seats is the one in the stream, by its digests.
 5. The side run's recorder opens on its sink and writes `load`.
-6. The real run's loop is ended, and `Reopen` gives the side run a new context
-   (`weaver-coordinator-spu-decode-contract` section 2). **This is the first step that
-   cannot be undone**, and F2 begins with its answer.
+6. `Reopen` gives the side run a new context (`weaver-coordinator-spu-decode-contract`
+   section 2). **This is the first step that cannot be undone.** With its answer the
+   real run's loop is ended, and F2 begins.
 
-A failure of steps 1 to 5 leaves F0: the second set is dropped where it was made, and
-then `fork.closed` is written where `fork.opened` was. So the trace never shows a fork
-that stays open.
+A failure of steps 1 to 5, or a `Reopen` that is refused with the old session standing,
+leaves F0: the second set is dropped where it was made, and then `fork.closed` is
+written where `fork.opened` was, its `outcome` `context_kept`. So the trace never shows
+a fork that stays open.
 
 **The steps of F6:** the side run's loop is ended; its `unload` is written and its sink
 drained within `SIDE_DRAIN_BOUND`, 10 seconds; the member drops the second set and
-answers that it did; `Reopen` gives the real run a new context with the prompt that its
-own tables seat; `fork.closed` is written; and the real run's loop stands.
+answers that it did; `Reopen` gives the real run a new context with the prompt that the
+run was opened with, which it holds, so nothing is asked of the member; **a `flush` says
+that the old context was emptied**; `fork.closed` is written; and the real run's loop
+stands.
+
+**The `flush` is a line and no ask.** The SPU made a new context and cut none. The line
+is what a replay, a play-on and a second fork go by, and without it they would feed the
+turns after the fork onto the old context. `resident_before` is the count that the run
+held for its context, and `resident_after` the one that `Reopen` answered. Where no turn
+had asked the model since the load the run holds no count, and no `flush` is written
+(`weaver-trace-Spec` section 3). The run then holds the new count as after any flush, so
+the loop reads the talk back.
 
 **The events.** A cell names the next state. An event that a state does not show is
 answered as in a run that serves.
@@ -4708,7 +4719,8 @@ answered as in a run that serves.
 
 **The cut** is a fork's end with no way back: the side run's turn and loop are ended,
 its `unload` is written and drained within the same 10 seconds, the member drops the
-second set, `fork.closed` is written, and no context is made. The leave then takes its
+second set, `fork.closed` is written, and no context is made. No `flush` is written: no
+new context stands for it to count, and no turn follows. The leave then takes its
 save point from the real tables. **No wind-down turn runs after it**, in a graceful
 leave too: there is no context to run it in, and a new one would hold the prompt alone,
 so its summary would tell of a talk that the model cannot see. The feeding of that
@@ -4716,26 +4728,33 @@ context is saved with it.
 
 **A `Reopen` that fails in F6 ends service** as the SPU's death does, and the leave
 takes its save point: the real talk is whole, and only the model's context is gone.
+`fork.closed` is written and no `flush`, as in the cut.
 
 **The invariants.**
 
 - FK1. From `fork`'s answer to `end_fork`'s, no line and no ask reaches the real tables
   or the real run's changes file.
 - FK2. No save point is taken of a second set, and none at all while one stands.
-- FK3. The side run writes nothing on the real run's sink, and the real run writes its
-  two lines alone.
-- FK4. The real run's turns are numbered on as if there had been no fork, its two lines
+- FK3. The side run writes nothing on the real run's sink. The real run writes
+  `fork.opened`, the `flush` where one is owed and `fork.closed`, in this order, and
+  nothing else between the first and the last.
+- FK4. The real run's turns are numbered on as if there had been no fork, those lines
   count for nothing in `idle_since`, and its conversations are what they were.
 - FK5. A side run serves only after `certified`.
 - FK6. Every `fork.opened` has one `fork.closed`, but where the worker itself dies.
 - FK7. No process, context or value of the loop's crosses from one run to the other.
 - FK8. No line at the gate that names one run is ever a turn of another, or lands in its
   tables.
+- FK9. A turn of the real run after a fork stands on what its record says. Where the old
+  context was dropped, a `flush` says so before the turn, and `context_kept` says that
+  it was not.
 
 **The instruments** come with the code. Each invariant has a test that fails where it is
 broken, and each row of the table a case. That a context made after another gives the
 same tokens as a first one is proved on a real card alone: in one load a long talk, a
-new context, and then a source that must be `certified`.
+new context, and then a source that must be `certified`. **FK9 is proved there too**: a
+talk, a fork, its end and two more turns, and then a replay of the real run through the
+last of them, which must be `certified`.
 
 ## 7. The failure vocabulary
 

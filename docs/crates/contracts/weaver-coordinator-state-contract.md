@@ -752,8 +752,8 @@ approval of 2026-12-31 (`weaver-state-Spec` section 3.3). They join the closed
 vocabulary above with their code.
 
 - **`fork`** names the side run, its session, the cut's run and turn, and `from`:
-  `member`, or `lines` with their `count`. The save point's descriptor crosses with it,
-  and none does where the agent's own file follows none. The announced lines follow the
+  `member`, or `lines` with their `count`. The save point's descriptor crosses with it
+  in both forms. The announced lines follow the
   ask, and the answer comes after the last of them. It is `forked`, with the run and the
   number of the last line landed and how many landed, or `refused` with one word:
   `cut` where the file does not reach it, `changes` where it has stopped, `save-point`,

@@ -424,7 +424,7 @@ the operator's approval of 2026-12-31 (`weaver-admin-operator-contract` section 
 - **`Fork`** names the side run, `replay` as an enter that plays on carries it, whether
   the tables come from the member or from the second stream, and the lineage with
   `built_from` in it. Its descriptors are, in this order, the side run's sink, the
-  sealed memfd of the streams, and the save point where there is one. The coordinator
+  sealed memfd of the streams, and the save point. The coordinator
   loop answers `Forking` once the new context stands, and feeds after it. It refuses
   `ActivityNotAtRest` in a turn, `OutOfOrder` in a run that does not serve or that has a
   fork, and `ForkRefused` with its cause. A refusal leaves the run as it was.
