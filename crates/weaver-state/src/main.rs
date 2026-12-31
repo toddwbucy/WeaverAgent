@@ -526,7 +526,7 @@ fn judge_save_point(
         return Err("schema-mismatch");
     }
     let facts = store
-        .judge_image(&save_point.image, session)
+        .judge_image(save_point.image(), session)
         .map_err(|_| "image refused by the engine")?;
     if schema_digest(&facts.schema) != save_point.schema {
         return Err("schema-mismatch");
@@ -550,7 +550,7 @@ fn commit_save_point(
     save_point: &SavePoint,
 ) -> Result<(), &'static str> {
     store
-        .adopt(&save_point.image, election)
+        .adopt(save_point.image(), election)
         .map_err(|_| "image refused by the engine")
 }
 

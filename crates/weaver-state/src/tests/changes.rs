@@ -444,7 +444,7 @@ fn a_save_point_begins_a_new_file_and_an_unload_leaves_none() {
 
     let point = held(&scratch, &digest);
     let mut store = one_rule_store();
-    store.adopt(&point.image, &election()).expect("adopts");
+    store.adopt(point.image(), &election()).expect("adopts");
     let mut next = custody(&mut store, &room, lineage(&point));
     stand_changes(&mut next, SERVING);
     assert_eq!(
@@ -483,7 +483,7 @@ fn a_named_save_point_gives_the_turns_after_it_up() {
     };
 
     let mut store = one_rule_store();
-    store.adopt(&point.image, &election()).expect("adopts");
+    store.adopt(point.image(), &election()).expect("adopts");
     let before = holdings(&store);
     let mut second = custody(&mut store, &room, lineage(&point));
     stand_changes(&mut second, named);
@@ -495,7 +495,7 @@ fn a_named_save_point_gives_the_turns_after_it_up() {
     assert_eq!(files(&scratch), ["changes-2", "changes-3"]);
 
     let mut store = one_rule_store();
-    store.adopt(&point.image, &election()).expect("adopts");
+    store.adopt(point.image(), &election()).expect("adopts");
     let mut third = custody(&mut store, &room, lineage(&point));
     stand_changes(&mut third, SERVING);
     assert_eq!(

@@ -2247,9 +2247,14 @@ the model drew and a rebuilt turn repeats the cache. The rows of Granite and Nem
 open with an empty thought, so a model of them seldom meets this. Qwen 3's row leaves
 the thought to the model, so its talks do.
 
-**The header is read a second time beside the weights hash**, and a chat form or any
-other fact that changed between the two refuses `ArtifactUnreadable`, so the record
-never names a form the selection did not see.
+**The weights hash judges the chat form in the very bytes that it hashes**: a GGUF's
+header, and the two files beside a safetensors export, must say what the header read
+said, or the load refuses `ArtifactUnreadable`. **The header is then read a second
+time**, and any other fact that changed refuses so too. So the record never names a form
+the selection did not see. A binding that names a safetensors file, and not its
+directory, reads no chat form from beside it, since its hash names that file alone. It
+refuses `ChatFormUntested` with `absent`, and standard error says to declare the
+directory.
 
 **The pair of an architecture and a marker set is unique, and the build is what
 says so.** Two entries sharing both would make the table's order the selector,

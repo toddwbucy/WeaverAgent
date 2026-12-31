@@ -131,7 +131,9 @@ pub struct SavePoint {
     /// is made by [`SavePoint::take`] and [`SavePoint::parse`] alone, so no
     /// third place can leave the list out.
     pub files: Option<String>,
-    pub image: Vec<u8>,
+    /// The engine's bytes, read by [`SavePoint::image`]. Private, since the
+    /// check line and the digest below are computed over them once.
+    image: Vec<u8>,
     header: String,
     /// The check line and the digest, each computed once when the save point
     /// is made, so that nothing hashes the image again to name it.
@@ -140,6 +142,11 @@ pub struct SavePoint {
 }
 
 impl SavePoint {
+    /// The engine's image, as it was taken or read.
+    pub fn image(&self) -> &[u8] {
+        &self.image
+    }
+
     /// Stamp an image taken now. The `taken` nonce is the process, its own
     /// count of save points taken, which never repeats within a process, and
     /// the wall clock, so no two save points this process takes share bytes

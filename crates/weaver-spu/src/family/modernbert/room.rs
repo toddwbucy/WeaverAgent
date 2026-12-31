@@ -137,6 +137,10 @@ pub fn bound(limit: Option<u64>, positions: u64) -> Result<u64, String> {
     }
 }
 
+/// The longest header of a weights file that is read, the format's own bound.
+/// The length is the file's word, and a buffer of that size is made for it.
+const HEADER_BOUND: u64 = 100_000_000;
+
 /// What the weights take on the card: every tensor of the file, as 32-bit
 /// floats. The file's header is read and no tensor is.
 fn weights(file: &Path) -> Result<u64, String> {
@@ -146,8 +150,14 @@ fn weights(file: &Path) -> Result<u64, String> {
     open.read_exact(&mut length).map_err(|e| unreadable(&e))?;
     let length = u64::from_le_bytes(length);
     let size = open.metadata().map_err(|e| unreadable(&e))?.len();
-    if length > size {
+    // The length stands in the file's first eight bytes, before the header.
+    if length > size.saturating_sub(8) {
         return Err(unreadable(&"its header is longer than the file"));
+    }
+    if length > HEADER_BOUND {
+        return Err(unreadable(&format!(
+            "its header of {length} bytes is past the bound of {HEADER_BOUND}"
+        )));
     }
     let mut header = Vec::new();
     open.take(length)
