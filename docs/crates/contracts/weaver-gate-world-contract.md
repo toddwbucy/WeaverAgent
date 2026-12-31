@@ -174,6 +174,25 @@ connection stands.
 - **Neither admits anybody to anything**, and neither chooses the loop: section 1's
   match stays on the verified peer alone. Neither is shown to the model by this page.
 
+**A request may name the run it is meant for**, a member `run` beside the others and
+optional too, a string of 1 to 128 bytes:
+
+    {"text":"...","run":"<run>"}
+
+- **Where it is there and is not the run that serves, the line is refused.** No turn
+  opens, no loop meets the text, and the close is
+  `{"kind":"refused","reason":"the line is meant for another run"}` with its
+  `exchange`. A value out of its bounds refuses the line, naming the member.
+- **It is judged when the line's turn would open**, and not when the line crosses, since
+  a line may wait.
+- A line that names no run is served as before, by whichever run stands.
+- The name is the one that a close carried (section 3), or the one that the agent's
+  trace shows. The refusal does not tell which run serves: the client looks, and shows
+  its person what changed before the words are sent again.
+
+It guards a talk from words that were meant for another, as after a load that came
+between.
+
 **A line may be a report and not a request**, on the same approval. It says that the
 client holds a reply:
 
@@ -190,9 +209,11 @@ D4b (`weaver-trace-Spec` section 3). Until then a turn whose line names no conve
 is recorded with none.
 
 A build that does not take a member, or takes no report, refuses a line that carries
-one, by the rule on an unknown member. **The client's own configuration for the agent
-says whether it sends them, and says no by default**, on the planning seat's answer of
-2026-12-29: this page names no version, and a client does not find out by trying.
+one, by the rule on an unknown member. This page names no version, and a client
+does not find out by trying: **a client that comes by gate-con reads the capability
+`line_names` in its hello** (`weaver-link-Spec` section 7), and sends `conversation`,
+`person` and `run`, and a report, to an agent whose gate-con states it and to no other.
+A client that dials the gate itself is set up by the operator who runs it.
 
 ## 3. What crosses out, and its format
 
