@@ -5,7 +5,13 @@ use std::cell::Cell;
 use std::time::Duration;
 use weaver_types::state_flow::{DecimalU64, SaveWindow, capture::CaptureBeginning};
 
-const LEAVE_NS: u64 = weaver_types::LEAVE_BOUND_MS * 1_000_000;
+/// The two leave bounds that a worker's tail window can have, without a
+/// shell-con and with one. The worker knows which it was started with; a
+/// declaration edited since, or one that does not read, would tell admin another.
+const LEAVE_NS: [u64; 2] = [
+    weaver_types::leave_bound_ms(false) * 1_000_000,
+    weaver_types::leave_bound_ms(true) * 1_000_000,
+];
 
 pub(crate) struct CaptureWindows {
     outer_deadline: Option<u64>,
@@ -154,7 +160,8 @@ impl CaptureWindows {
             .ok_or(ChannelFault::Undecodable)?;
         if value.window.began_ns.0 > now
             || tail.began_ns.0 > value.window.began_ns.0
-            || tail.deadline_ns.0.checked_sub(tail.began_ns.0) != Some(LEAVE_NS)
+            || !(tail.deadline_ns.0.checked_sub(tail.began_ns.0))
+                .is_some_and(|window| LEAVE_NS.contains(&window))
             || value.window.deadline_ns.0 != end.min(tail.deadline_ns.0)
         {
             return Err(ChannelFault::Undecodable);

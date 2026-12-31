@@ -627,6 +627,7 @@ fn report_holding(prompt: HeldPrompt) -> SavePointReport {
         position: 7,
         prompt,
         entries: None,
+        files: None,
     }
 }
 
@@ -1066,5 +1067,23 @@ fn a_refused_line_names_its_case_and_its_exchange() {
     assert_eq!(
         serde_json::to_string(&waiting).unwrap(),
         r#"{"seam":"lifecycle","asked":{"ask":"leave"},"refusal":{"kind":"unloading"},"exchange":{"opener":"gate","ordinal":5}}"#
+    );
+}
+
+/// **The report names the list of the agent's files where the save point
+/// does**, and no member where it names none, so such a report keeps its
+/// earlier bytes. Perturbation: drop `skip_serializing_if` from `files`, or
+/// skip the member whole.
+#[test]
+fn a_report_names_its_list_of_files_only_where_there_is_one() {
+    let mut report = report_holding(HeldPrompt::None);
+    let without = serde_json::to_value(&report).expect("serializes");
+    assert!(without.get("files").is_none(), "{without}");
+    report.files = Some("5".repeat(64));
+    let with = serde_json::to_value(&report).expect("serializes");
+    assert_eq!(with["files"], "5".repeat(64));
+    assert_eq!(
+        serde_json::from_value::<SavePointReport>(with).expect("reads back"),
+        report
     );
 }

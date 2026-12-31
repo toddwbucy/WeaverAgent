@@ -308,7 +308,7 @@ kind: vocabulary
 node: turn-context
 kind: vocabulary
 
-node: runner-bounds
+node: shell-con-bounds
 kind: vocabulary
 
 edge: defines
@@ -377,7 +377,7 @@ to: turn-context
 
 edge: defines
 from: weaver-types
-to: runner-bounds
+to: shell-con-bounds
 
 edge: holds
 from: agent-config
@@ -437,7 +437,7 @@ to: turn-context
 
 edge: holds
 from: agent-config
-to: runner-bounds
+to: shell-con-bounds
 
 edge: elects
 from: tool-set
@@ -536,7 +536,7 @@ rules the once-deferred contract out rather than deferring it.
 
 The declaration has twelve top-level keys: `session`, `spu-instruction`, `tool-set`,
 `tool-answer-bytes`, `turn-tool-seconds`, `binding-kind`, `gate-instruction`,
-`state-schema`, `state-store`, `lifecycle`, `turn-context` and `runner`
+`state-schema`, `state-store`, `lifecycle`, `turn-context` and `shell-con`
 (`weaver-types-Spec` section 2). `spu-instruction` is the SPU's declaration moving as
 one thing, and this section names four settings inside it: the model binding, the
 residual-readout election, the field election and the surprisal election. Those four and
@@ -544,8 +544,8 @@ the other eleven keys are the fifteen fields. `session` names the session a run 
 to. `tool-answer-bytes` bounds what the model is given of one tool answer, and
 `turn-tool-seconds` the time one turn's tool calls take together. `state-schema` binds
 the laid schema file, and `state-store` elects the store the state member stands on.
-`lifecycle` bounds the graceful unload and `runner` bounds the runner. `turn-context` is
-ruled to retire: it still parses, and one behaviour of the coordinator loop still
+`lifecycle` bounds the graceful unload and `shell-con` bounds shell-con. `turn-context`
+is ruled to retire: it still parses, and one behaviour of the coordinator loop still
 follows from it, the cut before the wind-down where it reads `independent`. The gate
 instruction names the seams the gate holds, two as of the egress ruling of 2026-08-07,
 and it travels the way the model binding does: the operator writes it, admin validates
@@ -633,8 +633,8 @@ and not that proof. The claim is stronger for the exchange rather than weaker, t
 that left having been the one whose predicate a compromised group grant could widen.
 **The count was two and is not closed at two**: the egress ruling of 2026-08-07 charters
 the gate's agent-opened seam as a third, and what credential a registered tool presents
-on it is the tool-seam contract's, `weaver-gate-runner-contract` section 1 for the
-runner, so this subsection states the shared rule and leaves the enumeration open.
+on it is the tool-seam contract's, `weaver-gate-shell-con-contract` section 1 for
+shell-con, so this subsection states the shared rule and leaves the enumeration open.
 
 **Alongside the identity type, this crate carries the authorization predicate, and
 that is a deliberate exception to holding only data.** The rule that decides whether a

@@ -783,13 +783,22 @@ impl Member {
     /// the file and echoing the ordinal, which stands under its finished
     /// name only now. Answers the snapshot answer's line.
     fn snapshot(&mut self) -> String {
+        self.snapshot_naming(None)
+    }
+    /// [`Member::snapshot`], the ask naming the list of the agent's files.
+    fn snapshot_naming(&mut self, files: Option<&str>) -> String {
         let ordinal = Self::next_snapshot_ordinal();
-        let answer = self.ask_with("snapshot", json!({"ask": ordinal}));
+        let answer = self.ask_with("snapshot", json!({"ask": ordinal, "files": files}));
         let stamp = stamp_of(&answer, "snapshot");
         let answered: Value = serde_json::from_str(&answer).expect("the snapshot answer parses");
         assert_eq!(
             answered["answer"]["snapshot"]["ask"], ordinal,
             "the answer echoes the ask's ordinal"
+        );
+        assert_eq!(
+            answered["answer"]["snapshot"]["files"],
+            json!(files),
+            "the answer gives the ask's list back"
         );
         self.send(&format!(
             "{}\n",
@@ -1129,6 +1138,7 @@ fn seed_save_point(directory: &std::path::Path) -> PathBuf {
         store.position().unwrap().expect("a position"),
         &store.schema().unwrap(),
         weaver_state::save_point::NO_SCHEMA_FILE,
+        None,
         store.image().unwrap(),
     );
     let path = directory.join("seed.save-point");
@@ -1522,7 +1532,7 @@ fn a_reloaded_store_equals_a_full_replay() {
     // part too. Perturbations: finish in the write and the finished file
     // stands before any acknowledgement; keep the part and two stand.
     let unacknowledged = stamp_of(
-        &live.ask_with("snapshot", json!({"ask": 900_000})),
+        &live.ask_with("snapshot", json!({"ask": 900_000, "files": null})),
         "snapshot",
     );
     assert!(
@@ -1537,7 +1547,7 @@ fn a_reloaded_store_equals_a_full_replay() {
         "the part stands"
     );
     let replaced = stamp_of(
-        &live.ask_with("snapshot", json!({"ask": 900_001})),
+        &live.ask_with("snapshot", json!({"ask": 900_001, "files": null})),
         "snapshot",
     );
     assert!(
@@ -1574,7 +1584,7 @@ fn a_reloaded_store_equals_a_full_replay() {
     let answered: Value = serde_json::from_str(&restored.ask("restored", None)).unwrap();
     assert_eq!(
         answered["answer"]["restored"]["lineage"],
-        json!({"digest": taken.digest, "run": taken.run, "sequence": taken.sequence, "turn": taken.turn}),
+        json!({"digest": taken.digest, "run": taken.run, "sequence": taken.sequence, "turn": taken.turn, "files": null}),
         "the restored ask answers the stamp the load restored"
     );
 
@@ -2038,6 +2048,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &schema,
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("foreign.save-point");
@@ -2086,6 +2097,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &standing,
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             extra,
         );
         let path = foreign_dir.0.join("lying.save-point");
@@ -2136,6 +2148,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &standing,
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             hiding,
         );
         let path = foreign_dir.0.join(format!("hidden-{label}.save-point"));
@@ -2171,6 +2184,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             stamp,
             &store.schema().unwrap(),
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("misstamped.save-point");
@@ -2216,6 +2230,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("unelected.save-point");
@@ -2252,6 +2267,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
             &"a".repeat(64),
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("other-file.save-point");
@@ -2286,6 +2302,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("elected.save-point");
@@ -2378,6 +2395,7 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
             store.position().unwrap().unwrap(),
             if stamp_standing { &standing } else { &before },
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             image,
         );
         let path = directory.0.join(format!("{name}.save-point"));
@@ -2435,6 +2453,75 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
     }
 }
 
+/// **A save point names the list of the agent's files** (`weaver-state-Spec`
+/// section 3): one of version 2 loads and names none, the next taken is a
+/// version 3 with `null`, and the list a `snapshot` ask names is stamped,
+/// answered by `restored` at the load of that save point, and stamped again
+/// in each later one. Perturbations: drop `files` from the take, or from
+/// what the opener holds as restored.
+#[test]
+#[ignore = "needs the preload credential; run inside a user namespace by the watch below"]
+fn a_save_point_names_the_list_of_files_and_an_earlier_one_loads() {
+    child_entry();
+    let rule = election();
+    let restored_files = |member: &mut Member| {
+        let answered: Value = serde_json::from_str(&member.ask("restored", None)).unwrap();
+        answered["answer"]["restored"]["lineage"]["files"].clone()
+    };
+    let written = |member: &Member, answer: &str| {
+        let taken = stamp_of(answer, "snapshot");
+        std::fs::read(member.directory.0.join(&taken.name)).expect("the save point")
+    };
+
+    let mut first = Member::new_with(rule.clone(), false, SESSION, None);
+    let answer = first.snapshot();
+    let bytes = written(&first, &answer);
+    // The same holdings as version 2 wrote them: no `files`.
+    let mut parts = bytes.splitn(3, |&b| b == b'\n');
+    let header = String::from_utf8(parts.next().unwrap().to_vec()).unwrap();
+    let image = parts.nth(1).unwrap();
+    let header = header
+        .replace("\"files\":null,", "")
+        .replace("\"weaver-save-point\":3", "\"weaver-save-point\":2");
+    assert!(!header.contains("files"), "{header}");
+    let checked = [header.as_bytes(), b"\n".as_slice(), image].concat();
+    let check = json!({"check": sha256_hex(&checked)}).to_string();
+    let earlier = first.directory.0.join("earlier.save-point");
+    std::fs::write(
+        &earlier,
+        [header.as_bytes(), b"\n", check.as_bytes(), b"\n", image].concat(),
+    )
+    .unwrap();
+
+    let mut second = Member::new_with(rule.clone(), false, SESSION, Some(&earlier));
+    assert_eq!(restored_files(&mut second), Value::Null);
+    let answer = second.snapshot();
+    let next = SavePoint::parse(&written(&second, &answer)).expect("sound");
+    assert_eq!(next.files, None);
+    assert!(
+        written(&second, &answer)
+            .windows(21)
+            .any(|w| w == b"\"weaver-save-point\":3"),
+        "the next save point is a version 3"
+    );
+
+    let list = "5".repeat(64);
+    let answer = second.snapshot_naming(Some(&list));
+    let named = stamp_of(&answer, "snapshot");
+    let mut third = Member::new_with(
+        rule.clone(),
+        false,
+        SESSION,
+        Some(&second.directory.0.join(&named.name)),
+    );
+    assert_eq!(restored_files(&mut third), json!(list));
+    for _ in 0..2 {
+        let answer = third.snapshot_naming(Some(&list));
+        let later = SavePoint::parse(&written(&third, &answer)).expect("sound");
+        assert_eq!(later.files.as_deref(), Some(list.as_str()));
+    }
+}
+
 /// **The watch for this module's instruments**: re-executes this test binary
 /// inside `unshare --map-root-user`, which gives the preload door its
 /// operator credential with no sudo, and runs every ignored instrument above
@@ -2472,7 +2559,7 @@ fn the_preload_door_instruments_are_watched_inside_a_user_namespace() {
         return;
     }
     assert!(
-        output.status.success() && stdout.contains("test result: ok. 12 passed"),
+        output.status.success() && stdout.contains("test result: ok. 13 passed"),
         "the preload door instruments failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }

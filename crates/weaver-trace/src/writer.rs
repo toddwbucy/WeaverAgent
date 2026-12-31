@@ -840,6 +840,7 @@ fn turn_required(kind: Kind) -> bool {
         | Kind::MessageToolResult
         | Kind::ToolCallStarted
         | Kind::ToolCallCompleted
+        | Kind::ToolFiles
         | Kind::ModelRequest
         | Kind::ModelOutput
         | Kind::ModelMeasurement
@@ -888,7 +889,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, forty-one kinds and thirty-six
+/// The total kind-to-payload mapping, forty-two kinds and thirty-six
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -903,7 +904,8 @@ pub struct Pressure {
 /// carries `StateFiltered`, and `state.change` and `state.remove` carry
 /// `RowWrite`, each under its own variant, and `reply.ended` carries
 /// `ReplyEnded`, `replay.fed` `ReplayFed` and `replay.changed`
-/// `ReplayChanged`.
+/// `ReplayChanged`, and `tool.files` carries `Deferred` as the tool bracket
+/// does.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
@@ -955,7 +957,7 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
             | (Kind::ReplayFed, Some(Payload::ReplayFed(_)))
             | (Kind::ReplayChanged, Some(Payload::ReplayChanged(_)))
             | (
-                Kind::ToolCallStarted | Kind::ToolCallCompleted,
+                Kind::ToolCallStarted | Kind::ToolCallCompleted | Kind::ToolFiles,
                 Some(Payload::Deferred(_))
             )
     )

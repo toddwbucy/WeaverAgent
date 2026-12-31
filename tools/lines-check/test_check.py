@@ -834,7 +834,7 @@ def bare(path):
 
 for name, make, why in (
         ("a bare store", bare, ""),
-        ("another version", lambda p: write_save_point(p, IMAGE, version=3), "of version 2"),
+        ("another version", lambda p: write_save_point(p, IMAGE, version=4), "of version 2 or 3"),
         ("another length", lambda p: write_save_point(p, IMAGE, length=1), "as long as"),
         ("a changed image", lambda p: write_save_point(p, IMAGE, summed=b"x"), "its check"),
         ("an image that is no store", lambda p: write_save_point(p, b"x" * 512), "")):
@@ -844,6 +844,11 @@ for name, make, why in (
                            "--store", torn)
     check("%s is an input error" % name,
           status == 2 and "cannot read the save point" in err and why in err, err)
+write_save_point(torn, IMAGE, version=3)
+third = run(CHECK, *BASE, "--store", torn)
+write_save_point(torn, IMAGE, version=2)
+check("a save point of version 3 is read as one of version 2",
+      third == run(CHECK, *BASE, "--store", torn) and third[0] == 0 and third[1], third)
 status, _, err = run(CHECK, *BASE, "--store", os.path.join(SCRATCH, "replies.jsonl"))
 check("a file that is no database is an input error", status == 2, err)
 status, _, err = run(CHECK, *BASE, "--store", path, "--store", path, "--store", path)

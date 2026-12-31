@@ -1,6 +1,10 @@
 check-extra-member.save-point refuses
 check-whitespace.save-point refuses
 check-wrong.save-point refuses
+files-long.save-point refuses
+files-short.save-point refuses
+files-uppercase.save-point refuses
+files-wrong-type.save-point refuses
 image-length-off.save-point refuses
 image-torn.save-point refuses
 nonce-extra-member.save-point refuses
@@ -20,10 +24,15 @@ schema-long.save-point refuses
 schema-short.save-point refuses
 schema-uppercase.save-point refuses
 sequence-wrong-type.save-point refuses
+sound-three-none.save-point sound
+sound-three.save-point sound
 sound.save-point sound
 stamp-member-missing.save-point refuses
 stamp-nine-members.save-point refuses
 stamp-not-utf8.save-point refuses
+three-nine-members.save-point refuses
+three-without-files.save-point refuses
 turn-wrong-type.save-point refuses
+two-with-files.save-point refuses
 version-one.save-point refuses
 version-wrong.save-point refuses

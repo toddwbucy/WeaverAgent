@@ -412,7 +412,9 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         // Nor what a run that plays on says: a replay alone has its own
         // `replay.closed`.
         | Kind::ReplayFed
-        | Kind::ReplayChanged => {
+        | Kind::ReplayChanged
+        // Nor a call's list of changed files.
+        | Kind::ToolFiles => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -599,7 +601,9 @@ fn convert_shared(
         | K::Ste100Result
         | K::LoopAsk
         | K::StateWrite
-        | K::AdminAct => return Err(RecordFailure::OutsideDiagnosticVocabulary),
+        | K::AdminAct
+        // Nor a call's list of changed files.
+        | K::ToolFiles => return Err(RecordFailure::OutsideDiagnosticVocabulary),
     };
     let payload = match event.payload {
         None => None,

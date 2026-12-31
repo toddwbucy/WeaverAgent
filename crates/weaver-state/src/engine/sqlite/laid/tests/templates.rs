@@ -22,7 +22,7 @@ const REMEMBER: &str =
 /// (`templates/README.md`), and never after.
 const HELD: &[(&str, &str)] = &[(
     "chat/1",
-    "5ca9ccb1fa475f318ca9fc832a96ffef4ba1f7932e16a41139422ef53cb1d110",
+    "38479a2abbc126666943b17410c94df8f5be39a101994bed5f58ba8164cf6df9",
 )];
 
 fn sha(bytes: &[u8]) -> String {
@@ -399,8 +399,8 @@ fn the_chat_templates_rows_answer() {
 
 /// **Every table of Chat's schema states its access**, on the operator's
 /// approval of 2026-12-28: the notes and the working data are the agent's own,
-/// a pair is added and never changed, the rules and the risky words are
-/// hidden, and every other table is read. Its five writes prove.
+/// a pair and a crossing of the gate are added and never changed, the rules and the
+/// risky words are hidden, and every other table is read. Its five writes prove.
 #[test]
 fn every_table_of_chat_states_its_access() {
     use weaver_types::TableAccess::{Adds, Hidden, Open, Read};
@@ -409,7 +409,7 @@ fn every_table_of_chat_states_its_access() {
     for table in &schema.table {
         let stated = match table.name.as_str() {
             "notes" | "working" => Open,
-            "ste_pairs" => Adds,
+            "ste_pairs" | "exchange" => Adds,
             "supervisory" | "risky_words" => Hidden,
             _ => Read,
         };

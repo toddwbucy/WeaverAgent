@@ -1126,6 +1126,14 @@ pub(super) mod filing {
                 "loop",
             ),
             (
+                Some(PairFailure::Memory {}),
+                ToolOutcome::Killed {
+                    partial: Some("partial memory".into()),
+                    by: KillCause::Memory,
+                },
+                "tool",
+            ),
+            (
                 Some(PairFailure::NotGranted {}),
                 ToolOutcome::Refused {
                     reason: "no grant".into(),

@@ -231,7 +231,7 @@ fn through_beginning<'a>(
             }),
             tail_window: (!demand).then_some(weaver_types::state_flow::SaveWindow {
                 began_ns: now.into(),
-                deadline_ns: (now + weaver_types::LEAVE_BOUND_MS * 1_000_000).into(),
+                deadline_ns: (now + weaver_types::leave_bound_ms(false) * 1_000_000).into(),
             }),
         }),
     );
@@ -870,7 +870,7 @@ fn refused_leave_admin_expired_capture_accepts_only_cleanup_and_final_unsaved_ou
                 },
                 tail_window: Some(weaver_types::state_flow::SaveWindow {
                     began_ns: began.into(),
-                    deadline_ns: (began + weaver_types::LEAVE_BOUND_MS * 1_000_000).into(),
+                    deadline_ns: (began + weaver_types::leave_bound_ms(false) * 1_000_000).into(),
                 }),
             }),
         );
@@ -1428,7 +1428,7 @@ fn forced_leave_admin_expired_beginning_starts_no_publication() {
             },
             tail_window: Some(weaver_types::state_flow::SaveWindow {
                 began_ns: began.into(),
-                deadline_ns: (began + weaver_types::LEAVE_BOUND_MS * 1_000_000).into(),
+                deadline_ns: (began + weaver_types::leave_bound_ms(false) * 1_000_000).into(),
             }),
         }),
     );

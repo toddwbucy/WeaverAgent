@@ -37,12 +37,19 @@ pub const SUFFIX: &str = ".save-point";
 /// read into root's memory, since the room is the member's to write.
 pub const SAVE_POINT_BOUND: u64 = 1024 * 1024 * 1024;
 
-/// **The save-point format this crate reads**, version 2 since the operator's
-/// rulings of 2026-12-11 brought `schema-file` into the stamp, per
-/// `weaver-state-Spec` section 3. The member's `SAVE_POINT_VERSION` holds the
-/// same number, the two crates seeing neither's constant, and the corpus holds
-/// the two readers equal.
-pub const SAVE_POINT_VERSION: u64 = 2;
+/// **The save-point format the member writes**, version 3 since `files` came
+/// into the stamp, per `weaver-state-Spec` section 3. The member's
+/// `SAVE_POINT_VERSION` holds the same number, the two crates seeing neither's
+/// constant, and the corpus holds the two readers equal.
+pub const SAVE_POINT_VERSION: u64 = 3;
+
+/// **The earlier version this crate still reads**, which names no files.
+pub const SAVE_POINT_VERSION_WITHOUT_FILES: u64 = 2;
+
+/// Whether `version` is one this crate reads.
+fn version_read(version: u64) -> bool {
+    version == SAVE_POINT_VERSION || version == SAVE_POINT_VERSION_WITHOUT_FILES
+}
 
 /// **Open a directory once, to be held as a descriptor**, per
 /// `weaver-admin-Spec` section 9: the path is used here and nowhere after,
@@ -99,7 +106,7 @@ fn sync_path(directory: &Path) -> std::io::Result<()> {
 }
 
 /// The names the directory holds, read through its descriptor.
-fn list_directory(directory: BorrowedFd<'_>) -> nix::Result<Vec<String>> {
+pub(crate) fn list_directory(directory: BorrowedFd<'_>) -> nix::Result<Vec<String>> {
     let mut seen = 0;
     list_kept(
         directory,
@@ -282,6 +289,9 @@ pub struct Stamp {
     pub sequence: u64,
     pub turn: u64,
     pub schema: String,
+    /// `files`: the sha256 of the list of the agent's files that go with the
+    /// state, none where the stamp names none.
+    pub files: Option<String>,
     pub wall_ns: u64,
 }
 
@@ -353,7 +363,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// **Judge a save point's bytes**, per `weaver-state-Spec` section 3: the
-/// stamp line's eight members, the check line, the check over the stamp, its
+/// stamp line's members, the check line, the check over the stamp, its
 /// newline and the image, and the image's length as the stamp states it.
 /// Answers the stamp and the digest, or why the bytes are not a save point.
 pub fn judge(bytes: &[u8]) -> Result<Judged, String> {
@@ -397,23 +407,29 @@ pub fn judge(bytes: &[u8]) -> Result<Judged, String> {
 }
 
 /// **Judge a stamp line alone**, per `weaver-state-Spec` section 3: the
-/// eight members, the version, the run, schema and `schema-file` bounds, the
-/// nonce, and the image length the stamp states. Answers the stamp, that length and the
-/// nonce's process and count; the check and the digest are the whole file's
-/// and `judge`'s.
+/// version's members, the version, the run, schema, `schema-file` and `files`
+/// bounds, the nonce, and the image length the stamp states. Answers the
+/// stamp, that length and the nonce's process and count; the check and the
+/// digest are the whole file's and `judge`'s.
 fn judge_stamp(header: &[u8]) -> Result<(Stamp, u64, Taken), String> {
     let stamp: serde_json::Value = serde_json::from_slice(header)
         .map_err(|e| format!("the stamp line does not parse: {e}"))?;
     let object = stamp.as_object().ok_or("the stamp line is not an object")?;
-    if object.len() != 8 {
+    let version = object
+        .get("weaver-save-point")
+        .and_then(|v| v.as_u64())
+        .filter(|version| version_read(*version))
+        .ok_or("the stamp line is not a version of the format this admin reads")?;
+    // The version says whether `files` is a member.
+    let (members, many, names_files) = if version == SAVE_POINT_VERSION {
+        (9, "nine", true)
+    } else {
+        (8, "eight", false)
+    };
+    if object.len() != members || object.contains_key("files") != names_files {
         return Err(format!(
-            "the stamp line carries {} members and the format has eight",
+            "the stamp line carries {} members, and version {version} has {many}",
             object.len()
-        ));
-    }
-    if object.get("weaver-save-point").and_then(|v| v.as_u64()) != Some(SAVE_POINT_VERSION) {
-        return Err(format!(
-            "the stamp line is not version {SAVE_POINT_VERSION} of the format"
         ));
     }
     let run = object
@@ -456,6 +472,16 @@ fn judge_stamp(header: &[u8]) -> Result<(Stamp, u64, Taken), String> {
     if !schema_sound(schema_file) {
         return Err("the stamp's schema-file is not 64 lowercase hex".into());
     }
+    let files = match object.get("files") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(files) => Some(
+            files
+                .as_str()
+                .filter(|files| schema_sound(files))
+                .ok_or("the stamp's files is not 64 lowercase hex")?
+                .to_string(),
+        ),
+    };
     let length = object
         .get("image")
         .and_then(|v| v.as_u64())
@@ -494,6 +520,7 @@ fn judge_stamp(header: &[u8]) -> Result<(Stamp, u64, Taken), String> {
             sequence,
             turn,
             schema,
+            files,
             wall_ns,
         },
         length,
@@ -617,6 +644,9 @@ fn render_line(line: &ManifestLine) -> String {
         "taken": {"wall_ns": line.stamp.wall_ns.to_string()},
         "arrived": line.arrived.word(),
     });
+    if let Some(files) = &line.stamp.files {
+        object["files"] = serde_json::json!(files);
+    }
     if let Some((run, sequence)) = &line.position {
         object["position"] = serde_json::json!({"run": run, "sequence": sequence});
     }
@@ -649,6 +679,18 @@ fn parse_line(text: &str) -> Option<ManifestLine> {
             sequence: stamp.get("sequence")?.as_u64()?,
             turn: stamp.get("turn")?.as_u64()?,
             schema: stamp.get("schema")?.as_str()?.to_string(),
+            // **A line's `files` is a digest or absent**: anything else is
+            // a line out of shape. A line written before the member existed
+            // carries none.
+            files: match value.get("files") {
+                None => None,
+                Some(files) => Some(
+                    files
+                        .as_str()
+                        .filter(|files| schema_sound(files))?
+                        .to_string(),
+                ),
+            },
             wall_ns: value.get("taken")?.get("wall_ns")?.as_str()?.parse().ok()?,
         },
         position: match value.get("position") {
@@ -1179,7 +1221,7 @@ fn scan_room_file(
     if let Some(version) = serde_json::from_slice::<serde_json::Value>(&head[..end])
         .ok()
         .and_then(|stamp| stamp.get("weaver-save-point").and_then(|v| v.as_u64()))
-        && version != SAVE_POINT_VERSION
+        && !version_read(version)
     {
         return Err(refuse(format!(
             "is save-point format {version}, which this admin does not read"
@@ -1435,6 +1477,26 @@ fn publish_with(
     let remove_from_room = |name: &str| {
         let _ = nix::unistd::unlinkat(room, name, nix::unistd::UnlinkatFlags::NoRemoveDir);
     };
+    // **A report that names another list than the file does refuses the
+    // publication**, before any line is written: the worker runs as the
+    // agent's uid, so the manifest's `files` is the stamp's own, and a report
+    // that disagrees with the file is not believed about it. The file stands
+    // in the room for the next verb.
+    for entry in &entries {
+        if let Some((report, _)) = reports
+            .iter()
+            .find(|(report, _)| report.save_point == entry.digest)
+            && report.files != entry.stamp.files
+        {
+            diag!(
+                "weaver-admin: the report of save point {} names the files {:?} and its stamp {:?}; nothing is published",
+                entry.digest,
+                report.files,
+                entry.stamp.files
+            );
+            return Err(LifecycleRefusal::BoundaryUnverified);
+        }
+    }
     // **Every entry declined stops the verb, never skips it** (the custody
     // audit's G23 and the #94 survey's S3): entries go oldest first and the
     // reported one last, and the latest a load selects is the highest
@@ -1536,7 +1598,9 @@ fn publish_with(
             deferred = true;
             break;
         };
-        if judged.digest != entry.digest {
+        // The stamp too: the look read the file's first line alone, and the
+        // manifest's line is written of that stamp.
+        if judged.digest != entry.digest || judged.stamp != entry.stamp {
             diag!(
                 "weaver-admin: the room's {} changed after it was judged; it and every later save point are left for the next verb",
                 entry.name
@@ -2121,6 +2185,7 @@ pub fn name_at_restore(
             sequence: 0,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,

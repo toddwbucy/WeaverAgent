@@ -661,15 +661,15 @@ finish@@the steps' order"
     say \"State here@@    return 0
     say \"State here@@W4: a kept state disk is told once that it has no project quotas"
  "a state disk with project quotas is told it has none@@$F@@    [ \"\$(rec_get \"\$STATE/disk-state\" quota)\" != project ] || return 0
-    say \"State here@@    say \"State here@@and the walk says nothing of the runner's tools where the state disk has project quotas"
+    say \"State here@@    say \"State here@@and the walk says nothing of project quotas where the state disk has them"
  "the disks set up now are not told of project quotas@@$F@@    state_quota_note
     if mi=@@    if mi=@@W4: state in a folder on the system's own disk is told once"
  "the disks set up before are not told of project quotas@@$F@@        state_quota_note
     else
         say \"Setup was started@@    else
         say \"Setup was started@@and says again, after that line, that state has no project quotas"
- "the walk does not go on after the line on project quotas@@$F@@    say \"So this machine's agents cannot use the runner's tools. Setup goes on.\"
-}@@    say \"So this machine's agents cannot use the runner's tools. Setup goes on.\"; exit 1
+ "the walk does not go on after the line on project quotas@@$F@@    say \"Only a limit on an agent's home folder needs them. Setup goes on.\"
+}@@    say \"Only a limit on an agent's home folder needs them. Setup goes on.\"; exit 1
 }@@W4: a kept state disk with an agent's folder is kept, not formatted"
  "validate's bound does not end a program that ignores SIGTERM@@$F@@exec timeout -k 5 60 \"\$R\${worker%/*}/weaver-admin\"@@exec timeout 60 \"\$R\${worker%/*}/weaver-admin\"@@The agent: a validate past its bound"
  "create-agent.sh's files are not compared before it runs@@$F@@        # Before anything is written for the agent, the files this run is about to run.

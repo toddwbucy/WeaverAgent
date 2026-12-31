@@ -63,14 +63,14 @@ PROGRAMS = {
     "/opt/weaver/bin/weaver-state": ("weaver_state_t",),
     "/opt/weaver/bin/weaver-gate": ("weaver_gate_t",),
     "/opt/weaver/bin/busybox": ("weaver_shell_t",),
-    "/opt/weaver/bin/weaver-runner": ("weaver_runner_t",),
+    "/opt/weaver/bin/weaver-shell-con": ("weaver_shellcon_t",),
     "/opt/weaver-web/bin/gate-con": ("weaver_gatecon_t",),
     "/opt/weaver-web/bin/admin-con": ("weaver_admincon_t", "weaver_pairing_t"),
 }
 # What an agent's account runs that is no program of ours, each in the domain of
-# the program that starts it or becomes it: the loop's Python, what the shell runs, the runner's Python,
+# the program that starts it or becomes it: the loop's Python, what the shell runs, shell-con's Python,
 # and a stand-in for the model's program.
-BENEATH = ("weaver_loop_t", "weaver_shell_t", "weaver_runner_t", "weaver_spu_t")
+BENEATH = ("weaver_loop_t", "weaver_shell_t", "weaver_shellcon_t", "weaver_spu_t")
 
 
 class Refused(Exception):

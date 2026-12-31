@@ -226,7 +226,7 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
         land_changes: false,
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
-        runner: None,
+        shell_con: None,
         loops: vec![weaver_types::laid_loop::LaidLoop {
             name: "default".into(),
             file: "loop.py".into(),
@@ -293,6 +293,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
         position: 4,
         prompt,
         entries: None,
+        files: None,
     };
     let manifest = |prompt: serde_json::Value| {
         let line = serde_json::json!({
@@ -571,6 +572,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
         position: 4,
         prompt: weaver_types::HeldPrompt::One(frame.sha256.clone()),
         entries,
+        files: None,
     };
     let manifest = |entries: Option<serde_json::Value>| {
         let mut line = serde_json::json!({
@@ -818,7 +820,7 @@ pub(crate) fn schema_inventory() -> crate::inventory::Inventory {
         land_changes: false,
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
-        runner: None,
+        shell_con: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -1555,7 +1557,7 @@ fn a_templates_frame_passes_the_installs_checks() {
             let entry = entries.iter().find(|entry| entry.key == key).expect(key);
             serde_json::from_str(&entry.spelling).expect("rows")
         };
-        assert_eq!((entries.len(), rows("queries").len()), (10, 11));
+        assert_eq!((entries.len(), rows("queries").len()), (10, 12));
         assert_eq!(rows("routes")[0]["loop"], "chat");
         for row in rows("queries").iter().chain(&rows("routes")) {
             assert_eq!(row["approved_by"], "pe-7");
@@ -1626,6 +1628,7 @@ fn an_install_answers_over_a_real_publication() {
             position: at,
             prompt: weaver_types::HeldPrompt::One(frame.sha256.clone()),
             entries: (form != "prompt").then(|| state.named.clone()),
+            files: None,
         };
         let lines = save_points::publish(
             save_points::open_directory(&room).unwrap().as_fd(),

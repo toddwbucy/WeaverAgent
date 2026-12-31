@@ -1223,8 +1223,8 @@ lay_disk() {
     fi
     i=$j
     say "Formatting ${D_NAME[$i]} as the $words disk. This takes a moment."
-    # A state disk the walk formats carries project quotas, which the runner's tools
-    # need (the operator's approval of 2026-12-24). -O quota,project gives it a project
+    # A state disk the walk formats carries project quotas, which a limit on an
+    # agent's home folder needs, and shell-con does not (the operator's approval of 2026-12-24). -O quota,project gives it a project
     # quota inode with no further option (read at e2fsprogs 1.47.4, not measured). The
     # models disk is formatted as before. The disk's record says so (quota), and its
     # mount line follows the record (mount_options).
@@ -1529,7 +1529,7 @@ place_disk() {
 state_quota_note() {
     [ "$(rec_get "$STATE/disk-state" quota)" != project ] || return 0
     say "State here has no project quotas: setup gives them only to a state disk it formats."
-    say "So this machine's agents cannot use the runner's tools. Setup goes on."
+    say "Only a limit on an agent's home folder needs them. Setup goes on."
 }
 do_places() {
     heading "Where the disks are mounted"
@@ -2577,8 +2577,8 @@ make_agent() {
             --base-blake3 "${CONFIRMED[10]}" --adapter-scale "${CONFIRMED[11]}")
         # --no-schema: the agent's state comes from Weaver Web's pages, so the walk lays
         # no schema (the operator's ruling of 2026-12-22).
-        # The runner's tools are not asked for here: the walk does not pass
-        # create-agent.sh's --tools or --runner yet. They are added on this line, for a
+        # shell-con's tools are not asked for here: the walk does not pass
+        # create-agent.sh's --tools or --shell-con yet. They are added on this line, for a
         # state disk with project quotas alone (disk-state's quota, state_quota_note).
         args+=(--no-schema --connector-role operator --apply)
         rec_put "$STATE/making" "confirmed=$confirmed" || rec_fail

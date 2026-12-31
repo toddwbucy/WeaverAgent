@@ -137,13 +137,13 @@ this crate binds and accepts, per `weaver-gate-world-contract`. On the agent-ope
 the transport, which credential a registered tool presents and how it maps to its
 registration, and who binds each path with what ownership and mode are the tool-seam
 contract's own, because a path nothing owns exclusively is a path another process can
-bind first, and which end owns it decides that. **`weaver-gate-runner-contract` section
-1 closes them for the runner**, the first registered tool: the runner binds its socket
-in `runner/`, a directory only root and the runner's account can write, laid empty at
-every start, and this crate dials it once for each call. **What this charter fixes is
-that the seam exists, that it is this crate's, and that it is single-initiator with the
-agent opening.** A later registered tool arrives with a contract of its own, per apex
-section 3 step 7.
+bind first, and which end owns it decides that. **`weaver-gate-shell-con-contract`
+section 1 closes them for shell-con**, the first registered tool: shell-con binds its
+socket in `shell-con/`, a directory only root and shell-con's account can write, laid
+empty at every start, and this crate dials it once for each call. **What this charter
+fixes is that the seam exists, that it is this crate's, and that it is single-initiator
+with the agent opening.** A later registered tool arrives with a contract of its own,
+per apex section 3 step 7.
 
 **Whichever end binds, the peer is authenticated, and the two transports do not
 authenticate equally.** Where this crate accepts, `SO_PEERCRED` reports the connecting
@@ -216,16 +216,16 @@ the merged rule, unchanged by the egress ruling.
 **On the agent-opened socket it admits registered tools only**, the principals the
 operator provisioned for that door and no others, per apex section 3 step 7. Which
 credential a registered tool presents and how that maps to its registration is the
-tool-seam contract's to state, and this charter records the demand rather than
-inventing the answer. **A credential names a uid and not a tool**, so a clause that
-does not close the mapping authenticates a user and admits an application it never
-checked. **For the runner the demand is answered by three facts**
-(`weaver-gate-runner-contract` section 1): a dialer's `SO_PEERCRED` reports the
-credentials captured when the socket was put to `listen`, and the runner listens only
-after admin's start step has dropped it to its own uid; only root and that uid can make
-an entry in `runner/`; and a request's code, which runs under the same uid, is granted
-nothing beneath it by Landlock, so it can neither remove the socket nor bind its own.
-So the runner's uid at the peer, which the raise's grant names, is the runner.
+tool-seam contract's to state, and this charter records the demand rather than inventing
+the answer. **A credential names a uid and not a tool**, so a clause that does not close
+the mapping authenticates a user and admits an application it never checked. **For
+shell-con the demand is answered by three facts** (`weaver-gate-shell-con-contract`
+section 1): a dialer's `SO_PEERCRED` reports the credentials captured when the socket
+was put to `listen`, and shell-con listens only after admin's start step has dropped it
+to its own uid; only root and that uid can make an entry in `shell-con/`; and a
+request's code, which runs under the same uid, is granted nothing beneath it by
+Landlock, so it can neither remove the socket nor bind its own. So shell-con's uid at
+the peer, which the raise's grant names, is shell-con.
 
 **Both predicates exclude the agent uid**, and the ground differs on each. On
 the world-opened socket an elected tool that could dial the agent's own mouth would let
@@ -266,7 +266,7 @@ binding.
 shell for each call of the shell tool and nothing else (`weaver-gate-Spec` section 8).
 The tool workflow's opening act of 2026-08-17 chose that fork (section 7). The
 operator's ruling of 2026-10-15 (#172) says that the shell is external, and it leaves
-open whether the shell becomes a service behind a Unix socket. The runner is admin's to
+open whether the shell becomes a service behind a Unix socket. shell-con is admin's to
 start. The two seams of section 2, each
 established once per raise and neither more than once, are the whole of this crate's
 surface area. **Established rather than bound**, because which end binds the
@@ -403,10 +403,10 @@ descriptor at every fork, including the creating party's own ends.
 **The cell narrows to one case and does not close, and an earlier cut of this act said
 it closed.** The cell is decided by who forks or provisions a tool's process, not by
 what the tool is called. A registered service is a process this crate forks none of,
-so no uid of its is this crate's to choose. **The runner, the first, is stood by admin's
+so no uid of its is this crate's to choose. **shell-con, the first, is stood by admin's
 start step under an account `deploy/create-agent.sh` makes for each agent,
-`weaver-<agent>-runner`** (the operator's ruling of 2026-12-19,
-`weaver-gate-runner-contract` section 8): its uid is the provisioning's, not this
+`weaver-<agent>-shellcon`** (the operator's ruling of 2026-12-19,
+`weaver-gate-shell-con-contract` section 8): its uid is the provisioning's, not this
 crate's, and not the agent's. Loop code the operator compiles into the worker holds no
 separate
 process and so no separate uid. **What remains is the shell this crate forks per call**, which
@@ -428,8 +428,8 @@ choice decides.
 unchanged, the tool workflow chartering plus a stated rationale. The egress ruling
 supplied one for the registered service and the port ruling removed that case from this
 cell rather than answering it, its process being provisioned rather than forked by this
-crate (for the runner, admin's start step under the runner's own account,
-`weaver-gate-runner-contract` section 8), so neither ruling has priced the arm that
+crate (for shell-con, admin's start step under shell-con's own account,
+`weaver-gate-shell-con-contract` section 8), so neither ruling has priced the arm that
 remains.
 
 ## 8. What does not cross, and what waits
@@ -501,11 +501,15 @@ section keeps them as the record of what the earlier pass could already see.
 **The tool-uid ruling.** Stated in section 7 with its candidate. **Settled by:** the
 architecture seat's ratification of the candidate, or the tool workflow chartering
 **Narrowed by the port ruling of 2026-08-07** to the forked shell, a registered
-service's process being provisioned rather than forked by this crate (the runner's by
-admin's start step under its own account, `weaver-gate-runner-contract` section 8) and
-loop code holding no separate process. The shell is external too (#172), and the cell
-turns on who forks it. Section 7 carries the reasoning. Until settled, admin's
+service's process being provisioned rather than forked by this crate (shell-con's by
+admin's start step under its own account, `weaver-gate-shell-con-contract` section 8)
+and loop code holding no separate process. The shell is external too (#172), and the
+cell turns on who forks it. Section 7 carries the reasoning. Until settled, admin's
 assumption stands and nothing builds against the separate-uid arm.
+
+**Specified, not yet built:** the operator approved on 2026-12-29 that this crate starts
+no shell. shell-con runs it under an account of its own (`weaver-shell-con-amendment`
+SHC-9). The cell closes with that part, since this crate then forks no process.
 
 **The refusal type.** This seam's refusal reuses `lifecycle-refusal` rather than
 taking a definition of its own, on the grounds the SPU charter states: the refusal has
@@ -598,7 +602,7 @@ since it runs the call: it parses a call's arguments, and it cuts an answer to i
 opens differs too, which is the axis section 2 draws. The exchanges this leg carries,
 how a tool is addressed among several, and what a tool's death mid-call means
 are not shaped here: they are `weaver-coordinator-gate-contract` section 2's and
-`weaver-gate-runner-contract`'s.
+`weaver-gate-shell-con-contract`'s.
 
 ### 13.2 Concurrency, and where it resolves
 
@@ -651,10 +655,10 @@ a fault event per refused dial would make the record noisiest exactly when
 the boundary is doing its job.
 
 **With these named the corpus-wide case set closes across all three organs for the seams
-that exist.** The agent-opened seam of section 2 adds none: a runner unreachable, a
-peer that is not the runner, or a runner lost is answered on the call that met it,
-`Errored` with the gate's word (`weaver-gate-runner-contract` section 7), and never
-reported outside an exchange. **The closure claim is scoped to the runner**, the one
+that exist.** The agent-opened seam of section 2 adds none: a shell-con unreachable, a
+peer that is not shell-con, or a shell-con lost is answered on the call that met it,
+`Errored` with the gate's word (`weaver-gate-shell-con-contract` section 7), and never
+reported outside an exchange. **The closure claim is scoped to shell-con**, the one
 registered tool with a contract, so the trace act electing a payload shape against a
 closed set knows which set closed; a later registered tool's contract names its own. The
 `fault` event's cases are the SPU's at

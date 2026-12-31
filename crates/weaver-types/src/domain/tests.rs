@@ -78,16 +78,21 @@ fn a_parent_in_no_domain_of_ours_names_nothing() {
 fn a_refused_start_names_its_program_and_its_rule() {
     let at = Attributes::of("refused", Some(ADMIN));
     for (errno, says) in [
-        (1, "weaver_admin_t weaver_runner_t:process2 nnp_transition"),
-        (13, "weaver_admin_t weaver_runner_t:process transition"),
+        (
+            1,
+            "weaver_admin_t weaver_shellcon_t:process2 nnp_transition",
+        ),
+        (13, "weaver_admin_t weaver_shellcon_t:process transition"),
         (22, "load the module `weaver`"),
     ] {
-        let answer: io::Result<()> =
-            start_through(&at.0, Domain::Runner, Path::new("/p/weaver-runner"), || {
-                Err(io::Error::from_raw_os_error(errno))
-            });
+        let answer: io::Result<()> = start_through(
+            &at.0,
+            Domain::ShellCon,
+            Path::new("/p/weaver-shell-con"),
+            || Err(io::Error::from_raw_os_error(errno)),
+        );
         let said = answer.unwrap_err().to_string();
-        assert!(said.contains("/p/weaver-runner"), "{said}");
+        assert!(said.contains("/p/weaver-shell-con"), "{said}");
         assert!(said.contains(says), "{said}");
         assert!(
             at.named().starts_with('\n'),
@@ -96,11 +101,21 @@ fn a_refused_start_names_its_program_and_its_rule() {
     }
     std::fs::remove_file(at.0.join("exec")).unwrap();
     let mut ran = false;
-    let answer = start_through(&at.0, Domain::Runner, Path::new("/p/weaver-runner"), || {
-        ran = true;
-        Ok(())
-    });
-    assert!(answer.unwrap_err().to_string().contains("weaver_runner_t"));
+    let answer = start_through(
+        &at.0,
+        Domain::ShellCon,
+        Path::new("/p/weaver-shell-con"),
+        || {
+            ran = true;
+            Ok(())
+        },
+    );
+    assert!(
+        answer
+            .unwrap_err()
+            .to_string()
+            .contains("weaver_shellcon_t")
+    );
     assert!(!ran);
 }
 
@@ -159,7 +174,7 @@ fn every_named_domain_is_the_modules() {
         Domain::Gate,
         Domain::Loop,
         Domain::Shell,
-        Domain::Runner,
+        Domain::ShellCon,
         Domain::GateCon,
     ] {
         let name = domain.type_name();

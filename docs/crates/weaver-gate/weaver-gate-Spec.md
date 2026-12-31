@@ -2,7 +2,7 @@
 
 **Status:** MERGED. Cut 2026-08-02, sixth of the Spec pass, specced then to the
 lifecycle half. It specifies the relay at section 4 and the shell execution and the
-runner's dial at section 8 as well. Code is written against it under the gates of
+shell-con's dial at section 8 as well. Code is written against it under the gates of
 Working Process section 6.
 
 **Date filed:** 2026-08-02
@@ -96,9 +96,9 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
     src/channel.rs  adoption with the two hygiene sets, the framed send and recv
     src/hook.rs     the instruction's resolution, the bind, the predicate, section 3
     src/relay.rs    the pass-through, section 4
-    src/tools.rs    the shell execution, section 8, and the runner's dial, section 8.2
+    src/tools.rs    the shell execution, section 8, and shell-con's dial, section 8.2
     src/tools/      the submodules of `tools.rs`: the cgroup handles, the shell's
-                    confinement, the answer's cut and the runner's dial
+                    confinement, the answer's cut and shell-con's dial
 
 Six files beside the submodules under `src/tools/`. **`channel.rs` is the seam end and
 it performs both hygiene sets**, `adopt` clearing the dumpable flag and setting
@@ -178,7 +178,7 @@ with no table, so the trait has no consumer here, and
 `weaver-coordinator-gate-contract` section 7 draws nothing from it.
 `serde_json` encodes and decodes the seam's envelopes and touches no client
 byte, because the client's line is octets this crate must not read, per the
-opacity rule. `serde` is taken for one visitor: the runner's answer is read
+opacity rule. `serde` is taken for one visitor: shell-con's answer is read
 member by member, so a member given twice refuses, where a map would keep the
 last. It is already in the resolved tree through `serde_json` and the floor,
 so it adds no crate. `nix` is the OS surface for what the standard library does not
@@ -197,12 +197,12 @@ directory on the `cgroup2` filesystem), the
 write of `tools/cgroup.kill` that ends an execution, and a read of `tools/cgroup.events`
 for the wait on its emptying (`weaver-admin-Spec` section 6.1). **Every one of
 `tools/cgroup.procs`, `tools/cgroup.kill` and `tools/cgroup.events` is opened by
-`openat` beneath the handle at descriptor 4, never by path.** **The runner's dial adds**
+`openat` beneath the handle at descriptor 4, never by path.** **shell-con's dial adds**
 (section 8.2): `socket` and `connect` for an `AF_UNIX` stream to the grant's socket,
 `getsockopt` for `SO_PEERCRED` on the client side of that connection, `send`, `recv` and
 `poll` for its lines and the wait, `fstat` and `fstatfs` at entry on the handle at
 descriptor 5 with `fcntl` for its close-on-exec, and `openat` beneath it, never by
-path, for the runner cgroup's `cgroup.kill`, which a loss writes, and its
+path, for the shell-con cgroup's `cgroup.kill`, which a loss writes, and its
 `cgroup.events`, which the wait reads. **The shell's
 confinement of #29 adds** (section 8.1): `getrlimit` at the raise and `setrlimit` in the
 child, `open` with `O_PATH` (and `O_NOFOLLOW` for the two granted paths) and `fstat` on
@@ -256,37 +256,36 @@ to: gate-no-runtime-no-logging-no-yaml
 
 ## 2. The seam end, and the process facts
 
-**The channel end arrives at descriptor 3, inherited rather than
-re-decided.** `weaver-coordinator-Spec` section 2.2 elects the number and owes it
-to this document, and this document takes it: the exec'd binary finds its
-channel end at 3, the first after the standard streams, and wraps it as an
-owned handle at entry. **Beside it, at 4, is a further descriptor, the
-handle on the agent's `tools/` cgroup** beneath which section 8 opens `tools/`'s files
-(`weaver-admin-Spec` section 6.1, #111), required to be a directory on the
-`cgroup2` filesystem, since a plain directory holding files of the same names would
-let a shell run outside any cgroup while every kill read as contained, and otherwise
-every directive refused `BoundaryUnverified`, wrapped the same way and marked
-close-on-exec at entry as 3 is, so no shell inherits it: it stays open across the shell's fork, for the child's move,
-and closes at its exec. **Where the enter carries the runner's grant, at 5 is a third,
-the handle on the runner's cgroup** (`weaver-coordinator-Spec` section 2.2,
-`weaver-admin-Spec` section 6.1), beneath which section 8.2 writes the runner cgroup's
-`cgroup.kill` and reads its `cgroup.events` at a loss. It is judged as 4 is, a directory
-on the `cgroup2` filesystem by `fstat` and `fstatfs`, since a plain directory would let
-a lost runner's request run on while the kill read as contained, and otherwise every
-directive refuses `BoundaryUnverified`, wrapped the same way. It is marked
-close-on-exec at entry, so no shell and nothing the gate forks inherits it. A raise
-that carries the runner's grant with nothing at 5 refuses `BoundaryUnverified`, and a
-raise without the grant leaves 5 unused. These are the only descriptors this process
-begins with beyond the standard streams, 3 and 4 always and 5 where the runner is
-granted, per the fork discipline of
-`weaver-coordinator-gate-contract` section 1, which makes a build in which this
-crate holds a trace, coordination, or residency handle broken whether or not
-it uses one. That property is the coordinator loop's to enforce at the fork and this
-crate's to rely on, and the reliance is stated rather than re-tested here,
-the enforcing test living in section 8 of the coordinator loop's Spec. **The wrap is not
-a formality.** Descriptors are owned types end to end in this crate, the
-listener and the accepted connection of section 3 included, so no raw number
-outlives the thing it names and no close happens twice.
+**The channel end arrives at descriptor 3, inherited rather than re-decided.**
+`weaver-coordinator-Spec` section 2.2 elects the number and owes it to this document,
+and this document takes it: the exec'd binary finds its channel end at 3, the first
+after the standard streams, and wraps it as an owned handle at entry. **Beside it, at 4,
+is a further descriptor, the handle on the agent's `tools/` cgroup** beneath which
+section 8 opens `tools/`'s files (`weaver-admin-Spec` section 6.1, #111), required to be
+a directory on the `cgroup2` filesystem, since a plain directory holding files of the
+same names would let a shell run outside any cgroup while every kill read as contained,
+and otherwise every directive refused `BoundaryUnverified`, wrapped the same way and
+marked close-on-exec at entry as 3 is, so no shell inherits it: it stays open across the
+shell's fork, for the child's move, and closes at its exec. **Where the enter carries
+shell-con's grant, at 5 is a third, the handle on shell-con's cgroup**
+(`weaver-coordinator-Spec` section 2.2, `weaver-admin-Spec` section 6.1), beneath which
+section 8.2 writes the shell-con cgroup's `cgroup.kill` and reads its `cgroup.events` at
+a loss. It is judged as 4 is, a directory on the `cgroup2` filesystem by `fstat` and
+`fstatfs`, since a plain directory would let a lost shell-con's request run on while the
+kill read as contained, and otherwise every directive refuses `BoundaryUnverified`,
+wrapped the same way. It is marked close-on-exec at entry, so no shell and nothing the
+gate forks inherits it. A raise that carries shell-con's grant with nothing at 5 refuses
+`BoundaryUnverified`, and a raise without the grant leaves 5 unused. These are the only
+descriptors this process begins with beyond the standard streams, 3 and 4 always and 5
+where shell-con is granted, per the fork discipline of
+`weaver-coordinator-gate-contract` section 1, which makes a build in which this crate
+holds a trace, coordination, or residency handle broken whether or not it uses one. That
+property is the coordinator loop's to enforce at the fork and this crate's to rely on,
+and the reliance is stated rather than re-tested here, the enforcing test living in
+section 8 of the coordinator loop's Spec. **The wrap is not a formality.** Descriptors
+are owned types end to end in this crate, the listener and the accepted connection of
+section 3 included, so no raw number outlives the thing it names and no close happens
+twice.
 
 ```graph
 node: gate-descriptors-owned-types
@@ -387,7 +386,10 @@ before-raise, raised, draining and lowered, the last terminal, per the gate stat
 the lifecycle state table approved by the operator on 2026-10-09, recorded on #1, whose
 text is `weaver-admin-Spec` section 3. Draining is the graceful unload's, between
 `Quiesce` and `Lower` (`weaver-admin-Spec` section 3, the graceful unload, steps 2 to
-5).
+5). **`FilesSave` is taken with no execution open from raised, draining or lowered**,
+where shell-con's grant stands (section 8.2), and is out of order before the raise or
+with no grant. Lowered is terminal for the hook, and the save alone is still served
+there, this process standing until its channel closes.
 
 ```graph
 node: gate-truncation-is-a-fault
@@ -456,8 +458,8 @@ four things: that socket path to bind, the access rule the predicate judges
 against, and **the shell's grant** where the declaration elects the shell (#29):
 present or absent, and where present the busybox path and the commands directory admin
 authored, section 8.1 building the shell's ruleset from it, and the answer's bound,
-which section 8 cuts to, and, where the declaration elects a runner tool, **the
-runner's grant**, section 8.2. An absent shell grant is no shell: an execution naming
+which section 8 cuts to, and, where the declaration elects a shell-con tool, **the
+shell-con's grant**, section 8.2. An absent shell grant is no shell: an execution naming
 `sh` refuses by name with nothing run (section 8). Where the shell's grant is present,
 the raise reads the Landlock ABI and refuses `BoundaryUnverified` below 6 (section 8.1,
 failing closed). **The socket and the rule arrive as two fields because they have two
@@ -498,6 +500,14 @@ edge: grounds
 from: gate-client-socket-stream
 to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
+
+**The files are laid before the bind.** Where the raise carries shell-con's grant, this
+crate judges the raise's `files`, a SHA-256 or absent for an empty folder, anything else
+refusing `BoundaryUnverified`, and after the grant and descriptor 5 are judged and the
+shell's ruleset is built it has shell-con lay the folder (section 8.2). Only then does
+it bind, so nobody is admitted to an agent whose files are not there
+(`weaver-shell-con-Spec` section 12.1). A lay that fails refuses `BoundaryUnverified`
+with shell-con's word on standard error, with no listener bound.
 
 **The bind takes the path as given and refuses what it finds in the way.**
 The socket is created with the close-on-exec flag in the creating call and
@@ -629,7 +639,7 @@ to: gate-umask-lock-is-reentrant-within-a-thread
 ```
 
 **The watch is the removal of the umask guard**, not of a mode call: with it
-gone the socket binds at the runner's own umask and the test reports `0777`.
+gone the socket binds at shell-con's own umask and the test reports `0777`.
 Naming the removal matters because a property and its failure path are not
 the same thing, and this act's first form was watched on a call that no
 longer exists. **This
@@ -1330,7 +1340,7 @@ that format forbids.
   deadlock being the one failure a test cannot observe from inside.
 - The socket mode is the boundary's election: `0o770` is elected in the
   creating call rather than inherited, confirmed by watching the umask guard
-  removed and the socket bind at the runner's own umask, per section 3.
+  removed and the socket bind at shell-con's own umask, per section 3.
 - The shell execution's seven watches are section 8's and are argued there:
   the shell held as this crate's own verb, the one clock, the kill of `tools/`, the drain riding the
   run, the cancel bringing the clock forward, the late cancel dropped, and
@@ -1339,11 +1349,12 @@ that format forbids.
   because this sorting reaches every record and not only the records that predate the
   tool boundary ruling of 2026-08-18, and the argument stays where the instrument is
   rather than being restated, per gate G5.
-- The runner's execution's watches are section 8.2's and are argued there: the grant
+- shell-con's execution's watches are section 8.2's and are argued there: the grant
   naming the tool, the raise judging the grant and descriptor 5, the arguments, the
-  peer's uid, each kind crossing as the runner's own object, one cancel line for
-  `run_python` alone, the inclusive answer bound, and the loss contained before its
-  answer and latched for the load, each with the removal that makes it fail named at
+  peer's uid, each kind crossing as shell-con's own object, one cancel line for
+  every call, the room and the inclusive answer bound, the lay before the bind, the save
+  from each position, and the loss contained before its answer and ending this crate,
+  each with the removal that makes it fail named at
   the clause.
 - The unparseable-line refusal is the coordinator loop's, per its Spec section 6.2 as
   of the turn-half act: no test here parses a client line, and a test that
@@ -1430,12 +1441,12 @@ Each names what settles it, and none is this Spec's to settle alone.
 Landed by the tool boundary ruling of 2026-08-18, against the amended
 `weaver-coordinator-gate-contract` section 2 and the charter's amended election.
 This crate holds the shell as its own verb rather than as a table's member,
-and beside it the runner's two tools, which it dials rather than forks (section
-8.2, `weaver-gate-runner-contract`): the execution exchange resolves against
+and beside it shell-con's two tools, which it dials rather than forks (section
+8.2, `weaver-gate-shell-con-contract`): the execution exchange resolves against
 those three names directly, and any other name refuses by name, never a
 nearest match. **That refusal says what the declaration elects**, from the two grants
 the raise carried: `sh` where the shell's is present, then each of `run_python` and
-`write_file` that the runner's grant names, or that it elects no tool. It is one text for
+`write_file` that shell-con's grant names, or that it elects no tool. It is one text for
 every such name, `sh` with no grant among them, and it names no tool the grants do not
 hold. **The shell is offered only where the declaration elects it**
 (#29, the operator's rulings of 2026-10-15): the raise instruction carries the
@@ -1445,6 +1456,10 @@ section 2, section 3 of this document). **The tool's wire name is `sh`** (the
 operator's ruling of 2026-10-16 on #29), renaming the earlier `bash`: the program the
 call reaches is busybox's POSIX `sh` (ash), never bash, so the name says what the
 model gets.
+
+**Specified, not yet built:** on the operator's approval of 2026-12-29 the shell leaves
+this crate. Its tool is then `bash`, and shell-con runs it (`weaver-shell-con-amendment`
+SHC-8 and SHC-9). This section and section 8.1 hold until that part lands.
 
 **The invocation forks the shell into the agent's `tools/` cgroup and
 supervises it to the caller's clock** (#111, `weaver-admin-Spec` section 6.1
@@ -1463,43 +1478,43 @@ does four things in this order:
    signal.
 
 Each call is async-signal-safe and allocates nothing: the path and the domain's name are
-built before the fork, and none needs raw `libc`. So the child runs only
-this crate's own code until the move succeeds, and the command and everything it forks
-start in `tools/`, a new session or a double fork included. **No instant leaves a
-command outside while the gate may already have killed `tools/`**: the spawn returns
-only once the child has exec'd, the standard library reporting an exec or `pre_exec`
-failure through its own close-on-exec pipe, so the gate's supervision, and every kill
-it makes, begins after the move. **A gate that dies takes the shell with it at any
-moment**, by the parent-death signal (#997). The exec of busybox changes no domain, so
-the kernel leaves the signal armed. `a_shell_dies_with_its_gate` holds this. What the
-shell started itself has no such signal: the worker, which reads the gate's death, kills
-`tools/` whole (`weaver-admin-Spec` section 6.1). **A child whose move or whose change
-fails ends before its exec**, the spawn answering that failure, and the gate answers `Errored` with nothing run, never a
-containment failure: nothing reached `tools/`. The move needs write on
-`tools/cgroup.procs` and on the common ancestor's, `worker/cgroup.procs`, both among the
-three files the agent's account holds (`weaver-admin-Spec` section 6.1). The caller's timeout crossed the exchange,
-already validated against the declared maximum at the refusal layer, and it is
-the one kill clock. **Every end of an execution kills `tools/` whole**: the
-shell's exit, the clock, a cancel, an interrupt and the channel's closure each
-write `tools/cgroup.kill` and wait for `tools/` to empty, within the kill's
+built before the fork, and none needs raw `libc`. So the child runs only this crate's
+own code until the move succeeds, and the command and everything it forks start in
+`tools/`, a new session or a double fork included. **No instant leaves a command outside
+while the gate may already have killed `tools/`**: the spawn returns only once the child
+has exec'd, the standard library reporting an exec or `pre_exec` failure through its own
+close-on-exec pipe, so the gate's supervision, and every kill it makes, begins after the
+move. **A gate that dies takes the shell with it at any moment**, by the parent-death
+signal (#997). The exec of busybox changes no domain, so the kernel leaves the signal
+armed. `a_shell_dies_with_its_gate` holds this. What the shell started itself has no
+such signal: the worker, which reads the gate's death, kills `tools/` whole
+(`weaver-admin-Spec` section 6.1). **A child whose move or whose change fails ends
+before its exec**, the spawn answering that failure, and the gate answers `Errored` with
+nothing run, never a containment failure: nothing reached `tools/`. The move needs write
+on `tools/cgroup.procs` and on the common ancestor's, `worker/cgroup.procs`, both among
+the three files the agent's account holds (`weaver-admin-Spec` section 6.1). The
+caller's timeout crossed the exchange, already validated against the declared maximum at
+the refusal layer, and it is the one kill clock. **Every end of an execution kills
+`tools/` whole**: the shell's exit, the clock, a cancel, an interrupt and the channel's
+closure each write `tools/cgroup.kill` and wait for `tools/` to empty, within the kill's
 bound, then signal the shell's leader by its pid and reap it within the same bound,
 before the answer goes: the leader may have moved itself out of `tools/` (the agent's
 account can write `worker/cgroup.procs`), where the kill does not reach it, and an
 unbounded reap would hold this crate on it (Codex on #167). A leader not reaped within
 the bound is an execution not contained. A shell leaves descendants holding the pipes'
-write ends, and a kill that reached only the leader, or only its process
-group, would hold the answer open on a straggler's schedule, or leave a
-command that left its group running past its execution's end. **This crate
-never answers an execution it cannot contain**: a failed write of
-`tools/cgroup.kill`, or a `tools/` not empty within the bound, ends this crate
-with the execution unanswered, so the coordinator loop meets the gate's death and
-closes the execution itself, as `weaver-admin-Spec` section 6.1 says. **Nor does it wait
-past the containment bound to deliver the answer of a call that ran**: where the channel
-takes no answer by then, this crate writes one `bounded_nondelivery` line to standard
-error, naming the exchange and what was undelivered, and exits as failed. A call
-refused before its clock starts holds no such bound, and its answer waits for the
-channel. Once a runner call's clock has started, its answer holds the bound even where
-nothing was sent to the runner.
+write ends, and a kill that reached only the leader, or only its process group, would
+hold the answer open on a straggler's schedule, or leave a command that left its group
+running past its execution's end. **This crate never answers an execution it cannot
+contain**: a failed write of `tools/cgroup.kill`, or a `tools/` not empty within the
+bound, ends this crate with the execution unanswered, so the coordinator loop meets the
+gate's death and closes the execution itself, as `weaver-admin-Spec` section 6.1 says.
+**Nor does it wait past the containment bound to deliver the answer of a call that
+ran**: where the channel takes no answer by then, this crate writes one
+`bounded_nondelivery` line to standard error, naming the exchange and what was
+undelivered, and exits as failed. A call refused before its clock starts holds no such
+bound, and its answer waits for the channel. Once a shell-con call's clock has started,
+its answer holds the call's deadline, the clock and 40 seconds (section 8.2), even where
+nothing was sent to shell-con.
 
 **The shell starts in the uid's home with `HOME`, `PATH` and `TMPDIR` and no other variable.**
 This crate runs with the agent's environment, per `weaver-coordinator-Spec` section 2.2
@@ -1563,7 +1578,7 @@ line this crate writes; and stderr's `after this` line, the last line of the out
 before a result's exit account.
 
 A killed partial is cut the same way. **The cut text is judged once more before it is
-answered**, against the room of step 1 it was cut to, as the runner's rebuilt object is
+answered**, against the room of step 1 it was cut to, as shell-con's rebuilt object is
 (section 8.2). The costing above holds every capture within the room, so nothing reaches
 this judgment today: it is the wall against a later defect in the cut, which would
 otherwise give the model more than the declared number. A result past its room answers
@@ -1766,8 +1781,8 @@ grant's number at 1,024, 16,384 and 61,440. Each is confirmed by the removal nam
   and the refusal that lists all three tools under the longest name. It fails where the
   text is answered as built.
 - **A refused name is told what the declaration elects**, for every pair of grants, and
-  at a raised gate that holds the runner and no shell. It fails where the refusal names
-  the shell whatever is granted, or leaves the runner's tools out.
+  at a raised gate that holds shell-con and no shell. It fails where the refusal names
+  the shell whatever is granted, or leaves shell-con's tools out.
 
 - **The shell's path answers what that judgment says**: a real command run through the
   call, lent a room of 8 bytes in place of the message's, answers `Errored` with the
@@ -1905,223 +1920,180 @@ busybox file, no entry for the interpreter, rebuilt by admin's start step at eve
 and removed at the run end. It is `PATH` and a listing, and the wall does not depend on
 it.
 
-### 8.2 The runner's execution
+### 8.2 shell-con's execution
 
-**This crate holds the runner's two tools, `run_python` and `write_file`, and executes
-neither itself** (`weaver-gate-runner-contract` sections 1 and 2): it dials the runner,
-a registered service admin's start step stands under the runner's own account, once for
-each call, and carries the answer back on the execution exchange of
+**This crate holds shell-con's two tools, `run_python` and `write_file`, and executes
+neither itself** (`weaver-gate-shell-con-contract` sections 1 and 2): it dials
+shell-con, a registered service admin's start step stands under shell-con's own account,
+once for each call, and carries the answer back on the execution exchange of
 `weaver-coordinator-gate-contract` section 2. **The two are offered only where the
-declaration elects them**: the raise instruction carries the runner's grant where
+declaration elects them**: the raise instruction carries shell-con's grant where
 `tool-set` names `run_python` or `write_file` (`weaver-types-Spec` section 2), and a
 call of either with no grant refuses by name with nothing sent, as the shell does with
 no grant. Each is offered where `tool-set` names it, and a name `tool-set` leaves out
 refuses by name though the other is granted: **the grant names which**, its `tools`
 member, which admin authors from `tool-set` (the operator's approval of 2026-12-21,
-`weaver-types-Spec` section 2), so this crate refuses by its own knowledge.
-**The raise judges the grant before the bind**: a `tools` that is not one or two of the
-runner's two names, each once, refuses `ConfigInvalid` naming `tool-set`, and a grant
-with nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
+`weaver-types-Spec` section 2), so this crate refuses by its own knowledge. **The raise
+judges the grant before the bind**: a `tools` that is not one or two of the shell-con's
+two names, each once, refuses `ConfigInvalid` naming `tool-set`, and a grant with
+nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
 held.
 
-**The grant names ten facts, each authored by admin** (contract section 9): the runner
-tools `tool-set` elects, above; the runner's socket, `runner.sock` in `runner/` in the
-agent's run directory (contract section 1); the runner's uid, `weaver-<agent>-runner`'s;
-the pinned interpreter's path and its tree's manifest sha256, which this crate does not
-use; the capture bound (contract section 4), from which this crate derives the
-answer bound; the declaration's `tool-answer-bytes`, which the cut below fits an answer
-to; and three the coordinator loop reads and this crate does not use, the declared
-clock maximum, which clocks the runner's calls, and the code and file bounds, which the
-schemas state (`weaver-types-Spec` section 2.2).
-This crate reads no admin root, so the ten reach it here or nowhere, as the shell's
-paths do.
+**The grant names seven facts, each authored by admin** (contract section 9):
 
-**The call's arguments** (the operator's approval of 2026-12-21). `run_python`
-takes `{"code": "<program>"}` alone. `write_file` takes `{"path": "<relative path>",
-"content": "<UTF-8 text>"}`, and this crate carries the content's bytes as the
-request's `base64`. Arguments that are not one JSON object, a member missing, a member
-not named here, or a member that is not a string refuse in this crate's voice with
-nothing sent, as the shell's missing command does. The path's grammar is the runner's
-to judge (`path_refused`). Binary content waits for a need. **A clock of 0, or one past
-the runner's ceiling of 3600 seconds** (`weaver-types-Spec` section 2), refuses the same
-way, so the wait below is bounded; the declared maximum is the runner's to judge
-(`timeout_refused`).
+- the shell-con tools `tool-set` elects, above.
+- shell-con's socket, `shell-con.sock` in `shell-con/` in the agent's run directory
+  (contract section 1).
+- shell-con's uid, `weaver-<agent>-shellcon`'s.
+- the pinned interpreter's path and its tree's manifest sha256, which this crate does
+  not use.
+- the declaration's `tool-answer-bytes`, from which this crate derives the answer bound
+  and the room each answer is judged by (below).
+- the declared clock maximum, which the coordinator loop reads to clock shell-con's
+  calls and this crate does not use.
+
+This crate reads no admin root, so the seven reach it here
+or nowhere, as the shell's paths do.
+
+**The call's arguments are not this crate's to read** (the operator's approval of
+2026-12-29). It carries the execution's `arguments`
+string as it came and parses none of it, so it knows no tool but by the grant's names.
+**A clock of 0, or one past shell-con's ceiling of 3600 seconds** (`weaver-types-Spec`
+section 2), refuses in this crate's voice with nothing sent, so the wait below is
+bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
 
 **The dial, per call** (contract section 1):
 
 1. This crate makes the call's `id`, the execution exchange's ordinal as 16 lowercase
    hexadecimal characters, unique within the load, and connects to the grant's socket.
-   A runner lost earlier in the load is not dialled (the loss, below). No socket, or a
-   connect refused, answers the call `Errored` `runner_unreachable`, and nothing ran.
-   **The connect is bounded**: non-blocking, retried while the runner's backlog is
-   full, until the call's clock plus the answer's 20 seconds, past which the call
-   answers `runner_unreachable` with nothing sent, so a runner that never accepts is
-   no hung call and no loss. **Each retry reads the channel**: a cancel or an
+   No socket, or a connect refused, is the loss (below). **The connect is bounded**:
+   non-blocking, retried while shell-con's backlog is full, until the call's clock plus
+   the answer's 30 seconds, past which it too is the loss, with nothing sent. **Each
+   retry reads the channel**: a cancel or an
    interrupt heard before the connect stands ends the call at once, `Killed` by the
    coordinator loop's own cause with no partial, nothing sent and nothing run, for
    either tool, through the same drain as any answer.
 2. It reads the peer's credentials by `SO_PEERCRED` before it writes a byte. A peer
-   whose uid is not the grant's answers the call `Errored` `runner_untrusted`, the
-   connection closed with nothing sent. The uid names the runner because the runner
-   listens only after its drop, only root and the runner's uid can make an entry in
-   `runner/`, and a request's code is granted nothing beneath it (contract section 1).
-3. It writes the one request line, `run_python` or `write_file` with the call's
-   `timeout_ms`, and reads one answer line. A cancel or the unload's interrupt
-   (`ToolInterrupt`) inside the call is sent as the one cancel line, `by` `cancel` or
-   `unload`, for a `run_python` alone; a cancel for a `write_file` is not sent
-   (contract section 5). **An interrupt `by` `flow_failure` is sent `unload`**, the
-   line naming only the two, and the call is answered `Killed` with the coordinator
-   loop's own cause, `flow_failure` where the coordinator loop named it, before the
-   cancel line or after it, the runner's `killed` object riding in `partial` as sent
-   (the operator's approval of 2026-12-21), or cut as any answer is (the cut, below).
-   **The wait and the channel are read on every pass** of the read,
-   a pass that read bytes skipping only the poll, and only the bytes a pass read are
-   searched for the newline, so a runner that streams holds neither the clock nor a
-   cancel off, and the read stays linear toward the bound.
+   whose uid is not the grant's answers the call `Errored` `shell_con_untrusted`, the
+   connection closed with nothing sent. The uid names shell-con because shell-con
+   listens only after its drop, only root and shell-con's uid can make an entry in
+   `shell-con/`, and a request's code is granted nothing beneath it (contract section
+   1).
+3. It writes the one request line, `call` with the `id`, the tool's name, the arguments'
+   string and the call's `timeout_ms`, and reads the `files` line, where one comes, and
+   then the answer line. A cancel or the
+   unload's interrupt (`ToolInterrupt`) inside the call is sent as the one cancel line,
+   `by` `cancel` or `unload`, for every tool; shell-con drops the one of a call that
+   starts no program, whose own answer then stands (contract section 5). **An interrupt
+   `by` `flow_failure` is sent `unload`**, the line naming only the two, and the call is
+   answered `Killed` with the coordinator loop's own cause, `flow_failure` where the
+   coordinator loop named it, before the cancel line or after it, shell-con's `killed`
+   object riding in `partial` as sent (the operator's approval of 2026-12-21). **A
+   `killed` `by` `memory` is answered `Killed` by memory, with or without a cancel
+   line sent**: the word is shell-con's alone, and a program it says it of had ended
+   before shell-con acted on the line. No interrupt names it. **The
+   wait and the channel are read on every pass** of the read, a pass that read bytes
+   skipping only the poll, and only the bytes a pass read are searched for the newline,
+   so a shell-con that streams holds neither the clock nor a cancel off, and the read
+   stays linear toward the bound.
 
-**The answers carried** (contract section 3). The runner's `result`, `refused`,
-`errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and
-`Killed` with the runner's words and members as it sent them wherever the object fits
-the grant's number, this crate then reading the line's shape and never its content.
-The one exception is an object too long for it, which this crate shortens (the cut,
-below). `killed`'s `by` is the clock, the cancel or the
-unload, as the shell's is. **No answer is a `Result` unless the runner said `result`.**
-**Each carries the runner's inner object as its own JSON text** (the operator's approval
-of 2026-12-21): `Result`'s `content`, `Refused`'s `reason`, `Errored`'s
-`detail` and `Killed`'s `partial` are that object's bytes as the line carried them,
-never re-encoded, where they fit. The shape read is one member naming the kind; an
-object repeating the call's `id`, or for a `refused` an `id` of `null`; no key repeated
-in either object; no member named `stderr_dropped_before`, `path_dropped` or
-`detail_dropped`, which are this crate's alone to write (the cut, below); a `word` for
-`refused` and `errored`; and for `killed` a `by` of `clock`, or the word of the cancel
-line this crate sent, so a `killed` by `cancel` or `unload` with no line sent is out of
-shape. **A `refused` may carry `null`** because the runner refuses a line it could not
-read an id from, and its `busy`, `stopping`, `request_too_large` and `request_late`
-carry none (contract section 3); each call holds its own connection, so the refusal is
-this call's, and a healthy runner that refuses is no loss. **A repeated key is out of
-shape** because a map keeping the last would let a second `id` or `by` pass the read.
-Any other shape is a loss. **This crate's own three words take the same shape**,
-`{"id":"<the call's id>", "word":"runner_lost","detail":"<text>"}` and likewise
-`runner_unreachable` and `runner_untrusted`, so the record reads every runner word one
-way. The object always fits the least bound once its `detail` is shortened (the cut,
-below). One that did not would still answer the call by its word, with a `null` `id` and
-a fixed `detail`, and never end this crate. Its refusals before any dial stay prose, as
-the shell's do.
+**The `files` line** (contract section 3) comes before a `result` and before a `killed`,
+once. This crate judges its shape as far as one member `files` whose object repeats the
+call's `id`, and its size: the line at most 61,024 bytes and the object at most 60,000
+as the message carries it. It reads nothing else of it. The object's own text is sent to
+the coordinator loop as `ToolFiles` at the continue position, and the answer then closes
+the exchange. A `result` or a `killed` with no `files` line, a `refused` or an `errored`
+with one, a second one, another `id` and a line past its bound are each the loss, and no
+list is handed on for a call that is lost.
 
-**The answer bound**: four times the capture bound and 64 KiB, one answer line as this
-crate reads it (contract section 4). A line past it, or out of the contract's shape, is
-a loss.
+**The answers carried** (contract section 3). shell-con's `result`, `refused`, `errored`
+and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and `Killed` with
+shell-con's words and members as it sent them, this crate reading the line's shape and
+never its content. `killed`'s `by` is the clock, the cancel or the unload, as the
+shell's is. **No answer is a `Result` unless shell-con said `result`.** **Each carries
+shell-con's inner object as its own JSON text** (the operator's approval of 2026-12-21):
+`Result`'s `content`, `Refused`'s `reason`, `Errored`'s `detail` and `Killed`'s
+`partial` are that object's bytes as the line carried them, never re-encoded. The shape
+read is one member naming the kind; an object repeating the call's `id`, or for a
+`refused` an `id` of `null`; no key repeated in either object; a `word` for `refused`
+and `errored`; and for `killed` a `by` of `clock`, or the word of the cancel line this
+crate sent, so a `killed` by `cancel` or `unload` with no line sent is out of shape. **A
+`refused` may carry `null`** because shell-con refuses a line it could not read an id
+from, and its `busy`, `stopping`, `request_too_large` and `request_late` carry none
+(contract section 3); each call holds its own connection, so the refusal is this call's,
+and a healthy shell-con that refuses is no loss. **A repeated key is out of shape**
+because a map keeping the last would let a second `id` or `by` pass the read. Any other
+shape is a loss. **This crate's own two words take the same shape**, `{"id":"<the call's
+id>", "word":"shell_con_lost","detail":"<text>"}` and likewise `shell_con_untrusted`, so
+the record reads every shell-con word one way. Each keeps to 1,024 bytes as the message
+counts it, whatever is declared: a longer `detail` keeps its start and gains
+`detail_dropped`, the bytes gone. One that still did not fit would answer the call by
+its word, with a `null` `id` and a fixed `detail`, and never end this crate. Its
+refusals before any dial stay prose, as the shell's do. **This crate's own refusal or
+loss that quotes the caller's or shell-con's text quotes at most 256 bytes of it**, by
+the floor's `echoed` (`weaver-types-Spec` section 4): a key shell-con's object repeats.
 
-**The cut to the grant's number** (the operator's approvals of 2026-12-24 and
-2026-12-25). The answer line may hold megabytes, and the model is given at most
-`tool-answer-bytes` of it, the grant's `answer_bytes`, counted as the JSON string the
-object rides in, escaped (`weaver-coordinator-gate-contract` section 2). Its room is section
-8's, measured as the message renders the object's text: the number less the string's two
-quotes, and for every kind but a `result` less the coordinator loop's 100 bytes. **An
-object that fits crosses byte for byte and is never rebuilt.** Most that do not are a
-`result` or a `killed` whose captured streams are too long, and this crate rebuilds
-each: its members in the runner's order, each value the runner's own text, but the two
-streams' members and the `_dropped` counts of the streams cut, and with the one member
-step 7 adds. The rebuilt object has no space between its members and its two streams in
-`serde_json`'s own escapes, so an object too long only by the runner's spacing between
-its members, or by escapes in a stream that JSON does not require, fits once rebuilt,
-with no stream cut and no count changed. Every other member's value stays the runner's
-text, its own spacing and escapes with it.
+**The answer bound and the room.** One answer line as this crate reads it is at most the
+grant's `tool-answer-bytes` plus 1,024 bytes (contract section 4). The object in it is
+at
+most its room, counted as `weaver-coordinator-gate-contract` section 2 states and
+measured as section 8 measures the shell's: the number less the string's two quotes, and
+for every kind but a `result` less the coordinator loop's 100 bytes. shell-con builds
+each answer to that room (`weaver-shell-con-Spec` section 8), so **this crate shortens
+nothing of another's**: a line past the bound, or an object past its room, is a loss
+whose reason names it. The judgment is a type with one constructor, so an object of
+shell-con's handed on unjudged does not compile.
 
-1. The object is costed with each stream empty and each stream's count as the runner
-   sent it. What is left of the room is the streams'.
-2. Each stream is sure of half of it, and takes what the other does not use.
-3. **A stream that is cut pays from its own share for what its cut adds to the
-   object**: the digits its count gains (step 6) and, for stderr, the member of step 7
-   with its digits. A stream keeps the most whole units (step 5) that fit its share so
-   charged, so no room is held for a count beyond the digits it is written with. The
-   rebuilt object therefore never renders past the room, and where a stream is cut the
-   room left unused is less than one more unit of a stream that was cut. A stderr that
-   is cut at all gives up the member's 27 bytes and its digits beside what it loses.
-4. **Stdout keeps its start and stderr keeps its end**, an error's last line being the
-   one that matters. The end is the end of what the runner captured: the runner keeps
-   the first bytes of a stream up to the capture bound (contract section 3), so the end
-   of a longer stderr is gone before the answer is written. At the least number, 1,024,
-   with both streams full, stderr keeps at least its last 300 rendered bytes, which hold
-   a traceback's last line.
-5. A plain stream is cut on a whole character, each charged what it takes escaped
-   inside the object and again inside the message: a quote or a backslash four bytes, a
-   tab, a line feed or a carriage return three, any other character its UTF-8 length.
-   No other control character stands in a plain stream the runner writes (contract
-   section 3), and one that did would be charged its own doubled escape, seven bytes at
-   most.
-   A `_base64` stream is cut on whole groups of four characters, a start of them for
-   stdout and an end of them for stderr, so what is kept is still standard base64. A
-   stream keeps its member's kind.
-6. **The bytes cut are added to the stream's `_dropped`**, counted in the program's own
-   bytes, a `_base64` stream's as decoded, and the sum saturates. Kept and dropped
-   together therefore still count what the program wrote. A stream that is not cut
-   keeps its count as the runner sent it.
-7. **A stderr that is cut carries `stderr_dropped_before`**, which this crate writes
-   right after `stderr_dropped`: the bytes it cut, counted as step 6 counts them, all
-   of which went before the kept text. `stderr_dropped` stays the total, so the
-   difference is what the runner discarded past its capture bound, after the text
-   (contract section 3). A stderr that crosses whole carries no such member, and
-   stdout never does: what stdout loses, by the runner or by this crate, follows its
-   kept start.
+**The lay and the save** (`weaver-gate-shell-con-contract` section 2.3). Each is one
+connection, its `id` the exchange's ordinal as a call's is, with `timeout_ms`
+`FILES_BOUND_MS`, the answer awaited that long and 20 seconds more and read within the
+answer line's bound. Neither is cancelled, and each pass of the wait reads the channel
+for its closure alone, so a coordinator loop that is gone ends the wait and nothing the
+channel holds is consumed. At a lay, `laid` lets the raise go on and `errored` with one
+of the lay's words refuses it. At a save, `saved` crosses as `FilesSaved`'s `saved` and
+`errored` with `store_full`, `store_failed` or `time_out` as its `failed`. Every other
+ending of either is the loss: a peer that is not shell-con's, an answer out of shape or
+past the bound, a `refused`, a word outside those, no answer in the wait, no socket.
 
-**An object with no stream has its one long text shortened** (contract section 3), at a
-number too near its low end to hold it: a `write_file`'s `result` its `path`, of at most
-1,024 bytes, which keeps its end, the file's own name; and a `refused` or an `errored`
-its `detail`, of at most 1,024 bytes, which keeps its start. The text is cut on a whole
-character, costed as step 5 costs a plain stream's, and the member after it,
-`path_dropped` or `detail_dropped`, counts the bytes gone. A text that fits once the
-object is written compactly is not cut and gains no count. **This crate's own three
-words are shortened the same way, and keep to 1,024 whatever is declared**, as its
-prose refusals do (section 8).
+**The loss** (contract section 7). shell-con is lost when no socket stands for a dial or
+a connect is refused, when it closes the connection before its answer, sends a line past
+the answer bound, an object past its room or a line out of shape, or sends nothing until
+30 seconds past the call's clock, or past the cancel where one was sent first (contract
+section 5). The request it held may still run, so this crate answers nothing until
+everything shell-con started is gone:
 
-**An object past the room that cannot be shortened is out of shape, a loss** whose
-reason names the room: a `result` or a `killed` with neither a stream nor a `path`; a
-`refused` or an `errored` with no `detail`; a `path` or a `detail` that is not a string;
-a stream carried by both its members, or not as a string, or as a `_base64` that is not
-whole groups of standard base64; a stream that must be cut whose `_dropped` is absent or
-is not a non-negative integer; and members other than the streams that pass the room by
-themselves, or that leave a stream's share too small for any cut of it, which costs at
-least what step 3 charges. A stream is sure of its half and no more than the other
-leaves, so the other does not yield its half to make such a share larger. **This crate's
-own refusal or loss that quotes the caller's or the runner's text quotes at most 256
-bytes of it**, by the floor's `echoed` (`weaver-types-Spec` section 4): a member the
-tool does not take, and a key the runner's object repeats.
-
-**The loss** (contract section 7). The runner is lost when it closes the connection
-before its answer, sends a line past the answer bound or out of shape, or sends nothing
-until 20 seconds past the call's clock, or past the cancel where one was sent first
-(contract section 5). The request it held may still run, so this crate answers nothing
-until everything the runner started is gone:
-
-1. It writes `cgroup.kill` of the runner's whole cgroup, beneath the handle on that
+1. It writes `cgroup.kill` of shell-con's whole cgroup, beneath the handle on that
    cgroup at descriptor 5 (section 2), which the worker hands it at its fork
    (`weaver-coordinator-Spec` section 2.2,
    `weaver-admin-Spec` section 6.1). The agent's group, `weaver-<agent>`, holds that
-   one file, and the runner's account does not.
+   one file, and shell-con's account does not.
 2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within 10 seconds,
-   so the call completes by its deadline, the clock plus the containment bound.
-3. It answers the call `Errored` `runner_lost`. The outcome is indeterminate, and the
-   call is never re-run automatically.
-4. It answers every later call of the load `Errored` `runner_unreachable`, and writes
-   one line naming the loss to the worker's log. The runner is not stood again within
-   the load.
+   so the call completes by its deadline, the clock and 40 seconds.
+3. It writes one line naming the loss to the worker's log, and answers what is open: a
+   call `Errored` `shell_con_lost`, whose outcome is indeterminate and which is never
+   re-run automatically; a save `failed` `shell_con_lost`; the raise
+   `BoundaryUnverified`.
+4. **It ends**: it writes `{"fault":"shell_con_lost"}` as the last line of its standard
+   error and exits. The folder went with shell-con, and the coordinator loop reads the
+   line as the gate's last word and ends service (`weaver-coordinator-Spec` section 6).
 
 **Where it cannot contain the loss**, its write of `cgroup.kill` failing or the cgroup
 not empty within the 10 seconds, it exits with the call unanswered, as for a shell it
-cannot contain (section 8). The coordinator loop closes the call
-`Killed { by: fault }`, and the worker's kill and wait reach the runner's cgroup as
+cannot contain (section 8), writing the same last line. The coordinator loop closes the
+call
+`Killed { by: fault }`, and the worker's kill and wait reach shell-con's cgroup as
 they reach `tools/` (`weaver-admin-Spec` section 6.1).
 
-**The deadline holds by construction** (contract section 5): the runner's own ending
-takes at most 15 of the 20 seconds, this crate's kill at a loss at most 10 more, so an
-answered call completes by the clock plus the 30-second containment bound, and a gate
-that cannot contain exits by it.
+**The deadline holds by construction** (contract section 5): shell-con's own ending
+takes at most 25 of the 30 seconds, 15 to kill and empty and 10 to compare the folder,
+this crate's kill at a loss at most 10 more, so an answered call completes by the clock
+and 40 seconds, the containment bound and the comparison's time, and a gate that cannot
+contain exits by it.
 
-**The watches** are plain tests against a stand-in runner: a listener the suite binds,
-which answers as each test scripts it, and a plain folder holding `cgroup.kill` and
-`cgroup.events` as the runner's cgroup. The runner's tools spawn nothing in this crate,
-so none needs a delegated scope. Each is confirmed by the removal named:
+**The watches** are plain tests against a stand-in shell-con: a listener the suite
+binds, which answers as each test scripts it, and a plain folder holding `cgroup.kill`
+and `cgroup.events` as shell-con's cgroup. shell-con's tools spawn nothing in this
+crate, so none needs a delegated scope. Each is confirmed by the removal named:
 
 - **The grant names the tool**: a tool its `tools` leaves out refuses with nothing
   dialled. It fails where the check is dropped and the stand-in is dialled.
@@ -2129,121 +2101,58 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   naming `tool-set`, and nothing at 5 `BoundaryUnverified`, each with no listener
   bound. It fails where either check is dropped. Something at 5 that is not a cgroup
   refuses every directive, and fails where entry stops adopting 5.
-- **The arguments**: each shape out of the two refuses with nothing dialled, and the
-  request lines carry the call, `write_file`'s content as standard base64. It fails
-  where the stray-member check is dropped and the stand-in is dialled.
-- **The peer's uid**: a peer of another uid answers `runner_untrusted`, and the
+- **The arguments reach shell-con byte for byte**, with quotes, a NUL's escape, a lone
+  surrogate's escape and 65,000 bytes of them, and arguments that are no JSON. It fails
+  where this crate parses them or writes them anew.
+- **The peer's uid**: a peer of another uid answers `shell_con_untrusted`, and the
   stand-in reads no byte. It fails where the comparison is dropped.
-- **Each kind crosses as the runner's own object**: the four kinds' text arrives
+- **The files are laid before the bind**, with a `lay` of the raise's list or of `null`;
+  each of the lay's words refuses the raise with no listener, and a `files` that is no
+  SHA-256 refuses before any dial. These fail where the bind comes first, where a lay's
+  failure is passed over, or where any text is taken as a list.
+- **A save is answered from raised, draining and lowered** and out of order before the
+  raise or with no grant. It fails where one position is dropped.
+- **A save hears its channel close**, and fails where the wait ignores it.
+- **Each loss ends this crate with its last line**: at a call, at a lay and at a save,
+  through the binary, the answer comes first and `{"fault":"shell_con_lost"}` is the
+  last line of standard error. It fails where the exit or the line is dropped.
+- **Each kind crosses as shell-con's own object**: the four kinds' text arrives
   byte for byte, their members' order kept. It fails where the object is re-encoded.
-- **An object that fits is never rebuilt**: one with the runner's own spacing and
-  escapes, and one of exactly the room, cross byte for byte, and one byte more costs
-  one byte of its stream. It fails where every object is rebuilt, or the fit is
-  judged with `<`.
-- **An object too long only by its writing loses nothing**: spaced between its
-  members, or with a stream escape JSON does not require, and compact at the room or
-  1 to 40 bytes short of it, it
-  crosses compact with no stream byte cut and no count changed. It fails where room
-  is held back for digits no count has, or a stream that exactly fills its room is
-  cut.
-- **A cut drops no more than it must**: an object 1 to 12,345 bytes past the room
-  loses exactly the fewest characters or groups whose loss covers that and what the
-  cut adds, for a stdout and a stderr of one-byte characters, quotes, and a `_base64`
-  stream, with a count the runner held of one, two and six digits. On every cut the
-  suite makes, the room left unused is less than one unit of a stream that was cut,
-  and a sweep of 40 alignments of mixed text holds it. These fail where a count is
-  held at more digits than the cut writes.
-- **A stream is cut to nothing before the answer is lost**: other members that leave
-  a stream exactly what step 3 charges cross with the stream empty, to the byte, and
-  one byte less is a loss. It fails where the cut is charged nothing for what it adds.
-- **A share too small for any cut of its stream is a loss**: with 50 bytes for the
-  two streams, a stdout that fills its half leaves a 40-byte stderr neither its whole
-  nor a cut, and with 100 the same answer crosses, stderr whole. It fails where stdout
-  is given only what a stderr that fits alone leaves.
-- **A stderr cut at its start counts what went before**: plain and `_base64` of each
-  padding, in a `result` and a `killed`, the member stands right after
-  `stderr_dropped` and holds the bytes cut, the total less it is the runner's own
-  count, and it stays exact where the total saturates. A stderr that crosses whole
-  beside a stdout that is cut, and one in an object rebuilt only for its spacing,
-  carry none. These fail where the member is left out, holds the total, counts a
-  `_base64` stream's characters, or is written for every stderr.
-- **A count of this crate's the runner wrote is a loss**, each of the three, in each
-  kind, fitting the message or not, and through the dial it is contained and latched. It
-  fails where the object is carried as any other member is.
-- **A cut object keeps its invariants**, asserted on every cut the suite makes: it
-  renders within the bound in the longest message and is sent on a real channel;
-  each stream keeps its member's kind; stdout keeps a start and stderr an end; kept
-  and dropped together are unchanged; a plain stream is still UTF-8 and a `_base64`
-  one still decodes strictly; and the object is the runner's own, member for member
-  in its order, but for the streams, their counts and step 7's member. The cases are
-  all quotes, all line feeds and all backslashes, each kept to the exact count step 3
-  allows;
-  multibyte text set off so the cut cannot fall on a boundary by luck; `_base64`
-  streams of each padding; one plain beside one `_base64`; a short stream beside a
-  long one, each way; a count the runner already held, and one that saturates; and
-  16 MiB in each stream. These fail where a character is charged its raw bytes or a
-  single escape, where the cut falls inside a character or a group, where stderr
-  keeps its start, where each stream has half and no more, and where the cut's count
-  replaces the runner's.
-- **The rebuilt object is judged by its type.** No room makes this cut pass the room, so
-  no test can drive the judgment through the call. The cut answers a type whose one
-  constructor is the judgment, so a cut handed on unjudged does not compile.
-- **A killed partial cut under `unload` sends after the flow failure's rename**: one
-  of exactly the room fills the longest message to the byte once renamed. It fails
-  where the reserve is sized with `unload`'s own word.
-- **The model is given at most the grant's number**, and the object stays whole: at
-  1,024, 16,384 and 61,440, for a `result` and a `killed`, of stdout alone, stderr alone
-  and both, over the same texts as section 8's watch and a `_base64` stream, the answer
-  parses, is within the number with the coordinator loop's words before it, and its kept
-  and dropped bytes sum to what the program wrote. It fails where the message's room is
-  used, or where the coordinator loop's words are left out.
-- **A traceback's last line is kept at 1,024** beside a full stdout, in a `result` and a
-  `killed`. It fails where stderr keeps its start.
-- **An answer with no stream is shortened and is no loss**: a `write_file`'s `result`
-  with a 1,024-byte path, a `refused` and an `errored` with a 1,024-byte `detail`, plain
-  and of quotes, at 1,024, and each crosses byte for byte at 16,384. The counts are
-  exact. It fails where such an object is a loss, where the path keeps its start, or
-  where a count is left out.
-- **An object that cannot be cut is a loss naming the room**, each case above, and
-  through the dial it is contained and latched. A count the cut does not need may
-  be absent. These fail where the object is carried uncut, and where both counts
-  are demanded of every cut.
-- **A quoted name is held to the echo bound**: a long stray member and a long
-  repeated key. It fails where either is quoted whole.
-- **One cancel line, for `run_python` alone**: a cancel and both interrupts each
-  send one line, the interrupt's `unload`, and are answered with the coordinator loop's
-  own cause. A cancel for `write_file` sends none. Each fails where the line is dropped
-  or sent for both tools, and the interrupt's where `flow_failure` is answered
-  `unload`. An unload, then a flow failure while the runner answers, names the flow
-  failure, and fails where the loop's raise is dropped. A flow failure heard after
-  the answer is read, before it is sent, names it too, held in that window by a
-  test hook, and fails where the answer ignores the drain's cause. A `killed` by
-  `cancel` or `unload` with no line sent is a loss, and fails where the check reads
-  the coordinator loop's cause instead of the line.
-- **The answer bound is inclusive**: a line of exactly the bound is carried, cut to
-  the grant's number, and one past it is a loss. It fails where the comparison reads
-  `>=`.
-- **The loss is contained before its answer, and latched**: each way the runner is
-  lost writes `cgroup.kill` before `runner_lost`, and the load's next call answers
-  `runner_unreachable` with nothing dialled. A cgroup that does not empty leaves the
-  call unanswered. These fail where the answer precedes the kill, where the latch is
-  dropped, or where an uncontained loss is answered.
-- **A `refused` with `id` `null` is carried**, each of the runner's five such words,
+- **An answer of the room passes and one byte more is a loss**, each kind, at 1,024,
+  16,384 and 61,440, through the dial and contained. It fails where the room is judged
+  with `<`, or where the coordinator loop's words are left out of it.
+- **An object past its room is never rebuilt**: one too long only by shell-con's spacing
+  between its members is a loss too. It fails where this crate writes the object anew.
+- **A key shell-con repeats is quoted within the echo bound.** It fails where it is
+  quoted whole.
+- **One cancel line, for every call**: a cancel and both interrupts each send one line,
+  the interrupt's `unload`, a write's among them, and are answered with the coordinator
+  loop's own cause; a `result` that crosses the line stands. Each fails where the line
+  is dropped or sent for one tool alone, and the interrupt's where `flow_failure` is
+  answered `unload`. An unload, then a flow failure while shell-con answers, names the
+  flow failure, and fails where the loop's raise is dropped. A flow failure heard after
+  the answer is read, before it is sent, names it too, held in that window by a test
+  hook, and fails where the answer ignores the drain's cause. A `killed` by `cancel` or
+  `unload` with no line sent is a loss, and fails where the check reads the coordinator
+  loop's cause instead of the line.
+- **The answer bound is inclusive**: a line of exactly the bound is carried, and one
+  past it is a loss. It fails where the comparison reads `>=`.
+- **The loss is contained before its answer, and ends this crate**: each way shell-con
+  is lost writes `cgroup.kill` before `shell_con_lost`. A cgroup that does not empty
+  leaves the call unanswered. These fail where the answer precedes the kill, where the
+  loss does not end this crate, or where an uncontained loss is answered.
+- **A `refused` with `id` `null` is carried**, each of shell-con's five such words,
   with nothing killed or latched, while `result`, `errored` and `killed` with `null`
   are losses. It fails where the `null` arm is dropped.
 - **A repeated key is a loss**: the kind twice, refused as two members, and `id` or
   `by` twice in either order. It fails where the object's repeat is ignored, on the
   cases whose acceptable value comes first.
-- **The read is linear and hears the channel**: a 16 MiB answer is carried within the
-  clock and its wait, cut to the grant's number, and fails where each chunk rescans the
-  buffer. A stand-in streaming whitespace is cancelled and answers, and fails where a
-  pass that read bytes skips the channel.
-- **The connect is bounded**: a runner whose backlog is full answers
-  `runner_unreachable` within the wait, with nothing killed or latched, and fails
-  where the connect blocks. A cancel, an unload or a flow failure heard while it
-  retries ends the call `Killed` by that cause with no partial, and fails where the
+- **The read hears the channel**: a stand-in streaming whitespace is cancelled and
+  answers. It fails where the channel is read only while no byte of the answer has come.
+- **The connect is bounded**: a shell-con whose backlog is full is lost within the wait,
+  and fails where the connect blocks. A cancel, an unload or a flow failure heard while
+  it retries ends the call `Killed` by that cause with no partial, and fails where the
   retry does not read the channel.
 - **A raise with the grant and its cgroup at 5 installs the dial**: through the
-  binary, the raise answers `GateReady` and a `run_python` answers
-  `runner_unreachable` in the runner's shape. It fails where the install is
-  dropped.
+  binary, against a stand-in that answers, the raise answers `GateReady` and a
+  `run_python` carries the stand-in's answer. It fails where the install is dropped.

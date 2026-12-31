@@ -26,7 +26,7 @@ fn the_kinds_are_the_ones_the_tee_sends() {
         .map(|(kind, _)| kind)
         .filter(|kind| !kind.contains('"'))
         .collect();
-    assert_eq!(dropped, ["save_point", "admin.act"]);
+    assert_eq!(dropped, ["save_point", "admin.act", "tool.files"]);
     let sent: Vec<&str> = kinds
         .split("#[serde(rename = \"")
         .skip(1)
@@ -44,7 +44,7 @@ fn a_row_names_a_kind_that_crosses() {
     for kind in ["model.context", "loop.ask", "reply.ended"] {
         assert_eq!(row(kind).unwrap().keys[0].kind, kind);
     }
-    for kind in ["save_point", "admin.act", "turn.start"] {
+    for kind in ["save_point", "admin.act", "tool.files", "turn.start"] {
         assert!(row(kind).is_err(), "{kind}");
     }
 }

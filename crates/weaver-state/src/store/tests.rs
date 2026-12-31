@@ -7,9 +7,34 @@ use super::*;
 #[test]
 fn the_numbered_snapshot_frames_parse_whole_or_not_at_all() {
     assert_eq!(
-        parse_ask(r#"{"ask":{"snapshot":{"ask":2}}}"#),
-        Some(Ask::Snapshot { ordinal: 2 })
+        parse_ask(r#"{"ask":{"snapshot":{"ask":2,"files":null}}}"#),
+        Some(Ask::Snapshot {
+            ordinal: 2,
+            files: None
+        })
     );
+    let list = "5".repeat(64);
+    assert_eq!(
+        parse_ask(&format!(
+            r#"{{"ask":{{"snapshot":{{"ask":2,"files":"{list}"}}}}}}"#
+        )),
+        Some(Ask::Snapshot {
+            ordinal: 2,
+            files: Some(list)
+        })
+    );
+    // **`files` is always there, and is a digest or `null`**: the ask
+    // without it, or with another shape, is no ask.
+    for files in [
+        r#"5"#.to_string(),
+        r#""""#.to_string(),
+        format!("\"{}\"", "5".repeat(63)),
+        format!("\"{}\"", "A".repeat(64)),
+    ] {
+        let frame = format!(r#"{{"ask":{{"snapshot":{{"ask":2,"files":{files}}}}}}}"#);
+        assert_eq!(parse_ask(&frame), None, "{frame}");
+    }
+    assert_eq!(parse_ask(r#"{"ask":{"snapshot":{"ask":2}}}"#), None);
     assert_eq!(parse_ask(r#"{"ask":{"snapshot":{}}}"#), None);
     assert_eq!(
         parse_ask(r#"{"acknowledge":{"snapshot":{"ask":2,"digest":"ab"}}}"#),
@@ -31,7 +56,7 @@ fn the_numbered_snapshot_frames_parse_whole_or_not_at_all() {
         r#"{"acknowledge":{"snapshot":{"ask":2,"digest":"ab","extra":1}}}"#,
         r#"{"acknowledge":{"snapshot":{"ask":2,"digest":"ab"},"other":{}}}"#,
         r#"{"acknowledge":{"snapshot":{"ask":2,"digest":"ab"}},"ask":{"shape":{}}}"#,
-        r#"{"ask":{"snapshot":{"ask":2,"extra":1}}}"#,
+        r#"{"ask":{"snapshot":{"ask":2,"files":null,"extra":1}}}"#,
         r#"{"acknowledge":{"snapshot":{"ask":"2","digest":"ab"}}}"#,
     ] {
         assert_eq!(parse_ask(frame), None, "{frame}");

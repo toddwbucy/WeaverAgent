@@ -305,7 +305,7 @@ The models disk is mounted at /mnt/weaver/models.
 == The disks are ready ==
 State is mounted at /mnt/weaver/state.
 State here has no project quotas: setup gives them only to a state disk it formats.
-So this machine's agents cannot use the runner's tools. Setup goes on.
+Only a limit on an agent's home folder needs them. Setup goes on.
 The models are mounted at /mnt/weaver/models. Their disk holds 500 GiB.
 It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model.
 

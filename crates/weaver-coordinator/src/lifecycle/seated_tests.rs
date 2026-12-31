@@ -558,7 +558,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
                 },
             },
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),

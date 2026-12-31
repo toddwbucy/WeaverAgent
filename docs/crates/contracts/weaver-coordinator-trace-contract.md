@@ -327,6 +327,11 @@ turns, and one `replay.changed` after the `turn.started` of the run's first turn
 the earlier run had a message there (`weaver-trace-Spec` section 3). It authors none of
 the fed turns' own lines.
 
+**The files a call changed.** The coordinator loop authors `tool.files` from the list
+the gate hands it inside an open execution, before that call's `tool.call.completed` and
+with its `exchange` (`weaver-coordinator-Spec` section 6). Adding the kind moves
+`weaver-trace-PRD` section 3.1 and this contract together, per section 7.
+
 **Faults as the floor's report.** A fault the worker survives is submitted as
 a `fault` event carrying `weaver-types`' `fault-report`, the same shape the
 reporting organ handed the coordinator loop, against the case set closed across the

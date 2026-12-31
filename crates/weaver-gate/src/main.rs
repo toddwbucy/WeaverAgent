@@ -23,6 +23,7 @@ use weaver_gate::hook::{AcceptOutcome, Hook, RaiseRefusal};
 use weaver_gate::relay::{self, Relay};
 use weaver_gate::tools::Unanswered;
 use weaver_gate::tools::confine::Shell;
+use weaver_gate::tools::shell_con::{LayRefused, Prepared};
 use weaver_types::{
     ExchangeId, LifecycleAnswer, LifecycleDirective, LifecycleRefusal, Opener, OrganEnvelope,
     Payload, Position,
@@ -71,11 +72,11 @@ fn main() -> ExitCode {
         // (`weaver-gate-Spec` section 2): a gate without it could run no
         // shell inside the agent's cgroup, so it refuses every directive
         // `BoundaryUnverified`, as for a hygiene set that failed.
-        // **At 5, where the runner is granted, the handle on its cgroup**
+        // **At 5, where shell-con is granted, the handle on its cgroup**
         // (`weaver-gate-Spec` section 2), judged as 4 is: one that stands and
         // is not a cgroup refuses every directive the same way.
         Ok(channel) => match weaver_gate::tools::cgroup::adopt()
-            .and_then(|()| weaver_gate::tools::cgroup::adopt_runner())
+            .and_then(|()| weaver_gate::tools::cgroup::adopt_shell_con())
         {
             Ok(()) => serve(channel),
             Err(fault) => {
@@ -453,15 +454,52 @@ fn serve_channel_event(
         && envelope.position == Position::Open
         && matches!(state, HookState::Raised(_, _))
     {
-        match weaver_gate::tools::execute(execution, channel, &envelope.exchange, answered_tools)
-            .and_then(|answer| {
-                weaver_gate::tools::send_answer(channel, &envelope.exchange, answer, answered_tools)
-            }) {
+        let mut ends_gate = false;
+        let sent =
+            weaver_gate::tools::execute(execution, channel, &envelope.exchange, answered_tools)
+                .and_then(|answer| {
+                    ends_gate = answer.ends_gate();
+                    weaver_gate::tools::send_answer(
+                        channel,
+                        &envelope.exchange,
+                        answer,
+                        answered_tools,
+                    )
+                });
+        match sent {
+            Ok(()) if ends_gate => return Err(lost_exit()),
             Ok(()) => {
                 answered_tools.insert(envelope.exchange.ordinal);
                 return Ok(());
             }
-            Err(failure) => return Err(unanswered_exit(failure)),
+            Err(failure) => {
+                let code = unanswered_exit(failure);
+                return Err(if ends_gate { lost_exit() } else { code });
+            }
+        }
+    } else if matches!(envelope.payload, Payload::FilesSave)
+        && envelope.exchange.opener == Opener::Coordinator
+        && envelope.position == Position::Open
+    {
+        // **A save is answered from any position past the raise**, raised,
+        // draining or lowered, the channel still standing (`weaver-gate-Spec`
+        // section 8.2). An execution holds the loop, so none is open here.
+        let saved = match state {
+            HookState::BeforeRaise => None,
+            _ => weaver_gate::tools::shell_con::save(channel, &envelope.exchange),
+        };
+        match saved {
+            None => Payload::Refusal(LifecycleRefusal::OutOfOrder),
+            Some(Ok(saved)) if saved.ends_gate => {
+                let _ = channel.send(&OrganEnvelope {
+                    exchange: envelope.exchange,
+                    position: Position::Close,
+                    payload: Payload::FilesSaved(saved.outcome),
+                });
+                return Err(lost_exit());
+            }
+            Some(Ok(saved)) => Payload::FilesSaved(saved.outcome),
+            Some(Err(failure)) => return Err(unanswered_exit(failure)),
         }
     } else {
         // **The quiesce and the lower answer after every admitted frame**
@@ -498,10 +536,22 @@ fn serve_channel_event(
                 return Err(ExitCode::FAILURE);
             }
         }
-        match dispatch_at(state, &envelope, heard) {
+        let lay = |granted: &Prepared, files: Option<&str>, exchange: &ExchangeId| {
+            weaver_gate::tools::shell_con::lay(granted, files, channel, exchange)
+        };
+        match dispatch_at(state, &envelope, heard, &lay) {
             Dispatched::Answer(payload) => *payload,
             // A lower from draining is answered last, by the serve loop.
             Dispatched::Deferred => return Ok(()),
+            Dispatched::Lost(payload) => {
+                let _ = channel.send(&OrganEnvelope {
+                    exchange: envelope.exchange,
+                    position: Position::Close,
+                    payload: *payload,
+                });
+                return Err(lost_exit());
+            }
+            Dispatched::Unanswered(failure) => return Err(unanswered_exit(failure)),
         }
     };
     match channel.send(&OrganEnvelope {
@@ -525,6 +575,14 @@ fn serve_channel_event(
             Err(ExitCode::FAILURE)
         }
     }
+}
+
+/// **The exit of a gate that lost shell-con**: its last line on standard
+/// error, which the worker reads as the gate's last word, and a failure.
+/// Nothing is written after it.
+fn lost_exit() -> ExitCode {
+    eprintln!("{}", weaver_gate::tools::shell_con::LOST_LINE);
+    ExitCode::FAILURE
 }
 
 /// Closure observed during teardown remains clean. A deadline that prevented
@@ -558,6 +616,19 @@ fn unanswered_exit(failure: Unanswered) -> ExitCode {
                 serde_json::json!({"died": "tools/ could not be contained: the execution is unanswered"})
             );
             ExitCode::FAILURE
+        }
+        // The files are gone however the kill went, so the last word says so.
+        Unanswered::ShellConUncontained => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"died": "shell-con could not be contained: the exchange is unanswered"})
+            );
+            lost_exit()
+        }
+        // What kept the answer back is said first, and the loss last.
+        Unanswered::ShellConLost(why) => {
+            unanswered_exit(*why);
+            lost_exit()
         }
     }
 }
@@ -726,6 +797,10 @@ fn fault_line(fault: &ChannelFault) -> String {
 enum Dispatched {
     Answer(Box<Payload>),
     Deferred,
+    /// The answer, after which the gate ends: shell-con was lost at the lay.
+    Lost(Box<Payload>),
+    /// The lay ended with nothing to answer.
+    Unanswered(Unanswered),
 }
 
 // Test-only hook kept here (#118): a trait impl beside the type it compares.
@@ -746,11 +821,28 @@ fn settle_instant(heard: std::time::Instant) -> std::time::Instant {
         )
 }
 
+/// The lay of the agent's files a raise asks, over the channel the raise came
+/// on.
+type Lay<'a> =
+    dyn Fn(&Prepared, Option<&str>, &ExchangeId) -> Result<Result<(), LayRefused>, Unanswered> + 'a;
+
+/// No raise of the position tests carries a grant entry could back, so none
+/// lays.
+// Test-only hook kept here (#118), beside `dispatch`.
+#[cfg(test)]
+fn no_lay(
+    _: &Prepared,
+    _: Option<&str>,
+    _: &ExchangeId,
+) -> Result<Result<(), LayRefused>, Unanswered> {
+    unreachable!("a position test's raise grants no shell-con")
+}
+
 /// `dispatch_at` with the directive heard now, for the position tests.
 // Test-only hook kept here (#118): the position tests' entry beside `dispatch_at`.
 #[cfg(test)]
 fn dispatch(state: &mut HookState, envelope: &OrganEnvelope) -> Dispatched {
-    dispatch_at(state, envelope, std::time::Instant::now())
+    dispatch_at(state, envelope, std::time::Instant::now(), &no_lay)
 }
 
 /// **The exchanges of `weaver-coordinator-gate-contract`, judged against the
@@ -767,6 +859,7 @@ fn dispatch_at(
     state: &mut HookState,
     envelope: &OrganEnvelope,
     heard: std::time::Instant,
+    lay: &Lay<'_>,
 ) -> Dispatched {
     if envelope.position != Position::Open || envelope.exchange.opener != Opener::Coordinator {
         return Dispatched::Answer(Box::new(Payload::Refusal(LifecycleRefusal::OutOfOrder)));
@@ -782,31 +875,46 @@ fn dispatch_at(
                 instruction,
                 socket,
                 shell,
-                runner,
+                shell_con,
+                files,
             },
         ) => {
-            // **The runner's grant is judged before the bind** (section 8.2):
-            // its tools one or two of the runner's, each once, and the handle
+            // **The list to lay is a sha256 or none**, judged before anything
+            // is held.
+            if files
+                .as_deref()
+                .is_some_and(|list| !weaver_types::is_sha256_hex(list))
+            {
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"refusal": "boundary_unverified", "detail": "the raise names a list of files that is not a sha256"})
+                );
+                return Dispatched::Answer(Box::new(Payload::Refusal(
+                    LifecycleRefusal::BoundaryUnverified,
+                )));
+            }
+            // **shell-con's grant is judged before the bind** (section 8.2):
+            // its tools one or two of shell-con's, each once, and the handle
             // at 5 standing, or the raise refuses with nothing held.
-            let runner = match runner
+            let shell_con = match shell_con
                 .clone()
-                .map(weaver_gate::tools::runner::prepare)
+                .map(weaver_gate::tools::shell_con::prepare)
                 .transpose()
             {
-                Ok(runner) => runner,
-                Err(weaver_gate::tools::runner::GrantFault::NoHandle) => {
+                Ok(shell_con) => shell_con,
+                Err(weaver_gate::tools::shell_con::GrantFault::NoHandle) => {
                     eprintln!(
                         "{}",
-                        serde_json::json!({"refusal": "boundary_unverified", "detail": "the raise grants the runner and nothing stood at descriptor 5"})
+                        serde_json::json!({"refusal": "boundary_unverified", "detail": "the raise grants shell-con and nothing stood at descriptor 5"})
                     );
                     return Dispatched::Answer(Box::new(Payload::Refusal(
                         LifecycleRefusal::BoundaryUnverified,
                     )));
                 }
-                Err(weaver_gate::tools::runner::GrantFault::ToolsOutOfShape) => {
+                Err(weaver_gate::tools::shell_con::GrantFault::ToolsOutOfShape) => {
                     eprintln!(
                         "{}",
-                        serde_json::json!({"refusal": "config_invalid", "detail": "the runner's grant names other than one or two runner tools, each once"})
+                        serde_json::json!({"refusal": "config_invalid", "detail": "shell-con's grant names other than one or two shell-con tools, each once"})
                     );
                     return Dispatched::Answer(Box::new(Payload::Refusal(
                         LifecycleRefusal::ConfigInvalid {
@@ -833,13 +941,36 @@ fn dispatch_at(
                     )));
                 }
             };
+            // **The agent's files are laid before the bind** (section 8.2), so
+            // nobody is admitted to an agent whose files are not there. A lay
+            // that fails refuses the raise with nothing held.
+            if let Some(shell_con) = &shell_con {
+                let laid = lay(shell_con, files.as_deref(), &envelope.exchange);
+                let refused = match laid {
+                    Ok(Ok(())) => None,
+                    Ok(Err(refused)) => Some(refused),
+                    Err(failure) => return Dispatched::Unanswered(failure),
+                };
+                if let Some(refused) = refused {
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"refusal": "boundary_unverified", "word": refused.word, "detail": refused.detail})
+                    );
+                    let answer = Box::new(Payload::Refusal(LifecycleRefusal::BoundaryUnverified));
+                    return if refused.ends_gate {
+                        Dispatched::Lost(answer)
+                    } else {
+                        Dispatched::Answer(answer)
+                    };
+                }
+            }
             match Hook::raise(instruction, socket) {
                 Ok(hook) => {
                     if let Some(confined) = confined {
                         weaver_gate::tools::grant(confined);
                     }
-                    if let Some(runner) = runner {
-                        weaver_gate::tools::runner::install(runner);
+                    if let Some(shell_con) = shell_con {
+                        weaver_gate::tools::shell_con::install(shell_con);
                     }
                     // Ready is answered only after the bind and listen have
                     // returned, which is what makes ready a fact about the
