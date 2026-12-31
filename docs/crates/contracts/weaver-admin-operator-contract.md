@@ -4436,7 +4436,7 @@ whole, in this order:
 | a run stands that serves, and no fork stands in it | `OutOfOrder` |
 | no turn runs, and none is held | `ActivityNotAtRest`: the caller waits, or sends `stop` first |
 | the real run's changes file is being written | `fork_refused` naming `changes` |
-| the save point still stands | `NoSavePoint` |
+| a save point stands: the one that the ask names, or the one that the member's file follows | `NoSavePoint` |
 | the member's file reaches the cut, where the ask names the member | `fork_refused` naming `cut` |
 | the machine has room | `fork_refused` naming `memory`, with `needed` and `free` in bytes |
 | the last side run's lines are read to their end | the service answers `busy` |
@@ -4444,6 +4444,10 @@ whole, in this order:
 **The room is judged roughly, and only a clear lack refuses.** `needed` is three times
 the save point's bytes and once those of the lines over it, since the member holds up to
 three copies for a moment. `free` is the machine's available memory and its free swap.
+
+**A fork needs a save point in both forms**, as a playing on does. An agent that never
+had one, since no state was installed and nothing was yet unloaded, has one after its
+first clean unload.
 
 **No save point is taken before a fork.** It would end the changes file that the fork is
 made from, and that file already covers the real talk through a crash.
@@ -4464,7 +4468,9 @@ it. `ran` at exit 0 carries:
 {"kind":"fork_ended","run":"<the side run>","outcome":{"kind":"certified"},"lost":0}
 ```
 
-- `outcome` is the feeding's, `stopped` where it had not ended.
+- `outcome` is the feeding's, `stopped` where it had not ended. The trace knows one word
+  more, `context_kept`, for a fork that failed before the real run lost anything. Such a
+  fork was refused and has no end to answer.
 - **`lost` is how many lines of the side run's trace were not written**, and the real
   run's own line says the same number. A page tells the person where it is not 0.
 
@@ -4509,12 +4515,16 @@ model's context is a new one that holds the prompt alone, and the loop reads its
 turns back at the next message, as it does after a flush. So the next answer may differ
 from the one that the old context would have given.
 
-**What stands on the two traces.** The real run gets two lines, `fork.opened` and
-`fork.closed` (`weaver-trace-Spec` section 3), and no other while the fork stands. The
-side run is a run of its own on the side feed, with a `run` line, a numbering and an
-`end` of its own, and it shares none of them. From its first line on:
+**What stands on the two traces.** The real run gets `fork.opened` and `fork.closed`
+(`weaver-trace-Spec` section 3), and between them, once its new context stands, a
+`flush` under no turn. **By that `flush` a reader knows that the turns after the fork
+stand on the prompt and on what the loop read back.** It gets no other line while the
+fork stands. The side run is a run of its own on the side feed, with a `run` line, a
+numbering and an `end` of its own, and it shares none of them. From its first line on:
 
-- its `load` names `lineage.built_from`, by which a reader rebuilds the right state;
+- its `load` names the save point in `lineage`, `built_from` in it, and `changes`, in
+  both forms of the ask as section 8.21.1 has them, by which a reader rebuilds the right
+  state;
 - and `beside`, the real run whose model it uses.
 
 **No later `load` of the agent names the side run** as the run that it came from. The
