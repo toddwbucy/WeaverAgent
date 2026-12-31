@@ -2289,7 +2289,11 @@ fn a_reader_that_caught_up_hears_it_early_and_then_seldom() {
     let next = fx.seen().next;
     let idle = feed.line();
     assert_eq!(idle, format!(r#"{{"idle":{{"next":{next}}}}}"#));
-    assert!(sent.elapsed() >= super::EARLY_IDLE, "no wait at all");
+    assert!(
+        sent.elapsed() >= Duration::from_millis(250),
+        "it came after {:?}",
+        sent.elapsed()
+    );
     assert!(at.elapsed() < Duration::from_secs(4), "{:?}", at.elapsed());
     let first = Instant::now();
     assert!(feed.line().starts_with(r#"{"idle":"#));
