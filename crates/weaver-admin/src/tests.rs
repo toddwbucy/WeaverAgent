@@ -4018,6 +4018,7 @@ pub(crate) fn territory_with_one_room_file(
         )))
     });
     let report = weaver_types::SavePointReport {
+        same_state_as: None,
         save_point: digest.clone(),
         name: format!("{digest}.save-point"),
         ..report()
@@ -8113,6 +8114,7 @@ fn the_two_reads_take_no_lock_and_make_nothing() {
     assert_eq!(
         dispatch(&config, surface::Request::ListSavePoints(agent)),
         Ok(LifecycleAnswer::SavePoints {
+            keep: None,
             lines: Vec::new(),
             cut: None
         })
@@ -8138,6 +8140,7 @@ fn the_two_reads_take_no_lock_and_make_nothing() {
 #[test]
 fn admin_log_counts_a_listing_and_copies_no_line() {
     let line = weaver_types::SavePointLine {
+        marks: Vec::new(),
         name: "20261204T010203Z-ab.save-point".into(),
         sha256: "a".repeat(64),
         ordinal: 7,
@@ -8147,6 +8150,7 @@ fn admin_log_counts_a_listing_and_copies_no_line() {
         loadable: weaver_types::Loadable::Yes,
     };
     let listed = LifecycleAnswer::SavePoints {
+        keep: None,
         lines: vec![line.clone(), line],
         cut: Some(3),
     };

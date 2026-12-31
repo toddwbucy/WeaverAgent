@@ -84,6 +84,8 @@
 //!         LifecycleAnswer::TurnRefused { .. } => "turn_refused",
 //!         LifecycleAnswer::ConversationTaken { .. } => "conversation_taken",
 //!         LifecycleAnswer::ConversationKept { .. } => "conversation_kept",
+//!         LifecycleAnswer::SavePointsKept { .. } => "save_points_kept",
+//!         LifecycleAnswer::SavePointNotHere { .. } => "save_point_not_here",
 //!         LifecycleAnswer::PromptHeld { .. } => "prompt_held",
 //!         LifecycleAnswer::NoPrompt => "no_prompt",
 //!         LifecycleAnswer::PromptUnkept { .. } => "prompt_unkept",
@@ -132,6 +134,7 @@
 //!         LifecycleRefusal::NotHeld { .. } => "not_held",
 //!         LifecycleRefusal::HoldAnswerRefused { .. } => "hold_answer_refused",
 //!         LifecycleRefusal::ConversationRefused { .. } => "conversation_refused",
+//!         LifecycleRefusal::KeepRefused { .. } => "keep_refused",
 //!         LifecycleRefusal::GateEnrolled => "gate_enrolled",
 //!         LifecycleRefusal::GateNotRequested => "gate_not_requested",
 //!         LifecycleRefusal::GateRefused { .. } => "gate_refused",
@@ -148,6 +151,7 @@ mod config;
 pub mod conversation;
 pub mod domain;
 mod identity;
+pub mod kept;
 pub mod laid_loop;
 pub mod replay_stream;
 pub mod state_flow;
@@ -197,7 +201,7 @@ pub use wire::{
     ConversationInput, DECODE_MESSAGE_BOUND, DIAGNOSTIC_CANCEL_BOUND_MS, DeliveryReport,
     DifferenceText, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId, FORM_ABSENT,
     FORM_CONFLICT, FaultCase, FaultReport, Finish, GateCause, Generation, HandedActs, HeldPrompt,
-    HoldAnswer, HoldInput, InputRefusal, InvalidUtf8, KillCause, LEAVE_BOUND_MS,
+    HoldAnswer, HoldInput, InputRefusal, InvalidUtf8, KeepInput, KillCause, LEAVE_BOUND_MS,
     LOOP_EXIT_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, LOWER_BOUND_MS,
     LOWER_SETTLE_MARGIN_MS, LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer,
     LifecycleAsk, LifecycleDirective, LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput,

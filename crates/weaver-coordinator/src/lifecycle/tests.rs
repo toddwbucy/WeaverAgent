@@ -3614,6 +3614,7 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
         answer,
         Some(weaver_types::Payload::Answer(LifecycleAnswer::Left {
             save_point: Some(weaver_types::SavePointReport {
+                same_state_as: None,
                 save_point: "ab".into(),
                 name: "ab.save-point".into(),
                 run: weaver_types::RunId("r-0".into()),
@@ -3833,6 +3834,7 @@ fn a_save_point_on_demand_is_taken_at_rest_recorded_and_reported() {
                 // Perturbation: report the stamp's run as the event's
                 // and `event_run` reads r-0.
                 report: weaver_types::SavePointReport {
+                    same_state_as: None,
                     save_point: "ab".into(),
                     name: "ab.save-point".into(),
                     run: weaver_types::RunId("r-0".into()),

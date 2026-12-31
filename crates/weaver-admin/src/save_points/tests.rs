@@ -2864,6 +2864,7 @@ fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
         let judged = judge(&bytes).unwrap().digest;
         std::fs::write(room.join(format!("{judged}{SUFFIX}")), &bytes).unwrap();
         let report = weaver_types::SavePointReport {
+            same_state_as: None,
             save_point: judged.clone(),
             name: format!("{judged}{SUFFIX}"),
             run: weaver_types::RunId("r-1".into()),
@@ -2984,6 +2985,7 @@ fn a_seeds_line_carries_its_entries_and_no_other_line_does() {
     let judged = judge(&bytes).unwrap().digest;
     std::fs::write(room.join(format!("{judged}{SUFFIX}")), &bytes).unwrap();
     let report = weaver_types::SavePointReport {
+        same_state_as: None,
         save_point: judged.clone(),
         name: format!("{judged}{SUFFIX}"),
         run: weaver_types::RunId("r-1".into()),
@@ -3102,6 +3104,7 @@ fn list_save_points_names_every_line_and_judges_each() {
         let judged = judge(&bytes).unwrap().digest;
         std::fs::write(room.join(format!("{judged}{SUFFIX}")), &bytes).unwrap();
         let report = weaver_types::SavePointReport {
+            same_state_as: None,
             save_point: judged.clone(),
             name: format!("{judged}{SUFFIX}"),
             run: weaver_types::RunId("r-1".into()),
@@ -3236,6 +3239,7 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
                 },
             );
             let fuller = LifecycleAnswer::SavePoints {
+                keep: None,
                 lines: more,
                 cut: (cut > 1).then_some(cut as u64 - 1),
             };
@@ -3275,6 +3279,7 @@ fn a_listing_refuses_a_manifest_absent_beside_published_files() {
     assert_eq!(
         list(dir_fd.as_fd(), owner, mine),
         Ok(LifecycleAnswer::SavePoints {
+            keep: None,
             lines: Vec::new(),
             cut: None
         }),
