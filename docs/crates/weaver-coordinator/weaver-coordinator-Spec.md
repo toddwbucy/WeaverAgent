@@ -3519,7 +3519,10 @@ of 2026-10-09). **A plain unload that interrupted a call spends none of this on 
 that follows the call**: the lower's 10 seconds and the shared deadline both run from the
 lower's start, however long the turn's rest and the wind-down lasted, so the gate is
 there to save the files. Only where a force interrupted the call do both run from an
-interrupt, the force's own (`weaver-admin-Spec` section 6.1). Past the deadline the drain
+interrupt, the force's own (`weaver-admin-Spec` section 6.1). An interrupted call that
+the gate has not answered 10 seconds after its first interrupt is closed `Killed { by:
+fault }`, and its late answer is read past: a plain unload's drain still waits for the
+gate's `GateQuiesced`. Past the deadline the drain
 stops waiting and the records still queued are
 forfeited, a `fault` naming them authored before `unload` where the writer's queue has
 room below `unload`'s reserved slot (`weaver-trace-Spec` section 7), `release.spu` reads

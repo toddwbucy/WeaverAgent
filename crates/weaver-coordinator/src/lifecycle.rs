@@ -5420,8 +5420,8 @@ fn lower_gate_within(
     // legs come after the lower, so a gate that never exits is killed at the
     // lower's bound, never held to the shared deadline (the self-check of B2).
     // **It runs from the leave's anchor** (`weaver-admin-Spec` 6.1; Codex on
-    // #167): after an interrupt the window is the one that began there, so a
-    // gate past it is reaped at once and the bound is never spent twice.
+    // #167): after a force's interrupt the window is the one that began there,
+    // so a gate past it is reaped at once and the bound is never spent twice.
     let anchor = run
         .lower_anchor
         .take()
@@ -5562,9 +5562,11 @@ fn lower_exchange(
                         opener: Opener::Coordinator,
                         ordinal,
                     }) => {}
-            // A save's answer past its wait, or the list of a call already
-            // closed, read past the same way.
-            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => {}
+            // A save's answer past its wait, or the list or the late answer
+            // of a call already closed, read past the same way.
+            weaver_types::Payload::FilesSaved(_)
+            | weaver_types::Payload::ToolFiles(_)
+            | weaver_types::Payload::ToolAnswer(_) => {}
             weaver_types::Payload::Answer(LifecycleAnswer::GateStopped) => return Ok(true),
             weaver_types::Payload::Answer(_) => return Err(LifecycleRefusal::Malformed),
             weaver_types::Payload::Refusal(reason) => {
@@ -6242,9 +6244,11 @@ fn drain_gate(
             {
                 return;
             }
-            // A save's answer past its wait, or the list of a call already
-            // closed.
-            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => {}
+            // A save's answer past its wait, or the list or the late answer
+            // of a call already closed.
+            weaver_types::Payload::FilesSaved(_)
+            | weaver_types::Payload::ToolFiles(_)
+            | weaver_types::Payload::ToolAnswer(_) => {}
             // Anything else ends the drain; the lower meets the gate next.
             _ => return,
         }

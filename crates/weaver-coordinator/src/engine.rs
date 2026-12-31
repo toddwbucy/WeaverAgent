@@ -3327,9 +3327,8 @@ impl<'a> Ports<'a> {
             // without the gate** (`weaver-admin-Spec` 6.1, a forced leave's
             // reap past the lower's bound): `Killed { by: fault }`, its
             // outcome indeterminate and never re-run, `tools/` killed once
-            // and not waited on, the leave going on to the lower, which
-            // reaps the gate by `SIGKILL`. The gate's late answer, if any,
-            // meets the lower.
+            // and not waited on, the leave going on. The gate's late answer,
+            // if any, is read past at a plain leave's drain and at the lower.
             if matches!(wake, ExchangeWake::InterruptBound) {
                 let gate = self.gate.as_mut().expect("invocation gate");
                 // No death is read here, so `shell-con/` is not reached: the
@@ -3350,9 +3349,9 @@ impl<'a> Ports<'a> {
                     }
                 }
                 // A force's interrupt stays for the leave's lower, whose window
-                // it already spent: the gate is reaped there at once. A plain
-                // leave's drain waits for the gate, and its lower has its whole
-                // window.
+                // runs from it: a gate past that is reaped there at once. A
+                // plain leave's drain waits for the gate, and its lower has its
+                // whole window.
                 self.unload_interrupted = true;
                 self.decode_interrupted = true;
                 let outcome = weaver_types::ToolOutcome::Killed {

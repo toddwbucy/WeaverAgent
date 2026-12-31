@@ -130,13 +130,20 @@ fn fixture(replies: &[Reply]) -> Fixture {
                 });
             };
             let mark = |mark: &str| gate.lock().unwrap().push(mark.to_string());
-            // **The list of a call already closed**, queued ahead of the
-            // gate's answers to the leave: each reader passes it.
+            // **The list of a call already closed and its late answer**,
+            // queued ahead of the gate's answers to the leave: each reader
+            // passes them.
             if matches!(envelope.payload, weaver_types::Payload::Directive(_)) {
                 let _ = channel.send(&late_list());
+                let _ = channel.send(&late_answer());
             }
             match envelope.payload {
                 weaver_types::Payload::Directive(LifecycleDirective::Quiesce) => {
+                    // A dialer's frame the gate had admitted: the drain
+                    // refuses it, and the lower would only record it.
+                    if late.is_some() {
+                        let _ = channel.send(&dialers_frame());
+                    }
                     close(weaver_types::Payload::Answer(LifecycleAnswer::GateQuiesced))
                 }
                 weaver_types::Payload::Directive(LifecycleDirective::Lower) if !lowers => {
@@ -145,6 +152,11 @@ fn fixture(replies: &[Reply]) -> Fixture {
                 weaver_types::Payload::Directive(LifecycleDirective::Lower) => {
                     mark("<lower>");
                     close(weaver_types::Payload::Answer(LifecycleAnswer::GateStopped));
+                }
+                weaver_types::Payload::Frame(_)
+                    if envelope.exchange == dialers_frame().exchange =>
+                {
+                    mark("<refused>")
                 }
                 weaver_types::Payload::Tool(_) => mark("<call>"),
                 weaver_types::Payload::ToolInterrupt { by } => {
@@ -158,16 +170,7 @@ fn fixture(replies: &[Reply]) -> Fixture {
                     mark("<files save>");
                     let reply = replies.next().expect("a save the test expects");
                     if matches!(reply, Reply::FrameThenSaved) {
-                        let _ = channel.send(&OrganEnvelope {
-                            exchange: ExchangeId {
-                                opener: Opener::Gate,
-                                ordinal: 9,
-                            },
-                            position: Position::Open,
-                            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
-                                b"{}",
-                            )),
-                        });
+                        let _ = channel.send(&dialers_frame());
                     }
                     let failed = |word| {
                         weaver_types::Payload::FilesSaved(FilesOutcome::Failed {
@@ -658,15 +661,16 @@ fn wait_for(order: &Order, mark: &str) {
 /// however long the work after the call lasts** (`weaver-coordinator-Spec`
 /// section 6): the call is interrupted, then the closing turn's generation, or
 /// the gate's own end of the call, takes longer than the lower's bound. The
-/// gate still has its whole bound to lower in and is kept for the save. The 11
-/// seconds are the time that must not count. Perturbation: anchor a plain
+/// gate still has its whole bound to lower in and is kept for the save, and a
+/// call's answer that comes late does not end the drain before the gate has
+/// answered it. The 11 seconds are the time that must not count. Perturbation: anchor a plain
 /// leave at its interrupt, and the gate is closed unread, the leave turns
 /// forced and no save point is taken.
 #[test]
 fn a_plain_unload_saves_the_files_however_long_the_work_after_a_call() {
     let long = std::time::Duration::from_millis(weaver_types::LOWER_BOUND_MS + 1_000);
     let none = std::time::Duration::ZERO;
-    let case = |reply, slow| {
+    let case = |reply, slow, refused: &[&str]| {
         let mut fixture = fixture(&[reply]);
         let began = std::time::Instant::now();
         let left = an_unload_meets_a_call(&mut fixture, slow, false, false);
@@ -677,16 +681,12 @@ fn a_plain_unload_saves_the_files_however_long_the_work_after_a_call() {
         else {
             panic!("{left:?}");
         };
-        assert_eq!(
-            fixture.marks(),
-            [
-                "<call>".to_string(),
-                "<interrupt>".into(),
-                "<lower>".into(),
-                "<files save>".into(),
-                snapshot_of(SAVED)
-            ]
-        );
+        let mut marks = vec!["<call>", "<interrupt>"];
+        marks.extend(refused);
+        marks.extend(["<lower>", "<files save>"]);
+        let saved = snapshot_of(SAVED);
+        marks.push(&saved);
+        assert_eq!(fixture.marks(), marks);
         assert!(!forced, "the leave stayed graceful");
         assert_eq!(
             save_point.and_then(|report| report.files).as_deref(),
@@ -694,8 +694,8 @@ fn a_plain_unload_saves_the_files_however_long_the_work_after_a_call() {
         );
     };
     std::thread::scope(|scope| {
-        scope.spawn(|| case(Reply::Saved, long));
-        scope.spawn(|| case(Reply::SlowCallThenSaved(long), none));
+        scope.spawn(|| case(Reply::Saved, long, &[]));
+        scope.spawn(|| case(Reply::SlowCallThenSaved(long), none, &["<refused>"]));
     });
 }
 
@@ -805,6 +805,30 @@ fn the_leaves_shared_deadline_grows_with_the_grant() {
             shared_deadline(anchor, files),
             Some(anchor + std::time::Duration::from_secs(seconds))
         );
+    }
+}
+
+/// A dialer's frame of the gate's own.
+fn dialers_frame() -> OrganEnvelope {
+    OrganEnvelope {
+        exchange: ExchangeId {
+            opener: Opener::Gate,
+            ordinal: 9,
+        },
+        position: Position::Open,
+        payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(b"{}")),
+    }
+}
+
+/// The answer of a call that is no longer open.
+fn late_answer() -> OrganEnvelope {
+    OrganEnvelope {
+        position: Position::Close,
+        payload: weaver_types::Payload::ToolAnswer(weaver_types::ToolOutcome::Killed {
+            partial: None,
+            by: weaver_types::KillCause::Unload,
+        }),
+        ..late_list()
     }
 }
 
