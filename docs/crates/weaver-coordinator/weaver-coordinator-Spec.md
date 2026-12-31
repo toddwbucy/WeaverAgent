@@ -718,6 +718,39 @@ the line without holding it, and keeps no word of it, the word staying the
 last line that was whole. The reader reads bytes, so a line that is not
 UTF-8 is teed and read past and never ends the reader.
 
+**The account says how the part ended, as far as that is known.** A part that the kernel
+or a person kills has no last word, so its death read the same as any other. Two members
+say more, each absent where it is not known:
+
+- `signal`, the signal that ended the process, by its name (`SIGKILL`, `SIGSEGV`).
+- `memory`, beside a `SIGKILL` alone and only where the kernel's count of kills for lack
+  of memory rose since the load: one sentence, which ends "probably this one".
+
+| Part | Where it is said |
+| --- | --- |
+| The SPU, the gate | In the account of each death, at rest, in a turn, in a leave and in a release. Where service ends on a fault, under `ended`, by the organ's name |
+| The classifier | In the fault of one that did not stand at a load, and of a leg lost while serving |
+| The loop | At the end of the reason that `loop_broken` gives, which is one line |
+| The state member | `memory` alone, in `state_lost`, and only where its end is closed. Admin stood it, so it is no child of the worker and its signal is not read |
+
+**The agent's own count is read where it stands**: `oom_kill` in `memory.events` of the
+agent's cgroup, which counts every process of the agent and no other's. Its tools and
+its loop are among them, and the count names no process, so the sentence says "probably"
+here too. Where that file does not read, the memory controller being off there, the
+count is the machine's, in `/proc/vmstat`, and the sentence says so. The worker reads
+the count once as it begins, which is the load, and again at a death.
+
+**The look takes nothing, and comes before any kill of the worker's own.** The status is
+read with `waitid` and `WNOWAIT`, so the process is reaped where it always was. An organ
+that the worker kills at a bound, or in a leave, forced or not, is asked before that
+kill and not after it. So such a kill is never read as a lack of memory. A process whose
+end closed and that is not gone within one second says nothing.
+
+Instruments: `src/ending/tests.rs`, `src/lifecycle/ending_tests.rs` and
+`a_break_says_how_the_loop_ended`. Perturbations: ask after the worker's kill; say the
+memory with no rise, or beside another signal; read the machine's count first; reap in
+the look.
+
 **The write end travels clear of descriptor 2, and the parent is where it
 is made to.** The placement is a `dup2` onto 2, and a `dup2` whose two
 numbers are equal is defined as a no-op returning the number, so a write
@@ -2835,7 +2868,8 @@ alone.
 by WeaverWeb), since the load's refusal, `NoResidency`, reads the same as a model's. The
 harness kills and reaps it, and then authors one turnless `fault` of the case
 `organ_death_observed`, before the rollback. Its account is `{"organ":"classify",
-"death":"<how>","last_word":<its last line, where it spoke one>}`. The death is one of
+"death":"<how>","last_word":<its last line, where it spoke one>}`, with how it ended
+(section 2.2). The death is one of
 five: it refused its start, with its reason; it answered another thing than its
 readiness; it sent a frame that is no answer of its seam; it was not ready in its time;
 its channel closed before it was ready. A diagnostic setup writes the same before its

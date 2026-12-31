@@ -145,7 +145,7 @@ impl LoopArm {
         match LoopRelay::make_bounded(near, &wires.sha256, std::io::stderr(), bounds) {
             Ok(relay) => Ok(LoopArm {
                 pid,
-                relay,
+                relay: relay.of_process(pid),
                 last_word,
             }),
             Err(refused) => {
