@@ -732,13 +732,13 @@ finish@@the steps' order"
 @@            rm -f -- \"\$STATE/making\"
         fi
 @@The agent's tools: after a refused making"
- "a later run asks for the tools again@@$F@@    if [ -f \"\$STATE/making\" ]; then
-        TOOLS=@@    if false; then
-        TOOLS=@@the run after the stop says what was chosen and does not ask"
+ "the tools are asked again where an agent may stand@@$F@@        if [ -n \"\$(rec_get \"\$STATE/making\" confirmed)\" ]; then@@        if false; then@@where an agent may stand, the recorded answer is said and nobody is asked"
+ "the tools are not asked again where no agent was made@@$F@@        if [ -n \"\$(rec_get \"\$STATE/making\" confirmed)\" ]; then@@        if true; then@@where no agent was made, the next run shows the recorded answer and asks again"
+ "a recorded answer turns into none where every part is gone@@$F@@        [ \"\$before\" = none ] || refuse@@        true || refuse@@an answer that no part is left for stops the run"
  "an old record counts as the shell@@$F@@            TOOLS=none; return 0
         fi@@            TOOLS=sh; return 0
         fi@@The agent's tools: an old record gave --tools sh"
- "a recorded tool's part is not looked for@@$F@@            [ -z \"\$why\" ] || refuse \"This machine lacks@@            true || refuse \"This machine lacks@@a recorded tool whose part is gone stops the run"
+ "a recorded tool's part is not looked for@@$F@@                [ -z \"\$why\" ] || refuse \"This machine lacks@@                true || refuse \"This machine lacks@@a fixed tool whose part is gone stops the run"
  "a recorded value setup never writes is taken@@$F@@    *) return 1 ;;
     esac
 }

@@ -16,7 +16,7 @@ Once the model is on this machine, setup sets up the agent from what you chose i
 Weaver Web confirmed the agent's setup.
 This machine lacks shell-con's program, so the agent cannot be given Python.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   shell    it may run commands in this machine's shell
 Type shell, or press Enter for no tools: both
 That is not one of the choices.
@@ -59,7 +59,7 @@ Once the model is on this machine, setup sets up the agent from what you chose i
 Weaver Web confirmed the agent's setup.
 This machine lacks shell-con's program, so the agent cannot be given Python.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   shell    it may run commands in this machine's shell
 Type shell, or press Enter for no tools: both
 That is not one of the choices.
@@ -102,7 +102,7 @@ Once the model is on this machine, setup sets up the agent from what you chose i
 Weaver Web confirmed the agent's setup.
 This machine lacks shell-con's Python, so the agent cannot be given Python.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   shell    it may run commands in this machine's shell
 Type shell, or press Enter for no tools: both
 That is not one of the choices.
@@ -145,7 +145,7 @@ Once the model is on this machine, setup sets up the agent from what you chose i
 Weaver Web confirmed the agent's setup.
 This machine lacks shell-con's Python, so the agent cannot be given Python.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   shell    it may run commands in this machine's shell
 Type shell, or press Enter for no tools: both
 That is not one of the choices.
@@ -188,7 +188,7 @@ Once the model is on this machine, setup sets up the agent from what you chose i
 Weaver Web confirmed the agent's setup.
 This machine lacks shell-con's Python, so the agent cannot be given Python.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   shell    it may run commands in this machine's shell
 Type shell, or press Enter for no tools: both
 That is not one of the choices.
@@ -231,7 +231,7 @@ Once the model is on this machine, setup sets up the agent from what you chose i
 Weaver Web confirmed the agent's setup.
 This machine lacks shell-con's program, so the agent cannot be given Python.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   shell    it may run commands in this machine's shell
 Type shell, or press Enter for no tools: 
 The agent's tools: no tools.

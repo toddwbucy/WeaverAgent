@@ -584,7 +584,7 @@ operator sees:
     The agent's model is not in place yet. Setup asks again every 15 seconds, or at once when you press Enter.
     Weaver Web confirmed the agent's setup.
 
-    The agent can only talk, unless you give it tools. It keeps what you choose here.
+    The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
       shell    it may run commands in this machine's shell
       python   it may write files and run Python programs
       both     it may do both
@@ -669,7 +669,7 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
   WeaverAgent's deploy/HowToDeployANewAgent.md section 7. Then type weaver-setup." Where
   an earlier run of the walk stopped while `create-agent.sh` ran, it says so first, and
   names `create-agent.log`.
-- **The person is asked which tools the agent may use,** once ("The agent's tools",
+- **The person is asked which tools the agent may use** ("The agent's tools",
   below), and the answer is recorded.
 - **The files it runs are compared again.** The start check compares the appliance's
   files in a first run alone, and this step also runs in a second run and in a walk
@@ -796,7 +796,7 @@ twice:**
 | `made` | says "The agent `<agent>` was set up on `<date>`.", and nothing more of the step |
 | `making` with an outcome, the config root standing | says "Setup made the agent `<agent>` before, and stopped before its last step. Setup goes on from there.", then what is said of the link, then asks validate |
 | `making` with an outcome, the config root gone | starts at the wait, and takes the tools the record holds |
-| `making` with the tools alone | waits, takes those tools without asking, and runs `create-agent.sh`. Where a config root stands, refuses: it stood before this run |
+| `making` with the tools alone | waits, shows those tools and asks again, and runs `create-agent.sh`. Where a config root stands, refuses: it stood before this run |
 | `making` with the choices' identity and no outcome, the config root standing | waits, then refuses: the root stood before this run, and an earlier run stopped while `create-agent.sh` ran |
 | `making` with the choices' identity and no outcome, no config root | starts at the wait, takes the tools the record holds, and runs `create-agent.sh` |
 
@@ -821,7 +821,7 @@ twice:**
 once Weaver Web's confirmed choices are in, no config root stands, and nothing is made:
 
 ```text
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   shell    it may run commands in this machine's shell
   python   it may write files and run Python programs
   both     it may do both
@@ -839,15 +839,22 @@ Setup shows the answer back and asks "Is this right? Type yes to make the agent 
 to choose again:". Enter alone answers nothing there, so an Enter typed while setup waited
 for Weaver Web never settles the tools by itself.
 
-- **The answer is recorded once and never changes.** At the yes it goes into the record
-  `making`, before anything is made, and `made` keeps it. A later run says "An earlier run
-  of setup recorded the agent's tools: `<tools>`." and does not ask, after a refusal by
-  `create-agent.sh` too. A `making` that names no tools is an earlier setup's, which gave
-  none, so its agent gets none, and the walk says that. A person who wants other tools makes the machine again.
+- **The answer is recorded at the yes,** in `making`, before anything is made, and `made`
+  keeps it. What a later run does with it turns on one line, whether an agent stands or
+  may stand:
+
+  | What `making` holds, with no config root standing | What it means | What the run does |
+  |---|---|---|
+  | the tools alone | `create-agent.sh` was not started, or made no config root | says "The tools recorded before: `<tools>`. No agent was made with them.", and asks. The newest yes counts, and with no answer the record stands |
+  | the tools and the choices' identity | `create-agent.sh` was started. The walk ended before its end was recorded, or the agent stood and its config root is gone | says "An earlier run of setup recorded the agent's tools: `<tools>`.", takes them and does not ask |
+  | the choices' identity and no tools | an earlier setup began the making, and gave no tools | says so, gives none, and does not ask |
+
+  A person who wants other tools for an agent that stands makes the machine again.
 - **A tool whose parts this machine lacks is not offered**, and setup says which part
   before it asks: "This machine lacks `<part>`, so the agent cannot be given the shell.",
   or "... given Python." Where it lacks both, it asks nothing and says "The agent is made
-  with no tools." Where a recorded tool's part is gone, the run stops and names it.
+  with no tools." Where a tool that is not asked again has lost its part, or the machine
+  holds no part any more for an answer recorded before, the run stops and says so.
   `write_file` and `run_python` are offered together alone, so a machine without
   shell-con's Python is offered neither.
 

@@ -16,7 +16,7 @@ Once the model is on this machine, setup sets up the agent from what you chose i
 Weaver Web confirmed the agent's setup.
 This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   python   it may write files and run Python programs
 Type python, or press Enter for no tools: both
 That is not one of the choices.
@@ -59,7 +59,7 @@ Once the model is on this machine, setup sets up the agent from what you chose i
 Weaver Web confirmed the agent's setup.
 This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   python   it may write files and run Python programs
 Type python, or press Enter for no tools: both
 That is not one of the choices.
@@ -102,7 +102,7 @@ Once the model is on this machine, setup sets up the agent from what you chose i
 Weaver Web confirmed the agent's setup.
 This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   python   it may write files and run Python programs
 Type python, or press Enter for no tools: both
 That is not one of the choices.

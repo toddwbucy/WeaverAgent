@@ -149,7 +149,7 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   shell    it may run commands in this machine's shell
   python   it may write files and run Python programs
   both     it may do both

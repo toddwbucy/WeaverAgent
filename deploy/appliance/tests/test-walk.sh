@@ -3001,7 +3001,7 @@ for row in "both|both|sh,run_python,write_file|--tools sh,run_python,write_file 
     agent_world "agt-$n"; tool_parts "agt-$n"
     rc=$(rc_of walk root "agt-$n" "agent-tools-$n" "This machine holds every tool's parts, and the person answers ${typed:-with Enter alone}." < <(printf '%s\nyes\n' "$typed"))
     want "The agent's tools: the answer ${typed:-Enter} is shown back, and the agent is made so" "agent-tools-$n" 0 "$rc" \
-        '^The agent can only talk, unless you give it tools\. It keeps what you choose here\.$' \
+        '^The agent can only talk, unless you give it tools\. Once it is made, it keeps what you choose here\.$' \
         '^  shell    it may run commands in this machine.s shell$' '^  python   it may write files and run Python programs$' '^  both     it may do both$' \
         "^Type shell, python or both, or press Enter for no tools: $typed\$" "^The agent's tools: $words\.\$" \
         '^Is this right\? Type yes to make the agent so, or no to choose again: yes$' '^The agent first is set up\.$'
@@ -3015,30 +3015,57 @@ want "The agent's tools: a word that is no choice is asked again, and no answer 
     '^That is not one of the choices\.$' '^Enter alone answers nothing here, so nothing is made yet\.$' '^That is not yes or no\.$'
 [ "$(grep -c '^That is not one of the choices\.$' "$T/agent-tools-again.txt") $(tools_args agt-again) $(calls agt-again 'create-agent ')" = "2 --tools sh 1" ] \
     && ok "  and the agent is made once, with the answer the yes stood for" || bad "The agent's tools: chosen again gave $(tools_args agt-again)"
-# A stop between the question and the making: a file create-agent.sh sources differs. The
-# next run asks nothing, though its input holds another answer.
+# No agent made: a file create-agent.sh sources differs, then create-agent.sh refuses. Each
+# next run shows the recorded answer and asks again, and the newest yes is what counts.
+making() { tr '\n' '|' <"$S/w/$1/root$V/making" 2>/dev/null; }
 agent_world agt-cut; tool_parts agt-cut
 seal agt-cut; : >"$S/w/agt-cut/keep-manifest"; echo '# changed' >>"$S/w/agt-cut/root/opt/weaver/deploy/account-drop.sh"
 rc=$(rc_of walk root agt-cut agent-tools-cut "The person chooses, and setup stops before it makes the agent." < <(printf 'python\nyes\n'))
 want "The agent's tools: a stop between the answer and the making leaves the answer recorded" agent-tools-cut 1 "$rc" '^The agent.s programs are not as this appliance was made'
-[ "$(cat "$S/w/agt-cut/root$V/making")" = tools=run_python,write_file ] && [ "$(calls agt-cut 'create-agent ')" = 0 ] \
-    && ok "  alone in the record making, and create-agent.sh has not run" || bad "The agent's tools: the record after the stop: $(tr '\n' '|' <"$S/w/agt-cut/root$V/making")"
+[ "$(making agt-cut)" = 'tools=run_python,write_file|' ] && [ "$(calls agt-cut 'create-agent ')" = 0 ] \
+    && ok "  alone in the record making, and create-agent.sh has not run" || bad "The agent's tools: the record after the stop: $(making agt-cut)"
 rm -f "$S/w/agt-cut/keep-manifest"; echo refused >"$S/w/agt-cut/create"
-rc=$(rc_of walk_more root agt-cut agent-tools-cut "The walk again, with another answer typed: create-agent.sh refuses." < <(printf 'both\nyes\n'))
-last want "The agent's tools: the run after the stop says what was chosen and does not ask" agent-tools-cut 1 "$rc" \
-    '^An earlier run of setup recorded the agent.s tools: write files and run Python \(write_file, run_python\)\.$' '^  REFUSED: --context-capacity 2048'
-last lacks "  and shows no question" agent-tools-cut 'Is this right|press Enter for no tools'
-[ "$(tools_args agt-cut)" = "--tools run_python,write_file --shell-con" ] && [ "$(cat "$S/w/agt-cut/root$V/making")" = tools=run_python,write_file ] \
-    && ok "  and the refused making had them, and leaves the answer alone in the record" || bad "The agent's tools: after a refused making: [$(tools_args agt-cut)] $(tr '\n' '|' <"$S/w/agt-cut/root$V/making")"
-mv "$S/w/agt-cut/root/opt/weaver/bin/weaver-shell-con" "$S/w/agt-cut/shell-con.aside"
-rc=$(rc_of walk_more root agt-cut agent-tools-cut "The walk again: shell-con's program is gone." </dev/null)
-last want "The agent's tools: a recorded tool whose part is gone stops the run, and is not dropped" agent-tools-cut 1 "$rc" \
+rc=$(rc_of walk_more root agt-cut agent-tools-cut "The walk again: the person asks for both, and create-agent.sh refuses." < <(printf 'both\nyes\n'))
+last want "The agent's tools: where no agent was made, the next run shows the recorded answer and asks again" agent-tools-cut 1 "$rc" \
+    '^The tools recorded before: write files and run Python \(write_file, run_python\)\. No agent was made with them\.$' \
+    '^Type shell, python or both, or press Enter for no tools: both$' '^  REFUSED: --context-capacity 2048'
+[ "$(tools_args agt-cut)" = "--tools sh,run_python,write_file --shell-con" ] && [ "$(making agt-cut)" = 'tools=sh,run_python,write_file|' ] \
+    && ok "  and the new answer goes to create-agent.sh, and stands alone in the record after its refusal" || bad "The agent's tools: after a refused making: [$(tools_args agt-cut)] $(making agt-cut)"
+rc=$(rc_of walk_more root agt-cut agent-tools-cut "The walk again: the console's input ends at the question." </dev/null)
+last want "The agent's tools: asked again and not answered, the recorded answer stands" agent-tools-cut 1 "$rc" '^Setup stopped without an answer\.$'
+[ "$(making agt-cut)" = 'tools=sh,run_python,write_file|' ] && ok "  as it was" || bad "The agent's tools: asked again with no answer: $(making agt-cut)"
+mv "$S/w/agt-cut/root/opt/weaver/bin/weaver-shell-con" "$S/w/agt-cut/shell-con.aside"; rm -f "$S/w/agt-cut/create"
+rc=$(rc_of walk_more root agt-cut agent-tools-cut "The walk again: shell-con's program is gone, and the person takes the shell alone." < <(printf 'shell\nyes\n'))
+last want "The agent's tools: asked again, a part that is gone is named and its tool not offered, and the agent is made" agent-tools-cut 0 "$rc" \
+    "^This machine lacks shell-con's program, so the agent cannot be given Python\.\$" '^Type shell, or press Enter for no tools: shell$' '^The agent first is set up\.$'
+[ "$(calls agt-cut 'create-agent ') $(tools_args agt-cut) $(tools_rec agt-cut made)" = "2 --tools sh tools=sh" ] \
+    && ok "  with the last answer" || bad "The agent's tools: the last run gave $(tools_args agt-cut)"
+agent_world agt-gone; echo tools=sh >"$S/w/agt-gone/root$V/making"
+rc=$(rc_of walk root agt-gone agent-tools-gone "The shell is recorded, no agent was made, and the machine now holds no tool's part." </dev/null)
+want "The agent's tools: an answer that no part is left for stops the run, and does not turn into none" agent-tools-gone 1 "$rc" \
+    "^The tools recorded before: this machine's shell \(sh\)\. No agent was made with them\.\$" '^So no tool that was recorded before can be given\.$'
+[ "$(making agt-gone) $(calls agt-gone 'create-agent ')" = 'tools=sh| 0' ] && ok "  and the record stands, and nothing is made" || bad "The agent's tools: with no part left: $(making agt-gone)"
+# An agent that may stand: the walk is killed while create-agent.sh runs, before a config
+# root stands. The answer is then fixed.
+agent_world agt-may; tool_parts agt-may; echo refused0 >"$S/w/agt-may/create"; : >"$S/w/agt-may/create-stops-walk"
+rc=$(rc_of walk root agt-may agent-tools-fixed "The person chooses Python, and the walk is killed while create-agent.sh runs, with no config root yet." < <(printf 'python\nyes\n'))
+[ "$rc" = 137 ] && [ "$(making agt-may)" = 'tools=run_python,write_file|confirmed=dt-0123456789abcdef|' ] && [ ! -e "$S/w/agt-may/root/etc/weaver/admin/first" ] \
+    && ok "The agent's tools: a walk killed while create-agent.sh runs leaves the answer beside the choices' identity" || bad "The agent's tools: the walk killed in the making: exit $rc, $(making agt-may)"
+mv "$S/w/agt-may/root/opt/weaver/bin/weaver-shell-con" "$S/w/agt-may/shell-con.aside"; rm -f "$S/w/agt-may/create"
+rc=$(rc_of walk_more root agt-may agent-tools-fixed "The walk again: shell-con's program is gone." < <(printf 'shell\nyes\n'))
+last want "The agent's tools: a fixed tool whose part is gone stops the run, and is not dropped" agent-tools-fixed 1 "$rc" \
     '^This machine lacks shell-con.s program, which those tools need\.$' '^Make this machine again from an appliance file that holds it\.$'
-mv "$S/w/agt-cut/shell-con.aside" "$S/w/agt-cut/root/opt/weaver/bin/weaver-shell-con"; rm -f "$S/w/agt-cut/create"
-rc=$(rc_of walk_more root agt-cut agent-tools-cut "The walk again: the part stands, and create-agent.sh makes the agent." </dev/null)
-last want "The agent's tools: once it can be made, the agent is made with the first answer" agent-tools-cut 0 "$rc" '^The agent first is set up\.$'
-[ "$(calls agt-cut 'create-agent ') $(tools_args agt-cut) $(tools_rec agt-cut made)" = "2 --tools run_python,write_file --shell-con tools=run_python,write_file" ] \
-    && ok "  after three stops, unchanged" || bad "The agent's tools: the last run gave $(tools_args agt-cut)"
+mv "$S/w/agt-may/shell-con.aside" "$S/w/agt-may/root/opt/weaver/bin/weaver-shell-con"
+rc=$(rc_of walk_more root agt-may agent-tools-fixed "The walk again, with another answer typed: the part stands." < <(printf 'both\nyes\n'))
+last want "The agent's tools: where an agent may stand, the recorded answer is said and nobody is asked" agent-tools-fixed 0 "$rc" \
+    '^An earlier run of setup recorded the agent.s tools: write files and run Python \(write_file, run_python\)\.$' '^The agent first is set up\.$'
+last lacks "  and shows no question" agent-tools-fixed 'Is this right|press Enter for no tools|No agent was made with them'
+[ "$(calls agt-may 'create-agent ') $(tools_args agt-may) $(tools_rec agt-may made)" = "2 --tools run_python,write_file --shell-con tools=run_python,write_file" ] \
+    && ok "  and the agent is made with it" || bad "The agent's tools: a fixed answer gave $(tools_args agt-may)"
+agent_world agt-down; tool_parts agt-down; printf 'tools=sh\nconfirmed=dt-0123456789abcdef\nexit=0\noutcome=made\n' >"$S/w/agt-down/root$V/making"
+rc=$(rc_of walk root agt-down agent-tools-down "The agent was made with the shell, and its config root is gone." < <(printf 'both\nyes\n'))
+want "The agent's tools: an agent that stood keeps its answer where it is made again" agent-tools-down 0 "$rc" "^An earlier run of setup recorded the agent's tools: this machine's shell \(sh\)\.\$"
+[ "$(tools_args agt-down)" = '--tools sh' ] && ok "  and create-agent.sh is given it" || bad "The agent's tools: an agent made again was given $(tools_args agt-down)"
 # An answer cut short, and a config root made by hand after one, are neither recorded nor
 # taken for a making.
 agent_world agt-eof; tool_parts agt-eof

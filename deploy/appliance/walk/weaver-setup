@@ -2280,7 +2280,7 @@ model_step() {
 #                confirmed choices
 #   the check    the answer names this agent, and each choice is one create-agent.sh takes
 #                (read-lines.py, describe)
-#   the tools    the person asked once which tools the agent may use (agent_tools, below)
+#   the tools    the person asked which tools the agent may use (agent_tools, below)
 #   the making   WeaverAgent's create-agent.sh, with the confirmed choices, the tools and
 #                --no-schema, so the walk lays no state schema. Whether this run made the
 #                agent is told by its config root alone
@@ -2545,13 +2545,17 @@ tools_words() {
     *) return 1 ;;
     esac
 }
-# agent_tools: the agent's tools into TOOLS, as the walk's record names them. The person is
-# asked once, and the answer is recorded before create-agent.sh runs, so no later run asks
-# again or changes it. A record of the making that holds no tools is an earlier setup's,
-# which made every agent without them. Weaver Web's confirmed choices hold no tools yet:
+# agent_tools: the agent's tools into TOOLS, as the walk's record names them. It is called
+# where no config root stands. The answer is recorded before create-agent.sh runs. A record
+# that also holds the confirmed choices' identity is of a create-agent.sh that was started
+# and whose end left the identity there: that agent stood or may stand, so its tools are
+# taken as recorded and nobody is asked. A record of the tools alone is of no agent, since
+# create-agent.sh was not started or made no config root: the recorded answer is shown and
+# the person asked again. A record that holds no tools is an earlier setup's, which made
+# every agent without them. Weaver Web's confirmed choices hold no tools yet:
 # once they do, they take this question's place (README, "The agent's tools").
 agent_tools() {
-    local words why shell python offer
+    local words why shell python offer before=none
     if [ -f "$STATE/making" ]; then
         TOOLS=$(rec_get "$STATE/making" tools)
         if [ -z "$TOOLS" ]; then
@@ -2559,23 +2563,28 @@ agent_tools() {
             TOOLS=none; return 0
         fi
         words=$(tools_words "$TOOLS") || refuse "Setup cannot read which tools its record gives this agent." "Make this machine again from the appliance file."
-        say "An earlier run of setup recorded the agent's tools: $words."
-        for offer in shell python; do
-            case $offer/$TOOLS in shell/sh* | python/*run_python*) ;; *) continue ;; esac
-            why=$(tools_lack "$offer")
-            [ -z "$why" ] || refuse "This machine lacks $why, which those tools need." "Make this machine again from an appliance file that holds it."
-        done
-        return 0
+        if [ -n "$(rec_get "$STATE/making" confirmed)" ]; then
+            say "An earlier run of setup recorded the agent's tools: $words."
+            for offer in shell python; do
+                case $offer/$TOOLS in shell/sh* | python/*run_python*) ;; *) continue ;; esac
+                why=$(tools_lack "$offer")
+                [ -z "$why" ] || refuse "This machine lacks $why, which those tools need." "Make this machine again from an appliance file that holds it."
+            done
+            return 0
+        fi
+        before=$TOOLS
+        say "The tools recorded before: $words. No agent was made with them."
     fi
     shell=$(tools_lack shell); python=$(tools_lack python)
     [ -z "$shell" ] || say "This machine lacks $shell, so the agent cannot be given the shell."
     [ -z "$python" ] || say "This machine lacks $python, so the agent cannot be given Python."
     if [ -n "$shell" ] && [ -n "$python" ]; then
+        [ "$before" = none ] || refuse "So no tool that was recorded before can be given." "Make this machine again from an appliance file that holds those parts."
         say "The agent is made with no tools."
         rec_put "$STATE/making" tools=none || rec_fail
         TOOLS=none; return 0
     fi
-    blank; say "The agent can only talk, unless you give it tools. It keeps what you choose here."
+    blank; say "The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here."
     [ -n "$shell" ] || say "  shell    it may run commands in this machine's shell"
     [ -n "$python" ] || say "  python   it may write files and run Python programs"
     if [ -n "$python" ]; then offer="Type shell"; elif [ -n "$shell" ]; then offer="Type python"

@@ -14,9 +14,10 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 == The agent ==
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
-An earlier run of setup recorded the agent's tools: no tools.
-The agent's folder goes on the state disk, at /mnt/weaver/state.
-The agent's model is read from the models' place, /mnt/weaver/models.
+The tools recorded before: no tools. No agent was made with them.
+This machine lacks the shell's program, with its list of commands, so the agent cannot be given the shell.
+This machine lacks shell-con's program, so the agent cannot be given Python.
+The agent is made with no tools.
 
 Setup cannot write its record on this machine.
 Start the VM again. If this comes back, the appliance file is damaged.
@@ -37,7 +38,7 @@ If Weaver Web says the move failed or ended, press "Build it" there again, and i
 Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 Weaver Web confirmed the agent's setup.
 
-The agent can only talk, unless you give it tools. It keeps what you choose here.
+The agent can only talk, unless you give it tools. Once it is made, it keeps what you choose here.
   shell    it may run commands in this machine's shell
   python   it may write files and run Python programs
   both     it may do both
