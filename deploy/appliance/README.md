@@ -466,11 +466,13 @@ operator's step 4, and the first page's own order.
   The words after `refused` are the nine of WeaverWeb's `src/link/frames.rs`:686-712 at
   that head: `busy`, `box_and_name_live`, `setup_closed`, `request_refused`,
   `frame_refused`, `no_report`, `code_missed`, `report_refused` and `format_refused`. Each
-  crosses with no detail, so the walk owns every sentence. `setup_closed` says "Weaver Web
-  did not take this pairing." A word it does not know takes the last: "Weaver Web refused
-  the pairing." Both go on "The page "Make an agent" in Weaver Web says why.", since a pairing
-  begun there is told `setup_closed` where an open setup holds the agent's name, and that
-  page shows the reason (WeaverWeb's source at its pushed base).
+  crosses with no detail, so the walk owns every sentence. `box_and_name_live` asks for
+  another name, of the agent or of the machine, and offers no retire: a new agent takes
+  a new name (2026-12-31). `setup_closed` says "Weaver Web did not take this pairing." A
+  word it does not know takes the last: "Weaver Web refused the pairing." Both go on
+  "The page "Make an agent" in Weaver Web says why.", since a pairing begun there is
+  told `setup_closed` where an open setup holds the agent's name, and that page shows
+  the reason (WeaverWeb's source at its pushed base).
 - **The request, before the call** (Weaver Web `main`, `46cfbd5e`): `admin-con request
   --key-file /etc/weaver-web/pairing/admin/admin-con.key --group weaver-admincon`, run as
   root, which makes the key root's, of admin-con's group, 0640. The request goes to the

@@ -69,6 +69,9 @@ fn the_room_is_judged_for_the_longest_text_the_load_takes() {
 
 /// A driver that does not answer is no room, and a file that cannot be read
 /// refuses before the driver is asked.
+///
+/// Perturbations: let the header's length count its own eight bytes, and the
+/// cut file is read; drop the bound, and the long one is.
 #[test]
 fn what_cannot_be_read_refuses() {
     let dir = model("unread");
@@ -80,6 +83,17 @@ fn what_cannot_be_read_refuses() {
     let weights = dir.join("model.safetensors");
     std::fs::write(&weights, u64::MAX.to_le_bytes()).unwrap();
     assert!(judge(&ample).unwrap_err().contains("longer than the file"));
+    // A header cut short by one byte, which would fit without the length's own.
+    let mut cut = 3u64.to_le_bytes().to_vec();
+    cut.extend_from_slice(b"{}");
+    std::fs::write(&weights, cut).unwrap();
+    assert!(judge(&ample).unwrap_err().contains("longer than the file"));
+    // One past the bound, in a file long enough to hold it and laid with no
+    // bytes: the refusal comes before the read.
+    let past = std::fs::File::create(&weights).unwrap();
+    std::io::Write::write_all(&mut &past, &(HEADER_BOUND + 1).to_le_bytes()).unwrap();
+    past.set_len(HEADER_BOUND + 9).unwrap();
+    assert!(judge(&ample).unwrap_err().contains("past the bound"));
     std::fs::write(&weights, "short").unwrap();
     assert!(judge(&ample).unwrap_err().contains("weights unreadable"));
     std::fs::write(dir.join("config.json"), "{}").unwrap();

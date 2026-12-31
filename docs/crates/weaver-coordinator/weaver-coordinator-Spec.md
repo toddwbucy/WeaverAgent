@@ -4019,6 +4019,12 @@ events, so no `recall` is authored. `show` reads the replay's place from this cr
 6. **The doors stand**, by the enter's own last arm, the gate and then the loop, where the
    feeding is certified and no leave is held.
 
+**To the loop, the run is the source's conversation gone on.** `first_turn` answers
+`false` where a turn was fed, though this run holds no message yet. `recall` hands the
+loop the source's turns under this run's name, since a loop takes another run's turns
+for another conversation, and an older run's stay under their own. The `recall` event
+names the run that wrote each line. The `loop.ask` beside it holds what the loop got.
+
 | The run is | Event | What this crate does |
 |---|---|---|
 | Feeding | Every token came out again | `replay.fed`, then the doors. Serving |

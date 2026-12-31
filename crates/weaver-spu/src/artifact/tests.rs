@@ -155,7 +155,7 @@ fn a_deeply_nested_gguf_refuses_rather_than_aborting() {
     drop(handle);
 
     assert_eq!(
-        read_header(&mut pin(&path).expect("the fixture pins")),
+        read_header(&mut pin(&path).expect("the fixture pins"), Reference::File),
         Err(LifecycleRefusal::ArtifactUnreadable),
         "a nesting no real artifact carries is a refusal, never an abort"
     );
@@ -169,7 +169,10 @@ fn a_deeply_nested_gguf_refuses_rather_than_aborting() {
         .expect("the fixture is written");
     drop(handle);
     assert_eq!(
-        read_header(&mut pin(&shallow).expect("the fixture pins")),
+        read_header(
+            &mut pin(&shallow).expect("the fixture pins"),
+            Reference::File
+        ),
         Err(LifecycleRefusal::ArtifactUnreadable),
         "no general.architecture key, so the refusal is the absent family"
     );
@@ -342,12 +345,23 @@ fn walked_fixture(tag: &str) -> PathBuf {
     dir
 }
 
+/// The header of [`walked_fixture`]: an export that carries no chat form.
+fn no_form() -> ArtifactHeader {
+    ArtifactHeader {
+        container: Container::Safetensors,
+        family: FamilyName("granite".into()),
+        hidden_size: None,
+        layer_count: None,
+        chat_templates: ChatTemplates::absent(),
+    }
+}
+
 /// The admit's own sequence for the hash: resolve, pin, then hash the
 /// reference through the pin.
 fn hash_of(dir: &Path) -> Result<crate::residency::WeightsHash, LifecycleRefusal> {
     let (resolved, kind) = resolve_with_kind(&ArtifactRef(dir.to_string_lossy().into_owned()))?;
     let mut pinned = pin(&resolved)?;
-    weights_hash(dir, kind, &mut pinned)
+    weights_hash(dir, kind, &mut pinned, &no_form())
 }
 
 /// **A dot-entry is outside the artifact**, per Spec section 3 and the
@@ -454,14 +468,14 @@ fn the_walk_reads_the_container_through_the_pin() {
     std::fs::write(&swapped, b"other weights").expect("written");
     std::fs::rename(&swapped, dir.join("model.safetensors")).expect("the swap");
     assert_eq!(
-        weights_hash(&dir, Reference::Directory, &mut pinned),
+        weights_hash(&dir, Reference::Directory, &mut pinned, &no_form()),
         Ok(before)
     );
 
     let mut pinned = pin(&resolved).expect("pins again");
     std::fs::remove_file(dir.join("model.safetensors")).expect("removed");
     assert_eq!(
-        weights_hash(&dir, Reference::Directory, &mut pinned),
+        weights_hash(&dir, Reference::Directory, &mut pinned, &no_form()),
         Err(LifecycleRefusal::ArtifactUnreadable)
     );
     std::fs::remove_dir_all(&dir).ok();
@@ -493,7 +507,7 @@ fn a_directory_gone_after_the_pin_refuses() {
             std::fs::write(&dir, b"not a directory").expect("a file in its place");
         }
         assert_eq!(
-            weights_hash(&dir, kind, &mut pinned),
+            weights_hash(&dir, kind, &mut pinned, &no_form()),
             Err(LifecycleRefusal::ArtifactUnreadable),
             "replaced with a file: {replace_with_file}"
         );
@@ -540,8 +554,8 @@ const SNAPSHOT_CONFIG: &str =
 
 /// The header read of a resolved and pinned directory reference.
 fn header_of(dir: &Path) -> Result<ArtifactHeader, LifecycleRefusal> {
-    let resolved = resolve(&ArtifactRef(dir.to_string_lossy().into_owned()))?;
-    read_header(&mut pin(&resolved)?)
+    let (resolved, kind) = resolve_with_kind(&ArtifactRef(dir.to_string_lossy().into_owned()))?;
+    read_header(&mut pin(&resolved)?, kind)
 }
 
 /// **A snapshot of links reads its sidecars from the snapshot** (issue 752):
@@ -585,7 +599,7 @@ fn a_split_snapshot_reads_its_sidecars_beside_the_first_shards_name() {
     let resolved = resolve(&ArtifactRef(snapshot.to_string_lossy().into_owned()));
     let pinned = resolved.and_then(|path| pin(&path));
     let named = pinned.as_ref().ok().and_then(PinnedArtifact::sidecar_dir);
-    let header = pinned.and_then(|mut pinned| read_header(&mut pinned));
+    let header = pinned.and_then(|mut pinned| read_header(&mut pinned, Reference::Directory));
     std::fs::remove_dir_all(&root).ok();
 
     assert_eq!(named.as_deref(), Some(snapshot.as_path()));
@@ -684,12 +698,129 @@ fn a_chat_form_that_appears_after_the_header_refuses() {
     let (root, snapshot) = snapshot_fixture("appears", &["model.safetensors"], SNAPSHOT_CONFIG);
     let resolved = resolve(&ArtifactRef(snapshot.to_string_lossy().into_owned())).unwrap();
     let mut pinned = pin(&resolved).unwrap();
-    let header = read_header(&mut pinned).unwrap();
-    assert_eq!(unchanged(&mut pinned, &header), Ok(()));
+    let header = read_header(&mut pinned, Reference::Directory).unwrap();
+    assert_eq!(
+        unchanged(&mut pinned, Reference::Directory, &header),
+        Ok(())
+    );
     std::fs::write(snapshot.join("chat_template.jinja"), "another").unwrap();
     assert_eq!(
-        unchanged(&mut pinned, &header),
+        unchanged(&mut pinned, Reference::Directory, &header),
         Err(LifecycleRefusal::ArtifactUnreadable)
     );
     std::fs::remove_dir_all(&root).ok();
+}
+
+/// **A chat form changed for the length of the hash refuses, though it is put
+/// back before the last look** (TID-3): the hash judges the form in the bytes
+/// it takes. The last look alone finds nothing, which is why it is not enough.
+///
+/// Perturbations: compare no form at the walk's end and the first four rows
+/// are hashed; read no header out of the hashed bytes and the GGUF is.
+#[test]
+fn a_chat_form_changed_under_the_hash_refuses() {
+    let (root, snapshot) = snapshot_fixture("under", &["model.safetensors"], SNAPSHOT_CONFIG);
+    let config = snapshot.join("tokenizer_config.json");
+    let sidecar = snapshot.join("chat_template.jinja");
+    let (first, other) = (r#"{"chat_template": "a"}"#, r#"{"chat_template": "b"}"#);
+    let lay = |key: &str, beside: Option<&str>| {
+        std::fs::write(&config, key).unwrap();
+        std::fs::remove_file(&sidecar).ok();
+        if let Some(beside) = beside {
+            std::fs::write(&sidecar, beside).unwrap();
+        }
+    };
+    let kind = Reference::Directory;
+    for (stood, under) in [
+        ((first, None), (other, None)),
+        ((first, None), (first, Some("a"))),
+        (("{}", Some("a")), ("{}", Some("b"))),
+        (("{}", Some("a")), ("{}", None)),
+    ] {
+        lay(stood.0, stood.1);
+        let mut pinned = pin(&snapshot.join("model.safetensors")).unwrap();
+        let header = read_header(&mut pinned, kind).unwrap();
+        let hashed = weights_hash(&snapshot, kind, &mut pinned, &header);
+        assert!(hashed.is_ok(), "the control");
+        lay(under.0, under.1);
+        assert_eq!(
+            weights_hash(&snapshot, kind, &mut pinned, &header),
+            Err(LifecycleRefusal::ArtifactUnreadable),
+            "{stood:?} under {under:?}"
+        );
+        lay(stood.0, stood.1);
+        assert_eq!(unchanged(&mut pinned, kind, &header), Ok(()));
+    }
+    std::fs::remove_dir_all(&root).ok();
+
+    // A GGUF written in place, through the one inode the pin holds.
+    let dir = std::env::temp_dir().join(format!("weaver-spu-under-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("model.gguf");
+    let bytes = |form: &str| {
+        let text = |text: &str| [&(text.len() as u64).to_le_bytes()[..], text.as_bytes()].concat();
+        let mut file = b"GGUF".to_vec();
+        file.extend_from_slice(&3u32.to_le_bytes());
+        file.extend_from_slice(&0u64.to_le_bytes());
+        file.extend_from_slice(&2u64.to_le_bytes());
+        for (key, value) in [
+            ("general.architecture", "granite"),
+            ("tokenizer.chat_template", form),
+        ] {
+            file.extend_from_slice(&text(key));
+            file.extend_from_slice(&8u32.to_le_bytes());
+            file.extend_from_slice(&text(value));
+        }
+        // Longer than a reader's buffer, so the hash goes on where it stopped.
+        file.extend_from_slice(&[7; 40_000]);
+        file
+    };
+    for kind in [Reference::File, Reference::Directory] {
+        let reference = if kind == Reference::File { &path } else { &dir };
+        std::fs::write(&path, bytes("a")).unwrap();
+        let mut pinned = pin(&path).unwrap();
+        let header = read_header(&mut pinned, kind).unwrap();
+        let hashed = weights_hash(reference, kind, &mut pinned, &header).expect("the control");
+        let mut whole = blake3::Hasher::new();
+        if kind == Reference::Directory {
+            whole.update(b"model.gguf");
+        }
+        whole.update(&bytes("a"));
+        assert_eq!(
+            hashed.0,
+            whole.finalize().to_hex().to_string(),
+            "each byte once"
+        );
+        std::fs::write(&path, bytes("b")).unwrap();
+        assert_eq!(
+            weights_hash(reference, kind, &mut pinned, &header),
+            Err(LifecycleRefusal::ArtifactUnreadable),
+            "{kind:?}"
+        );
+        std::fs::write(&path, bytes("a")).unwrap();
+        assert_eq!(unchanged(&mut pinned, kind, &header), Ok(()));
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// **A binding that names a safetensors file reads no chat form from beside
+/// it** (TID-4), since its hash names that file alone. The kind of the model
+/// is still read there, so an unknown one is named first.
+///
+/// Perturbation: read the two files whatever the reference's kind, and the
+/// form of the directory is found.
+#[test]
+fn a_file_reference_reads_no_chat_form_beside_it() {
+    let (root, snapshot) = snapshot_fixture("file-ref", &["model.safetensors"], SNAPSHOT_CONFIG);
+    std::fs::write(snapshot.join("chat_template.jinja"), "the template").unwrap();
+    let directory = header_of(&snapshot).expect("the directory reads");
+    let file = header_of(&snapshot.join("model.safetensors")).expect("the file reads");
+    std::fs::remove_dir_all(&root).ok();
+    assert_eq!(
+        directory.chat_templates.reading(),
+        TemplateReading::One("the template")
+    );
+    assert_eq!(file.family, FamilyName("granite".into()));
+    assert_eq!(file.chat_templates, ChatTemplates::absent());
 }

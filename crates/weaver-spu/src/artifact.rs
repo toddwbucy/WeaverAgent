@@ -407,7 +407,14 @@ fn shard_name(stem: &Path, index: u32, count: u32, suffix: &str) -> PathBuf {
 ///
 /// **This function opens the artifact file and reads its header. It touches no
 /// device and loads no tensor data.**
-pub fn read_header(pinned: &mut PinnedArtifact) -> Result<ArtifactHeader, LifecycleRefusal> {
+///
+/// `kind` is the resolution's: a safetensors export's chat form stands in
+/// files beside the weights, and only a directory reference reads them
+/// (TID-4), since the identity of a file reference names that file alone.
+pub fn read_header(
+    pinned: &mut PinnedArtifact,
+    kind: Reference,
+) -> Result<ArtifactHeader, LifecycleRefusal> {
     pinned.rewind()?;
     let mut reader = BufReader::new(&mut pinned.file);
 
@@ -423,18 +430,20 @@ pub fn read_header(pinned: &mut PinnedArtifact) -> Result<ArtifactHeader, Lifecy
         let sidecars = pinned.sidecar_dir();
         pinned.rewind()?;
         let mut reader = BufReader::new(&mut pinned.file);
-        read_safetensors_header(&mut reader, sidecars.as_deref())
+        read_safetensors_header(&mut reader, sidecars.as_deref(), kind)
     }
 }
 
 /// **Whether the header still reads as it did** (TID-3): the chat form in the
 /// container or in the two files beside it included, whether it changed, went
-/// or appeared.
+/// or appeared. [`weights_hash`] judges the chat form in the bytes it hashes;
+/// this is the last look, over all that the header says.
 pub fn unchanged(
     pinned: &mut PinnedArtifact,
+    kind: Reference,
     header: &ArtifactHeader,
 ) -> Result<(), LifecycleRefusal> {
-    if read_header(pinned)? == *header {
+    if read_header(pinned, kind)? == *header {
         Ok(())
     } else {
         Err(LifecycleRefusal::ArtifactUnreadable)
@@ -548,6 +557,7 @@ fn read_gguf_header<R: Read>(reader: &mut R) -> Result<ArtifactHeader, Lifecycle
 fn read_safetensors_header<R: Read>(
     reader: &mut R,
     sidecars: Option<&Path>,
+    kind: Reference,
 ) -> Result<ArtifactHeader, LifecycleRefusal> {
     let length = read_u64(reader)?;
     if length == 0 || length > 100 * 1024 * 1024 {
@@ -594,23 +604,38 @@ fn read_safetensors_header<R: Read>(
     // the `chat_template` key of `tokenizer_config.json`, and the full
     // contents of `chat_template.jinja` beside it. Both are read and held
     // apart, and selection judges them. `chat_template.json` is not read.
-    let key = match read_sidecar_json(sidecars, "tokenizer_config.json")?
-        .as_ref()
-        .and_then(|config| config.get("chat_template"))
-    {
-        None | Some(serde_json::Value::Null) => TemplateKey::Absent,
-        Some(serde_json::Value::String(text)) => TemplateKey::Text(text.clone()),
-        Some(_) => TemplateKey::NotText,
+    // **A file reference reads neither**: the weights hash covers that file
+    // alone, so a form taken from beside it would stand in no identity.
+    let chat_templates = match kind {
+        Reference::File => ChatTemplates::absent(),
+        Reference::Directory => ChatTemplates {
+            key: read_sidecar_json(sidecars, TOKENIZER_CONFIG)?
+                .as_ref()
+                .map_or(TemplateKey::Absent, template_key),
+            sidecar: read_sidecar_text(sidecars, TEMPLATE_SIDECAR)?,
+        },
     };
-    let sidecar = read_sidecar_text(sidecars, "chat_template.jinja")?;
 
     Ok(ArtifactHeader {
         container: Container::Safetensors,
         family: FamilyName(family),
         hidden_size: read("hidden_size").as_ref().and_then(json_number),
         layer_count: read("num_hidden_layers").as_ref().and_then(json_number),
-        chat_templates: ChatTemplates { key, sidecar },
+        chat_templates,
     })
+}
+
+/// The two files of a safetensors export that carry its chat form (TID-4).
+const TOKENIZER_CONFIG: &str = "tokenizer_config.json";
+const TEMPLATE_SIDECAR: &str = "chat_template.jinja";
+
+/// What a `tokenizer_config.json` says of the chat form.
+fn template_key(config: &serde_json::Value) -> TemplateKey {
+    match config.get("chat_template") {
+        None | Some(serde_json::Value::Null) => TemplateKey::Absent,
+        Some(serde_json::Value::String(text)) => TemplateKey::Text(text.clone()),
+        Some(_) => TemplateKey::NotText,
+    }
 }
 
 /// One sidecar as JSON: absent is `None`, present-but-unreadable refuses.
@@ -819,20 +844,27 @@ fn read_gguf_typed<R: Read>(
 /// cannot change what is hashed, the descriptor holding the inode. A
 /// directory's other members are read by name, there being no load of them to
 /// agree with.
+///
+/// **The chat form is judged in the very bytes that are hashed** (TID-3):
+/// `header` is the reading that selected the entry, and a GGUF's own header,
+/// or the two files beside a safetensors export, must say the same. A form
+/// that was changed for the length of the hash and then put back would else
+/// be recorded under an entry that never saw it.
 pub fn weights_hash(
     reference: &Path,
     kind: Reference,
     pinned: &mut PinnedArtifact,
+    header: &ArtifactHeader,
 ) -> Result<crate::residency::WeightsHash, LifecycleRefusal> {
     let hashed = if kind == Reference::Directory {
-        hash_canonical(reference, pinned)
+        hash_canonical(reference, pinned, header)
     } else {
         pinned.rewind().map_err(|_| ()).and_then(|()| {
             // Every shard feeds the hash in split order: the identity is the
             // set's, and hashing the first shard alone would let a swapped
             // sibling ride under an unchanged identity.
             let mut hasher = blake3::Hasher::new();
-            hash_reader_into(&mut pinned.file, &mut hasher)?;
+            hash_container(&mut pinned.file, header, &mut hasher)?;
             for sibling in &mut pinned.siblings {
                 sibling.seek(SeekFrom::Start(0)).map_err(|_| ())?;
                 hash_reader_into(sibling, &mut hasher)?;
@@ -858,9 +890,20 @@ fn is_dot_entry(name: &std::ffi::OsStr) -> bool {
 /// the link's name, each file contributing its path relative to the directory
 /// and then its bytes. **Every failure refuses**: an entry the walk cannot
 /// read, a link that leads nowhere or loops, and a pinned name the walk does
-/// not meet.
-fn hash_canonical(path: &Path, pinned: &mut PinnedArtifact) -> Result<String, ()> {
+/// not meet, and a chat form other than the header's.
+fn hash_canonical(
+    path: &Path,
+    pinned: &mut PinnedArtifact,
+    header: &ArtifactHeader,
+) -> Result<String, ()> {
     let mut hasher = blake3::Hasher::new();
+    let mut forms = ChatTemplates::absent();
+    let sidecars = match header.container {
+        Container::Safetensors => pinned.sidecar_dir(),
+        Container::Gguf => None,
+    };
+    let is_sidecar =
+        |met: &Path, name: &str| sidecars.as_ref().is_some_and(|dir| dir.join(name) == met);
     let mut met = vec![false; pinned.names.len()];
     let walk = walkdir::WalkDir::new(path)
         .follow_links(true)
@@ -878,15 +921,27 @@ fn hash_canonical(path: &Path, pinned: &mut PinnedArtifact) -> Result<String, ()
         let relative = entry.path().strip_prefix(path).map_err(|_| ())?;
         hasher.update(relative.to_string_lossy().as_bytes());
         match pinned.names.iter().position(|name| name == entry.path()) {
+            Some(0) => {
+                met[0] = true;
+                pinned.rewind().map_err(|_| ())?;
+                hash_container(&mut pinned.file, header, &mut hasher)?;
+            }
             Some(index) => {
                 met[index] = true;
-                let file = if index == 0 {
-                    &mut pinned.file
-                } else {
-                    &mut pinned.siblings[index - 1]
-                };
+                let file = &mut pinned.siblings[index - 1];
                 file.seek(SeekFrom::Start(0)).map_err(|_| ())?;
                 hash_reader_into(file, &mut hasher)?;
+            }
+            None if is_sidecar(entry.path(), TOKENIZER_CONFIG) => {
+                let bytes = std::fs::read(entry.path()).map_err(|_| ())?;
+                hasher.update(&bytes);
+                let config = serde_json::from_slice(&bytes).map_err(|_| ())?;
+                forms.key = template_key(&config);
+            }
+            None if is_sidecar(entry.path(), TEMPLATE_SIDECAR) => {
+                let bytes = std::fs::read(entry.path()).map_err(|_| ())?;
+                hasher.update(&bytes);
+                forms.sidecar = Some(String::from_utf8(bytes).map_err(|_| ())?);
             }
             None => {
                 let mut handle = File::open(entry.path()).map_err(|_| ())?;
@@ -899,7 +954,45 @@ fn hash_canonical(path: &Path, pinned: &mut PinnedArtifact) -> Result<String, ()
     if met.contains(&false) {
         return Err(());
     }
+    // One that went is told too, since it leaves its place here absent.
+    if header.container == Container::Safetensors && forms != header.chat_templates {
+        return Err(());
+    }
     Ok(hasher.finalize().to_hex().to_string())
+}
+
+/// The container's own file hashed, from its start. **A GGUF's header is read
+/// again out of the same bytes**, and refuses where it says other than
+/// `header`; a safetensors export's form stands beside it.
+fn hash_container(
+    file: &mut File,
+    header: &ArtifactHeader,
+    hasher: &mut blake3::Hasher,
+) -> Result<(), ()> {
+    if header.container == Container::Gguf {
+        let mut reader = BufReader::new(Hashed { file, hasher });
+        let mut magic = [0u8; 4];
+        reader.read_exact(&mut magic).map_err(|_| ())?;
+        if &magic != b"GGUF" || read_gguf_header(&mut reader).map_err(|_| ())? != *header {
+            return Err(());
+        }
+    }
+    // What the header's read took, its buffer's rest too, is hashed already.
+    hash_reader_into(file, hasher)
+}
+
+/// A file whose every byte read is hashed.
+struct Hashed<'a> {
+    file: &'a mut File,
+    hasher: &'a mut blake3::Hasher,
+}
+
+impl Read for Hashed<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.file.read(buffer)?;
+        self.hasher.update(&buffer[..read]);
+        Ok(read)
+    }
 }
 
 fn hash_reader_into<R: Read>(reader: &mut R, hasher: &mut blake3::Hasher) -> Result<(), ()> {
