@@ -205,7 +205,30 @@ pub struct CoordinationListener {
     /// lays the gate's door (`weaver-admin-Spec` section 6), and never derives
     /// it from the coordination socket.
     gate: Option<std::path::PathBuf>,
+    /// The wait after a shortage, made at the bind, since a process short of
+    /// descriptors could not make it when it is needed.
+    pause: nix::sys::timerfd::TimerFd,
+    /// Whether that wait stands ([`AsFd`] below).
+    paused: std::cell::Cell<bool>,
+    /// Whether the shortage that stands was said, so it is said once.
+    said: std::cell::Cell<bool>,
+    /// Errors that a test has the next accepts meet, and how many were tried.
+    #[cfg(test)]
+    script: AcceptScript,
 }
+
+/// What a test plants beneath [`CoordinationListener::accept_root`].
+#[cfg(test)]
+#[derive(Debug, Default)]
+pub(crate) struct AcceptScript {
+    pub(crate) errors: std::cell::RefCell<std::collections::VecDeque<nix::errno::Errno>>,
+    pub(crate) tried: std::cell::Cell<usize>,
+}
+
+/// **How long the listener is left alone after a shortage.** The caller waits
+/// in the backlog meanwhile, so the listener stays readable, and a wait on it
+/// would come back at once.
+pub(crate) const ACCEPT_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
 
 impl CoordinationListener {
     /// **The gate's socket as the composition root names it**, per
@@ -389,16 +412,33 @@ pub fn bind_coordination(
     bound.map_err(|e| ChannelFault::SocketPathUnusable { errno: e as i32 })?;
     listen(&fd, nix::sys::socket::Backlog::new(1).unwrap())
         .map_err(|e| ChannelFault::SocketPathUnusable { errno: e as i32 })?;
+    let pause = nix::sys::timerfd::TimerFd::new(
+        nix::sys::timerfd::ClockId::CLOCK_MONOTONIC,
+        nix::sys::timerfd::TimerFlags::TFD_CLOEXEC,
+    )
+    .map_err(|_| ChannelFault::Closed)?;
     Ok(CoordinationListener {
         fd,
         path: socket_path.to_path_buf(),
         gate: None,
+        pause,
+        paused: std::cell::Cell::new(false),
+        said: std::cell::Cell::new(false),
+        #[cfg(test)]
+        script: AcceptScript::default(),
     })
 }
 
+/// **What a wait on the listener polls**: the socket, or after a shortage the
+/// pause, which reads ready once it is over. So every wait leaves a caller
+/// that cannot be taken yet alone, and serves its other channels meanwhile.
 impl AsFd for CoordinationListener {
     fn as_fd(&self) -> BorrowedFd<'_> {
-        self.fd.as_fd()
+        if self.paused.get() {
+            self.pause.as_fd()
+        } else {
+            self.fd.as_fd()
+        }
     }
 }
 
@@ -414,17 +454,42 @@ impl CoordinationListener {
     ///
     /// **The listener is not closed after an accept**, because admin is
     /// per-invocation and every later verb dials again.
-    pub fn accept_root(&self) -> Result<OrganChannel, ChannelFault> {
-        // **A signal is not an ending.** `accept4` returns `EINTR` when one
-        // arrives while it waits, and a worker that read that as a closed
-        // listener would stop serving because something unrelated happened.
+    ///
+    /// **`None` is no caller now, and no fault** (`weaver-coordinator-Spec`
+    /// section 2.3): the one that dialed went away with nobody behind it, or
+    /// the process or the machine is short for the moment, and the listener is
+    /// left alone for [`ACCEPT_PAUSE`]. The caller of this goes back to its
+    /// wait. Only an error of the listener itself is a fault.
+    pub fn accept_root(&self) -> Result<Option<OrganChannel>, ChannelFault> {
+        use nix::errno::Errno;
+        // The pause is over, or its caller did not wait for it: what it was
+        // for may have gone, and an accept with nobody there would block.
+        if self.paused.replace(false) && !self.dialed()? {
+            return Ok(None);
+        }
         let fd = loop {
-            match accept4(self.fd.as_raw_fd(), SockFlag::SOCK_CLOEXEC) {
+            match self.accept_once() {
                 Ok(fd) => break fd,
-                Err(nix::errno::Errno::EINTR) => continue,
+                // **A signal is not an ending.** `accept4` returns `EINTR`
+                // when one arrives while it waits, and a worker that read that
+                // as a closed listener would stop serving because something
+                // unrelated happened.
+                Err(Errno::EINTR) => {}
+                // One caller went away before it was taken; the next is, where
+                // one waits.
+                Err(Errno::ECONNABORTED) => {
+                    if !self.dialed()? {
+                        return Ok(None);
+                    }
+                }
+                Err(short @ (Errno::EMFILE | Errno::ENFILE | Errno::ENOBUFS | Errno::ENOMEM)) => {
+                    self.leave_alone(short)?;
+                    return Ok(None);
+                }
                 Err(_) => return Err(ChannelFault::Closed),
             }
         };
+        self.said.set(false);
         // SAFETY: the kernel just created this descriptor and no other owner
         // exists.
         let connection = unsafe { OwnedFd::from_raw_fd(fd) };
@@ -436,20 +501,62 @@ impl CoordinationListener {
             drop(connection);
             return Err(ChannelFault::WrongPeer { uid: peer.uid() });
         }
-        Ok(OrganChannel { end: connection })
+        Ok(Some(OrganChannel { end: connection }))
+    }
+
+    fn accept_once(&self) -> nix::Result<std::os::fd::RawFd> {
+        #[cfg(test)]
+        {
+            self.script.tried.set(self.script.tried.get() + 1);
+            if let Some(error) = self.script.errors.borrow_mut().pop_front() {
+                return Err(error);
+            }
+        }
+        accept4(self.fd.as_raw_fd(), SockFlag::SOCK_CLOEXEC)
+    }
+
+    /// Whether a caller waits at the socket now.
+    fn dialed(&self) -> Result<bool, ChannelFault> {
+        readable_now(self.fd.as_fd())
+    }
+
+    /// The pause after a shortage, which is said once for as long as it lasts.
+    fn leave_alone(&self, short: nix::errno::Errno) -> Result<(), ChannelFault> {
+        use nix::sys::timerfd::{Expiration, TimerSetTimeFlags};
+        self.pause
+            .set(
+                Expiration::OneShot(ACCEPT_PAUSE.into()),
+                TimerSetTimeFlags::empty(),
+            )
+            .map_err(|_| ChannelFault::Closed)?;
+        self.paused.set(true);
+        if !self.said.replace(true) {
+            eprintln!(
+                "{}",
+                serde_json::json!({
+                    "organ": "coordinator",
+                    "fault": "accept_short",
+                    "detail": short.to_string(),
+                })
+            );
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn script(&self) -> &AcceptScript {
+        &self.script
     }
 
     /// **An accept that does not wait**, for the leave's sweeps of the
     /// backlog (`weaver-admin-Spec` section 3, the seal, step 3): `None`
-    /// where no dial is pending, else [`Self::accept_root`]'s answer.
+    /// where no dial is pending or a pause stands, else
+    /// [`Self::accept_root`]'s answer.
     pub fn try_accept_root(&self) -> Result<Option<OrganChannel>, ChannelFault> {
-        use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
-        let mut fds = [PollFd::new(self.fd.as_fd(), PollFlags::POLLIN)];
-        match poll(&mut fds, PollTimeout::ZERO) {
-            Ok(0) => Ok(None),
-            Ok(_) => self.accept_root().map(Some),
-            Err(nix::errno::Errno::EINTR) => Ok(None),
-            Err(_) => Err(ChannelFault::Closed),
+        if readable_now(self.as_fd())? {
+            self.accept_root()
+        } else {
+            Ok(None)
         }
     }
 
@@ -460,6 +567,16 @@ impl CoordinationListener {
     /// still accepted.
     pub fn unlink(&self) {
         let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// Whether `fd` is ready now, without a wait.
+fn readable_now(fd: BorrowedFd<'_>) -> Result<bool, ChannelFault> {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    match poll(&mut [PollFd::new(fd, PollFlags::POLLIN)], PollTimeout::ZERO) {
+        Ok(ready) => Ok(ready > 0),
+        Err(nix::errno::Errno::EINTR) => Ok(false),
+        Err(_) => Err(ChannelFault::Closed),
     }
 }
 
@@ -901,6 +1018,8 @@ pub struct ClassifyChannel {
     /// `Cell` because the seat holds the channel by shared reference on
     /// the one serving thread.
     retired: std::cell::Cell<bool>,
+    /// The classifier's process, whose ending a lost leg's account says.
+    pub(crate) process: std::cell::Cell<Option<nix::unistd::Pid>>,
 }
 
 impl ClassifyChannel {
@@ -919,6 +1038,7 @@ impl ClassifyChannel {
             ClassifyChannel {
                 end: near,
                 retired: std::cell::Cell::new(false),
+                process: std::cell::Cell::new(None),
             },
             ChildEnd { end: far },
         ))

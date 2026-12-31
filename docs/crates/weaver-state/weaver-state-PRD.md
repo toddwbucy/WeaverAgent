@@ -216,8 +216,8 @@ the tee fed. **The door is also where the trace reaches a rebuild**, the member 
 reading the record itself: the builder lands the whole record's distillates through
 this door, per section 4, honouring every reset the record names, and writes a save
 point a load restores. No tail
-replays on top of a save point by default. A tail landing on a stamped position is a
-door the contract does not yet say, and section 5 names that contract as owed.
+replays on top of a save point by default. No tail lands
+on a stamped position by this door (section 5).
 
 Membership of `weaver-coordinator`'s domain carries nothing else, per apex
 section 5.4: membership is never process topology, and this member
@@ -547,13 +547,12 @@ today.
   implementation in its own act, with its own custody clause, and never in the
   base, and it answers section 4's custody ground: one database per agent, reached by one peer, with nothing another
   agent can reach across.
-- **The preload door's contract, owed.** Section 3 makes the door the path by
-  which the trace reaches a rebuild, landing whole and honouring every reset
-  the record names. `weaver-analysis-state-contract` says the door's opener
-  retires the declared session's holdings and says nothing of a reset event a
-  rebuild must honour, nor of a tail opener keyed to a stamped (run, sequence)
-  position, so that contract is owed both, with every party to it, before the
-  save-point code act lands.
+- **The preload door's contract, closed 2026-12-30.** Section 3 makes the door the path
+  by which the trace reaches a rebuild, landing whole and honouring every reset the
+  record names. `weaver-analysis-state-contract` says that every opener on the door
+  retires the declared session first, and what a rebuild projects where the record
+  names a reset. No opener lands on top of a restored save point: the lines of a
+  play-on come to a serving member through its worker, and never by this door.
 - **Who else may ask.** Today the harness is the one peer, and every ask
   arrives through it. Whether a later operator surface reads state directly or
   through an admin verb is a cell for the day such a reader exists, refused

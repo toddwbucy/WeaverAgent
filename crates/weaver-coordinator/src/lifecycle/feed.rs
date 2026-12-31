@@ -313,7 +313,7 @@ impl Feeding<'_> {
         use crate::lifecycle_table::{Leave, LeaveProgress, LeaveStep, leave_on_arrival};
         let Some(connection) = self.pending.take() else {
             match self.coordination.accept_root() {
-                Ok(connection) => *self.pending = Some(connection),
+                Ok(connection) => *self.pending = connection,
                 Err(ChannelFault::WrongPeer { .. }) => {}
                 Err(_) => return Err(TurnError::ChannelLost),
             }

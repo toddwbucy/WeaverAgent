@@ -10949,9 +10949,10 @@ fn gate_walk(granted: bool) {
         &stand_in,
         format!(
             // Every descriptor but the shell's own of this script, which bash
-            // opens at 255 and dash at 10. The pipe is for dash, which holds
-            // its saved output at 11 while it redirects its own.
-            "#!/bin/sh\n{{ find /proc/$$/fd -mindepth 1 ! -lname '*/gate' -printf '%f\\n'; readlink /proc/$$/fd/4; readlink /proc/$$/fd/5; }} | cat > {tmp}\nmv {tmp} {report}\n",
+            // opens at 255 and dash at 10. The output is turned to the file
+            // for good: a shell that redirects one command holds its saved
+            // output meanwhile, and one that pipes may still hold the pipe.
+            "#!/bin/sh\nexec > {tmp}\nfind /proc/$$/fd -mindepth 1 ! -lname '*/gate' -printf '%f\\n'\nreadlink /proc/$$/fd/4\nreadlink /proc/$$/fd/5\nmv {tmp} {report}\n",
             tmp = quote(&format!("{}.tmp", report.display())),
             report = quote(&report.display().to_string())
         ),
@@ -11742,6 +11743,12 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
         );
     }
 }
+
+#[path = "accept_tests.rs"]
+mod accept;
+
+#[path = "ending_tests.rs"]
+mod ending;
 
 #[path = "seated_tests.rs"]
 mod seated;
