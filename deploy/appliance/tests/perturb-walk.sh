@@ -737,7 +737,7 @@ finish@@the steps' order"
         TOOLS=@@the run after the stop says what was chosen and does not ask"
  "an old record counts as the shell@@$F@@            TOOLS=none; return 0
         fi@@            TOOLS=sh; return 0
-        fi@@from before the question counts as no tools"
+        fi@@The agent's tools: an old record gave --tools sh"
  "a recorded tool's part is not looked for@@$F@@            [ -z \"\$why\" ] || refuse \"This machine lacks@@            true || refuse \"This machine lacks@@a recorded tool whose part is gone stops the run"
  "a recorded value setup never writes is taken@@$F@@    *) return 1 ;;
     esac
