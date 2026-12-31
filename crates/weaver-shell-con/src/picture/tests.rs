@@ -245,8 +245,8 @@ fn what_was_not_reached_is_owed() {
 /// after the others that are owed, once the clock cut its reading off, and of
 /// two such files the one cut off less comes first. A folder lists its names in
 /// no order of ours, so there are 32 of each kind, half of them made before the
-/// large one and half after it. Perturbations: read the owed in the walk's order; read every one of
-/// those cut off at once.
+/// large one and half after it. Perturbations: read the owed in the walk's
+/// order; read every one of those cut off at once.
 #[test]
 fn a_file_the_clock_cuts_off_keeps_no_other_back() {
     let at = Folder::new("picture-large");
