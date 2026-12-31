@@ -209,9 +209,11 @@ D4b (`weaver-trace-Spec` section 3). Until then a turn whose line names no conve
 is recorded with none.
 
 A build that does not take a member, or takes no report, refuses a line that carries
-one, by the rule on an unknown member. **The client's own configuration for the agent
-says whether it sends them, and says no by default**, on the planning seat's answer of
-2026-12-29: this page names no version, and a client does not find out by trying.
+one, by the rule on an unknown member. This page names no version, and a client
+does not find out by trying: **a client that comes by gate-con reads the capability
+`line_names` in its hello** (`weaver-link-Spec` section 7), and sends `conversation`,
+`person` and `run`, and a report, to an agent whose gate-con states it and to no other. A
+client that dials the gate itself is set up by the operator who runs it.
 
 ## 3. What crosses out, and its format
 

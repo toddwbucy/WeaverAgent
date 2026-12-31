@@ -180,6 +180,12 @@ pub mod capability {
     /// connector whose service speaks an earlier one is never sent it. Its
     /// line is `keep-save-points`.
     pub const KEEP: &str = "keep";
+    /// **On the gate plane: the agent's gate takes `conversation`, `person`
+    /// and `run` on a request line** (`weaver-link-Spec` section 7, for
+    /// `weaver-gate-world-contract` section 2). gate-con states it for the
+    /// build that it came with, so the server sends the three to that agent
+    /// alone.
+    pub const LINE_NAMES: &str = "line_names";
 }
 
 /// **A wire file's bytes on the link, in standard base64** (Spec 7.4): at
@@ -642,9 +648,9 @@ pub enum FromClient {
         /// grant its user. Absent on the gate plane, which declares none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ceiling: Option<Vec<String>>,
-        /// **On the admin plane, the capabilities admin-con states**
-        /// ([`capability`], Spec 8): absent from a connector built before
-        /// the first, and read as none. Absent on the gate plane.
+        /// **The capabilities the connector states** ([`capability`], Spec
+        /// 8): absent from a connector built before the first, and read as
+        /// none. On the gate plane there is one, [`capability::LINE_NAMES`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         capabilities: Option<Vec<String>>,
         /// **On the admin plane, why no transfer is offered** ([`no_transfer`],
@@ -1647,6 +1653,19 @@ mod shape {
                 capabilities: Some(c),
                 ..
             } if c == ["close_show", "a_later_one"]
+        ));
+        // On the gate plane too, as a gate-con spells it (`weaver-link-Spec`
+        // section 7).
+        let gates = r#"{"svc":"hello","agent":"karl","plane":"gate","capabilities":["line_names"],"uid":975}"#;
+        assert!(matches!(
+            serde_json::from_str::<FromClient>(gates).unwrap(),
+            FromClient::Hello {
+                plane: Plane::Gate,
+                door: None,
+                ceiling: None,
+                capabilities: Some(c),
+                ..
+            } if c == [capability::LINE_NAMES]
         ));
         let older =
             r#"{"svc":"hello","agent":"karl","plane":"admin","door":false,"ceiling":["show"]}"#;

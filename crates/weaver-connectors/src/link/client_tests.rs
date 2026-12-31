@@ -346,6 +346,38 @@ async fn a_config_that_is_not_trusted_is_refused_at_start() {
     assert!(refused(&none).contains("turns_in_flight"));
 }
 
+/// **gate-con says that its gate takes the names on a line**
+/// (`weaver-link-Spec` section 7), and nothing of the admin plane's beside it.
+/// Perturbation: state no capability, and a server never sends the names.
+#[tokio::test]
+async fn gate_con_states_that_a_line_may_carry_names() {
+    let server = FakeServer::start().await;
+    let gate = FakeGate::start();
+    let cfg = GateConConfig {
+        link: server.link(Plane::Gate),
+        gate_socket: gate.path.clone(),
+        turns_in_flight: 4,
+        waiting_bound: gate_con::WAITING_BOUND,
+    };
+    let running = Running::start(cfg, None, FAST);
+    let (hello, _reader, _write) = server.admit_hello(1).await;
+    let FromClient::Hello {
+        plane,
+        capabilities,
+        ceiling,
+        door,
+        tail,
+        ..
+    } = hello
+    else {
+        panic!("not a hello: {hello:?}");
+    };
+    assert_eq!(plane, Plane::Gate);
+    assert_eq!(capabilities, Some(vec!["line_names".to_owned()]));
+    assert!(ceiling.is_none() && door.is_none() && tail.is_none());
+    running.stop().await;
+}
+
 /// **A hello's answer naming a cadence past a day is a protocol fault**,
 /// not a timer that overflows the heartbeat.
 #[tokio::test]
