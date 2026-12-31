@@ -247,7 +247,9 @@ Where systemd manages the box and does not answer for the units of the two conne
 for the `weaver-worker@` units of a box from before #50, the plan says they could not be
 read, and `--archive` and `--purge` stop before anything goes, root's record of a purge
 already begun kept. A unit that systemctl refuses to stop, and that may still run, stops
-the purge before the agents' files go. Stop it by hand, then rerun the purge.
+the purge before the agents' files go. Disable it and stop it by hand (`systemctl
+disable --now <unit>`), then rerun the purge: a unit still enabled counts as one that
+may run.
 
 **The order** (#140):
 

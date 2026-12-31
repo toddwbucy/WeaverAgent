@@ -6,6 +6,18 @@
 use weaver_link::link::admin_service::{check_schema, sha256_hex};
 
 /// A schema file with the version and the origin it is laid under.
+///
+/// **Its fields are private, so [`SchemaLay::judged`] is the one way to have
+/// one**, and no caller can hand an invoker a schema that nobody judged:
+///
+/// ```compile_fail,E0451
+/// let unjudged = weaver_connectors::link::schema_lay::SchemaLay {
+///     sha256: String::new(),
+///     version: 1,
+///     origin: "file".to_owned(),
+///     bytes: Vec::new(),
+/// };
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaLay {
     sha256: String,
