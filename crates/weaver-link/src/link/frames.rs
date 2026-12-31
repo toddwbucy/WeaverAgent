@@ -72,6 +72,7 @@ pub fn to_client_name(frame: &ToClient) -> &'static str {
         ToClient::ListLoops { .. } => "list_loops",
         ToClient::RemoveLoop { .. } => "remove_loop",
         ToClient::SetConversation { .. } => "set_conversation",
+        ToClient::KeepSavePoints { .. } => "keep_save_points",
         ToClient::ReadPrompt { .. } => "read_prompt",
         ToClient::RestoreNamed { .. } => "restore_named",
         ToClient::Ack { .. } => "ack",
@@ -173,6 +174,12 @@ pub mod capability {
     /// section 5.7): stated with `replay`, since the contract's version 13
     /// holds both.
     pub const PLAY_ON: &str = "play_on";
+    /// **The connector takes the `keep_save_points` frame**
+    /// (`weaver-link-Spec` section 6): stated only where its service opened
+    /// at the operator contract's version 14 (its section 8.22), so a
+    /// connector whose service speaks an earlier one is never sent it. Its
+    /// line is `keep-save-points`.
+    pub const KEEP: &str = "keep";
 }
 
 /// **A wire file's bytes on the link, in standard base64** (Spec 7.4): at
@@ -1079,6 +1086,22 @@ pub enum ToClient {
         channel: u64,
         conversation: Option<String>,
     },
+    /// **The save points the agent keeps** (`weaver-link-Spec` section 6; the
+    /// contract's section 8.22, version 14): sent only to an admin-con that
+    /// stated [`capability::KEEP`] and whose ceiling carries
+    /// `keep-save-points`. Exactly one of `keep`, `mark` and `unmark` stands:
+    /// the number to keep, 1 to 1000, or a mark to put or to take off.
+    /// Answered by a `verb` frame.
+    KeepSavePoints {
+        id: u64,
+        principal: Principal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mark: Option<crate::link::admin_service::SavePointMark>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unmark: Option<crate::link::admin_service::SavePointMark>,
+    },
     /// **Gate-con's key and request, made on the box** (Spec 7.4): sent only
     /// to an admin-con that stated `gate` and whose ceiling carries
     /// `gate-request`; answered by a `verb` frame.
@@ -1740,5 +1763,88 @@ mod reader {
                 .is_err(),
             "exactly one frame"
         );
+    }
+}
+
+#[cfg(test)]
+mod keep_shape {
+    use super::*;
+    use crate::link::admin_service::{KeepAsk, SavePointMark};
+
+    /// **The frame's three forms are spelled under the `svc` tag and read
+    /// back**, and a frame with none or two of the three reads and says no
+    /// one ask (`weaver-link-Spec` section 6).
+    ///
+    /// Perturbations: drop `skip_serializing_if` from a member, or let
+    /// `one_of` take the first of two.
+    #[test]
+    fn the_keep_frame_holds_one_of_three() {
+        let d = "d".repeat(64);
+        let mark = SavePointMark {
+            save_point: d.clone(),
+            owner: "tp-0123456789abcdef".to_owned(),
+        };
+        let start = r#"{"svc":"keep_save_points","id":5,"principal":{"kind":"server"}"#;
+        let object = format!(r#"{{"save_point":"{d}","owner":"tp-0123456789abcdef"}}"#);
+        for (keep, put, off, member, asked) in [
+            (
+                Some(10),
+                None,
+                None,
+                r#""keep":10"#.to_owned(),
+                KeepAsk::Keep(10),
+            ),
+            (
+                None,
+                Some(mark.clone()),
+                None,
+                format!(r#""mark":{object}"#),
+                KeepAsk::Mark(mark.clone()),
+            ),
+            (
+                None,
+                None,
+                Some(mark.clone()),
+                format!(r#""unmark":{object}"#),
+                KeepAsk::Unmark(mark.clone()),
+            ),
+        ] {
+            let line = format!("{start},{member}}}");
+            let frame = ToClient::KeepSavePoints {
+                id: 5,
+                principal: Principal::Server,
+                keep,
+                mark: put,
+                unmark: off,
+            };
+            assert_eq!(serde_json::to_string(&frame).unwrap(), line);
+            let ToClient::KeepSavePoints {
+                id: 5,
+                keep,
+                mark,
+                unmark,
+                ..
+            } = serde_json::from_str(&line).unwrap()
+            else {
+                panic!("{line}");
+            };
+            assert_eq!(KeepAsk::one_of(keep, mark, unmark), Some(asked));
+        }
+        for members in [
+            String::new(),
+            format!(r#","keep":10,"mark":{object}"#),
+            format!(r#","keep":10,"unmark":{object}"#),
+            format!(r#","mark":{object},"unmark":{object}"#),
+            format!(r#","keep":10,"mark":{object},"unmark":{object}"#),
+        ] {
+            let line = format!("{start}{members}}}");
+            let ToClient::KeepSavePoints {
+                keep, mark, unmark, ..
+            } = serde_json::from_str(&line).unwrap()
+            else {
+                panic!("{line}");
+            };
+            assert_eq!(KeepAsk::one_of(keep, mark, unmark), None, "{line}");
+        }
     }
 }

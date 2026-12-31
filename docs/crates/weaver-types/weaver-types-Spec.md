@@ -2465,7 +2465,9 @@ pub enum LifecycleAnswer {
     NoPrompt,
     PromptUnkept { sha256: String, save_point: String },
     PromptUnknown { save_point: String },
-    SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
+    SavePoints { keep: Option<u64>, lines: Vec<SavePointLine>, cut: Option<u64> },
+    SavePointsKept { keep: u64, marks: Vec<SavePointMark> },
+    SavePointNotHere { save_point: String },
     ModelChecked { file_type: FileType, files: u64, artifact: String },
     SchemaLaid { sha256: String, bytes: u64, version: u64, origin: String, again: bool },
     TablesInstalled { sha256: String, bytes: u64, save_point: String },
@@ -2494,6 +2496,7 @@ pub struct SavePointLine {
     pub how: SavePointHow,
     pub prompt: Option<String>,
     pub loadable: Loadable,
+    pub marks: Vec<String>,
 }
 
 pub enum SavePointHow {
@@ -2522,6 +2525,7 @@ pub struct SavePointReport {
     pub position: u64,
     pub prompt: HeldPrompt,
     pub entries: Option<SeedEntries>,
+    pub idle_since: Option<String>,
 }
 
 pub struct SeedEntries {
@@ -2700,6 +2704,15 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   within the 64 KiB a verb's answer carries, absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
   sha256 of the prompt the save point holds, or null where it holds none or its line
   carries no `prompt` member, which `PromptUnknown` tells apart for the latest line alone.
+  `keep` is how many the agent keeps, and a line's `marks` are the owners that marked
+  it, `[]` where there is none, each absent from an older admin's answer.
+- **`SavePointsKept`** answers `keep-save-points`, on the operator's approval of
+  2026-12-29: `keep`, and `marks`, each a `save_point` and its `owner`, as they stand
+  after it. **`SavePointNotHere`** answers a mark whose save point the agent does not
+  hold. **`KeepRefused`** refuses the line: `cause` is `input` for a standard input out
+  of its shape and `count` for a mark past the hundredth (`weaver-admin-Spec` section 4,
+  the save points kept). The line and the file it keeps are read and spelled by this
+  crate's `kept` module, so admin and its service judge one shape.
 - **`PromptRefused`** refuses `install-state`'s input before any lock. `cause` is `frame`,
   `digest` and `encoding` as `LoopRefused` names them, `identity`, a prompt whose
   identity answer would pass the state seam's answer bound, `entries`, a state-form
@@ -2754,6 +2767,10 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   `entries`** names the same two for the memfd the enter carries as its third
   descriptor, absent under the prompt form. Both are absent on the wire where `None`, so
   a prompt-form install's enter and report keep their earlier bytes.
+- **`SavePointReport.idle_since`** is the sha256 of the save point that the run loaded,
+  where it then did nothing until its leave (`weaver-coordinator-Spec` section 6). It is
+  absent on the wire where `None`, so an earlier report keeps its bytes, and admin reads
+  an absent one as a run that did something.
 - **`EnterPayload.acts`** names the `sha256` and `count`, from 1 to 256, of the act
   records a serving or `Seeding` enter hands in its sealed memfd, its last descriptor
   (`weaver-admin-coordinator-contract` section 3), absent where admin's queue is empty and
@@ -2970,6 +2987,7 @@ pub enum LifecycleRefusal {
     HoldAnswerRefused { cause: HoldInput },
     ConversationRefused { cause: ConversationInput },
     ReplayRefused { cause: ReplayInput, recorded: Option<String>, declared: Option<String> },
+    KeepRefused { cause: KeepInput },
     NotReady { missing: NotReadyPart, needed: Option<u32>, found: Option<u32> },
 }
 
@@ -3550,7 +3568,8 @@ or `NoLoop`, `gate-request` `GateRequest`,
 `gate-adopt` `GateAdopted`, `install-state` `PromptSeeded`, `StateSeeded` or
 `StateInstalled`, and its
 alias `seed` the same, `lay-schema` `SchemaLaid`, `read-prompt` `PromptHeld`,
-`NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points` `SavePoints`, and
+`NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points` `SavePoints`,
+`keep-save-points` `SavePointsKept` or `SavePointNotHere`, and
 `check-model` `ModelChecked`, per `weaver-admin-Spec` section 4. A before-load refusal
 retaining no run keeps `State` with `Unloaded`. Any directive may answer a
 `LifecycleRefusal` instead, which is the second half of what one answer per request

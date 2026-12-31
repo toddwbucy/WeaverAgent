@@ -64,6 +64,10 @@ pub enum Request {
     /// serving worker, per `weaver-admin-Spec` section 4, a channel's
     /// conversation.
     SetConversation(AgentName),
+    /// Set how many save points the agent keeps, or mark one to stay, from
+    /// the line on standard input, per `weaver-admin-Spec` section 4, the
+    /// save points kept.
+    KeepSavePoints(AgentName),
     /// Replay a finished run from the stream on standard input, per
     /// `weaver-admin-Spec` section 4.2.
     Replay(AgentName),
@@ -112,6 +116,7 @@ impl Request {
             Request::ReleaseTurn(_) => "release-turn",
             Request::RefuseTurn(_) => "refuse-turn",
             Request::SetConversation(_) => "set-conversation",
+            Request::KeepSavePoints(_) => "keep-save-points",
             Request::Replay(_) => "replay",
             Request::LaySchema(_) => "lay-schema",
             Request::ReadPrompt(_) => "read-prompt",
@@ -141,6 +146,7 @@ impl Request {
             | Request::ReleaseTurn(agent)
             | Request::RefuseTurn(agent)
             | Request::SetConversation(agent)
+            | Request::KeepSavePoints(agent)
             | Request::Replay(agent)
             | Request::LaySchema(agent)
             | Request::ReadLoop(agent)
@@ -216,6 +222,7 @@ where
         "release-turn" => Ok(Request::ReleaseTurn(named(rest)?)),
         "refuse-turn" => Ok(Request::RefuseTurn(named(rest)?)),
         "set-conversation" => Ok(Request::SetConversation(named(rest)?)),
+        "keep-save-points" => Ok(Request::KeepSavePoints(named(rest)?)),
         "replay" => Ok(Request::Replay(named(rest)?)),
         "lay-schema" => Ok(Request::LaySchema(named(rest)?)),
         "read-prompt" => Ok(Request::ReadPrompt(named(rest)?)),

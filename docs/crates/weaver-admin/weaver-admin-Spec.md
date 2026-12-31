@@ -284,7 +284,9 @@ tables alone (section 4, the held turn and the nine tables), and `set-conversati
 which sets a channel's current conversation (section 4, a channel's conversation), and,
 on the operator's approval of 2026-12-17, `remove-loop`, which removes one laid loop
 (section 4, `remove-loop`), and, on the operator's word of 2026-12-30, `replay`, which
-generates a finished run again from a stream it reads (section 4.2), with
+generates a finished run again from a stream it reads (section 4.2), and, on the
+operator's approval of 2026-12-29, `keep-save-points`, which sets how many save points
+the agent keeps and which are marked to stay (section 4, the save points kept), with
 the agent name as the one further argument, which every verb takes. `seed` is renamed
 `install-state` on the operator's ruling of 2026-12-11, the old word kept as its alias
 while the service speaks version 8 to 12 (section 4, the prompt
@@ -351,8 +353,9 @@ grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operato
 `validate`, `load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`,
 `install-loop`, `gate-request`, `gate-adopt`, `install-state`, its alias `seed`,
 `check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables`,
-`set-conversation`, `remove-loop` and `replay`, the operator's sudo rule granting the two answers
-of a held turn apart where it chooses (`weaver-admin-operator-contract` section 8.17).
+`set-conversation`, `remove-loop`, `replay` and `keep-save-points`, the operator's sudo
+rule granting the two answers of a held turn apart where it chooses
+(`weaver-admin-operator-contract` section 8.17).
 `deploy/create-agent.sh --connector-role` names the role, `operator` where it is not
 given. The script refuses a second one before it makes anything, as it refuses any
 option with a value that is given twice: the last of two would widen a rule with no
@@ -366,8 +369,9 @@ section 4 states, `install-state`'s state also in the series section 4.1 states,
 `refuse-turn`'s (the held turn's run and turn), `set-conversation`'s (the channel and
 its conversation), `read-loop`'s (the loop's name, or the list asked, one line of at
 most 128 bytes, `{"name":"<name>"}` or `{"list":{}}`), `remove-loop`'s (the loop's name,
-the same line, `{"name":"<name>"}` alone), `restore`'s, the save point's name, and
-`replay`'s, the first line and the frames section 4.2 states, each
+the same line, `{"name":"<name>"}` alone), `restore`'s, the save point's name,
+`keep-save-points`' (the number, or one mark, section 4), and `replay`'s, the first line
+and the frames section 4.2 states, each
 judged before a byte is laid or handed on, and never an argument or a path. **The cause
 is the uid sudo reports and nothing else**: where the invocation runs as root under
 sudo, this crate reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a
@@ -685,6 +689,11 @@ that is fed from the stream it was handed, S1, S2 and S3 as a diagnostic load's 
 no gate and no state member, until an `unload` or a `force-unload`. **It opens no marker
 and closes none**, so every cell of this table that says what the marker reads says it of
 the run before it (section 4, the marker-write rule).
+
+**`keep-save-points` is answered wherever the invocation lock is free**, a run standing
+or not, and changes no state of the table. An unload that ends in S0 with its save point
+published removes the save points past the newest ones before it lets that lock go
+(section 4, the save points kept).
 
 **A worker that accepts and does not answer** (section 10, wedged) is S2, S3 or S9 to the verbs, which cannot tell which: `load` refuses `Unanswered`; `unload` and `force-unload` direct their leave and escalate past its bound (I3); `save-point` directs its directive and refuses `Unanswered` past its bound; `restore` refuses `AgentRunning`, the run lock being held (S2, S3 and S9 in the `restore` column above); `show` answers `Unanswered` (the ladder's (ii)).
 
@@ -2765,7 +2774,9 @@ newest last, each with `name`, `sha256`, `ordinal`, `taken`, `how` (`published` 
 member; `read-prompt` tells them apart for the latest line alone), and `loadable`, `true` where the line's file stands and judges as
 the load judges the latest, or the reason it does not. Where the object would pass the
 64 KiB a verb's answer carries (`weaver-admin-operator-contract` section 3), the oldest
-lines are left out and `cut` names how many. A manifest that does not read refuses
+lines are left out and `cut` names how many, but the newest line and each marked save
+point's stay. The object's `keep` and a line's `marks` are what `save-points.kept` holds
+(below). A manifest that does not read refuses
 `BoundaryUnverified` as the load would.
 
 **The manifest line's `prompt`** is the sha256 the save point's run seated or entered,
@@ -2789,6 +2800,53 @@ existed. **So does an install's line published as recovered** (section 6):
 no report names
 its entries, so admin writes no member, and the save point's holdings stand as taken. `list-save-points` and the operator contract's `save_points` do not carry it in
 this version.
+
+**The save points an agent keeps.** On the operator's approval of 2026-12-29, an agent
+keeps its newest save points and beside them every marked one.
+`weaver-admin-operator-contract` section 8.22 holds the state table and the words.
+
+- **The file is `save-points.kept`, in the territory**: one JSON object of `keep`, 1 to
+  1000, and `marks`, at most 100, each a `save_point` by its sha256 and the `owner` that
+  marked it, `person` or a pack's number. `keep-save-points` alone writes it, by a
+  temporary and a rename, as `conversations` is written. No file is ten and no mark. One
+  that is not root's own, or does not read, refuses the verb and the list, and nothing
+  is removed beside it, since a mark in it is not known.
+- **`keep-save-points`** reads one line, at most 256 bytes: `{"keep":N}`,
+  `{"mark":{...}}` or `{"unmark":{...}}`. It takes the invocation lock and no other, so
+  it is answered while the agent runs. It marks only a save point that the manifest
+  lists and whose file digests to its line, and answers `SavePointNotHere` for another.
+  It removes nothing.
+- **Save points are removed in one place alone**: at the end of an `unload` that stayed
+  graceful, whose own save point is published, after its marker is closed. The run is
+  gone by then, so nothing is removed that a run stands on, a replay's among them. A
+  forced unload, an unload that took no save point, a replay's unload, `save-point`, an
+  install, `restore` and `load` remove nothing.
+- **What stays**: the newest `keep` that are counted, every file of each, and every
+  marked one. The next load's save point is the newest, and the number is at least one,
+  so it always stays.
+- **What is counted**: a save point whose file stands and that no mark names. Those that
+  carry one `idle_since` (below) count as one with the one it names, by the newest of
+  them. Where that one is marked, none of them is counted, and all of them stay.
+- **The order**: the files first, the oldest first, then the directory is synced, then
+  the manifest is replaced (section 6). A file that is not removed stops it there, with
+  the manifest as it was. A crash in between leaves lines whose files are gone:
+  `list-save-points` says so of each, no load takes one while a newer one stands, and
+  the next clean unload drops them. A line whose file is gone for another cause, newer
+  than a counted one, stays and is never dropped.
+- **Nothing here refuses the unload**, which is done. `admin.log` takes one line for
+  each file removed and one for what stopped the removal.
+
+**A side talk in an agent that serves on would stand on a save point while an unload of
+the agent's own ends.** No act builds one yet. The act that does names here what keeps
+that save point.
+
+**The manifest line's `idle_since`** is the sha256 of the save point that this one
+counts with, taken from the member of that name in the harness's `Left` or
+`SavePointTaken` (`weaver-admin-coordinator-contract` section 3): the run loaded it and
+did nothing until its leave. Where the one it loaded carries the member itself, that
+one's word is written, so a chain of idle loads names its first. A restore's line repeats
+what the line before it says of the same file. A line without the member counts for
+itself: a recovered one's, and every line written before the member existed.
 
 **The model's check at pairing.** On the operator's ruling of 2026-12-09, who chose
 "admin-con checks at pairing as root, with a new ask, overriding the #456 rule for this
@@ -4576,9 +4634,13 @@ ordinal**, as section 4 says, so every later load continues from it until a newe
 point is published: that is intended, a restore meaning "continue from here" (the
 operator's ruling of 2026-10-08 on #99). **Each publication appends one
 line to the manifest**, `save-points.manifest` in the territory's `save-points/`, a file
-this crate creates root-owned and mode `0644` and opens for reading and appending, never
-rewriting a line, a manifest whose creation does not finish (its owner, its mode, the
-directory's sync, its judgment or its first line failing) unlinked again with the
+this crate creates root-owned and mode `0644` and opens for reading and appending. **No
+line is ever rewritten, and lines leave it in one way**: the removal at a clean unload
+(section 4, the save points kept) writes the lines that stay, each as it stood, to
+`.save-points.manifest.partial` in the same directory, root's and mode `0644`, syncs it,
+renames it over the manifest and syncs the directory, so a reader sees the old list or
+the new one. A manifest whose creation does not finish (its owner, its mode, the
+directory's sync, its judgment or its first line failing) is unlinked again with the
 directory synced, so the next publication creates it afresh rather than meeting a file
 every later publication would refuse (#99, W1), a torn tail alone truncated as below: one JSON object per line carrying `ordinal`, a monotonic integer minted under the
 lock as one past the highest line standing; `digest`; `name`, the published name;
@@ -4589,7 +4651,8 @@ event's own run and sequence as the harness reported them in its `Left` or
 differing after a restore until a distillate lands, or
 absent where the file was recovered from the room after an unclean stop and no answer
 carried it; and `arrived`, one of `leave`, `demand`, `recovered`, or `restore` for a
-line the `restore` verb appended for a file it judged; and on such a line alone
+line the `restore` verb appended for a file it judged; `idle_since` where the save point
+counts with another (section 4); and on a restore's line alone
 `changes_given_up`, the number of the newest changes file it gave up, absent where none
 stood (section 4). **The manifest is this crate's own file and is judged on its
 descriptor before a byte is read or written**: opened `O_NOFOLLOW` and close-on-exec,
@@ -6121,8 +6184,10 @@ edits with `sudoedit`, and into which `lay-schema` alone of the verbs writes, ap
 one edits; `prompts/`, the copies of the prompts `install-state` entered, which this
 crate alone writes and `read-prompt` reads, per section 4; `conversations`, each
 channel's current conversation, which `set-conversation` alone writes and the acts that
-may change the routes empty, per section 4; `admin.log` and `worker.log`, and
-`runner.log` where the runner is elected, per section 8;
+may change the routes empty, per section 4; `save-points.kept`, how many save points
+stay and which are marked, which `keep-save-points` alone writes, per section 4;
+`admin.log` and `worker.log`, and `runner.log` where the runner is elected, per section
+8;
 `save-points/`, holding the published save points and `save-points.manifest`, which this
 crate alone writes, per section 6; the trace, per section 5; and the member's room
 `state/`, per section 6. One ownership: root reads and writes root's files in root's
@@ -7001,6 +7066,20 @@ perturbation-verified:
   standard stream is pinned, by `a_broken_standard_output_never_ends_the_verb` and
   `a_broken_standard_error_never_ends_the_verb` in `tests/invocation.rs`; no test yet
   kills the caller or leaves `SIGHUP` at its default.
+- **Save points are removed only at a clean unload, the oldest first**, watched by
+  `only_a_clean_unload_removes_save_points`: seven ends of a run, and only the graceful
+  one whose own save point is published removes. The perturbation leaves the directive
+  out of the condition, and a forced unload removes.
+- **A marked save point and the next load's stay, and a silent report counts**, watched
+  by `src/save_points/kept/tests.rs`: the newest ten stay and the oldest goes first; a
+  marked one is neither removed nor counted; the next load's stays at a number of one; a
+  report that names no `idle_since` counts for itself, and loads that did nothing count
+  once and keep every file. The perturbations remove the newest first, count the marked
+  ones, rank each by its oldest line, count two neighbours as one, or count each file.
+- **A removal cut short leaves a list that is true**, watched there by files gone with
+  their lines standing: the list names each as not loadable, and a load that names none
+  takes the newest. The perturbations count the ones that are gone, or drop every line
+  whose file is gone.
 - **A caller's hangup ends no child**, watched by a load whose terminal hangs up after
   the member is forked: it stands. The perturbation drops its `setsid`, and the hangup
   kills it.

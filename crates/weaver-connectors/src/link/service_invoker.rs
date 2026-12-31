@@ -51,16 +51,18 @@
 //! standing or kept as ended, so a dropped `show` is `unknown` at once.
 //!
 //! **The version, and the fall back below it** (Spec 7.2, 7.8, 7.9, 8.2):
-//! every control connection opens at `VERSION`, 13. A service that speaks an
+//! every control connection opens at `VERSION`, 14. A service that speaks an
 //! earlier one alone refuses `version_unknown` naming the versions it
-//! speaks; admin-con then opens at the highest of them below 13 but 12, which
-//! it does not speak, asks 13 once more, and where that is refused too keeps
+//! speaks; admin-con then opens at the highest of them below 14 but 12, which
+//! it does not speak, asks 14 once more, and where that is refused too keeps
 //! opening at the lower one for as long as the service holds the same
 //! `instance`, the start it opened under. The second ask is there because a
 //! refusal names no instance. A connection whose `instance` is another is a
-//! restarted service, which may speak 13, so the next opening asks 13 again.
+//! restarted service, which may speak 14, so the next opening asks 14 again.
 //! From 7 a final line carries the run's time, which below 7 none does. At
-//! 8 the grants name eighteen lines, the sixteen, `lay-schema` and
+//! 14 the grants name twenty-five lines, `keep-save-points` last, and at 13
+//! twenty-four, `replay` last. At 8 they name eighteen, the sixteen,
+//! `lay-schema` and
 //! `install-state`, and a prompt's install runs on `install-state`; at 7, 6
 //! and 5 the sixteen, the fifteen and `check-model`; at 4 the fifteen, the
 //! twelve and `seed`, `read-prompt` and `list-save-points`; at 3 the twelve, the ten and `gate-request` and
@@ -106,10 +108,10 @@ use crate::link::admin_con::{INSTALL_STATE, Invoker, TraceFullBack};
 use crate::link::admin_service::seconds;
 use crate::link::admin_service::{
     self, ANSWER_WAIT, Ask, CHECK_VERSION, ControlLine, DEFAULT_LOOP, FIRST_VERSION, Final,
-    GATE_ANSWER_BOUND, GATE_VERSION, HOLD_VERSION, HeldAnswer, LOOP_BOUND, LOOP_VERSION, LineError,
-    ListedLoop, LoopAnswer, MAX_DECODES, MOVE_VERSION, NAMED_VERSION, Opened, PROMPT_BOUND,
-    PROMPT_VERSION, PromptAnswer, Purpose, REPLAY_VERSION, Refused, RunAnswer, SEED_VERSION,
-    UNSPOKEN, VERSION, word,
+    GATE_ANSWER_BOUND, GATE_VERSION, HOLD_VERSION, HeldAnswer, KEEP_VERSION, KeepAsk, LOOP_BOUND,
+    LOOP_VERSION, LineError, ListedLoop, LoopAnswer, MAX_DECODES, MOVE_VERSION, NAMED_VERSION,
+    Opened, PROMPT_BOUND, PROMPT_VERSION, PromptAnswer, Purpose, REPLAY_VERSION, Refused,
+    RunAnswer, SEED_VERSION, UNSPOKEN, VERSION, word,
 };
 use crate::link::entries::Entries;
 use crate::link::frames::{Principal, TraceFullRefused, VerbFault, VerbOutcome};
@@ -336,6 +338,10 @@ enum Sent<'a> {
         conversation: Option<&'a str>,
         principal: &'a Principal,
     },
+    KeepSavePoints {
+        asked: &'a KeepAsk,
+        principal: &'a Principal,
+    },
     GateRequest(&'a Principal),
     GateAdopt {
         sha256: &'a str,
@@ -418,6 +424,7 @@ impl Sent<'_> {
             Sent::HeldTurn { .. } => Some((HOLD_VERSION, "no held turn's answer")),
             Sent::InstallTables { .. } => Some((HOLD_VERSION, "no tables' install")),
             Sent::Replay { .. } => Some((REPLAY_VERSION, "no replay")),
+            Sent::KeepSavePoints { .. } => Some((KEEP_VERSION, "no save points kept")),
         }
     }
 }
@@ -876,6 +883,13 @@ impl ServiceInvoker {
                 conn.ask(&Ask::SetConversation {
                     channel,
                     conversation: conversation.map(str::to_owned),
+                    principal: principal.clone(),
+                })
+                .await
+            }
+            Sent::KeepSavePoints { asked, principal } => {
+                conn.ask(&Ask::KeepSavePoints {
+                    asked: asked.clone(),
                     principal: principal.clone(),
                 })
                 .await
@@ -1688,6 +1702,37 @@ impl ServiceInvoker {
             Err(dropped) => self.after_drop(agent, VERB, dropped).await,
         }
     }
+
+    /// **The save points kept, asked** (the contract's section 8.22, version
+    /// 14): the service's `keep_save_points`, a verb ask by
+    /// `keep-save-points` in everything, its drop table included. A value out
+    /// of its shape is the server's defect, `not_started` with nothing sent.
+    /// The answer is the root program's object as it came: `save_points_kept`,
+    /// `save_point_not_here` or `keep_refused`, which admin-con carries and
+    /// never parses.
+    pub async fn keep_save_points(
+        &self,
+        agent: &str,
+        asked: &KeepAsk,
+        principal: &Principal,
+    ) -> Result<VerbOutcome, VerbFault> {
+        const VERB: &str = "keep-save-points";
+        if !asked.admitted() {
+            return Err(VerbFault {
+                kind: VerbFault::NOT_STARTED.into(),
+                message: format!(
+                    "the number to keep is not 1 to {}, the save point is not 64 lowercase hex characters, or the owner is neither person nor tp- and 16 of them; {VERB} was not asked and did not run",
+                    admin_service::KEEP_MAX
+                ),
+            });
+        }
+        tracing::info!("{agent}: asking the service {VERB}, {asked:?}, for {principal:?}");
+        let sent = Sent::KeepSavePoints { asked, principal };
+        match self.ask_verb(agent, VERB, sent).await {
+            Ok(done) => done,
+            Err(dropped) => self.after_drop(agent, VERB, dropped).await,
+        }
+    }
 }
 
 impl ServiceInvoker {
@@ -2431,6 +2476,21 @@ impl Invoker for ServiceInvoker {
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
         ServiceInvoker::replay(self, agent, named, bytes, principal).await
+    }
+
+    /// **`keep` is stated where the grants' connection opened at version
+    /// 14** (the contract's section 8.22), read as `replay` is.
+    fn speaks_keep(&self) -> bool {
+        self.version().is_some_and(|v| v >= KEEP_VERSION)
+    }
+
+    async fn keep_save_points(
+        &self,
+        agent: &str,
+        asked: &KeepAsk,
+        principal: &Principal,
+    ) -> Result<VerbOutcome, VerbFault> {
+        ServiceInvoker::keep_save_points(self, agent, asked, principal).await
     }
 
     /// **`conversation` is stated beside `hold`** (the contract's section

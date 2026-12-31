@@ -22,6 +22,8 @@ pub mod transfer_box;
 pub mod verified;
 
 #[cfg(test)]
+mod admin_con_keep_tests;
+#[cfg(test)]
 mod admin_con_replay_tests;
 #[cfg(any(test, feature = "stand-ins"))]
 pub mod admin_con_rig;
@@ -61,6 +63,8 @@ mod service_hold_tests;
 pub mod service_invoker_rig;
 #[cfg(test)]
 mod service_invoker_tests;
+#[cfg(test)]
+mod service_keep_tests;
 #[cfg(test)]
 mod service_named_tests;
 #[cfg(test)]
