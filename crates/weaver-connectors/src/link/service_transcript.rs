@@ -61,8 +61,8 @@ pub const WIRES: &[u8] = b"{\"grants\":{}}\nRECALL_TURNS = 4\n# the end\n";
 
 /// **A server that answers from the transcript alone**: each line a
 /// connection sends is found among the transcript's connector lines, first
-/// under the version its connection opened at and then under any, and is
-/// answered by the service lines that follow it there; a `loop` header is
+/// under the version its connection opened at, then under each version below
+/// it, the newest first, and then under any, and is answered by the service lines that follow it there; a `loop` header is
 /// followed by the bytes of the example of its digest, which the transcript
 /// does not keep. A line naming
 /// `length` has exactly that many bytes read after it, which must be of the
@@ -143,8 +143,9 @@ pub fn replay_server() -> (
                             .position(|(v, l, _)| version.is_none_or(|w| *v == w) && *l == line)
                             .map(|i| from + i)
                     };
-                    let found = at(past, Some(opened))
-                        .or_else(|| at(0, Some(opened)))
+                    let found = (1..=opened)
+                        .rev()
+                        .find_map(|v| at(past, Some(v)).or_else(|| at(0, Some(v))))
                         .or_else(|| at(0, None));
                     let Some(found) = found else {
                         strays.lock().unwrap().push(line);

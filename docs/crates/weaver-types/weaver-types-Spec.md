@@ -2231,12 +2231,13 @@ pub struct TurnRequest {
     pub role: Option<serde_json::Value>,
     pub conversation: Option<String>,
     pub person: Option<String>,
+    pub run: Option<RunId>,
 }
 
 /// One line of the world's, by its one form or the other.
 pub enum WorldLine {
     Request(TurnRequest),
-    Delivered { run: RunId, exchange: ExchangeId },
+    Report(DeliveryReport),
 }
 ```
 
@@ -2258,7 +2259,9 @@ entering state through admin's `install-state` verb (`weaver-admin-Spec`).
 (`weaver-gate-world-contract` section 2), on the operator's approval of 2026-12-29: each
 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, the rule of
 `set_conversation`'s name, and any other value, `null` included, refuses the line by the
-member's name. **`WorldLine` is the line in either form**: an object with a `delivered`
+member's name. **`run` is the run that the line is meant for**, optional too: a string
+of 1 to 128 bytes, and any other value refuses by the member's name. The coordinator
+loop compares it and keeps it nowhere. **`WorldLine` is the line in either form**: an object with a `delivered`
 member and no other is the report, which carries `run` and `exchange` and nothing else,
 and every other object is read as a request, so a line that mixes the two refuses. The
 parse is `TurnRequest::parse`, which refuses a line that does not open an object before
@@ -2458,6 +2461,7 @@ pub enum LifecycleAnswer {
         load: Option<Box<LoadFacts>>,
         constituents: Vec<u32>,
         replay: Option<Box<ReplayStanding>>,
+        changes: Option<Box<ChangesWaiting>>,
     },
     InTransition,
     LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
@@ -2474,7 +2478,9 @@ pub enum LifecycleAnswer {
     NoPrompt,
     PromptUnkept { sha256: String, save_point: String },
     PromptUnknown { save_point: String },
-    SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
+    SavePoints { keep: Option<u64>, lines: Vec<SavePointLine>, cut: Option<u64> },
+    SavePointsKept { keep: u64, marks: Vec<SavePointMark> },
+    SavePointNotHere { save_point: String },
     ModelChecked { file_type: FileType, files: u64, artifact: String },
     SchemaLaid { sha256: String, bytes: u64, version: u64, origin: String, again: bool },
     TablesInstalled { sha256: String, bytes: u64, save_point: String },
@@ -2503,6 +2509,7 @@ pub struct SavePointLine {
     pub how: SavePointHow,
     pub prompt: Option<String>,
     pub loadable: Loadable,
+    pub marks: Vec<String>,
 }
 
 pub enum SavePointHow {
@@ -2531,6 +2538,7 @@ pub struct SavePointReport {
     pub position: u64,
     pub prompt: HeldPrompt,
     pub entries: Option<SeedEntries>,
+    pub idle_since: Option<String>,
 }
 
 pub struct SeedEntries {
@@ -2712,6 +2720,15 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   within the 64 KiB a verb's answer carries, absent where none is. `taken` is UTC, RFC 3339 to the second, and `prompt` is the
   sha256 of the prompt the save point holds, or null where it holds none or its line
   carries no `prompt` member, which `PromptUnknown` tells apart for the latest line alone.
+  `keep` is how many the agent keeps, and a line's `marks` are the owners that marked
+  it, `[]` where there is none, each absent from an older admin's answer.
+- **`SavePointsKept`** answers `keep-save-points`, on the operator's approval of
+  2026-12-29: `keep`, and `marks`, each a `save_point` and its `owner`, as they stand
+  after it. **`SavePointNotHere`** answers a mark whose save point the agent does not
+  hold. **`KeepRefused`** refuses the line: `cause` is `input` for a standard input out
+  of its shape and `count` for a mark past the hundredth (`weaver-admin-Spec` section 4,
+  the save points kept). The line and the file it keeps are read and spelled by this
+  crate's `kept` module, so admin and its service judge one shape.
 - **`PromptRefused`** refuses `install-state`'s input before any lock. `cause` is `frame`,
   `digest` and `encoding` as `LoopRefused` names them, `identity`, a prompt whose
   identity answer would pass the state seam's answer bound, `entries`, a state-form
@@ -2766,6 +2783,10 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   `entries`** names the same two for the memfd the enter carries as its third
   descriptor, absent under the prompt form. Both are absent on the wire where `None`, so
   a prompt-form install's enter and report keep their earlier bytes.
+- **`SavePointReport.idle_since`** is the sha256 of the save point that the run loaded,
+  where it then did nothing until its leave (`weaver-coordinator-Spec` section 6). It is
+  absent on the wire where `None`, so an earlier report keeps its bytes, and admin reads
+  an absent one as a run that did something.
 - **`EnterPayload.acts`** names the `sha256` and `count`, from 1 to 256, of the act
   records a serving or `Seeding` enter hands in its sealed memfd, its last descriptor
   (`weaver-admin-coordinator-contract` section 3), absent where admin's queue is empty and
@@ -2983,6 +3004,7 @@ pub enum LifecycleRefusal {
     HoldAnswerRefused { cause: HoldInput },
     ConversationRefused { cause: ConversationInput },
     ReplayRefused { cause: ReplayInput, recorded: Option<String>, declared: Option<String> },
+    KeepRefused { cause: KeepInput },
     NotReady { missing: NotReadyPart, needed: Option<u32>, found: Option<u32> },
 }
 
@@ -3427,6 +3449,11 @@ wherever no run holds the lock, and empty is absent on the wire.
 turns fed whole, and the outcome, `null` until there is one. It is the coordinator
 loop's fact, there from before `Ready` on, and absent from every other observation.
 
+**`State` carries `changes` where the state member said how far behind the drive is**
+(`weaver-admin-coordinator-contract` section 3): `ChangesWaiting` of `bytes`, `count`,
+and the optional `oldest_ms` and `stopped`. It is the coordinator loop's fact, asked
+between turns alone, and each absent member is absent on the wire.
+
 **`InTransition` is an answer, not a state**, on the same ruling: `show` answers it
 where another invocation holds the agent's invocation lock, a load or an unload in
 flight, the coordinator loop answers it to `Observe` while a leave is pending, so `show`
@@ -3561,7 +3588,8 @@ or `NoLoop`, `gate-request` `GateRequest`,
 `gate-adopt` `GateAdopted`, `install-state` `PromptSeeded`, `StateSeeded` or
 `StateInstalled`, and its
 alias `seed` the same, `lay-schema` `SchemaLaid`, `read-prompt` `PromptHeld`,
-`NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points` `SavePoints`, and
+`NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points` `SavePoints`,
+`keep-save-points` `SavePointsKept` or `SavePointNotHere`, and
 `check-model` `ModelChecked`, per `weaver-admin-Spec` section 4. A before-load refusal
 retaining no run keeps `State` with `Unloaded`. Any directive may answer a
 `LifecycleRefusal` instead, which is the second half of what one answer per request
@@ -3914,6 +3942,7 @@ pub enum WorldRefusal {
     NoLoop,
     PromptHole,
     More,
+    OtherRun,
     ReportOtherRun,
     ReportUnknown,
 }
@@ -4057,10 +4086,12 @@ which the reason sent back quotes in part. `unreadable` is a line that is neithe
 request nor a report, a `role` among them. `load_refused`, `no_model` and `no_loop` are
 the agent's state. `prompt_hole` stands beside the fault that names the hole. `more` is
 the last that a run records (`weaver-coordinator-Spec` section 6.2).
-`report_other_run` and `report_unknown` are the refused reports
+`other_run` is a request that names another run than the one that serves
+(`weaver-gate-world-contract` section 2). `report_other_run` and `report_unknown` are
+the refused reports
 (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). **`Lifecycle` carries `exchange`
 where the refusal answered a line**, the unload's refusals of waiting lines, and leaves
-it absent elsewhere. **Specified, not yet built:** the two reports' cases.
+it absent elsewhere.
 
 **The three arms before it are the seams that produce typed refusals**, per the
 inventory of 2026-08-22: the decode seam, the lifecycle seams which share

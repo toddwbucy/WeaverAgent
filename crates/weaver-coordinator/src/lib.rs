@@ -101,6 +101,7 @@ mod assembly;
 mod authorship;
 mod channel;
 mod contexts;
+mod ending;
 mod engine;
 mod failure;
 mod filtered;

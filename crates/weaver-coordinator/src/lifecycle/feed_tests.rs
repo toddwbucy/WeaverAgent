@@ -137,14 +137,24 @@ fn streams(prompt: &str, paths: &[u32], cut: Option<u64>) -> (EnterReplay, Vec<u
 struct Played {
     entered: Entered,
     read: std::sync::mpsc::Receiver<String>,
+    /// What the member answers to `recall`.
+    said: std::sync::Arc<std::sync::Mutex<String>>,
 }
 
 fn enter(named: EnterReplay, streams: Vec<u8>) -> Played {
+    enter_with(named, streams, None)
+}
+
+/// As [`enter`], with a loop of the test's choice.
+fn enter_with(named: EnterReplay, streams: Vec<u8>, wires: Option<&std::path::Path>) -> Played {
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     let (tell, read) = std::sync::mpsc::channel();
+    let said = std::sync::Arc::new(std::sync::Mutex::new(RECALL_NOTHING.to_string()));
+    let recalled = said.clone();
     std::thread::spawn(move || {
         let mut answers = far.try_clone().expect("clone");
         for line in BufReader::new(far).lines().map_while(Result::ok) {
+            let recalled = recalled.lock().expect("the script").clone();
             let answer = if line.starts_with(r#"{"ask":{"grants""#) {
                 r#"{"answer":{"grants":{"surface":[]}}}"#
             } else if line.starts_with(r#"{"ask":{"identity""#) {
@@ -154,7 +164,7 @@ fn enter(named: EnterReplay, streams: Vec<u8>) -> Played {
             } else if line.starts_with(r#"{"ask":{"shape""#) {
                 SHAPE
             } else if line.starts_with(r#"{"ask":{"recall""#) {
-                RECALL_NOTHING
+                recalled.as_str()
             } else {
                 ""
             };
@@ -167,9 +177,15 @@ fn enter(named: EnterReplay, streams: Vec<u8>) -> Played {
     let entered = enter_over(Seating {
         state_end: Some(OwnedFd::from(near)),
         play_on: Some((named, streams, lineage(DIGEST, "r-9", 5, 1))),
+        wires,
+        max_decodes: wires.map(|_| 8),
         ..Seating::default()
     });
-    Played { entered, read }
+    Played {
+        entered,
+        read,
+        said,
+    }
 }
 
 const RECALL_NOTHING: &str = r#"{"answer":{"recall":{"events":[]}}}"#;
@@ -619,6 +635,77 @@ fn the_first_new_turn_says_what_was_changed() {
         played.run().gate = None;
         assert!(played.run().lost_an_organ());
     }
+}
+
+/// The Chat template's loop, which puts back the turns of the newest run alone.
+const CHAT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../templates/chat/1/loop.py"
+);
+
+/// **To the loop, a run that plays on is the source's conversation gone on**
+/// (#1075): its first new turn is not told that it is a conversation's first,
+/// so the loop asks how full the context is, and after a flush the source's
+/// turns come back beside the new one. An older run's stay out. The trace
+/// names each event's own run.
+///
+/// Perturbations: answer `first_turn` from this run's turns alone; hand the
+/// loop the member's own run names; rename every run's; record what the loop
+/// got.
+#[test]
+fn a_flush_puts_the_sources_turns_back() {
+    let (named, streams) = streams("You are Karl.", &[3, 4], None);
+    let mut played = enter_with(named, streams, Some(std::path::Path::new(CHAT)));
+    let fed = |played: &mut Played| played.run().play_on.as_ref().unwrap().source().fed;
+    assert!(!fed(&mut played));
+    played.feed().expect("the run stands");
+    assert!(fed(&mut played));
+    played.stand_a_gate();
+    played.entered.turn(1, "What now?");
+    let answered = |played: &mut Played, turn: &str, ask: &str| {
+        let mut asked = played.of_kind("loop.ask");
+        asked.retain(|event| event["turn"] == turn && event["payload"]["ask"] == ask);
+        asked
+    };
+    assert_eq!(
+        answered(&mut played, "t-3", "fullness").len(),
+        1,
+        "{:?}",
+        played.of_kind("loop.ask")
+    );
+
+    let own = played.of_kind("load")[0]["run"].clone();
+    let line = |run: &serde_json::Value, turn: &str, kind: &str, sequence: &str, text: &str| {
+        serde_json::json!({
+            "envelope": {"session": "s-1", "run": run, "turn": turn, "kind": kind,
+                "sequence": sequence},
+            "pairs": {"content": [{"type": "text", "text": text}]},
+        })
+    };
+    let (source, older) = ("r-0".into(), "r-9".into());
+    // Short, so that the stand-in's small context has room for all four.
+    *played.said.lock().unwrap() = serde_json::json!({"answer": {"recall": {"events": [
+        line(&older, "t-1", "message.user", "3", "cat"),
+        line(&source, "t-1", "message.user", "12", "a dog"),
+        line(&source, "t-2", "message.assistant", "24", "Rex."),
+        line(&own, "t-3", "message.user", "9", "What now?"),
+    ]}}})
+    .to_string();
+    let delta = played.entered.turn(2, "And then?");
+    let sent = serde_json::to_string(&delta).unwrap();
+    assert!(sent.contains("What now?"), "{sent}");
+    assert!(sent.contains("user: a dog"), "{sent}");
+    assert!(sent.contains("assistant: Rex."), "{sent}");
+    assert!(!sent.contains("cat"), "{sent}");
+    let recorded = played.of_kind("recall");
+    let returned = &recorded.last().expect("the recall is recorded")["payload"]["returned"];
+    let runs: Vec<_> = returned
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|event| event["run"].clone())
+        .collect();
+    assert_eq!(runs, [older, source.clone(), source, own]);
 }
 
 /// **Both streams are judged against what the enter says of them**, and the

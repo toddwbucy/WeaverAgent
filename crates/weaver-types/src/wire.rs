@@ -441,6 +441,13 @@ pub struct SavePointReport {
     /// bytes. Admin writes it on that run's manifest line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<SeedEntries>,
+    /// **The save point the run loaded, where it then served nothing**, by its
+    /// sha256 (`weaver-admin-coordinator-contract` section 3): between its load
+    /// and its leave the run authored nothing, and no change of a crash landed
+    /// at the load. The leave's own closing turn is not counted. Absent
+    /// wherever the run did anything, loaded none, or cannot say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_since: Option<String>,
 }
 
 /// **A state-form seed's entries, named by digest and count**
@@ -652,6 +659,12 @@ pub enum LifecycleAnswer {
         /// (`weaver-admin-operator-contract` section 8.21). Absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replay: Option<Box<crate::replay_stream::ReplayStanding>>,
+        /// **How far behind the drive is in writing state's changes**
+        /// (`weaver-state-Spec` section 3.1). Present only where no turn runs
+        /// and the state member that keeps a changes file answered. Absent, it
+        /// says nothing of the drive.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        changes: Option<Box<ChangesWaiting>>,
     },
     /// **`replay`'s answer** (`weaver-admin-operator-contract` section 8.21):
     /// the model is loaded and the worker holds the stream. `run` and
@@ -793,11 +806,28 @@ pub enum LifecycleAnswer {
     /// **`list-save-points`' answer**: the manifest's lines in ordinal order,
     /// newest last, and `cut`, the count of the oldest lines left out to keep
     /// the object within the 64 KiB a verb's answer carries, absent where
-    /// none is.
+    /// none is. A marked save point's newest line is never left out. `keep` is
+    /// how many save points the agent keeps, absent from an admin that keeps
+    /// every one.
     SavePoints {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep: Option<u64>,
         lines: Vec<SavePointLine>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cut: Option<u64>,
+    },
+    /// **`keep-save-points`' answer where what was asked stands**
+    /// (`weaver-admin-operator-contract` section 8.22): the number kept and
+    /// every mark, after it.
+    SavePointsKept {
+        keep: u64,
+        marks: Vec<crate::kept::SavePointMark>,
+    },
+    /// **`keep-save-points`' answer to a mark on a save point the agent does
+    /// not hold**: no line lists it, or its file does not stand or is not the
+    /// one its line names. Nothing is written.
+    SavePointNotHere {
+        save_point: String,
     },
     /// **`check-model`'s answer**, on the operator's ruling of 2026-12-09
     /// (`weaver-types-Spec` section 4): the serving decode binding's
@@ -840,6 +870,9 @@ pub struct SavePointLine {
     #[serde(deserialize_with = "line_prompt")]
     pub prompt: Option<String>,
     pub loadable: Loadable,
+    /// Who has marked the save point to stay, none where nobody has.
+    #[serde(default)]
+    pub marks: Vec<String>,
 }
 
 /// A listing line's `prompt`: required, a sha256 or `null`. A
@@ -902,6 +935,21 @@ impl<'de> Deserialize<'de> for Loadable {
             Wire::Reason(reason) => Ok(Self::No { reason }),
         }
     }
+}
+
+/// **The changes that landed in state's memory and are not on the drive yet**
+/// (`weaver-state-Spec` section 3.1). `oldest_ms` is the age of the oldest that
+/// waits, and `stopped` is why nothing more is written before the next save
+/// point. Each is left out where there is none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangesWaiting {
+    pub bytes: u64,
+    pub count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
 }
 
 /// **What a standing run was built from**, per `weaver-types-Spec` section
@@ -1128,6 +1176,12 @@ pub enum LifecycleRefusal {
     ConversationRefused {
         cause: ConversationInput,
     },
+    /// **`keep-save-points` refused** (`weaver-admin-operator-contract` section
+    /// 8.22): its standard input out of its one line, or one mark more than
+    /// may stand. Nothing is written.
+    KeepRefused {
+        cause: KeepInput,
+    },
     /// **Gate-con's config already stands**, per `weaver-types-Spec` section
     /// 4.2: a second enrollment is not opened.
     GateEnrolled,
@@ -1353,6 +1407,17 @@ pub enum ConversationInput {
     /// conversation out of its grammar.
     Input,
     /// The setting would give a 65th channel a conversation.
+    Count,
+}
+
+/// **Which part of `keep-save-points` failed** (`weaver-admin-Spec` section 4,
+/// the save points kept).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeepInput {
+    /// The input out of its one line, or a value of it out of its shape.
+    Input,
+    /// 100 marks stand already.
     Count,
 }
 
@@ -1940,8 +2005,8 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 
 /// A request line as the harness parses it, per `weaver-gate-world-contract`
 /// section 2 and `weaver-gate-Spec` section 4: one JSON object carrying `text`,
-/// a string, and at most `role`, `conversation` and `person` beside it, each
-/// member once. **Typed rather than read as a value**, because a value's map
+/// a string, and at most `role`, `conversation`, `person` and `run` beside it,
+/// each member once. **Typed rather than read as a value**, because a value's map
 /// collapses a repeated member to its last spelling; the typed decode refuses a repeated member, an
 /// unknown member and a missing `text` by name. `role` is carried as whatever
 /// the line wrote, `null` included, so the harness refuses every value of it,
@@ -1949,14 +2014,20 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 /// refused, the system prompt entering state through admin's `seed` alone.
 /// `conversation` and `person` are names by one rule
 /// (`weaver-gate-world-contract` section 2), and only [`TurnRequest::parse`]
-/// makes one of these from a line, so none holds a name outside it.
+/// makes one of these from a line, so none holds a name outside it. `run` is
+/// the run the line is meant for, by the same section.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnRequest {
     pub text: String,
     pub role: Option<serde_json::Value>,
     pub conversation: Option<String>,
     pub person: Option<String>,
+    pub run: Option<RunId>,
 }
+
+/// The longest name of a run that a request may carry, in bytes
+/// (`weaver-gate-world-contract` section 2).
+pub const LINE_RUN_BOUND: usize = 128;
 
 impl TurnRequest {
     /// The one parse of a request line: **an object and nothing else**, then
@@ -1971,7 +2042,7 @@ impl TurnRequest {
             Some(b'{') => {}
             _ => return Err("a request is one JSON object".into()),
         }
-        // The line as written, before the two names are judged.
+        // The line as written, before the names are judged.
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Written {
@@ -1982,10 +2053,12 @@ impl TurnRequest {
             conversation: Option<serde_json::Value>,
             #[serde(default, deserialize_with = "present_as_written")]
             person: Option<serde_json::Value>,
+            #[serde(default, deserialize_with = "present_as_written")]
+            run: Option<serde_json::Value>,
         }
         let written = serde_json::from_slice::<Written>(octets).map_err(|error| {
             format!(
-                "a request is one JSON object carrying the text member, a string, and at most the role, conversation and person members beside it, each once: {}",
+                "a request is one JSON object carrying the text member, a string, and at most the role, conversation, person and run members beside it, each once: {}",
                 echoed(&error.to_string())
             )
         })?;
@@ -1994,6 +2067,7 @@ impl TurnRequest {
             role: written.role,
             conversation: line_name("conversation", written.conversation)?,
             person: line_name("person", written.person)?,
+            run: line_run(written.run)?,
         })
     }
 }
@@ -2011,6 +2085,20 @@ fn line_name(member: &str, written: Option<serde_json::Value>) -> Result<Option<
         Some(_) => Err(format!(
             "a request's {member} member is a string of 1 to {} bytes of ASCII letters, digits, '.', '_' and '-'",
             crate::conversation::NAME_BOUND
+        )),
+    }
+}
+
+/// A request's `run`, absent or a name of a run. It is compared and never
+/// kept, so its bound is all that is judged of it here.
+fn line_run(written: Option<serde_json::Value>) -> Result<Option<RunId>, String> {
+    match written {
+        None => Ok(None),
+        Some(serde_json::Value::String(run)) if (1..=LINE_RUN_BOUND).contains(&run.len()) => {
+            Ok(Some(RunId(run)))
+        }
+        Some(_) => Err(format!(
+            "a request's run member is a string of 1 to {LINE_RUN_BOUND} bytes"
         )),
     }
 }
@@ -2920,6 +3008,8 @@ pub enum WorldRefusal {
     NoLoop,
     /// The prompt holds a hole, which the fault beside this names.
     PromptHole,
+    /// The line names another run than the one that serves.
+    OtherRun,
     /// A report of a reply that another run gave.
     ReportOtherRun,
     /// A report of no reply that this account may report now.

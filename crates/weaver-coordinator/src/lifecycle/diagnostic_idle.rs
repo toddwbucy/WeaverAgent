@@ -94,6 +94,9 @@ impl Setup<'_> {
         death: &str,
     ) -> Result<(), ChannelFault> {
         let mut account = serde_json::json!({"organ":"spu", "death":death});
+        if let Some(spu) = run.spu.as_ref() {
+            crate::ending::tell(&mut account, spu.pid);
+        }
         if let Some(line) = run.spu.as_ref().and_then(|spu| spu.last_word.take()) {
             account["last_word"] =
                 serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));

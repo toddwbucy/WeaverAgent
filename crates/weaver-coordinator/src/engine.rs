@@ -398,6 +398,9 @@ pub struct Ports<'a> {
     line_person: Option<String>,
     /// What a run that plays on was asked to change, and at which turn.
     line_changes: Option<&'a weaver_types::replay_stream::ReplayChange>,
+    /// The conversation that a run which plays on goes on with, lent by
+    /// [`Ports::goes_on`]. `None` in every other run.
+    source: Option<Source<'a>>,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
@@ -407,6 +410,13 @@ pub struct Ports<'a> {
     /// recall ports, and taken by [`Ports::close_pass`]. `None` between
     /// passes, which is when loop 0's own flushes run.
     pass: Option<Pass>,
+}
+
+/// What a run that plays on goes on with: the source's run, and whether any
+/// turn of it was fed.
+pub(crate) struct Source<'a> {
+    pub(crate) run: &'a str,
+    pub(crate) fed: bool,
 }
 
 /// An open pass's state, per `weaver-coordinator-loop-contract` section 3.1's
@@ -591,6 +601,20 @@ pub enum PassEnd {
     /// `loop_broken` before the close, service going on
     /// (`weaver-coordinator-loop-contract` section 3.2).
     Broken(String),
+}
+
+/// What the record says of a classify leg that was lost, and how the
+/// classifier ended where it is its process that went: a bound that expired is
+/// no death.
+pub(crate) fn lost_leg(channel: &crate::channel::ClassifyChannel) -> serde_json::Value {
+    use std::os::fd::AsFd;
+    let mut account = serde_json::json!({"organ": "coordinator", "leg": "classify"});
+    if let Some(pid) = channel.process.get()
+        && crate::lifecycle::hung_up(channel.as_fd())
+    {
+        crate::ending::tell(&mut account, pid);
+    }
+    account
 }
 
 /// **What the dialer receives at the close**, read by the frame path's
@@ -818,6 +842,7 @@ impl<'a> Ports<'a> {
             line_conversation: None,
             line_person: None,
             line_changes: None,
+            source: None,
             carried,
             pass: None,
         }
@@ -1250,7 +1275,7 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
-        let answered = self.state.as_mut()?.ask_recall(last_turns)?;
+        let mut answered = self.state.as_mut()?.ask_recall(last_turns)?;
         // **Inside a pass the recall carries the pass's turn**
         // (`weaver-trace-Spec` section 3), the recorder taking a turned
         // recall from this port's verb alone.
@@ -1264,6 +1289,16 @@ impl<'a> Ports<'a> {
                 turn.as_ref(),
             )
             .ok()?;
+        // **The source's turns are turns of this conversation** where the run
+        // plays on: the loop gets them under this run's name, and the record
+        // above names the run that wrote them.
+        if let Some(source) = &self.source {
+            for event in &mut answered {
+                if event.run == source.run {
+                    event.run = self.author.run().to_owned();
+                }
+            }
+        }
         Some(answered)
     }
 
@@ -1497,6 +1532,20 @@ impl<'a> Ports<'a> {
         self.line_changes = change;
     }
 
+    /// Lends what a run that plays on goes on with.
+    pub(crate) fn goes_on(&mut self, source: Option<Source<'a>>) {
+        self.source = source;
+    }
+
+    /// Whether this conversation has no turn yet, as the loop is told it. The
+    /// turns that a run which plays on was fed are turns of it.
+    pub(crate) fn first_turn(&self) -> bool {
+        !self.source.as_ref().is_some_and(|source| source.fed)
+            && self
+                .assembled()
+                .is_none_or(|prompt| prompt.messages.is_empty())
+    }
+
     /// The turn's line is the operator's own.
     pub(crate) fn line_is_the_operators(&mut self) {
         self.line_origin = weaver_trace::Origin::Operator;
@@ -1680,7 +1729,7 @@ impl<'a> Ports<'a> {
         });
         if asked.is_err() {
             channel.retire();
-            self.author_classify_lost();
+            self.author_classify_lost(channel);
             return None;
         }
         match channel.recv_answer_by(CLASSIFY_ANSWER_BOUND_MS) {
@@ -1711,7 +1760,7 @@ impl<'a> Ports<'a> {
             // and the arm below answers it as the lost leg were it to.
             Ok(crate::channel::ClassifyReply::Answer(weaver_types::LabelAnswer::Ready)) => {
                 channel.retire();
-                self.author_classify_lost();
+                self.author_classify_lost(channel);
                 None
             }
             // The in-flight fault is this exchange's typed answer, per
@@ -1743,7 +1792,7 @@ impl<'a> Ports<'a> {
             // cases and nothing else.
             Err(_) => {
                 channel.retire();
-                self.author_classify_lost();
+                self.author_classify_lost(channel);
                 None
             }
         }
@@ -1773,8 +1822,8 @@ impl<'a> Ports<'a> {
     /// dead party's report. The asking loop still loses its judgment and
     /// never its turn, the leg converting to the same absence a missing one
     /// serves.
-    fn author_classify_lost(&mut self) {
-        let account = "{\"organ\":\"coordinator\",\"leg\":\"classify\"}";
+    fn author_classify_lost(&mut self, channel: &crate::channel::ClassifyChannel) {
+        let account = lost_leg(channel).to_string();
         // Latched on a failure (#116), read before the dialer is answered.
         let _ = self.author.author_fault(
             self.recorder,
@@ -1782,7 +1831,7 @@ impl<'a> Ports<'a> {
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::OrganDeathObserved,
-                account,
+                &account,
             ),
         );
     }
@@ -3164,7 +3213,7 @@ impl<'a> Ports<'a> {
                     return Ok(());
                 };
                 match self.coordination.accept_root() {
-                    Ok(connection) => *slot = Some(connection),
+                    Ok(connection) => *slot = connection,
                     // A refused peer never reaches an exchange, and the
                     // stream continues.
                     Err(crate::failure::ChannelFault::WrongPeer { .. }) => {}
@@ -3276,6 +3325,7 @@ impl<'a> Ports<'a> {
                                             load: Some(Box::new(self.load.clone())),
                                             constituents: Vec::new(),
                                             replay: None,
+                                            changes: None,
                                         },
                                     ),
                                 });
@@ -3809,7 +3859,7 @@ impl<'a> Ports<'a> {
                         continue;
                     };
                     match self.coordination.accept_root() {
-                        Ok(connection) => *slot = Some(connection),
+                        Ok(connection) => *slot = connection,
                         Err(crate::failure::ChannelFault::WrongPeer { .. }) => {}
                         Err(_) => return Err(TurnError::ChannelLost),
                     }
@@ -3842,6 +3892,7 @@ impl<'a> Ports<'a> {
                                                 plan: None,
                                                 constituents: Vec::new(),
                                                 replay: None,
+                                                changes: None,
                                             },
                                         ),
                                     });

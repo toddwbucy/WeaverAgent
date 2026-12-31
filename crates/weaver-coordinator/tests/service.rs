@@ -615,13 +615,14 @@ fn the_listener_survives_an_accept() {
     let (listener, path, _dir) = bound_listener();
     let first = dial(&path);
     let accepted = listener.accept_root().expect("first accept");
+    assert!(accepted.is_some(), "the first dial is taken");
     drop(accepted);
     drop(first);
     // The listener stands, so a second verb reaches it.
     let second = dial(&path);
     let again = listener.accept_root();
     assert!(
-        again.is_ok(),
+        matches!(again, Ok(Some(_))),
         "a second dial is accepted on the same listener, got {again:?}"
     );
     drop(second);

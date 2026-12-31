@@ -6,6 +6,8 @@ use super::*;
 use std::io::BufRead;
 use std::os::unix::fs::PermissionsExt;
 
+#[path = "tests_keep.rs"]
+mod keep;
 #[path = "tests_replay.rs"]
 mod replay;
 
@@ -59,6 +61,7 @@ impl Service {
                 opening: Duration::from_millis(600),
                 judge_cut: Duration::from_millis(1500),
                 trace_from: Duration::from_millis(600),
+                early_idle: Duration::from_millis(100),
                 idle: Duration::from_millis(300),
                 stop_wait: Duration::from_secs(1),
                 intake_wait: Duration::from_secs(2),
@@ -316,6 +319,19 @@ impl Client {
             assert!(Instant::now() < until, "no line of the feed but idle");
         }
     }
+    /// The next line, which stands before `until` and is no close: a wait for
+    /// one line of many ends where the feed does, and where the line never comes.
+    fn line_before(&mut self, until: Instant) -> String {
+        let line = self.line();
+        assert!(!line.is_empty(), "the feed closed");
+        assert!(Instant::now() < until, "what is waited for never came");
+        line
+    }
+    /// When the next line of the feed was read.
+    fn fed_at(&mut self) -> Instant {
+        self.fed();
+        Instant::now()
+    }
     /// The next line, without its newline, or "" at the close.
     fn line(&mut self) -> String {
         let mut line = String::new();
@@ -544,7 +560,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13])
+                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14])
                 )
             }
             "purpose_unknown" => {
@@ -1830,7 +1846,11 @@ fn only_a_flow_line_not_taken_gives_the_intake_up() {
 /// is refused for a run already over.
 #[test]
 fn an_intake_waits_for_a_run_whose_worker_has_closed() {
-    let fx = fixture("feed-busy-wait");
+    // What must happen inside the wait takes a loaded machine longer than the
+    // fixture's two seconds.
+    let fx = fixture_with("feed-busy-wait", |service| {
+        service.timing.intake_wait = Duration::from_secs(10);
+    });
     let mut worker = fx.intake();
     for i in 0..70 {
         worker.send(&padded(i, 1000));
@@ -2253,6 +2273,108 @@ fn a_trace_connections_lines_are_judged() {
     twice.send(r#"{"from":{"n":1,"n":1}}"#);
     assert_eq!(word(&twice.value()), "ask_malformed");
     assert!(twice.closed());
+}
+
+/// A feed at the service's own two waits, its early `idle` read.
+fn a_rested_feed(name: &str) -> (Fixture, Client, Client) {
+    let fx = fixture_with(name, |service| {
+        service.timing.early_idle = super::EARLY_IDLE;
+        service.timing.idle = Duration::from_secs(5);
+    });
+    let worker = fx.intake();
+    let mut feed = fx.feed_from(1);
+    let until = Instant::now() + Duration::from_secs(20);
+    while !feed.line_before(until).starts_with(r#"{"idle":"#) {}
+    (fx, worker, feed)
+}
+
+/// **A reader hears at once that it has caught up, and then every 5 seconds**
+/// (section 8.5.3): the first `idle` after a line comes with the early wait and
+/// not before it, and the one after that with the long wait. Perturbations:
+/// wait 5 seconds for the first, and it is late; say it at once with no wait,
+/// and it is early; go on with the early wait, and the second is early.
+#[test]
+fn a_reader_that_caught_up_hears_it_early_and_then_seldom() {
+    let (fx, mut worker, mut feed) = a_rested_feed("feed-early-idle");
+    let sent = Instant::now();
+    worker.send(&padded(0, 100));
+    let at = feed.fed_at();
+    let next = fx.seen().next;
+    let idle = feed.line();
+    assert_eq!(idle, format!(r#"{{"idle":{{"next":{next}}}}}"#));
+    assert!(
+        sent.elapsed() >= Duration::from_millis(250),
+        "it came after {:?}",
+        sent.elapsed()
+    );
+    assert!(at.elapsed() < Duration::from_secs(4), "{:?}", at.elapsed());
+    let first = Instant::now();
+    assert!(feed.line().starts_with(r#"{"idle":"#));
+    assert!(
+        first.elapsed() > Duration::from_secs(4),
+        "the second came after {:?}",
+        first.elapsed()
+    );
+}
+
+/// **A `from` that leaves nothing to send is answered as early** (section
+/// 8.5.3), though an `idle` was said before it. Perturbation: keep the
+/// connection rested over the `from`, and the answer comes 5 seconds later.
+#[test]
+fn a_from_sent_again_is_answered_early() {
+    let (fx, _worker, mut feed) = a_rested_feed("feed-idle-from");
+    let next = fx.seen().next;
+    let asked = Instant::now();
+    feed.send(&format!(r#"{{"from":{{"n":{next}}}}}"#));
+    assert_eq!(feed.line(), format!(r#"{{"idle":{{"next":{next}}}}}"#));
+    assert!(
+        asked.elapsed() < Duration::from_secs(4),
+        "{:?}",
+        asked.elapsed()
+    );
+}
+
+/// **Lines that keep coming bring no `idle` between them, and one after the
+/// last** (section 8.5.3): fifteen lines, 200 milliseconds apart. A machine that
+/// lets the early wait pass between two of them says nothing of the rule, so
+/// that round is run again. **The time is the service's**: it sent no line
+/// before the worker wrote it, and holds the next one by the time the test
+/// sees it held, so a round where these two stand closer than the wait can
+/// hold no `idle` that is due. Perturbation: say `idle` after 100
+/// milliseconds, and one stands between two lines.
+#[test]
+fn lines_that_keep_coming_bring_no_idle_between_them() {
+    let (fx, mut worker, mut feed) = a_rested_feed("feed-idle-between");
+    for round in 0..10 {
+        let mut slow = false;
+        let mut last = Instant::now();
+        for i in 0..15 {
+            if i > 0 {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            let next = fx.seen().next;
+            let written = Instant::now();
+            worker.send(&padded(round * 15 + i, 100));
+            eventually("the service holds the line", || fx.seen().next > next);
+            slow |= i > 0 && last.elapsed() >= super::EARLY_IDLE;
+            last = written;
+        }
+        let mut order = String::new();
+        let until = Instant::now() + Duration::from_secs(20);
+        while order.matches('L').count() < 15 || !order.ends_with('i') {
+            order.push(if feed.line_before(until).starts_with(r#"{"idle":"#) {
+                'i'
+            } else {
+                'L'
+            });
+        }
+        if slow {
+            continue;
+        }
+        assert_eq!(order, "LLLLLLLLLLLLLLLi", "round {round}");
+        return;
+    }
+    panic!("the machine let 250 milliseconds pass in every one of ten rounds");
 }
 
 /// **The stop ends every run and waits for the connector** (`weaver-admin-Spec`
@@ -3336,6 +3458,7 @@ fn the_transcript_is_the_services_own() {
     r.ask("feed taken malformed", &mut f, r#"{"taken":{"n":9}}"#);
     r.answer("feed taken malformed", &mut f);
     replay::transcript(&fx, &mut r);
+    keep::transcript(&fx, &mut r);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {

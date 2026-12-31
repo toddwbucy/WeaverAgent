@@ -367,6 +367,7 @@ fn entered_run_on(
             seated: false,
             held_prompt: Vec::new(),
             seeded_entries: None,
+            loaded: None,
             run: weaver_types::RunId("r-1".into()),
             spu: Some(SpuChannels {
                 lifecycle,
@@ -2541,6 +2542,10 @@ enum LeaveMode {
     LoopStays {
         forced: bool,
     },
+    /// An unforced `Leave` of a run that recorded a turn since its load.
+    AfterATurn,
+    /// An unforced `Leave` of a run whose enter never said that it ended.
+    EnterNotOver,
 }
 
 /// The enter against a member stub, left as `mode` says. Answers the
@@ -2808,6 +2813,8 @@ fn enter_against_a_member_filtering(
                 }
                 LeaveMode::Directive { .. }
                 | LeaveMode::SavePoint
+                | LeaveMode::AfterATurn
+                | LeaveMode::EnterNotOver
                 | LeaveMode::SavePointAbandoned
                 | LeaveMode::QueuedFrame
                 | LeaveMode::FrameDuringLower
@@ -3009,6 +3016,28 @@ fn enter_against_a_member_filtering(
                     if diagnostic {
                         run.gate = None;
                     }
+                    // The stand-ins above are the doors, so the enter is over.
+                    if !matches!(mode, LeaveMode::EnterNotOver) {
+                        run.recorder.entered();
+                    }
+                    if matches!(mode, LeaveMode::AfterATurn) {
+                        run.author
+                            .author(
+                                &mut run.recorder,
+                                Kind::TurnStarted,
+                                Subsystem::Coordinator,
+                                Some(&TurnKey("t-9".into())),
+                                Some(Payload::TurnStarted(weaver_trace::TurnStarted {
+                                    request: "the request".into(),
+                                    source: None,
+                                    loop_name: None,
+                                    conversation: None,
+                                    person: None,
+                                    exchange: None,
+                                })),
+                            )
+                            .expect("authored");
+                    }
                     harness.state = ChannelState::Entered(run);
                     let (connection, admin_peer) = OrganChannel::pair().expect("leave pair");
                     let admin_peer = admin_peer.into_channel();
@@ -3039,6 +3068,8 @@ fn enter_against_a_member_filtering(
                             rollback: true,
                         },
                         LeaveMode::QueuedFrame
+                        | LeaveMode::AfterATurn
+                        | LeaveMode::EnterNotOver
                         | LeaveMode::FrameDuringLower
                         | LeaveMode::RefusedLowerThenForced => LifecycleDirective::Leave {
                             cause: weaver_types::Cause { uid: 1000 },
@@ -3614,6 +3645,7 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
         answer,
         Some(weaver_types::Payload::Answer(LifecycleAnswer::Left {
             save_point: Some(weaver_types::SavePointReport {
+                idle_since: None,
                 save_point: "ab".into(),
                 name: "ab.save-point".into(),
                 run: weaver_types::RunId("r-0".into()),
@@ -3636,6 +3668,52 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
             .any(|line| line.contains(r#""kind":"save_point""#)),
         "the save point's event never crosses the tee: {read:?}"
     );
+}
+
+/// **A save point says that its run did nothing only where that is known**
+/// (`weaver-coordinator-Spec` section 6, `idle_since`): a run loaded from a
+/// save point that recorded nothing between its load and its leave names that
+/// one, on a leave of either kind and on demand, the leave's own closing turn
+/// not counted. **Everything else says nothing**: a turn since the load, a
+/// load from no save point, a load that landed what a crash left, and a run
+/// whose enter never said that it ended.
+///
+/// Perturbations: count the closing turn, and the first row says nothing;
+/// call a run idle whose enter did not end, and the last row speaks; pass over a
+/// turn, over the landed changes, or name the save point with no look at the
+/// run, and each row fails.
+#[test]
+fn a_save_point_says_that_its_run_did_nothing_only_where_that_is_known() {
+    const RESTORED: &str =
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1}}}}"#;
+    const LANDED: &str = r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1},"changes":{"run":"r-0","count":12,"sequence":90}}}}"#;
+    let left = |forced| LeaveMode::Directive {
+        forced,
+        finished: true,
+    };
+    for (row, loaded, restored, mode, idle) in [
+        ("graceful", true, RESTORED, left(false), true),
+        ("forced", true, RESTORED, left(true), true),
+        ("on demand", true, RESTORED, LeaveMode::SavePoint, true),
+        ("a turn", true, RESTORED, LeaveMode::AfterATurn, false),
+        ("nothing loaded", false, EMPTY_RESTORED, left(false), false),
+        ("changes landed", true, LANDED, left(false), false),
+        ("no end", true, RESTORED, LeaveMode::EnterNotOver, false),
+    ] {
+        let restore = loaded.then(|| lineage("ab", "r-0", 5, 1));
+        let (_, _, _, answer, _) = enter_against_a_member_leaving(restore, false, restored, mode);
+        let report = match answer {
+            Some(weaver_types::Payload::Answer(
+                LifecycleAnswer::Left {
+                    save_point: Some(report),
+                    ..
+                }
+                | LifecycleAnswer::SavePointTaken { report },
+            )) => report,
+            other => panic!("{row}: no save point: {other:?}"),
+        };
+        assert_eq!(report.idle_since.as_deref(), idle.then_some("ab"), "{row}");
+    }
 }
 
 /// **A run with no state to keep says so on `Left`**, per
@@ -3833,6 +3911,7 @@ fn a_save_point_on_demand_is_taken_at_rest_recorded_and_reported() {
                 // Perturbation: report the stamp's run as the event's
                 // and `event_run` reads r-0.
                 report: weaver_types::SavePointReport {
+                    idle_since: None,
                     save_point: "ab".into(),
                     name: "ab.save-point".into(),
                     run: weaver_types::RunId("r-0".into()),
@@ -4930,6 +5009,7 @@ fn observe_answers_from_any_position_and_authors_nothing() {
         load: None,
         constituents: Vec::new(),
         replay: None,
+        changes: None,
     };
     assert_eq!(
         observed(&mut harness_at(ChannelState::BeforeEnter).0),
@@ -4965,6 +5045,59 @@ fn observe_answers_from_any_position_and_authors_nothing() {
         } => {}
         other => panic!("at rest observes idle with its load, got {other:?}"),
     }
+}
+
+/// **The drive's figure is asked between turns alone** (`weaver-state-Spec`
+/// section 3.1): an idle run's answer carries what the state member said, and a
+/// turn in flight asks nothing and carries nothing.
+///
+/// Perturbation: ask whatever the state, and the member reads two asks.
+#[test]
+fn an_observation_asks_how_far_behind_the_drive_is_between_turns_alone() {
+    use std::io::{BufRead as _, Write as _};
+    let (mut run, _spare, _sink_path) = entered_run(Some("t-1"));
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
+    run.state = Some(crate::state::StateSeam::new(ours));
+    let member = std::thread::spawn(move || {
+        let mut writer = theirs.try_clone().expect("clones");
+        let mut asks = Vec::new();
+        for ask in std::io::BufReader::new(theirs).lines() {
+            asks.push(ask.expect("reads"));
+            let answer = format!(
+                r#"{{"answer":{{"behind":{{"ordinal":{},"changes":{{"bytes":9,"count":1,"oldest_ms":5}}}}}}}}"#,
+                asks.len()
+            );
+            writeln!(writer, "{answer}").expect("answers");
+        }
+        asks
+    });
+    let (mut harness, _dir) = harness_at(ChannelState::Entered(Box::new(run)));
+    let mut observed = || {
+        let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
+        harness
+            .dispatch_on(
+                &harness_end,
+                test_exchange(),
+                LifecycleDirective::Observe,
+                None,
+                None,
+            )
+            .expect("observe dispatches");
+        let answered = peer_end.into_channel().recv().expect("answer").payload;
+        let ChannelState::Entered(run) = &mut harness.state else {
+            panic!("the position stays entered")
+        };
+        run.turn_in_flight = None;
+        let weaver_types::Payload::Answer(LifecycleAnswer::State { changes, .. }) = answered else {
+            panic!("a state, got {answered:?}")
+        };
+        changes
+    };
+    assert_eq!(observed(), None, "a turn waits for nothing");
+    let said = observed().expect("the figure");
+    assert_eq!((said.bytes, said.count, said.oldest_ms), (9, 1, Some(5)));
+    drop(harness);
+    assert_eq!(member.join().expect("joins").len(), 1);
 }
 
 /// **`dispatch_on` refuses a save point while a turn stands** (#99 area
@@ -10816,9 +10949,10 @@ fn gate_walk(granted: bool) {
         &stand_in,
         format!(
             // Every descriptor but the shell's own of this script, which bash
-            // opens at 255 and dash at 10. The pipe is for dash, which holds
-            // its saved output at 11 while it redirects its own.
-            "#!/bin/sh\n{{ find /proc/$$/fd -mindepth 1 ! -lname '*/gate' -printf '%f\\n'; readlink /proc/$$/fd/4; readlink /proc/$$/fd/5; }} | cat > {tmp}\nmv {tmp} {report}\n",
+            // opens at 255 and dash at 10. The output is turned to the file
+            // for good: a shell that redirects one command holds its saved
+            // output meanwhile, and one that pipes may still hold the pipe.
+            "#!/bin/sh\nexec > {tmp}\nfind /proc/$$/fd -mindepth 1 ! -lname '*/gate' -printf '%f\\n'\nreadlink /proc/$$/fd/4\nreadlink /proc/$$/fd/5\nmv {tmp} {report}\n",
             tmp = quote(&format!("{}.tmp", report.display())),
             report = quote(&report.display().to_string())
         ),
@@ -11609,6 +11743,12 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
         );
     }
 }
+
+#[path = "accept_tests.rs"]
+mod accept;
+
+#[path = "ending_tests.rs"]
+mod ending;
 
 #[path = "seated_tests.rs"]
 mod seated;
@@ -12467,6 +12607,41 @@ fn a_line_that_opens_no_turn_leaves_its_case_and_its_exchange() {
         let record = crate::scratch::read_sink(&sink_path).expect("the sink");
         assert!(!record.contains("SECRET"), "the line's text stays out");
     }
+}
+
+/// **A line that names another run opens no turn of this one**
+/// (`weaver-gate-world-contract` section 2): it is refused by a word of its
+/// own, whatever else the run lacks, and the record names the case and never
+/// the text or the run it named. One that names this run goes on as a line that
+/// names none does, here to the refusal of a run with no loop. Perturbations:
+/// drop the check, and the first line meets the loop's refusal; refuse every
+/// line that names a run, and the second gets the first one's word.
+#[test]
+fn a_line_meant_for_another_run_opens_no_turn_of_this_one() {
+    let (run, gate_peer, _spare, sink_path) = run_with_a_gate();
+    let own = run.run.0.clone();
+    let turns = run.turn_ordinal;
+    let (mut harness, _dir) = harness_entered(run);
+    let to = |run: &str| serde_json::json!({"text": "SECRET", "run": run}).to_string();
+    let other = say_line(&mut harness, &gate_peer, 5, to("r-another").as_bytes());
+    assert_eq!(other["kind"], "refused", "{other}");
+    assert_eq!(other["reason"], "the line is meant for another run");
+    assert_eq!(other["exchange"]["ordinal"], 5, "{other}");
+    assert!(other["turn"].is_null(), "{other}");
+    let this = say_line(&mut harness, &gate_peer, 6, to(&own).as_bytes());
+    assert_eq!(this["reason"], "no loop stands for this run", "{this}");
+    let ChannelState::Entered(run) = &harness.state else {
+        panic!("the run stands");
+    };
+    assert_eq!(run.turn_ordinal, turns, "no turn opened");
+    drop(harness);
+    let cases: Vec<_> = refusals_in(&sink_path)
+        .iter()
+        .map(|refusal| refusal["payload"]["case"].clone())
+        .collect();
+    assert_eq!(cases, ["other_run", "no_loop"]);
+    let record = crate::scratch::read_sink(&sink_path).expect("the sink");
+    assert!(!record.contains("SECRET") && !record.contains("r-another"));
 }
 
 /// **A client that sends unreadable lines without end cannot fill the record**

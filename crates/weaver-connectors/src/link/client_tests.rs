@@ -10,7 +10,7 @@ use super::frames::{FromClient, Line, LineReader, Plane, Position, ToClient, Wir
 use super::gate_con::{self, GateConConfig};
 pub use super::gate_con_rig::*;
 use super::tests::SOON;
-use crate::adapters::gate::{self, GateError};
+use crate::adapters::gate::{self, GateError, Request};
 use crate::traceview::TraceEvent;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -22,15 +22,29 @@ use tokio::sync::mpsc::error::TrySendError;
 /// section 4 at WeaverAgent's `ea274ae2`; `weaver-gate-world-contract`
 /// section 5): a request line of exactly that many octets is built, and one
 /// octet more is refused before any dial. `{"text":""}` is 11 octets of the
-/// line. Perturbation: put the bound back at 49,041, and the line one past
-/// 48,894 is built.
+/// line. **The names count**: a line that its names bring past the bound is
+/// refused too. Perturbations: put the bound back at 49,041, and the line one
+/// past 48,894 is built; measure the text alone, and the named line is built.
 #[test]
 fn the_gate_request_line_bound_is_48894_octets() {
-    let at = gate::request_line(&"x".repeat(48_894 - 11)).expect("a line at the bound is built");
+    let line = |octets: usize, run: Option<&str>| {
+        gate::request_line(&Request {
+            text: "x".repeat(octets - 11),
+            run: run.map(str::to_owned),
+            ..Request::default()
+        })
+    };
+    let at = line(48_894, None).expect("a line at the bound is built");
     assert_eq!(at.len(), 48_894);
-    match gate::request_line(&"x".repeat(48_895 - 11)) {
-        Err(GateError::LineTooLong(n)) => assert_eq!(n, 48_895),
-        other => panic!("a line one octet past the bound is refused, got {other:?}"),
+    // `,"run":"r"` is 10 octets.
+    for (refused, octets) in [
+        (line(48_895, None), 48_895),
+        (line(48_894, Some("r")), 48_904),
+    ] {
+        match refused {
+            Err(GateError::LineTooLong(n)) => assert_eq!(n, octets),
+            other => panic!("a line past the bound is refused, got {other:?}"),
+        }
     }
 }
 
@@ -116,6 +130,9 @@ async fn a_write_the_server_does_not_take_within_the_cadence_ends_the_connection
         let mut ask = serde_json::to_vec(&ToClient::Turn {
             id,
             text: "big".into(),
+            conversation: None,
+            person: None,
+            run: None,
         })
         .unwrap();
         ask.push(b'\n');
@@ -346,6 +363,81 @@ async fn a_config_that_is_not_trusted_is_refused_at_start() {
     assert!(refused(&none).contains("turns_in_flight"));
 }
 
+/// **gate-con says that its gate takes the names on a line**
+/// (`weaver-link-Spec` section 7), and nothing of the admin plane's beside it.
+/// Perturbation: state no capability, and a server never sends the names.
+#[tokio::test]
+async fn gate_con_states_that_a_line_may_carry_names() {
+    let server = FakeServer::start().await;
+    let gate = FakeGate::start();
+    let cfg = GateConConfig {
+        link: server.link(Plane::Gate),
+        gate_socket: gate.path.clone(),
+        turns_in_flight: 4,
+        waiting_bound: gate_con::WAITING_BOUND,
+    };
+    let running = Running::start(cfg, None, FAST);
+    let (hello, _reader, _write) = server.admit_hello(1).await;
+    let FromClient::Hello {
+        plane,
+        capabilities,
+        ceiling,
+        door,
+        tail,
+        ..
+    } = hello
+    else {
+        panic!("not a hello: {hello:?}");
+    };
+    assert_eq!(plane, Plane::Gate);
+    assert_eq!(capabilities, Some(vec!["line_names".to_owned()]));
+    assert!(ceiling.is_none() && door.is_none() && tail.is_none());
+    running.stop().await;
+}
+
+/// **The names on a turn's frame reach the line at the gate**, and a frame
+/// without them makes the bare line (`weaver-link-Spec` section 7). The frames
+/// are spelled here as a server writes them. Perturbations: leave a name out
+/// of the frame's type or of what gate-con hands on, and its row fails; write
+/// a name that was not given as `null`, and the bare line fails.
+#[tokio::test]
+async fn the_names_on_a_turns_frame_reach_the_gates_line() {
+    let server = FakeServer::start().await;
+    let gate = FakeGate::start();
+    let cfg = GateConConfig {
+        link: server.link(Plane::Gate),
+        gate_socket: gate.path.clone(),
+        turns_in_flight: 1,
+        waiting_bound: gate_con::WAITING_BOUND,
+    };
+    let running = Running::start(cfg, None, FAST);
+    let (mut reader, mut write) = server.admit(15).await;
+    for (asked, line) in [
+        (
+            r#"{"svc":"turn","id":1,"text":"a","conversation":"garden","person":"pe-1","run":"r-1"}"#,
+            r#"{"text":"a","conversation":"garden","person":"pe-1","run":"r-1"}"#,
+        ),
+        (
+            r#"{"svc":"turn","id":2,"text":"b","run":"r-2"}"#,
+            r#"{"text":"b","run":"r-2"}"#,
+        ),
+        (r#"{"svc":"turn","id":3,"text":"c"}"#, r#"{"text":"c"}"#),
+    ] {
+        write.write_all(asked.as_bytes()).await.unwrap();
+        write.write_all(b"\n").await.unwrap();
+        loop {
+            match tokio::time::timeout(SOON, reader.next()).await.unwrap() {
+                Line::Frame(frame) if frame.contains(r#""svc":"turn""#) => break,
+                Line::Frame(_) => {}
+                other => panic!("the turn is answered, got {other:?}"),
+            }
+        }
+        let got = gate.seen.lines.lock().unwrap().pop();
+        assert_eq!(got.as_deref(), Some(line), "{asked}");
+    }
+    running.stop().await;
+}
+
 /// **A hello's answer naming a cadence past a day is a protocol fault**,
 /// not a timer that overflows the heartbeat.
 #[tokio::test]
@@ -568,6 +660,9 @@ async fn a_stop_finishes_within_the_grace_when_the_server_stopped_reading() {
         let mut ask = serde_json::to_vec(&ToClient::Turn {
             id,
             text: "big".into(),
+            conversation: None,
+            person: None,
+            run: None,
         })
         .unwrap();
         ask.push(b'\n');
