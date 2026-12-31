@@ -637,6 +637,9 @@ fn a_further_model_that_does_not_stand_refuses_the_load_by_name() {
         if artifact == "killed-at-admit" {
             wanted["signal"] = "SIGTERM".into();
         }
+        if artifact == "exec-failed" {
+            wanted["exit_status"] = 127.into();
+        }
         assert_eq!(loaded.faults(), [wanted], "{artifact}");
     }
 }

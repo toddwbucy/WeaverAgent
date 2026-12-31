@@ -554,7 +554,7 @@ fn a_gates_last_word_ends_service_only_for_a_lost_shell_con() {
 /// death's account is as it was, with no last word. **A leave's wind-down goes
 /// on forced**, though the leave being carried out is not the run's to show.
 /// Perturbations: put every gate's last word on the account; ask the run
-/// alone whether a leave stands.
+/// alone whether a leave stands; force for a dead SPU alone.
 #[test]
 fn a_turn_that_lost_the_gate_to_the_loss_ends_service() {
     use crate::tools_cgroup::Context;
@@ -572,6 +572,8 @@ fn a_turn_that_lost_the_gate_to_the_loss_ends_service() {
         gate.last_word.speak(line);
         let closed = close_turn_on_death(run, context);
         assert_eq!(closed.is_err(), ends, "{line} {context:?}");
+        assert!(run.spu.is_some());
+        assert_eq!(wind_down_cannot_run(run), lost, "{line} {context:?}");
         let fault = fixture.event("fault").expect("the death is recorded");
         assert_eq!(fault.to_string().contains("last_word"), lost, "{fault}");
     }

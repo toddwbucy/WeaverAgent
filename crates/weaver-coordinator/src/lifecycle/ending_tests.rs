@@ -58,12 +58,17 @@ fn killed_gate() -> GateChannel {
 
 /// The run's SPU as one whose process was killed.
 fn kill_spu(run: &mut Run) {
+    end_spu(run, "kill -9 $$");
+}
+
+/// The run's SPU as one whose process ended by `script`.
+fn end_spu(run: &mut Run, script: &str) {
     let (lifecycle, far) = OrganChannel::pair().expect("pair");
     close(far, lifecycle.as_fd());
     let (decode, far) = DecodeChannel::pair().expect("decode pair");
     close(far, decode.as_fd());
     let spu = run.spu.as_mut().expect("the arm");
-    (spu.lifecycle, spu.decode, spu.pid) = (lifecycle, decode, child("kill -9 $$"));
+    (spu.lifecycle, spu.decode, spu.pid) = (lifecycle, decode, child(script));
 }
 
 /// Every fault's account on the record.
@@ -105,7 +110,8 @@ fn a_death_at_rest_says_how_it_ended() {
 }
 
 /// **In a turn and in the release**, and in an unwind under the organ's name.
-/// Perturbation: leave the look out of any one of them.
+/// Perturbations: leave the look out of any one of them; name in the unwind
+/// those alone that a signal ended.
 #[test]
 fn a_death_in_a_turn_a_release_and_an_unwind_says_how_it_ended() {
     let _short = memory_ran_short("turn");
@@ -126,23 +132,33 @@ fn a_death_in_a_turn_a_release_and_an_unwind_says_how_it_ended() {
     assert_eq!(said.len(), 1, "{said:?}");
     says_both(&said[0], "spu");
 
-    let (mut run, _spare, sink) = entered_run(None);
-    kill_spu(&mut run);
-    let (mut harness, _dir) = harness_entered(run);
-    harness.unwind_if_entered(
-        weaver_types::FaultCase::OrganDeathObserved,
-        &ChannelFault::Closed,
-    );
-    drop(harness);
-    let record = crate::scratch::read_sink(&sink.0).expect("the sink reads back");
-    let unwound = record
-        .lines()
-        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("an event"))
-        .find(|event| event["payload"]["account"]["service-ended"].is_string())
-        .expect("the unwind's fault");
-    let ended = &unwound["payload"]["account"]["ended"]["spu"];
-    assert_eq!(ended["signal"], "SIGKILL", "{ended}");
-    assert!(is_memory(&ended["memory"], true), "{ended}");
+    for by_signal in [true, false] {
+        let (mut run, _spare, sink) = entered_run(None);
+        if by_signal {
+            kill_spu(&mut run);
+        } else {
+            end_spu(&mut run, "exit 3");
+        }
+        let (mut harness, _dir) = harness_entered(run);
+        harness.unwind_if_entered(
+            weaver_types::FaultCase::OrganDeathObserved,
+            &ChannelFault::Closed,
+        );
+        drop(harness);
+        let record = crate::scratch::read_sink(&sink.0).expect("the sink reads back");
+        let unwound = record
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("an event"))
+            .find(|event| event["payload"]["account"]["service-ended"].is_string())
+            .expect("the unwind's fault");
+        let ended = &unwound["payload"]["account"]["ended"]["spu"];
+        if by_signal {
+            assert_eq!(ended["signal"], "SIGKILL", "{ended}");
+            assert!(is_memory(&ended["memory"], true), "{ended}");
+        } else {
+            assert_eq!(ended["exit_status"], 3, "{ended}");
+        }
+    }
 }
 
 /// **The gate's in a leave and at the lower**, which share one account.
