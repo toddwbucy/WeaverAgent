@@ -1493,6 +1493,13 @@ elif name == 'sudo':
     elif op == 'cp':
         source, destination = (pathlib.Path(mapped(a)) for a in rest[-2:])
         assert source.is_relative_to(root) and destination.is_relative_to(root)
+        # COPY_CUT names a file whose copy into a backup ends half written, as
+        # a full disk leaves one.
+        cut = os.environ.get('COPY_CUT')
+        if cut and 'backup-' in str(destination) and cut in destination.name:
+            whole = source.read_bytes()
+            privileged([destination], lambda: destination.write_bytes(whole[:len(whole) // 2]))
+            sys.exit(1)
         def copy():
             # `-a` copies a link as a link; `--remove-destination` unlinks the
             # name first, so the copy is a new file and never follows a link.
@@ -1961,7 +1968,7 @@ class PlanTests(unittest.TestCase):
                     "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
         for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "CONNECTOR_FAILS", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_DISKS", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "SHELL_CON_WALL_OPEN",
-                     "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "LOADED_LATER", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
+                     "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "COPY_CUT", "LOADED_AGENTS", "LOADED_LATER", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
                      "KEEP_CGROUP", "SLOW_END", "SHOW_ANSWER", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
@@ -11075,6 +11082,23 @@ esac
         self.assertIn(f"weaver-spu resolves every library it names, 2 of them the engine's from {self.lib_dir}",
                       result.stdout)
         self.assertIn("the box is at", result.stdout)
+
+    def test_a_backup_copy_cut_short_is_never_put_back(self):
+        """**The restore reads only a whole copy**: where the copy of a
+        program or of a library into the backup ends half written, the file on
+        the box, which this run never touched, stays as it was. Perturbation:
+        copy under the final name, and the half is installed over it."""
+        for cut, stands in (("weaver-gate", lambda: self.root / "installed" / "weaver-gate"),
+                            ("libllama.so.0.0.1", lambda: self.lib_dir / "libllama.so.0.0.1")):
+            with self.subTest(cut=cut):
+                self.setUp()
+                (self.root / "installed" / "weaver-gate").write_text("the gate an earlier stack installed\n")
+                before = stands().read_bytes()
+                result = self.library_install(COPY_CUT=cut)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("rolling the binaries back", result.stderr)
+                self.assertEqual(stands().read_bytes(), before)
+                self.assertNotIn("RESTORE INCOMPLETE", result.stderr)
 
     def test_an_unresolved_library_rolls_the_libraries_back(self):
         """**A library the SPU cannot resolve after the install rolls back**,
@@ -20873,9 +20897,97 @@ class DecommissionTests(unittest.TestCase):
         self.assertIn("as_op sh -c 'umask 077 && mkdir -p \"$1\"' _ \"$DEST\"", self.script)
         # The stale files go as the operator, and a DEST that stood before is
         # closed too: nothing under DEST is acted on as root.
-        self.assertIn('as_op find "$DEST" -maxdepth 1 -type f -exec rm -f {}', self.script)
         self.assertNotIn('\n  find "$DEST"', self.script)
         self.assertIn('  close_dest "$DEST"\n  say "archive to $DEST"', self.script)
+
+    def die_line(self):
+        return next(l for l in self.script.splitlines() if l.startswith("die()")) + "\n"
+
+    def test_an_archive_touches_no_file_that_is_not_its_own(self):
+        """**The archive clears only what a run that died left**, each file
+        that run listed in UNFINISHED before it wrote it. A folder that holds
+        anything else, or a link or a folder under a listed name, refuses by
+        name with nothing changed, its mode included. Perturbations: remove
+        every plain file, or judge the name alone, and a case fails."""
+        scratch = tempfile.TemporaryDirectory(prefix="weaver-archive-own-")
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name)
+        sudo = root / "sudo"
+        sudo.write_text('#!/bin/sh\nwhile [ "$1" = -u ] || [ "$1" = -H ] || [ "$1" = op ]; do shift; done\nexec "$@"\n')
+        sudo.chmod(0o755)
+        env = {**os.environ, "PATH": str(root) + os.pathsep + os.environ["PATH"]}
+        env.pop("BASH_ENV", None)
+        program = ("set -euo pipefail\n" + self.die_line() + "OPERATOR=op\nDEST=$1\n"
+                   + self.one_line_function("as_op") + self.one_line_function("to_file")
+                   + "".join(shell_function(self.script, f) for f in ("op_has", "own_file", "clear_unfinished")))
+
+        def run(dest, rest):
+            return subprocess.run(["bash", "-c", program + rest, "x", str(dest)], env=env, text=True,
+                                  capture_output=True, timeout=60)
+
+        def held(dest):
+            return {p.name: p.read_text() if p.is_file() else None for p in dest.iterdir()}
+
+        dies = 'for f in box-facts.txt "opt 1.tar.zst"; do own_file "$f"; printf part | to_file "$DEST/$f"; done\nexit 3\n'
+        for name, made in (("absent", None), ("empty", {}), ("left by a run that died", dies)):
+            with self.subTest(ready=name):
+                dest = root / name
+                if made is not None:
+                    dest.mkdir()
+                if made:
+                    self.assertEqual(run(dest, made).returncode, 3)
+                    self.assertEqual(sorted(held(dest)), ["UNFINISHED", "box-facts.txt", "opt 1.tar.zst"])
+                ran = run(dest, 'clear_unfinished "$DEST"\n')
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                self.assertEqual(held(dest) if dest.exists() else {}, {})
+        mine = {"notes.txt": "mine"}
+        for name, lay, named in (
+                ("no mark", lambda d: None, "notes.txt"),
+                ("beside a mark", lambda d: run(d, dies), "notes.txt"),
+                ("no mark, the archive's names", lambda d: (d / "box-facts.txt").write_text("mine"), "box-facts.txt"),
+                ("a listed link", lambda d: (run(d, dies), (d / "box-facts.txt").unlink(),
+                                             (d / "box-facts.txt").symlink_to(d / "notes.txt")), "box-facts.txt")):
+            with self.subTest(refused=name):
+                dest = root / name
+                dest.mkdir(mode=0o755)
+                (dest / "notes.txt").write_text(mine["notes.txt"])
+                lay(dest)
+                before = held(dest)
+                ran = run(dest, 'clear_unfinished "$DEST"\n')
+                self.assertEqual(ran.returncode, 1, ran.stdout)
+                self.assertIn("holds what no archive of this script left there", ran.stderr)
+                self.assertIn(named, ran.stderr)
+                self.assertEqual(held(dest), before)
+                self.assertEqual(dest.stat().st_mode & 0o777, 0o755)
+        archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
+        self.assertLess(archive.index('  clear_unfinished "$DEST"\n'), archive.index("trap open_door EXIT"))
+        self.assertLess(archive.index("trap open_door EXIT"), archive.index('close_dest "$DEST"'))
+        self.assertEqual(archive.count("own_file "), 4)
+        self.assertLess(archive.index('rm -f -- "$DEST/UNFINISHED"'), archive.index("> SHA256SUMS"))
+
+    def test_an_archive_that_ends_early_puts_the_sudo_rules_back(self):
+        """**The rules stay aside only once the archive is whole**: one that
+        dies, or is stopped, after it put them aside puts each back, one that
+        finishes leaves them aside, and one an earlier run left aside is not
+        this run's to move. Perturbations: drop the trap, or the finish's own
+        end of it, and a case fails."""
+        archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
+        door = archive[archive.index('  say "the delegated door'):archive.index("  # **The keys found again")]
+        whole = archive[archive.index("  # Whole: the rules stay aside"):archive.index('  say "archived. review')]
+        for name, end, back in (("dies", 'die "no space left"\n', True), ("stopped", "kill -TERM $$; sleep 5\n", True),
+                                ("finishes", whole + "exit 0\n", False)):
+            with self.subTest(archive=name), tempfile.TemporaryDirectory() as scratch:
+                rules = Path(scratch)
+                (rules / "weaver-a").write_text("rule a")
+                (rules / ".weaver-b.decommissioning").write_text("rule b")
+                program = ("set -euo pipefail\nsay() { :; }\nplan() { :; }\nquery_runs() { RUNNING=(); }\n"
+                           + self.die_line() + "MOVED=()\n" + shell_function(self.script, "open_door")
+                           + f"SUDO_RULES=({scratch}/weaver-a {scratch}/.weaver-b.decommissioning)\n" + door + end)
+                env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+                ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
+                self.assertEqual(ran.returncode == 0, name == "finishes", ran.stderr)
+                self.assertEqual(sorted(p.name for p in rules.iterdir()),
+                                 sorted([".weaver-b.decommissioning", "weaver-a" if back else ".weaver-a.decommissioning"]))
 
     def test_a_default_acl_on_the_archive_directory_reaches_no_file(self):
         """**No archive file inherits a reader** (#98, Codex on #142): a
@@ -23538,7 +23650,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         archive = script[script.index('if [ "$MODE" = archive ]; then'):script.index(" 3. purge\n")]
         door = archive.index('held="$(dirname "$f")/.${f##*/}.decommissioning"')
         again = archive.index("\n  query_runs\n")
-        restore = archive.index('mv -T -- "${entry%%|*}" "${entry##*|}"')
+        restore = archive.index("\n    open_door\n")
         refusal = archive.index('die "agents run or cannot be read')
         first_write = archive.index('as_op sh -c \'umask 077 && mkdir -p "$1"\' _ "$DEST"')
         self.assertLess(door, again)
