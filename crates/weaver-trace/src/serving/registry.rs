@@ -79,6 +79,9 @@ vocabulary!(Kind {
     // The legacy record's forty-second kind, the files a call changed, which
     // stands inside the call's pair.
     ToolFiles => "tool.files",
+    // The legacy record's forty-third and forty-fourth kinds, carried by name
+    // as `admin.act` is.
+    ForkOpened => "fork.opened", ForkClosed => "fork.closed",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -149,7 +152,9 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::ReplyEnded
         | K::ReplayFed
         | K::ReplayChanged
-        | K::ToolFiles => S::None,
+        | K::ToolFiles
+        | K::ForkOpened
+        | K::ForkClosed => S::None,
     }
 }
 
@@ -203,6 +208,8 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::StateFiltered
         | K::ReplyEnded
         | K::ReplayFed
+        | K::ForkOpened
+        | K::ForkClosed
         | K::InputOffered => T::Forbidden,
         K::MessageSystem
         | K::Fault

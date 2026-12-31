@@ -9,7 +9,7 @@ use weaver_types::TRACE_KINDS;
 
 /// Every kind the trace holds, in the order `weaver-trace-Spec` section 3
 /// declares them.
-const ALL: [Kind; 42] = [
+const ALL: [Kind; 44] = [
     Kind::Load,
     Kind::Unload,
     Kind::SessionClosed,
@@ -52,6 +52,8 @@ const ALL: [Kind; 42] = [
     Kind::ReplayFed,
     Kind::ReplayChanged,
     Kind::ToolFiles,
+    Kind::ForkOpened,
+    Kind::ForkClosed,
 ];
 
 /// The kind's place in `ALL`. **The match is exhaustive and holds no
@@ -101,6 +103,8 @@ fn place(kind: Kind) -> usize {
         Kind::ReplayFed => 39,
         Kind::ReplayChanged => 40,
         Kind::ToolFiles => 41,
+        Kind::ForkOpened => 42,
+        Kind::ForkClosed => 43,
     }
 }
 

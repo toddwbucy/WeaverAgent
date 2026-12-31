@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The forty-two event kinds, exhaustive, matching the charter's section 3.1
+/// The forty-four event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of forty-two checked against an
+/// is pinned in `tests/kinds.rs`**, an array of forty-four checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -307,6 +307,14 @@ pub enum Kind {
     /// `exchange` and opens no pair of its own. No model is given it.
     #[serde(rename = "tool.files")]
     ToolFiles,
+    /// A fork began beside this run, per section 3's forty-third kind, on the
+    /// operator's approval of 2026-12-31. Turnless: the run is set aside.
+    #[serde(rename = "fork.opened")]
+    ForkOpened,
+    /// That fork ended and the run goes on, per section 3's forty-fourth kind,
+    /// on the same approval. Turnless.
+    #[serde(rename = "fork.closed")]
+    ForkClosed,
 }
 
 impl Kind {
@@ -364,7 +372,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, forty-two kinds and thirty-six
+/// The kind-to-payload mapping is total, forty-four kinds and thirty-eight
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -385,7 +393,8 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// `state-management-spec-15` carry `TurnPath`, `Match`, `StateClear`,
 /// `StateAppend` and `ConversationSet`, `state.filtered` carries
 /// `StateFiltered`, `state.change` and `state.remove` carry `StateChange` and
-/// `StateRemove`, `reply.ended` carries `ReplyEnded`, `model.unrecovered_call`
+/// `StateRemove`, `reply.ended` carries `ReplyEnded`, `fork.opened` and
+/// `fork.closed` carry `ForkOpened` and `ForkClosed`, `model.unrecovered_call`
 /// carries `UnrecoveredCall`, and the tool bracket's two and `tool.files`
 /// carry `Deferred`.
 #[derive(Debug, Clone, Serialize)]
@@ -513,6 +522,10 @@ pub enum Payload {
     ReplayFed(ReplayFed),
     /// What a run that plays on changed, per section 3.
     ReplayChanged(ReplayChanged),
+    /// A fork that began beside this run, per section 3.
+    ForkOpened(ForkOpened),
+    /// That fork's end, per section 3.
+    ForkClosed(ForkClosed),
 }
 
 /// **One crossing of the gate, by the exchange ID the channel gave it**
@@ -580,6 +593,33 @@ pub struct ReplayChanged {
     pub what: String,
     pub from_sha256: String,
     pub to_sha256: String,
+}
+
+/// `fork.opened`'s payload, per `weaver-trace-Spec` section 3: the side run's
+/// name, and the turn of the source that it goes on after.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ForkOpened {
+    pub run: String,
+    pub source: ForkSource,
+}
+
+/// Where a side run begins: a run of a session, through one of its turns.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ForkSource {
+    pub session: String,
+    pub run: String,
+    pub through: u64,
+}
+
+/// `fork.closed`'s payload, per `weaver-trace-Spec` section 3: the side run's
+/// name, how its feeding ended, spelled as `replay.fed`'s `outcome` with
+/// `stopped` and `context_kept` beside it, and how many of its lines were
+/// `lost`.
+#[derive(Debug, Clone, Serialize)]
+pub struct ForkClosed {
+    pub run: String,
+    pub outcome: Box<RawValue>,
+    pub lost: u64,
 }
 
 /// `reply.ended`'s payload, per `weaver-trace-Spec` section 3: the reply's
@@ -1636,6 +1676,10 @@ pub struct Elections {
     /// store where none is named. Absent where nothing landed, never null.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changes: Option<LandedChanges>,
+    /// **The run whose model a side run uses** (`weaver-trace-Spec` section 3),
+    /// on a fork's `load` alone. Absent otherwise, never null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beside: Option<String>,
     /// The reset the load records, beside the lineage and apart from it,
     /// per the same section: present only where the agent's last run did
     /// not end in a clean unload, whether or not a save point stands, the

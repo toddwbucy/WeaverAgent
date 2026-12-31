@@ -241,6 +241,8 @@ pub enum Kind {
     #[serde(rename = "replay.fed")]           ReplayFed,
     #[serde(rename = "replay.changed")]       ReplayChanged,
     #[serde(rename = "tool.files")]           ToolFiles,
+    #[serde(rename = "fork.opened")]          ForkOpened,
+    #[serde(rename = "fork.closed")]          ForkClosed,
 }
 
 #[serde(untagged)]
@@ -276,6 +278,8 @@ pub enum Payload {
     ConversationSet(ConversationSet),
     StateFiltered(StateFiltered),
     ReplyEnded(ReplyEnded),
+    ForkOpened(ForkOpened),
+    ForkClosed(ForkClosed),
 }
 
 pub struct TurnStarted {
@@ -342,6 +346,25 @@ pub struct ReplayChanged {
     pub what: String,
     pub from_sha256: String,
     pub to_sha256: String,
+}
+
+/// A side run that began beside this one (section 3, `fork.opened`).
+pub struct ForkOpened {
+    pub run: String,
+    pub source: ForkSource,
+}
+
+pub struct ForkSource {
+    pub session: String,
+    pub run: String,
+    pub through: u64,
+}
+
+/// That side run's end (section 3, `fork.closed`).
+pub struct ForkClosed {
+    pub run: String,
+    pub outcome: Box<RawValue>,
+    pub lost: u64,
 }
 
 /// A channel's current conversation, as the operator set it through admin
@@ -614,6 +637,7 @@ pub struct Elections {
     pub lineage: Option<Lineage>,
     pub files: Option<String>,
     pub changes: Option<LandedChanges>,
+    pub beside: Option<String>,
     pub reset: Option<Reset>,
     pub stack: BTreeMap<String, String>,
     pub boundary: Option<String>,
@@ -792,7 +816,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-forty-two variants, forty-two renames, and the wire spelling is the charter's.
+forty-four variants, forty-four renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -881,7 +905,9 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Forty-two kinds, exhaustive.** `tool.files` joins on the operator's approval of
+**Forty-four kinds, exhaustive.** `fork.opened` and `fork.closed` join on the operator's
+approval of 2026-12-31 of a fork in the loaded agent, the charter edited in that act.
+`tool.files` joins on the operator's approval of
 2026-12-29 of shell-con (`weaver-gate-shell-con-contract` section 3), the charter edited
 in that act. `replay.fed` and `replay.changed` join on the operator's word of 2026-12-30
 on playing on, the charter edited in that act. `reply.ended` joins on the operator's
@@ -1145,7 +1171,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, forty-two kinds and thirty-six dispositions**,
+**The kind-to-payload mapping is total, forty-four kinds and thirty-eight dispositions**,
 the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
 organ's own account of what it turned away. `session.closed` carries `None`,
 `turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant
@@ -1224,13 +1250,15 @@ carries `TurnPath`, `match` carries `Match`, `state.clear` carries `StateClear` 
 `state.append` carries `StateAppend` (below), `conversation.set` carries
 `ConversationSet`, `state.filtered` carries `StateFiltered`, `state.change` and
 `state.remove` carry `RowWrite`, each under its own variant, `reply.ended` carries
-`ReplyEnded`, `replay.fed` carries `ReplayFed` and `replay.changed` carries
-`ReplayChanged` (below). Three plus one plus five plus one plus one plus two plus six
+`ReplyEnded`, `replay.fed` carries `ReplayFed`, `replay.changed` carries
+`ReplayChanged`, `fork.opened` carries `ForkOpened` and `fork.closed` carries
+`ForkClosed` (below). Three plus one plus five plus one plus one plus two plus six
 plus two plus two plus one plus one plus one plus one plus one plus one plus one plus
-four plus one plus one plus two plus one plus two plus one is forty-two: the twenty-nine
+four plus one plus one plus two plus one plus two plus one plus two is forty-four: the twenty-nine
 kinds through `admin.act`, `model.context`, the four of `state-management-spec-15`,
 `conversation.set`, `state.filtered`, `state.change`, `state.remove`, `reply.ended`,
-`replay.fed`, `replay.changed` and `tool.files`, each in charter section 3.1.
+`replay.fed`, `replay.changed`, `tool.files`, `fork.opened` and `fork.closed`, each in
+charter section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -2802,9 +2830,8 @@ loop's, and a recorder that parsed one would have taken a judgment the charter d
 it.
 
 **A fork's lines, and `beside` on a `load`**, on the operator's approval of
-2026-12-31 (`weaver-admin-operator-contract` section 8.23). They join the kinds and
-their count with their code and with the charter's rows, and until then the count above
-stands.
+2026-12-31 (`weaver-admin-operator-contract` section 8.23), the forty-third and
+forty-fourth kinds.
 
 - **`fork.opened`**, on the real run's trace, under no turn: `run`, the side run's name,
   and `source` with `session`, `run` and `through`.
@@ -2980,6 +3007,8 @@ breaks a turn's bracket, and its entries name their events by sequence.
 **`reply.ended` forbids a turn** (section 3), for the reason `state.filtered` does: the
 turn it tells of is closed, and its payload names it. **`replay.fed` forbids one too**,
 since the turns it tells of are another run's. `replay.changed` requires one.
+**`fork.opened` and `fork.closed` forbid one**, since a run is set aside at rest and goes
+on at rest.
 
 **`tool.files` requires a turn** (section 3), as the tool bracket that it stands in
 does.

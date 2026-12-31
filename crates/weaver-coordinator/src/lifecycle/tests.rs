@@ -311,6 +311,7 @@ fn entered_run_on(
             Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                beside: None,
                 loops: Vec::new(),
                 residual_readout: false,
                 field: None,

@@ -414,7 +414,10 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::ReplayFed
         | Kind::ReplayChanged
         // Nor a call's list of changed files.
-        | Kind::ToolFiles => {
+        | Kind::ToolFiles
+        // Nor a fork's two: a replay alone has none beside it.
+        | Kind::ForkOpened
+        | Kind::ForkClosed => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -602,6 +605,9 @@ fn convert_shared(
         | K::LoopAsk
         | K::StateWrite
         | K::AdminAct
+        // Nor a fork's two.
+        | K::ForkOpened
+        | K::ForkClosed
         // Nor a call's list of changed files.
         | K::ToolFiles => return Err(RecordFailure::OutsideDiagnosticVocabulary),
     };

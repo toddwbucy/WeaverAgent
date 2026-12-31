@@ -122,6 +122,7 @@ fn started() -> Option<Payload> {
 
 fn elections() -> Payload {
     Payload::Elections(Box::new(weaver_trace::Elections {
+        beside: None,
         loops: Vec::new(),
         residual_readout: false,
         field: None,
@@ -1499,6 +1500,7 @@ fn the_load_carries_the_tee_election() {
         Kind::Load,
         None,
         Some(Payload::Elections(Box::new(weaver_trace::Elections {
+            beside: None,
             loops: Vec::new(),
             residual_readout: false,
             field: None,
@@ -1565,6 +1567,7 @@ fn a_declined_surprisal_election_is_written_down() {
         Kind::Load,
         None,
         Some(Payload::Elections(Box::new(weaver_trace::Elections {
+            beside: None,
             loops: Vec::new(),
             residual_readout: false,
             field: None,
@@ -2072,6 +2075,7 @@ fn a_submission_past_the_mark_still_answers_ok() {
 #[test]
 fn the_load_names_its_loop_and_its_member() {
     let rendered = serde_json::to_value(weaver_trace::Elections {
+        beside: None,
         loops: Vec::new(),
         residual_readout: false,
         field: None,
@@ -2128,6 +2132,7 @@ fn the_load_names_its_loop_and_its_member() {
         "no file and no digest, not empty ones"
     );
     let absent = serde_json::to_value(weaver_trace::Elections {
+        beside: None,
         loops: Vec::new(),
         residual_readout: false,
         field: None,
@@ -2198,6 +2203,7 @@ fn the_spec_lists_elections_in_the_order_the_record_writes_it() {
 #[test]
 fn the_load_names_the_shell_con_where_granted() {
     let elections = |shell_con| weaver_trace::Elections {
+        beside: None,
         loops: Vec::new(),
         residual_readout: false,
         field: None,
@@ -2292,6 +2298,7 @@ fn a_load_that_names_runner_still_reads() {
 #[test]
 fn the_load_names_every_laid_loop() {
     let rendered = serde_json::to_string(&weaver_trace::Elections {
+        beside: None,
         loops: vec![
             weaver_trace::LaidLoopIdentity {
                 name: "default".into(),

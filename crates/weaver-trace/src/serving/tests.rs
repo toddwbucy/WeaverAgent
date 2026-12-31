@@ -194,6 +194,8 @@ fn registry_is_closed_and_covers_every_merged_kind() {
         "replay.fed",
         "replay.changed",
         "tool.files",
+        "fork.opened",
+        "fork.closed",
     ];
     assert_eq!(REGISTRY_ID, "state-copy/1");
     assert_eq!(Kind::ALL.len(), expected.len());

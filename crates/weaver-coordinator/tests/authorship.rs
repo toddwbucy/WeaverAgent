@@ -83,6 +83,7 @@ fn unlicensed_message_is_refused_before_submit() {
             Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                beside: None,
                 loops: Vec::new(),
                 residual_readout: false,
                 field: None,
@@ -240,6 +241,7 @@ fn timestamps_are_stamped_at_authoring() {
             Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                beside: None,
                 loops: Vec::new(),
                 residual_readout: false,
                 field: None,
@@ -317,6 +319,7 @@ fn assembly_sees_only_message_kinds() {
             Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                beside: None,
                 loops: Vec::new(),
                 residual_readout: false,
                 field: None,
@@ -443,6 +446,7 @@ fn assembly_is_deterministic() {
             Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                beside: None,
                 loops: Vec::new(),
                 residual_readout: false,
                 field: None,
@@ -532,6 +536,7 @@ fn prompt_part_order_is_fixed() {
             Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                beside: None,
                 loops: Vec::new(),
                 residual_readout: false,
                 field: None,
@@ -606,6 +611,7 @@ fn fault_payload_is_carried_unchanged() {
             Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                beside: None,
                 loops: Vec::new(),
                 residual_readout: false,
                 field: None,
@@ -677,6 +683,7 @@ fn undecodable_message_records_are_counted() {
             Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                beside: None,
                 loops: Vec::new(),
                 residual_readout: false,
                 field: None,
@@ -765,6 +772,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
                 Subsystem::Coordinator,
                 None,
                 Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                    beside: None,
                     loops: Vec::new(),
                     residual_readout: false,
                     field: None,

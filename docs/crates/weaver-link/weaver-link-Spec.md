@@ -31,7 +31,7 @@ byte could be compared with Weaver Web's:
 - `tests/fixtures/weaver_board.py` is an older `loop-runner/weaver_board.py`, pinned by
   its digest.
 - `src/schema_file/schema-file-d0d77a6e.md` is a copy of section 2.1 of
-  `weaver-types-Spec`, read at the commit that its first line names. Its forty-two trace
+  `weaver-types-Spec`, read at the commit that its first line names. Its forty-four trace
   kinds hold `tool.files`, which no rule names. A server built before the kind refuses a
   rule that names it until it is built anew.
 

@@ -3744,6 +3744,7 @@ impl Coordinator {
             files: None,
             // The member's answer below says what landed.
             changes: None,
+            beside: None,
             reset: payload.reset.as_ref().map(|reset| weaver_trace::Reset {
                 prior_run: reset.prior_run.0.clone(),
                 reason: reset_reason(reset.reason),

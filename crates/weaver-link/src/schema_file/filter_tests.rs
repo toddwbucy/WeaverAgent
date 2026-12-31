@@ -55,7 +55,7 @@ fn the_rules_and_the_indexs_words_are_the_agents_as_read() {
     assert_eq!(
         named(
             &prose,
-            "the forty-two spellings of `weaver-trace-Spec` section 3:",
+            "the forty-four spellings of `weaver-trace-Spec` section 3:",
             "Weaver Web checks"
         ),
         TRACE_KINDS
