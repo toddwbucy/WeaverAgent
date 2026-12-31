@@ -1038,6 +1038,7 @@ mod seam_success {
             LifecycleDirective::Admit {
                 instruction: SpuInstruction {
                     classify: None,
+                    consults: std::collections::BTreeMap::new(),
                     decoder: DecoderInstruction {
                         model_binding: ModelBinding {
                             artifact: ArtifactRef(model.to_string_lossy().into_owned()),

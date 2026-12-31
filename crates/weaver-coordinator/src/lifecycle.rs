@@ -2707,9 +2707,7 @@ impl Coordinator {
             Err(crate::engine::TurnError::ChannelLost) => {
                 // The wind-down is the leave's: nothing waits on `tools/`.
                 close_turn_on_death(run, crate::tools_cgroup::Context::Leave)?;
-                // **An SPU dead in the wind-down turns the leave forced**
-                // (A): the wind-down cannot run.
-                if run.spu.is_none() {
+                if wind_down_cannot_run(run) {
                     leave.progress.leave = crate::lifecycle_table::Leave::Forced;
                 }
                 Ok(())
@@ -3024,7 +3022,7 @@ impl Coordinator {
             for (name, pid) in gone(&run) {
                 let mut how = serde_json::json!({});
                 crate::ending::tell(&mut how, pid);
-                if how.get("signal").is_some() {
+                if how.as_object().is_some_and(|how| !how.is_empty()) {
                     ended.insert(name.to_string(), how);
                 }
             }
@@ -7653,6 +7651,14 @@ fn says_shell_con_lost(last_word: Option<&str>) -> bool {
     last_word
         .and_then(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .is_some_and(|line| line == serde_json::json!({"fault": "shell_con_lost"}))
+}
+
+/// **What turns a leave forced in its wind-down** (A): an SPU that is dead, so
+/// the wind-down cannot run, or a shell-con that is lost, whose files no save
+/// point can name. An agent with no state member asks for no save point, so
+/// nothing later would say the second.
+fn wind_down_cannot_run(run: &Run) -> bool {
+    run.spu.is_none() || run.shell_con_lost
 }
 
 /// **A lost shell-con ends service**, as a `tools/` that will not empty does:

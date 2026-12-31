@@ -4391,8 +4391,15 @@ fn a_setting_is_kept_and_a_sixty_fifth_channel_refuses() {
 /// setting; drop the room's look, and the waiting case keeps it; refuse
 /// without the record, and the serving case refuses; leave a stale record
 /// standing, and it is still there after the setting.
+///
+/// In its own process: the setting takes the run lock and lets it go, and a
+/// child that another test thread forks in between holds that description
+/// until its own exec, so the next take here met a held lock.
 #[test]
 fn an_unconcluded_install_refuses_a_setting() {
+    if crate::test_isolation::isolated!(an_unconcluded_install_refuses_a_setting) {
+        return;
+    }
     let (config, report, base) = territory_with_one_room_file("set-pending");
     let room_file = config.territory.join(save_points::ROOM).join(&report.name);
     let record = config.territory.join(conversations::PENDING);

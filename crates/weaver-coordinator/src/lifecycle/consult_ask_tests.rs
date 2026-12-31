@@ -541,6 +541,8 @@ fn a_further_model_that_dies_is_lost_once() {
         if let Some(word) = last_word {
             account["last_word"] = word;
             account["signal"] = "SIGTERM".into();
+        } else {
+            account["exit_status"] = 0.into();
         }
         account
     };
