@@ -2005,8 +2005,8 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 
 /// A request line as the harness parses it, per `weaver-gate-world-contract`
 /// section 2 and `weaver-gate-Spec` section 4: one JSON object carrying `text`,
-/// a string, and at most `role`, `conversation` and `person` beside it, each
-/// member once. **Typed rather than read as a value**, because a value's map
+/// a string, and at most `role`, `conversation`, `person` and `run` beside it,
+/// each member once. **Typed rather than read as a value**, because a value's map
 /// collapses a repeated member to its last spelling; the typed decode refuses a repeated member, an
 /// unknown member and a missing `text` by name. `role` is carried as whatever
 /// the line wrote, `null` included, so the harness refuses every value of it,
@@ -2014,14 +2014,20 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 /// refused, the system prompt entering state through admin's `seed` alone.
 /// `conversation` and `person` are names by one rule
 /// (`weaver-gate-world-contract` section 2), and only [`TurnRequest::parse`]
-/// makes one of these from a line, so none holds a name outside it.
+/// makes one of these from a line, so none holds a name outside it. `run` is
+/// the run the line is meant for, by the same section.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnRequest {
     pub text: String,
     pub role: Option<serde_json::Value>,
     pub conversation: Option<String>,
     pub person: Option<String>,
+    pub run: Option<RunId>,
 }
+
+/// The longest name of a run that a request may carry, in bytes
+/// (`weaver-gate-world-contract` section 2).
+pub const LINE_RUN_BOUND: usize = 128;
 
 impl TurnRequest {
     /// The one parse of a request line: **an object and nothing else**, then
@@ -2036,7 +2042,7 @@ impl TurnRequest {
             Some(b'{') => {}
             _ => return Err("a request is one JSON object".into()),
         }
-        // The line as written, before the two names are judged.
+        // The line as written, before the names are judged.
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Written {
@@ -2047,10 +2053,12 @@ impl TurnRequest {
             conversation: Option<serde_json::Value>,
             #[serde(default, deserialize_with = "present_as_written")]
             person: Option<serde_json::Value>,
+            #[serde(default, deserialize_with = "present_as_written")]
+            run: Option<serde_json::Value>,
         }
         let written = serde_json::from_slice::<Written>(octets).map_err(|error| {
             format!(
-                "a request is one JSON object carrying the text member, a string, and at most the role, conversation and person members beside it, each once: {}",
+                "a request is one JSON object carrying the text member, a string, and at most the role, conversation, person and run members beside it, each once: {}",
                 echoed(&error.to_string())
             )
         })?;
@@ -2059,6 +2067,7 @@ impl TurnRequest {
             role: written.role,
             conversation: line_name("conversation", written.conversation)?,
             person: line_name("person", written.person)?,
+            run: line_run(written.run)?,
         })
     }
 }
@@ -2076,6 +2085,20 @@ fn line_name(member: &str, written: Option<serde_json::Value>) -> Result<Option<
         Some(_) => Err(format!(
             "a request's {member} member is a string of 1 to {} bytes of ASCII letters, digits, '.', '_' and '-'",
             crate::conversation::NAME_BOUND
+        )),
+    }
+}
+
+/// A request's `run`, absent or a name of a run. It is compared and never
+/// kept, so its bound is all that is judged of it here.
+fn line_run(written: Option<serde_json::Value>) -> Result<Option<RunId>, String> {
+    match written {
+        None => Ok(None),
+        Some(serde_json::Value::String(run)) if (1..=LINE_RUN_BOUND).contains(&run.len()) => {
+            Ok(Some(RunId(run)))
+        }
+        Some(_) => Err(format!(
+            "a request's run member is a string of 1 to {LINE_RUN_BOUND} bytes"
         )),
     }
 }
@@ -2985,6 +3008,8 @@ pub enum WorldRefusal {
     NoLoop,
     /// The prompt holds a hole, which the fault beside this names.
     PromptHole,
+    /// The line names another run than the one that serves.
+    OtherRun,
     /// A report of a reply that another run gave.
     ReportOtherRun,
     /// A report of no reply that this account may report now.

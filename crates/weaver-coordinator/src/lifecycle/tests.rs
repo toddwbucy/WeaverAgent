@@ -10959,9 +10959,10 @@ fn gate_walk(granted: bool) {
         &stand_in,
         format!(
             // Every descriptor but the shell's own of this script, which bash
-            // opens at 255 and dash at 10. The pipe is for dash, which holds
-            // its saved output at 11 while it redirects its own.
-            "#!/bin/sh\n{{ find /proc/$$/fd -mindepth 1 ! -lname '*/gate' -printf '%f\\n'; readlink /proc/$$/fd/4; readlink /proc/$$/fd/5; }} | cat > {tmp}\nmv {tmp} {report}\n",
+            // opens at 255 and dash at 10. The output is turned to the file
+            // for good: a shell that redirects one command holds its saved
+            // output meanwhile, and one that pipes may still hold the pipe.
+            "#!/bin/sh\nexec > {tmp}\nfind /proc/$$/fd -mindepth 1 ! -lname '*/gate' -printf '%f\\n'\nreadlink /proc/$$/fd/4\nreadlink /proc/$$/fd/5\nmv {tmp} {report}\n",
             tmp = quote(&format!("{}.tmp", report.display())),
             report = quote(&report.display().to_string())
         ),
@@ -11754,6 +11755,12 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
         );
     }
 }
+
+#[path = "accept_tests.rs"]
+mod accept;
+
+#[path = "ending_tests.rs"]
+mod ending;
 
 #[path = "seated_tests.rs"]
 mod seated;
@@ -12615,6 +12622,41 @@ fn a_line_that_opens_no_turn_leaves_its_case_and_its_exchange() {
         let record = crate::scratch::read_sink(&sink_path).expect("the sink");
         assert!(!record.contains("SECRET"), "the line's text stays out");
     }
+}
+
+/// **A line that names another run opens no turn of this one**
+/// (`weaver-gate-world-contract` section 2): it is refused by a word of its
+/// own, whatever else the run lacks, and the record names the case and never
+/// the text or the run it named. One that names this run goes on as a line that
+/// names none does, here to the refusal of a run with no loop. Perturbations:
+/// drop the check, and the first line meets the loop's refusal; refuse every
+/// line that names a run, and the second gets the first one's word.
+#[test]
+fn a_line_meant_for_another_run_opens_no_turn_of_this_one() {
+    let (run, gate_peer, _spare, sink_path) = run_with_a_gate();
+    let own = run.run.0.clone();
+    let turns = run.turn_ordinal;
+    let (mut harness, _dir) = harness_entered(run);
+    let to = |run: &str| serde_json::json!({"text": "SECRET", "run": run}).to_string();
+    let other = say_line(&mut harness, &gate_peer, 5, to("r-another").as_bytes());
+    assert_eq!(other["kind"], "refused", "{other}");
+    assert_eq!(other["reason"], "the line is meant for another run");
+    assert_eq!(other["exchange"]["ordinal"], 5, "{other}");
+    assert!(other["turn"].is_null(), "{other}");
+    let this = say_line(&mut harness, &gate_peer, 6, to(&own).as_bytes());
+    assert_eq!(this["reason"], "no loop stands for this run", "{this}");
+    let ChannelState::Entered(run) = &harness.state else {
+        panic!("the run stands");
+    };
+    assert_eq!(run.turn_ordinal, turns, "no turn opened");
+    drop(harness);
+    let cases: Vec<_> = refusals_in(&sink_path)
+        .iter()
+        .map(|refusal| refusal["payload"]["case"].clone())
+        .collect();
+    assert_eq!(cases, ["other_run", "no_loop"]);
+    let record = crate::scratch::read_sink(&sink_path).expect("the sink");
+    assert!(!record.contains("SECRET") && !record.contains("r-another"));
 }
 
 /// **A client that sends unreadable lines without end cannot fill the record**

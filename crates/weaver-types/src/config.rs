@@ -841,9 +841,9 @@ impl ShellConBounds {
 /// `shell-con/`; the uid of the account `weaver-<agent>-shellcon`; the pinned
 /// interpreter's path; the sha256 of the interpreter's tree's manifest;
 /// the capture bound the gate derives its answer bound from; the declared
-/// clock maximum, in seconds, which the harness clocks shell-con's calls by
+/// clock maximum, in seconds, which the coordinator loop clocks shell-con's calls by
 /// (the operator's approval of 2026-12-24, `weaver-coordinator-Spec` section 6);
-/// the declared code and file bounds, in bytes, which the harness states
+/// the declared code and file bounds, in bytes, which the coordinator loop states
 /// in the schemas it assembles (its section 5); and `answer_bytes`, the most of
 /// one answer the model is given, which the gate cuts to and the harness
 /// states. The gate uses neither `interpreter` nor `tree_sha256`, which are

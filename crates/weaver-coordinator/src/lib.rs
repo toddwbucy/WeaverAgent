@@ -28,12 +28,11 @@
 //!
 //! ...and reusing the moved descriptor does not:
 //!
-//! ```compile_fail
-//! use std::os::fd::{AsRawFd, OwnedFd};
-//! use weaver_coordinator::{Coordinator, OrganBinaries};
-//! fn f(end: OwnedFd, organs: OrganBinaries) {
-//!     let _ = Coordinator::adopt(end, organs);
-//!     let _ = end.as_raw_fd();
+//! ```compile_fail,E0382
+//! use weaver_coordinator::{CoordinationListener, Coordinator, OrganBinaries, OrganParameters};
+//! fn f(listener: CoordinationListener, organs: OrganBinaries) {
+//!     let _ = Coordinator::listen(listener, organs, OrganParameters::default());
+//!     let _again = listener;
 //! }
 //! ```
 //!
@@ -48,28 +47,29 @@
 //! named shapes each fail to compile where the channel takes owned
 //! descriptors. The general prohibition stays review's - these three reach the
 //! shapes they name and not the open set of every way a path becomes a call
-//! argument.
+//! argument. **Each names its error code**, so one that fails for another
+//! reason, a name that no longer stands among them, is a failure.
 //!
-//! ```compile_fail
-//! use weaver_coordinator::{Coordinator, OrganBinaries};
-//! let _ = Coordinator::adopt("/run/weaver/alpha/coordination.sock", OrganBinaries {
-//!     spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into(),
-//! });
+//! ```compile_fail,E0308
+//! use weaver_coordinator::{Coordinator, OrganBinaries, OrganParameters};
+//! fn f(organs: OrganBinaries) {
+//!     let path = "/run/weaver/alpha/coordination.sock";
+//!     let _ = Coordinator::listen(path, organs, OrganParameters::default());
+//! }
 //! ```
 //!
-//! ```compile_fail
-//! use weaver_coordinator::{Coordinator, OrganBinaries};
-//! let path = String::from("/run/weaver/alpha/coordination.sock");
-//! let _ = Coordinator::adopt(path, OrganBinaries {
-//!     spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into(),
-//! });
+//! ```compile_fail,E0308
+//! use weaver_coordinator::{Coordinator, OrganBinaries, OrganParameters};
+//! fn f(path: String, organs: OrganBinaries) {
+//!     let _ = Coordinator::listen(path, organs, OrganParameters::default());
+//! }
 //! ```
 //!
-//! ```compile_fail
-//! use std::path::PathBuf;
-//! use weaver_coordinator::{Coordinator, OrganBinaries};
-//! let _ = Coordinator::adopt(PathBuf::from("/run/weaver/alpha/coordination.sock"),
-//!     OrganBinaries { spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into() });
+//! ```compile_fail,E0308
+//! use weaver_coordinator::{Coordinator, OrganBinaries, OrganParameters};
+//! fn f(path: std::path::PathBuf, organs: OrganBinaries) {
+//!     let _ = Coordinator::listen(path, organs, OrganParameters::default());
+//! }
 //! ```
 //!
 //! The outcome enum is exhaustive (`harness-outcome-one-case`), so a second
@@ -101,6 +101,7 @@ mod assembly;
 mod authorship;
 mod channel;
 mod contexts;
+mod ending;
 mod engine;
 mod failure;
 mod filtered;

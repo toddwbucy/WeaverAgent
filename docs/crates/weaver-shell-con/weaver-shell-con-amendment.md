@@ -68,7 +68,7 @@ One request in place of two:
 {"call":{"id":"0123456789abcdef","tool":"run_python","arguments":"{\"code\":\"print(2)\"}","timeout_ms":30000}}
 ```
 
-- **`arguments` is the string of the model's call**, byte for byte as the harness handed
+- **`arguments` is the string of the model's call**, byte for byte as the coordinator loop handed
   it to the gate. shell-con parses it.
 - **The arguments do not change**: `code` for `run_python`, `path` and `content` for
   `write_file`, `command` for `bash` (SHC-8). Each is a string and is required, and no
@@ -88,7 +88,7 @@ One request in place of two:
 **shell-con is told the number**, the declaration's `tool-answer-bytes`, at its start,
 and every answer it sends fits it as `weaver-coordinator-gate-contract` section 2
 counts. The arithmetic is steps 1 to 6 of `weaver-gate-Spec` section 8.2, moved and not
-changed, the 100 bytes of the harness's own words included.
+changed, the 100 bytes of the coordinator loop's own words included.
 
 - **stdout keeps its start and stderr keeps its end, from the pipe on.** The drain keeps
   the first bytes of stdout and the last bytes of stderr, each up to the number. Today
@@ -107,7 +107,7 @@ changed, the 100 bytes of the harness's own words included.
 - **The gate still reads the line's shape**: one member that names the kind, the call's
   `id`, no key twice, a `word` or a `by`. It hands the object on as it came.
 - **Two numbers are in two crates that share no code**: the least answer, 1,024, and the
-  100 bytes of the harness's words. A test in `deploy/test_plans.py` reads both sources
+  100 bytes of the coordinator loop's words. A test in `deploy/test_plans.py` reads both sources
   and compares them.
 
 ### 2.4 The grant

@@ -228,7 +228,7 @@ pub(in crate::engine::serving_sqlite) fn validate_terminal(
         .as_ref()
         .is_some_and(|execution| execution.opener != weaver_types::Opener::Coordinator)
     {
-        return Err(invalid("tool execution was not opened by the harness"));
+        return Err(invalid("tool execution was not opened by the coordinator"));
     }
     let abandoned = matches!(ended.reason, Some(AbandonedAtLoad {}));
     if abandoned {

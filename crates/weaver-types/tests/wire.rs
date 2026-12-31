@@ -1341,7 +1341,7 @@ fn whole_shell_con_grant() -> serde_json::Value {
 
 /// **A shell-con grant that lacks a member refuses, the clock maximum among
 /// them** (`weaver-types-Spec` section 2, the operator's approval of
-/// 2026-12-24): the harness clocks shell-con's calls by `clock-max-seconds`,
+/// 2026-12-24): the coordinator loop clocks shell-con's calls by `clock-max-seconds`,
 /// so a grant from an admin that does not author it never reaches a raise, and
 /// admin, the worker and the gate change together.
 ///
@@ -2580,6 +2580,41 @@ fn a_request_line_names_its_conversation_and_person_by_one_rule() {
         let reason = parse(&line).expect_err("a repeated member");
         assert!(reason.contains("duplicate field"), "{reason}");
     }
+}
+
+/// **A request line may name the run it is meant for**, per
+/// `weaver-gate-world-contract` section 2: 1 to 128 bytes, and any other value,
+/// `null` included, refuses naming the member. Perturbations: read a `null` as
+/// absent, and its line parses as one for whichever run stands; drop the
+/// bound, and the name one byte too long parses.
+#[test]
+fn a_request_line_names_the_run_it_is_meant_for() {
+    let parse = |line: &str| weaver_types::TurnRequest::parse(line.as_bytes());
+    assert_eq!(parse(r#"{"text":"hi"}"#).expect("a bare line").run, None);
+    let longest = "r".repeat(weaver_types::LINE_RUN_BOUND);
+    for run in ["r-1", "2026-12-31T10:00:00Z-play-on", longest.as_str()] {
+        let request = parse(&format!(r#"{{"run":"{run}","text":"hi"}}"#)).expect("admitted");
+        assert_eq!(request.run, Some(weaver_types::RunId(run.into())));
+    }
+    let too_long = format!("\"{longest}r\"");
+    for value in [
+        too_long.as_str(),
+        "\"\"",
+        "null",
+        "5",
+        "true",
+        r#"["r"]"#,
+        "{}",
+    ] {
+        let line = format!(r#"{{"text":"hi","run":{value}}}"#);
+        let reason = parse(&line).expect_err(&line);
+        assert!(
+            reason.starts_with("a request's run member is "),
+            "{line}: {reason}"
+        );
+    }
+    let twice = parse(r#"{"text":"hi","run":"a","run":"b"}"#).expect_err("a repeated member");
+    assert!(twice.contains("duplicate field"), "{twice}");
 }
 
 /// **`not_ready` names what is missing**, and the counts of cards stand only

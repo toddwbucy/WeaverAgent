@@ -486,6 +486,16 @@ fn process_cgroup(pid: i32) -> Option<String> {
 }
 
 /// The worker's own cgroup, `/proc/self/cgroup`'s unified line.
+/// **The agent's own cgroup's folder**, above the `worker/run/` this worker sits
+/// in, `None` where it sits in no agent's.
+pub(crate) fn own_agent_folder() -> Option<std::path::PathBuf> {
+    let own = own_cgroup()?;
+    let agent = own
+        .strip_suffix(RUN_LEAF)
+        .filter(|agent| !agent.is_empty())?;
+    Some(format!("{CGROUP_ROOT}{agent}").into())
+}
+
 fn own_cgroup() -> Option<String> {
     unified_line(&std::fs::read_to_string("/proc/self/cgroup").ok()?)
 }

@@ -81,7 +81,7 @@ pub struct LeaveProgress {
     not(test),
     expect(
         dead_code,
-        reason = "ToolReturn, BoundPasses, MemberDies and ServiceDies are cells the harness meets without asking the table: the engine's interrupt, the leave's deadlines, the retired seam and the record's latch"
+        reason = "ToolReturn, BoundPasses, MemberDies and ServiceDies are cells the coordinator meets without asking the table: the engine's interrupt, the leave's deadlines, the retired seam and the record's latch"
     )
 )]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

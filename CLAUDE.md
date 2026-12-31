@@ -129,7 +129,7 @@ line is a Unix domain socket, and there is no listening network socket anywhere.
   process. **The gate is the agent's boundary** (the operator's ruling of 2026-10-15,
   #172): every tool on its far side is external, the shell the gate runs per call
   included, and a new tool defaults to external unless it bears directly on the loop.
-- **`weaver-runner`** is the gate's first registered tool, external to the agent: it runs
+- **`weaver-shell-con`** is the gate's first registered tool, external to the agent: it runs
   the agent's Python and writes its files under its own account, where the declaration
   elects it (`weaver-gate-runner-contract`).
 - **`weaver-traits`** and **`weaver-types`** are the floor: messages, providers, tools,

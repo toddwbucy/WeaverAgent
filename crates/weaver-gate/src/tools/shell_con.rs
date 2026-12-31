@@ -1180,9 +1180,9 @@ fn settled(
     }
 }
 
-/// A `killed` whose cause was an unload, upgraded where the harness named a
+/// A `killed` whose cause was an unload, upgraded where the coordinator loop named a
 /// flow failure, before the cancel line left or after: the one place the
-/// harness's own cause replaces shell-con's `unload`.
+/// coordinator loop's own cause replaces shell-con's `unload`.
 fn upgrade(outcome: ToolOutcome, by: Option<KillCause>) -> ToolOutcome {
     match (outcome, by) {
         (

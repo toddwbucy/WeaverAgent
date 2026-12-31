@@ -2236,12 +2236,13 @@ pub struct TurnRequest {
     pub role: Option<serde_json::Value>,
     pub conversation: Option<String>,
     pub person: Option<String>,
+    pub run: Option<RunId>,
 }
 
 /// One line of the world's, by its one form or the other.
 pub enum WorldLine {
     Request(TurnRequest),
-    Delivered { run: RunId, exchange: ExchangeId },
+    Report(DeliveryReport),
 }
 ```
 
@@ -2263,7 +2264,9 @@ entering state through admin's `install-state` verb (`weaver-admin-Spec`).
 (`weaver-gate-world-contract` section 2), on the operator's approval of 2026-12-29: each
 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, the rule of
 `set_conversation`'s name, and any other value, `null` included, refuses the line by the
-member's name. **`WorldLine` is the line in either form**: an object with a `delivered`
+member's name. **`run` is the run that the line is meant for**, optional too: a string
+of 1 to 128 bytes, and any other value refuses by the member's name. The coordinator
+loop compares it and keeps it nowhere. **`WorldLine` is the line in either form**: an object with a `delivered`
 member and no other is the report, which carries `run` and `exchange` and nothing else,
 and every other object is read as a request, so a line that mixes the two refuses. The
 parse is `TurnRequest::parse`, which refuses a line that does not open an object before
@@ -3944,6 +3947,7 @@ pub enum WorldRefusal {
     NoLoop,
     PromptHole,
     More,
+    OtherRun,
     ReportOtherRun,
     ReportUnknown,
 }
@@ -4087,10 +4091,12 @@ which the reason sent back quotes in part. `unreadable` is a line that is neithe
 request nor a report, a `role` among them. `load_refused`, `no_model` and `no_loop` are
 the agent's state. `prompt_hole` stands beside the fault that names the hole. `more` is
 the last that a run records (`weaver-coordinator-Spec` section 6.2).
-`report_other_run` and `report_unknown` are the refused reports
+`other_run` is a request that names another run than the one that serves
+(`weaver-gate-world-contract` section 2). `report_other_run` and `report_unknown` are
+the refused reports
 (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). **`Lifecycle` carries `exchange`
 where the refusal answered a line**, the unload's refusals of waiting lines, and leaves
-it absent elsewhere. **Specified, not yet built:** the two reports' cases.
+it absent elsewhere.
 
 **The three arms before it are the seams that produce typed refusals**, per the
 inventory of 2026-08-22: the decode seam, the lifecycle seams which share
