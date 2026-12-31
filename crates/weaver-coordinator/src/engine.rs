@@ -3727,16 +3727,18 @@ impl<'a> Ports<'a> {
                             // a call out interrupted rather than cancelled
                             // (`ToolInterrupt`, answered `Killed { by:
                             // unload }`); a graceful one interrupts a call
-                            // out and lets the turn go on.
+                            // out and lets the turn go on. **A stop still
+                            // pending refuses neither**: its caller is gone,
+                            // or the invocation lock would have kept this
+                            // leave away, and the leave takes the one
+                            // connection, so that stop is not answered.
                             weaver_types::Payload::Directive(
                                 weaver_types::LifecycleDirective::Leave {
                                     cause,
                                     forced,
                                     rollback,
                                 },
-                            ) if stop.is_none()
-                                && self.leave.as_ref().is_some_and(|held| held.is_none()) =>
-                            {
+                            ) if self.leave.as_ref().is_some_and(|held| held.is_none()) => {
                                 use crate::lifecycle_table::{
                                     Leave, LeaveProgress, LeaveStep, leave_on_arrival,
                                 };
@@ -4451,7 +4453,11 @@ impl<'a> Ports<'a> {
         // turn completed, and the stop is answered at rest. An invocation
         // stop sets the local finish to Stopped even when its answer is a
         // Result, because the turn stops before the next generation.
-        let aborted = stop.is_some() && stopped;
+        let stop_cut = stop.is_some() && stopped;
+        let by_directive = || TurnClose::Stopped {
+            reason: weaver_trace::StopReason::Directive,
+            cause: stop.as_ref().map(|(_, cause)| trace_cause(*cause)),
+        };
         // **Under a held leave the close is the lifecycle table's** (3.0, S4
         // and S10 x turn closes): clean where the turn finished, stopped by
         // the unload with the leave's cause where the unload ended it.
@@ -4513,6 +4519,9 @@ impl<'a> Ports<'a> {
                             cause: Some(trace_cause(cause)),
                         }
                     }
+                    // The unload did not end the turn, and the stop heard
+                    // before the leave did.
+                    _ if stop_cut => by_directive(),
                     // Clean where the turn finished; no other cell answers
                     // a turn's close in S4 or S10.
                     _ => TurnClose::Clean {
@@ -4521,16 +4530,21 @@ impl<'a> Ports<'a> {
                     },
                 }
             }
-            None if aborted => TurnClose::Stopped {
-                reason: weaver_trace::StopReason::Directive,
-                cause: stop.as_ref().map(|(_, cause)| trace_cause(*cause)),
-            },
+            None if stop_cut => by_directive(),
             None => TurnClose::Clean {
                 reply,
                 reply_text: None,
             },
         };
         let clean = matches!(close, TurnClose::Clean { .. });
+        // A turn that the unload ended after the stop is the unload's.
+        let aborted = matches!(
+            close,
+            TurnClose::Stopped {
+                reason: weaver_trace::StopReason::Directive,
+                ..
+            }
+        );
         self.author
             .author(
                 self.recorder,
