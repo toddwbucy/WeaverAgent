@@ -3207,7 +3207,7 @@ impl<'a> Ports<'a> {
                     return Ok(());
                 };
                 match self.coordination.accept_root() {
-                    Ok(connection) => *slot = Some(connection),
+                    Ok(connection) => *slot = connection,
                     // A refused peer never reaches an exchange, and the
                     // stream continues.
                     Err(crate::failure::ChannelFault::WrongPeer { .. }) => {}
@@ -3853,7 +3853,7 @@ impl<'a> Ports<'a> {
                         continue;
                     };
                     match self.coordination.accept_root() {
-                        Ok(connection) => *slot = Some(connection),
+                        Ok(connection) => *slot = connection,
                         Err(crate::failure::ChannelFault::WrongPeer { .. }) => {}
                         Err(_) => return Err(TurnError::ChannelLost),
                     }

@@ -936,6 +936,29 @@ from: harness-coordination-accept-refuses-non-root
 to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
 
+**An accept that fails ends the run only where the listener itself failed.**
+
+| `accept4` answers | What follows |
+| --- | --- |
+| `EINTR` | It is called again |
+| `ECONNABORTED`: one caller went away before it was taken | The next caller is taken, where one waits. With none the loop goes back to its wait |
+| `EMFILE`, `ENFILE`, `ENOBUFS`, `ENOMEM`: the process or the machine is short for the moment | The listener is left alone for 100 milliseconds, then it is tried again, for as long as the shortage lasts |
+| Any other error | The listener failed: service ends, and the run's `fault` is `listener_lost` |
+
+**A shortage holds up nothing but the caller.** The caller stays in the backlog, so the
+socket stays readable, and a wait on it would come back at once. For those 100
+milliseconds every wait polls a timer in the socket's place, so no wait spins, and the
+turn, the gate and the decode channel are served meanwhile. The timer is made at the
+bind, since a process with no descriptor left could not make one. The first try that
+meets a shortage writes one line, `accept_short` with the error's name, to the worker's
+log, and the next is written only after a caller was taken. A leave's sweep of the
+backlog waits for no pause: a dial it does not take meets the end of the run, as one
+that comes after the sweep does.
+
+Instruments: `src/lifecycle/accept_tests.rs`, each error planted beneath the accept.
+Perturbations: read a shortage as the listener's end; let the waits poll the socket
+through the pause; accept with nobody there; pass over an error of the listener.
+
 **The worker's hygiene is performed as sets and not checks, and it survives the
 inversion unchanged in substance.** The composition root clears the process's
 dumpable flag, the attach defense `weaver-admin-coordinator-contract` section 2
@@ -1033,6 +1056,9 @@ untouched: this is the syscall those runtimes wrap, not the runtime that
 section refuses. A rotation of timed non-blocking peeks was weighed and
 declined, a pause between peeks being latency added to every streamed token
 and a walk that lengthens with every organ the body grows.
+
+**`timerfd` joins it for one timer**, the pause after a shortage at the accept (section
+2.3): a descriptor that a `poll` can stand on, so no wait takes a bound of its own.
 
 ```graph
 node: harness-os-surface-nix
@@ -1410,13 +1436,13 @@ the gate, and an operator who never returns leaves an agent running, which is
 what a supervisor that exits after each verb means.
 
 **Service also ends on a fault, and the two endings take different halves of the
-result.** A listener that fails, an envelope that does not decode, and a read
-truncated against the envelope bound each end service through the error half,
-unwinding a standing run on the way out. Leave is what ends it through the
-answer half. So the outcome type carries the ordinary endings and there is
-exactly one, which is why it has one case: a second would be a case nothing
-constructs, and a value nobody can produce is the reserved slot apex section 7
-forbids in data as firmly as in an interface.
+result.** A listener that fails (section 2.3), an envelope that does not decode, and a
+read truncated against the envelope bound each end service through the error half,
+unwinding a standing run on the way out. Leave is what ends it through the answer half.
+So the outcome type carries the ordinary endings and there is exactly one, which is why
+it has one case: a second would be a case nothing constructs, and a value nobody can
+produce is the reserved slot apex section 7 forbids in data as firmly as in an
+interface.
 
 **Construction fails only when a set fails, and a failed set refuses
 construction.** A hygiene call that errors leaves the worker attachable or the
