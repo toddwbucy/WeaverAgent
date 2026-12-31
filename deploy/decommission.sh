@@ -1308,27 +1308,33 @@ close_dest() {
 TAR_LEAVE_OUT=()
 # **own_file NAME: the archive's own mark on a file it is about to write.**
 # `UNFINISHED` in DEST lists each name before the file stands, so a rerun
-# after a run that died knows this script's files from anyone else's. It goes
-# once the archive is whole.
+# after a run that died knows this script's files from anyone else's. Its first
+# line says whose it is, so a person's file of that name is not taken for one.
+# It goes once the archive is whole.
+UNFINISHED_IS="# decommission.sh --archive: not finished"
 own_file() {
-  as_op sh -c 'umask 077 && printf "%s\n" "$2" >> "$1/UNFINISHED"' _ "$DEST" "$1" || die "$DEST/UNFINISHED cannot be written"
+  as_op sh -c 'umask 077 && { [ -s "$1/UNFINISHED" ] || printf "%s\n" "$3"; printf "%s\n" "$2"; } >> "$1/UNFINISHED"' _ "$DEST" "$1" "$UNFINISHED_IS" \
+    || die "$DEST/UNFINISHED cannot be written"
 }
 # **clear_unfinished DIR: DIR ready for an archive, and nobody else's file
 # touched.** An empty or absent DIR is ready. One that holds what a run that
 # died left, each a plain file its `UNFINISHED` lists, is cleared of exactly
-# those. Any other entry refuses by name before DIR is changed in any way.
+# those, and an empty `UNFINISHED` is one that died at its first line. Any other
+# entry refuses by name before DIR is changed in any way. DIR may be a link to
+# the folder, so the look follows that one link.
 # As the operator (#98): DIR is the operator's, and root acting under a path
 # another writer controls could be led elsewhere.
 clear_unfinished() {
-  local found own="" other=() line
+  local found own="" marked=0 other=() line
   op_has -d "$1" || return 0
-  found=$(as_op find "$1" -mindepth 1 -maxdepth 1 -printf '%y %f\n') || die "the operator cannot read $1"
+  found=$(as_op find -H "$1" -mindepth 1 -maxdepth 1 -printf '%y %f\n') || die "the operator cannot read $1"
   [ -n "$found" ] || return 0
   if op_has -f "$1/UNFINISHED" && ! op_has -L "$1/UNFINISHED"; then
     own=$(as_op cat -- "$1/UNFINISHED") || die "the operator cannot read $1/UNFINISHED"
+    if [ -z "$own" ] || [ "${own%%$'\n'*}" = "$UNFINISHED_IS" ]; then marked=1; fi
   fi
   while IFS= read -r line; do
-    [ -n "$own" ] && { [ "$line" = "f UNFINISHED" ] || grep -qxF -- "${line#f }" <<<"$own" && [ "${line%% *}" = f ]; } \
+    [ "$marked" = 1 ] && { [ "$line" = "f UNFINISHED" ] || grep -qxF -- "${line#f }" <<<"$own" && [ "${line%% *}" = f ]; } \
       || other+=("${line#* }")
   done <<<"$found"
   [ ${#other[@]} -eq 0 ] \
@@ -1340,10 +1346,14 @@ clear_unfinished() {
 }
 # **open_door: each sudo rule this archive put aside, back under its name**,
 # where the archive did not finish. Run at every exit until then, so an
-# archive that dies part way leaves each agent served as it was.
+# archive that dies part way leaves each agent served as it was. **Nothing ends
+# it early**: a terminal that is gone fails each line it prints, and a second
+# signal comes while it runs.
 MOVED=()
 open_door() {
   local entry
+  set +e
+  trap '' HUP INT TERM PIPE
   for entry in "${MOVED[@]}"; do
     [ -e "${entry%%|*}" ] || continue
     if mv -T -- "${entry%%|*}" "${entry##*|}"; then plan "restored ${entry##*|}"
@@ -1586,16 +1596,22 @@ if [ "$MODE" = archive ]; then
     true
   } | to_file "$DEST/PURGE-LIST"
 
-  as_op rm -f -- "$DEST/UNFINISHED" || die "$DEST/UNFINISHED cannot be removed"
-  as_op sh -c 'umask 077 && cd "$1" && find . -type f -not -name SHA256SUMS -printf "%P\n" | sort | xargs sha256sum > SHA256SUMS && chmod 0600 SHA256SUMS' _ "$DEST"
+  # **SHA256SUMS stands only over an archive that is whole and read back**, for
+  # it is what a purge goes by: the sums are written and checked under another
+  # name, and take theirs last.
+  own_file SHA256SUMS.part
+  as_op bash -c 'set -o pipefail; umask 077 && cd "$1" && find . -type f -not -name SHA256SUMS.part -not -name UNFINISHED -printf "%P\n" | sort | xargs sha256sum > SHA256SUMS.part && chmod 0600 SHA256SUMS.part' _ "$DEST" \
+    || die "the archive cannot be summed"
   say "verify"
-  as_op sh -c 'cd "$1" && sha256sum -c --quiet SHA256SUMS' _ "$DEST" || die "the archive does not verify"
+  as_op sh -c 'cd "$1" && sha256sum -c --quiet SHA256SUMS.part' _ "$DEST" || die "the archive does not verify"
   while IFS= read -r -d '' t; do
     as_op tar -tf "$t" >/dev/null || die "$t does not read back"
-  done < <(as_op find "$DEST" -maxdepth 1 -type f -name '*.tar.zst' -print0)
-  plan "$(as_op wc -l "$DEST/SHA256SUMS" | cut -d' ' -f1) files sum and every tarball reads back"
+  done < <(as_op find -H "$DEST" -maxdepth 1 -type f -name '*.tar.zst' -print0)
+  plan "$(as_op wc -l "$DEST/SHA256SUMS.part" | cut -d' ' -f1) files sum and every tarball reads back"
+  as_op mv -T -- "$DEST/SHA256SUMS.part" "$DEST/SHA256SUMS" || die "$DEST/SHA256SUMS cannot be written"
   # Whole: the rules stay aside until the purge.
   MOVED=()
+  as_op rm -f -- "$DEST/UNFINISHED" || plan "$DEST/UNFINISHED could not be removed; the archive is whole, so remove it by hand"
   say "archived. review $DEST/PURGE-LIST, then: sudo $0 --purge $DEST"
   exit 0
 fi
