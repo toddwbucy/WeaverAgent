@@ -356,6 +356,34 @@ fn a_removal_cut_short_leaves_a_list_that_is_true() {
     assert_eq!(held.files().len(), 10);
 }
 
+/// **A line that stays is written as it stood**: a member that a later build
+/// wrote, and this one does not know, is still in it after a removal, and so
+/// is the order of its members.
+///
+/// Perturbation: write the lines from what this build reads of them, and the
+/// member is gone.
+#[test]
+fn a_line_that_stays_keeps_what_this_build_does_not_know() {
+    let held = Published::new("as-it-stood").with(11);
+    let manifest = held.dir.join(crate::save_points::MANIFEST);
+    let later: Vec<String> = std::fs::read_to_string(&manifest)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            format!(
+                "{{\"later\":[1,{{\"b\":2,\"a\":1}}],{}",
+                line.strip_prefix('{').unwrap()
+            )
+        })
+        .collect();
+    std::fs::write(&manifest, format!("{}\n", later.join("\n"))).unwrap();
+    assert_eq!(held.remove(&Kept::default()).len(), 1);
+    assert_eq!(
+        std::fs::read_to_string(&manifest).unwrap(),
+        format!("{}\n", later[1..].join("\n"))
+    );
+}
+
 /// **A line takes only its own file with it**: one that names another entry
 /// has nothing unlinked. A file that does not go stops the removal, the lines
 /// whole, and is said.
@@ -368,7 +396,11 @@ fn only_a_lines_own_file_goes_and_a_failure_stops() {
     let mut lines = held.lines();
     std::fs::write(held.dir.join("other.save-point"), b"x").unwrap();
     lines[0].name = "other.save-point".into();
-    replace_manifest(held.fd.as_fd(), mine(), &lines).unwrap();
+    let texts: Vec<String> = lines
+        .iter()
+        .map(|line| crate::save_points::render_line(line).trim_end().to_string())
+        .collect();
+    replace_manifest(held.fd.as_fd(), mine(), &texts).unwrap();
     assert_eq!(held.remove(&Kept::default()).len(), 1);
     assert!(held.dir.join("other.save-point").exists());
     assert_eq!(held.listed(), [vec![1], (3..=12).collect()].concat());

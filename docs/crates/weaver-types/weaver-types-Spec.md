@@ -3453,8 +3453,8 @@ loop's fact, there from before `Ready` on, and absent from every other observati
 
 **`State` carries `changes` where the state member said how far behind the drive is**
 (`weaver-admin-coordinator-contract` section 3): `ChangesWaiting` of `bytes`, `count`,
-and the optional `oldest_ms` and `stopped`. It is the coordinator loop's fact, asked between
-turns alone, and each absent member is absent on the wire.
+and the optional `oldest_ms` and `stopped`. It is the coordinator loop's fact, asked
+between turns alone, and each absent member is absent on the wire.
 
 **`InTransition` is an answer, not a state**, on the same ruling: `show` answers it
 where another invocation holds the agent's invocation lock, a load or an unload in
