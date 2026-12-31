@@ -159,10 +159,10 @@ pub use config::{
     AdapterBinding, AgentConfig, ArtifactRef, BaseDigest, BindingKind, ClassifyInstruction,
     ConfigError, ConfigErrorKind, DecoderInstruction, DeviceOrdinal, ElectedKindConfig,
     FieldElection, FieldName, FileType, GateInstruction, Lifecycle, ModelBinding, REGISTERED_TOOLS,
-    RUN_PYTHON_TOOL, RUNNER_BOUNDS, RUNNER_TOOLS, ResolvedRunnerBounds, RunnerBounds, RunnerGrant,
-    SAMPLING_DEFAULT_NAMES, SHELL_TOOL, ShellGrant, SpuInstruction, StateElection, StateStore,
-    StoreEngine, TOOL_ANSWER_BYTES, TURN_TOOL_SECONDS, ToolName, TurnContext, WRITE_FILE_TOOL,
-    runner_bound,
+    RUN_PYTHON_TOOL, ResolvedShellConBounds, SAMPLING_DEFAULT_NAMES, SHELL_CON_BOUNDS,
+    SHELL_CON_TOOLS, SHELL_TOOL, ShellConBounds, ShellConGrant, ShellGrant, SpuInstruction,
+    StateElection, StateStore, StoreEngine, TOOL_ANSWER_BYTES, TURN_TOOL_SECONDS, ToolName,
+    TurnContext, WRITE_FILE_TOOL, shell_con_bound,
 };
 pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,

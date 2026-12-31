@@ -181,7 +181,7 @@ instruction are config sections this crate does consume, arriving over the coord
 seam inside the enter directive, already validated, which is the file read staying
 admin's, and the readout election rides the first uninterpreted to the admit. The
 tool set reaches this crate as two grants beside the gate instruction, the shell's (#29)
-and the runner's (`weaver-types-Spec` section 2), already validated: this crate offers
+and shell-con's (`weaver-types-Spec` section 2), already validated: this crate offers
 the schema of each tool the two elect and opens that tool's executions (sections 5 and
 6), and where both are absent it offers none. The
 permission mode is retired. **The featureless link rests on a placement owed to
@@ -494,11 +494,11 @@ resolves by path again, the territory's descriptor route (`weaver-admin-Spec` se
 9). It crosses the gate's exec as the ends do, its flag cleared by the same placement,
 and beneath it the gate opens `tools/`'s files, each shell's child moving itself into
 `tools/` through it before its exec (`weaver-gate-Spec` section 8). **Where the enter
-carries the runner's grant, a second handle follows at 5**: the runner's cgroup,
-`runner/` beneath the agent's cgroup, never the run directory's socket folder or the
+carries shell-con's grant, a second handle follows at 5**: shell-con's cgroup,
+`shell-con/` beneath the agent's cgroup, never the run directory's socket folder or the
 territory's folder of the same name (`weaver-admin-Spec` section 6.1,
-`weaver-gate-runner-contract` section 7),
-opened and judged the same way, beneath which the gate kills the runner whole at a loss
+`weaver-gate-shell-con-contract` section 7),
+opened and judged the same way, beneath which the gate kills shell-con whole at a loss
 (`weaver-gate-Spec` section 8.2), and the worker kills it beside `tools/` when it reads
 the gate's death. **A worker that cannot open or judge either stands no gate**: the
 gate's arm of the enter refuses
@@ -610,19 +610,19 @@ crate's part**: the worker kills `tools/` when it reads the gate's death and aga
 its unwind, before it answers `Left`, waiting and ending service as 6.1 says, a `tools/`
 that will not empty ending service as an organ death the record cannot hold ends it
 (section 4, a latched record). Its own cgroup it cannot kill, being inside it, and
-admin's run end does. **Where the runner is granted, the gate's death reaches
-`runner/` too** (`weaver-admin-Spec` section 6.1): wherever the worker reads that
-death, it writes `runner/cgroup.kill` beside `tools/`'s, and while serving it waits for
+admin's run end does. **Where shell-con is granted, the gate's death reaches
+`shell-con/` too** (`weaver-admin-Spec` section 6.1): wherever the worker reads that
+death, it writes `shell-con/cgroup.kill` beside `tools/`'s, and while serving it waits for
 each to empty, a full bound from its own kill, before it closes an open call; inside a
 leave it waits on neither. The write is the only kill, with no pinned fallback, since
-the runner's processes are another account's, and a write that fails is a kill not
-delivered. **Service ends at that death either way**, the runner not being needed
+shell-con's processes are another account's, and a write that fails is a kill not
+delivered. **Service ends at that death either way**, shell-con not being needed
 again within the load. **The death's account names each cgroup's outcome, `tools/`
-then `runner/`**, on the operator's approval of 2026-12-21, in its one `containment`
-member, the two outcomes joined by `; `, so an account with no runner granted reads
-as before. A `runner/` that does not empty within its bound, or whose kill is not
+then `shell-con/`**, on the operator's approval of 2026-12-21, in its one `containment`
+member, the two outcomes joined by `; `, so an account with no shell-con granted reads
+as before. A `shell-con/` that does not empty within its bound, or whose kill is not
 delivered, is named there and changes nothing else. **The unwind's sweep of a gate
-that lowered reaches `tools/` alone**: the runner is admin's, and the run end ends it
+that lowered reaches `tools/` alone**: shell-con is admin's, and the run end ends it
 with the agent's cgroup. A gate that died at the lower is a death like the others.
 **An empty number is skipped and said**: a worker started by hand,
 or by a stack from before the start step, holds nothing at 9 and serves, and it names
@@ -977,8 +977,8 @@ election is a manifest property and the record is this crate's,**
 them: the manifest carries one OS crate and no `libc` or `rustix` line of this
 crate's own. **The containment of #111 adds** `openat` beneath a directory descriptor,
 `fstat`, `fstatfs` (the handle on the `cgroup2` filesystem), and `read` and `write` on
-the agent's `tools/` cgroup files, and on the runner's cgroup's
-`cgroup.kill` and `cgroup.events` where the runner is granted, all `nix`'s
+the agent's `tools/` cgroup files, and on shell-con's cgroup's
+`cgroup.kill` and `cgroup.events` where shell-con is granted, all `nix`'s
 (`weaver-admin-Spec` section 6.1), and **one stated exception to "no raw `libc`"**: the
 worker's pinned fallback makes `pidfd_open` and `pidfd_send_signal` as raw system calls
 by number (`SYS_pidfd_open`, `SYS_pidfd_send_signal`) through `nix`'s re-exported
@@ -1601,9 +1601,9 @@ SPU's answer has confirmed residency, per `weaver-coordinator-gate-contract`
 section 1, then fork the gate binary and open the raise exchange carrying the
 gate instruction uninterpreted **and the socket this crate supplies beside
 it**, the gate last so no work arrives before the interior serves, per apex
-section 6 as amended 2026-08-24. The shell's grant and the runner's ride the raise
+section 6 as amended 2026-08-24. The shell's grant and shell-con's ride the raise
 unaltered where the enter carries them. This crate reads the shell's by its presence and
-its `answer_bytes`, and five members of the runner's: `tools` and `clock_max_seconds`,
+its `answer_bytes`, and five members of shell-con's: `tools` and `clock_max_seconds`,
 from which it keeps the tools the run elects and each one's clock (section 6), and
 `code_bytes`, `file_bytes` and `answer_bytes`, which the floor's schemas state
 (`weaver-types-Spec` section 2.2).
@@ -2154,8 +2154,8 @@ step 4, and the property that assembly is deterministic over the working
 structure's contents: the same records assemble the same prompt, byte for
 byte, which is what makes a replayed run's prompts comparable at all. **The tool
 schemas are the elected ones, one for each** (#29, and the operator's approval of
-2026-12-24 for the runner's two): a tool's schema is assembled where the enter's serving
-binding carries its grant, the shell's for `sh` and the runner's naming it in `tools`
+2026-12-24 for shell-con's two): a tool's schema is assembled where the enter's serving
+binding carries its grant, the shell's for `sh` and shell-con's naming it in `tools`
 for `run_python` and `write_file`, and nowhere else, in that order. **No model is sent
 one today**: the assembled prompt that holds them reaches the loop's seat, no loop reads
 them there, and the engine sends every generation with its `tool_schemas` empty. A model
@@ -2321,7 +2321,7 @@ the reason quotes at most 256 bytes of it and says where it was cut, by the floo
 those in more than 512, so that the refusal keeps to the bound below and still names
 every elected tool. **The elected tools are the two
 grants' reading** (the operator's approval of 2026-12-24): `sh` where the enter carries
-the shell's grant, and `run_python` and `write_file` each where the runner's grant names
+the shell's grant, and `run_python` and `write_file` each where shell-con's grant names
 it in `tools`. The run keeps them from the raise that answered ready, and a raise that
 refused keeps none. **A call too large for one message of the gate seam opens no
 exchange either.** A call crosses as one message of at most 65,536 bytes
@@ -2363,16 +2363,16 @@ is this crate's to state, and it states one for each tool:
 | Tool | Clock |
 | --- | --- |
 | `sh` | 30 s |
-| `run_python` | the declared maximum, `clock_max_seconds` of the runner's grant |
+| `run_python` | the declared maximum, `clock_max_seconds` of shell-con's grant |
 | `write_file` | 30 s, or the declared maximum where that is lower |
 
 `run_python` takes the maximum because the declaration bounds a program's run and this
 crate holds no narrower number. `write_file` stays at the shell's clock because a write
-is short and its cancel is never sent (`weaver-gate-runner-contract` section 5), so a
+is short and its cancel is never sent (`weaver-gate-shell-con-contract` section 5), so a
 longer clock would only lengthen how long a stop waits on a hung write. A clock is at
 most the tool's declared maximum by construction, and at least one second, since a
 grant whose maximum is outside 1 to 3600 does not parse (`weaver-types-Spec` section 2),
-so the runner's `timeout_refused` is not met. **The rule stands until
+so shell-con's `timeout_refused` is not met. **The rule stands until
 `state-management-spec-05`'s TOOL-CLOCK lands**, which gives each tool a declared clock
 and retires this one. Until that Spec's cutover no declared clock reaches this crate:
 the `clock-ms` its tables carry is read by the foundation's serving parse alone, and the
@@ -2393,7 +2393,7 @@ sends each call's clock, and no other party reads it.
 - **What counts** is the time from the send of a call's opening envelope to the receipt
   of its answer, on the monotonic clock, summed over every call of the turn: every tool
   round of every decode of the pass that holds the turn. The gate's own waits, a call
-  the gate or the runner refuses, and the containment time after a kill are inside it.
+  the gate or shell-con refuses, and the containment time after a kill are inside it.
   The model's generations, the loop's own time, and a call this crate refuses are not.
   The sum is kept in the clock's own integer units and read as whole milliseconds.
 - **A call's clock is the lesser** of its own, by the table above, and what is left of
@@ -4978,14 +4978,14 @@ for the organs whose side is unwritten.
   confirmed by watching a second opened when the dispatch takes every block that is
   not `Text`.
 - The elected tools alone cross, per section 6: a `run_python` call closes `Refused`
-  in this crate where the runner's grant names `write_file` alone, and crosses where
+  in this crate where shell-con's grant names `write_file` alone, and crosses where
   the grant names it and no shell is granted. Confirmed by watching the first open an
-  exchange when every runner tool is elected by the grant's presence, and the second
+  exchange when every shell-con tool is elected by the grant's presence, and the second
   close `Refused` when the send keeps the shell's condition.
-- Each tool's clock as sent, per section 6: `sh` at 30 s beside a runner, `run_python`
+- Each tool's clock as sent, per section 6: `sh` at 30 s beside a shell-con, `run_python`
   at the declared maximum, and `write_file` at 30 s or the maximum where lower, on both
   sides of 30 s. Confirmed by watching a row fail under one clock for every call, under
-  the maximum for every runner call, and under 30 s for every `write_file`.
+  the maximum for every shell-con call, and under 30 s for every `write_file`.
 - The oversize call, per section 6: a call whose opening envelope is 65,536 bytes
   crosses whole, and one of 65,537 closes `Refused` with nothing sent and the turn going
   on, after a leave was heard as well. Confirmed by watching the turn lost when the
@@ -5014,9 +5014,9 @@ for the organs whose side is unwritten.
   file bounds, each in its own tool's schema, where they are under 60,000 bytes, and
   60,000 where they are not; 60,000 bytes of plain text crosses beside the longest path,
   and the costs stated for escaped characters are the encoder's; and the path's limits
-  are the runner's own constants, read from its source, since no crate links the runner.
+  are shell-con's own constants, read from its source, since no crate links shell-con.
   Confirmed by watching a row fail when a bound is a constant, when the two bounds are
-  exchanged, and when a limit differs from the runner's.
+  exchanged, and when a limit differs from shell-con's.
 - The answer's bound, per section 6 and `weaver-types-Spec` section 2.2: each schema
   states its own grant's `answer_bytes`, at two numbers and with the two grants apart;
   the words set before an outcome's text take at most the floor's 100 bytes and the
@@ -5099,7 +5099,7 @@ Each names what settles it, and none is this Spec's to settle alone.
   the crate links no parser: admin reads the file at its inventory and what this crate
   receives is the enter, the sink's descriptor, and the loop's path on the worker's
   vector, per `weaver-admin-Spec` section 4. The tool set returns as the shell's
-  grant and the runner's on the enter (#29, `weaver-types-Spec` section 2), admin
+  grant and shell-con's on the enter (#29, `weaver-types-Spec` section 2), admin
   reading the declaration, and the permission mode is retired.
   **The sink half of this item closed the same date, per issue #311**, and the
   declaration names no sink since the operator's approval of 2026-12-17

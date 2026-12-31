@@ -498,22 +498,22 @@ pub enum Concluding<'a> {
     Recorded,
 }
 
-/// **The runner's grace** (6.1, the runner's signal, on the operator's
-/// approval of 2026-12-21): the runner's own containment bound
-/// (`weaver-runner-Spec`), so a runner ending a request is not cut short.
-pub const RUNNER_GRACE: Duration = Duration::from_secs(15);
+/// **shell-con's grace** (6.1, shell-con's signal, on the operator's
+/// approval of 2026-12-21): shell-con's own containment bound
+/// (`weaver-shell-con-Spec`), so a shell-con ending a request is not cut short.
+pub const SHELL_CON_GRACE: Duration = Duration::from_secs(15);
 
-/// **What the runner's signal met** (6.1, the runner's signal).
+/// **What shell-con's signal met** (6.1, shell-con's signal).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum RunnerSignal {
-    /// No signal: a run end that takes the kill alone, or no runner's
+pub enum ShellConSignal {
+    /// No signal: a run end that takes the kill alone, or no shell-con's
     /// cgroup standing beneath the agent's.
     #[default]
     NotSent,
-    /// `SIGTERM` went to `signalled`, and `runner/` read `populated 0`
+    /// `SIGTERM` went to `signalled`, and `shell-con/` read `populated 0`
     /// within the grace.
     Ended { signalled: Vec<i32> },
-    /// The grace ran out with `standing` still in `runner/`, said in
+    /// The grace ran out with `standing` still in `shell-con/`, said in
     /// `admin.log`; the kill that follows contains them.
     Outlived { standing: Vec<i32> },
 }
@@ -531,11 +531,11 @@ pub enum Ended {
     NotOwned,
     /// Killed, emptied and removed. `standing` names what the kill found
     /// still running, `record_removed` whether the record went too, and
-    /// `runner` what the runner's signal before the kill met.
+    /// `shell_con` what shell-con's signal before the kill met.
     Removed {
         standing: Vec<i32>,
         record_removed: bool,
-        runner: RunnerSignal,
+        shell_con: ShellConSignal,
     },
 }
 
@@ -550,15 +550,15 @@ pub enum EndRefused {
 
 /// **The run end** (6.1, admin's run end), the run lock free and the
 /// invocation lock held: the record read and judged by `record_judgment`,
-/// ownership by `owns`, then, where `runner_grace` is given, the runner's
-/// signal and its grace ([`signal_runner`]), then the kill, the wait or the
+/// ownership by `owns`, then, where `shell_con_grace` is given, shell-con's
+/// signal and its grace ([`signal_shell_con`]), then the kill, the wait or the
 /// pinned fallback, the removal deepest first and the record's removal,
 /// stepped by `run_end_next` within `bound`.
 pub fn run_end(
     run_directory: BorrowedFd<'_>,
     agent: &str,
     concluding: Concluding<'_>,
-    runner_grace: Option<Duration>,
+    shell_con_grace: Option<Duration>,
     bound: Duration,
 ) -> Result<Ended, EndRefused> {
     let record = match containment::read_record(run_directory, agent) {
@@ -608,9 +608,11 @@ pub fn run_end(
     let Some(parent) = Cgroup::open_if_present(&parent).map_err(|_| unverified())? else {
         return Ok(stale());
     };
-    // **The runner's signal comes before the kill, whatever it meets** (6.1,
-    // the runner's signal): only for a run this conclusion owns.
-    let runner = runner_grace.map_or(RunnerSignal::NotSent, |grace| signal_runner(&cgroup, grace));
+    // **shell-con's signal comes before the kill, whatever it meets** (6.1,
+    // shell-con's signal): only for a run this conclusion owns.
+    let shell_con = shell_con_grace.map_or(ShellConSignal::NotSent, |grace| {
+        signal_shell_con(&cgroup, grace)
+    });
     let standing = pids(&cgroup);
     let mut next = containment::run_end_next(RunEndStep::Kill {
         written: cgroup.kill().is_ok(),
@@ -633,14 +635,14 @@ pub fn run_end(
                 return Ok(Ended::Removed {
                     standing,
                     record_removed: true,
-                    runner,
+                    shell_con,
                 });
             }
             RunEndAction::LogAndConclude => {
                 return Ok(Ended::Removed {
                     standing,
                     record_removed: false,
-                    runner,
+                    shell_con,
                 });
             }
             RunEndAction::RefuseWorkerWouldNotExit => {
@@ -656,30 +658,30 @@ pub fn run_end(
     }
 }
 
-/// **The runner's signal** (6.1, on the operator's approval of
-/// 2026-12-21): `SIGTERM` to what `runner/serve/` lists, each pid pinned and
+/// **shell-con's signal** (6.1, on the operator's approval of
+/// 2026-12-21): `SIGTERM` to what `shell-con/serve/` lists, each pid pinned and
 /// confirmed still listed ([`Cgroup::signal_listed`]), then up to `grace`
-/// on `runner/cgroup.events` for `populated 0`. No runner's cgroup standing
+/// on `shell-con/cgroup.events` for `populated 0`. No shell-con's cgroup standing
 /// beneath the agent's sends nothing; one that does not open is left to the
 /// kill, which contains it. **A `serve/` that lists no pid waits no grace**:
 /// nothing was signalled that could end within it, so the kill follows at
 /// once.
-pub(crate) fn signal_runner(agent: &Cgroup, grace: Duration) -> RunnerSignal {
-    let Ok(runner) = agent.child(containment::RUNNER) else {
-        return RunnerSignal::NotSent;
+pub(crate) fn signal_shell_con(agent: &Cgroup, grace: Duration) -> ShellConSignal {
+    let Ok(shell_con) = agent.child(containment::SHELL_CON) else {
+        return ShellConSignal::NotSent;
     };
-    let Ok(serve) = runner.child(containment::RUNNER_SERVE) else {
-        return RunnerSignal::NotSent;
+    let Ok(serve) = shell_con.child(containment::SHELL_CON_SERVE) else {
+        return ShellConSignal::NotSent;
     };
     let signalled = serve.signal_listed(nix::libc::SIGTERM);
     if signalled.is_empty() {
-        return RunnerSignal::NotSent;
+        return ShellConSignal::NotSent;
     }
-    if runner.wait_emptied(grace) {
-        RunnerSignal::Ended { signalled }
+    if shell_con.wait_emptied(grace) {
+        ShellConSignal::Ended { signalled }
     } else {
-        RunnerSignal::Outlived {
-            standing: pids(&runner),
+        ShellConSignal::Outlived {
+            standing: pids(&shell_con),
         }
     }
 }

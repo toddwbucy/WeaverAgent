@@ -222,7 +222,7 @@ pub struct AgentConfig {
     pub state_store: Option<StateStore>,
     pub lifecycle: Option<Lifecycle>,
     pub turn_context: Option<TurnContext>,
-    pub runner: Option<RunnerBounds>,
+    pub shell_con: Option<ShellConBounds>,
 }
 
 pub struct Lifecycle {
@@ -842,7 +842,7 @@ field the gate workflow adds later has somewhere to land.
 
 **`tool-set` elects registered tools, and `sh`, `run_python` and `write_file` are the
 registered names** (#29, the operator's rulings of 2026-10-15;
-`weaver-gate-runner-contract` section 2 for the two runner tools). The parse refuses a
+`weaver-gate-shell-con-contract` section 2 for the two shell-con tools). The parse refuses a
 name it does not register, and a name elected twice,
 `BadValue` naming the field, so a typo or a tool this build holds none of refuses at
 `validate` rather than offering the model nothing silently. **Absent or empty is no
@@ -913,7 +913,7 @@ number (`weaver-coordinator-Spec` section 6, which states what it counts).
 - **It may be below a call's own clock, and nothing warns.** A call is sent on the
   lesser of its own clock and what is left of the turn's time. At the defaults it is
   below: `run_python`'s clock is 240 seconds, so no call reaches it. **An operator who
-  wants long calls raises both** `turn-tool-seconds` and the `[runner]` table's
+  wants long calls raises both** `turn-tool-seconds` and the `[shell-con]` table's
   `clock-max-seconds`. A warning would be given for every declaration that names
   neither.
 
@@ -939,18 +939,18 @@ builds, which the gate sets `PATH` to (`weaver-admin-Spec` sections 4, 6 and 9,
 here or nowhere. **`answer_bytes` is `tool-answer-bytes` as admin resolves it**, the
 declared value or the default. The gate cuts the shell's answer to it and the
 coordinator loop states it in the shell's schema. It is required, and a value outside
-the key's range does not parse, as the runner's grant's numbers do not (below). **A
+the key's range does not parse, as shell-con's grant's numbers do not (below). **A
 diagnostic binding with `tool-set` electing `sh` refuses at the parse**, `BadValue`
 naming `tool-set`: a diagnostic binding raises no gate, so a shell
 elected there would be a declaration that says nothing true.
 
-**The runner's grant crosses beside the shell's**, `runner: Option<RunnerGrant>` in the
+**shell-con's grant crosses beside the shell's**, `shell_con: Option<ShellConGrant>` in the
 enter's serving binding and the gate's raise (section 4.2), present exactly where
-`tool-set` elects `run_python` or `write_file` (`weaver-gate-runner-contract` section
+`tool-set` elects `run_python` or `write_file` (`weaver-gate-shell-con-contract` section
 9, `weaver-gate-Spec` section 8.2):
 
 ```rust
-pub struct RunnerGrant {
+pub struct ShellConGrant {
     pub tools: Vec<ToolName>,
     pub socket: PathBuf,
     pub uid: u32,
@@ -969,39 +969,39 @@ which of the two `tool-set` elects** (the operator's approval of 2026-12-21):
 one or two of `run_python` and `write_file`, each once, so the gate refuses a name the
 grant leaves out by its own knowledge (`weaver-gate-Spec` section 8.2). `grants` and
 `tools_in_shape` are the floor's two readings of it. The other nine members are
-facts admin authors at inventory and the start step: the runner's socket in
-the run directory's `runner/` (`weaver-gate-runner-contract` section 1), the uid of the
-account `weaver-<agent>-runner`, the pinned interpreter's path, `tree_sha256`, the
-lowercase hex sha256 of the interpreter's tree's manifest (`weaver-runner-Spec` section
-3), the capture bound below, from which the gate derives the answer line's bound, three
-more bounds of the table below as the declaration resolves them, `clock_max_seconds`,
-`code_bytes` and `file_bytes`, and `answer_bytes`, the shell's grant's number (above),
-which the gate cuts to and the tools' text states. **The coordinator loop clocks the
-runner's calls by `clock_max_seconds`, and the tools' text states `code_bytes` and
-`file_bytes`** (section 2.2, the operator's approval and the review of 2026-12-24,
-`weaver-coordinator-Spec` sections 5 and 6): the coordinator loop reads no declaration,
-and the grant is what it is handed.
+facts admin authors at inventory and the start step: shell-con's socket in
+the run directory's `shell-con/` (`weaver-gate-shell-con-contract` section 1), the uid
+of the account `weaver-<agent>-shellcon`, the pinned interpreter's path, `tree_sha256`,
+the lowercase hex sha256 of the interpreter's tree's manifest (`weaver-shell-con-Spec`
+section 3), the capture bound below, from which the gate derives the answer line's
+bound, three more bounds of the table below as the declaration resolves them,
+`clock_max_seconds`, `code_bytes` and `file_bytes`, and `answer_bytes`, the shell's
+grant's number (above), which the gate cuts to and the tools' text states. **The
+coordinator loop clocks the shell-con's calls by `clock_max_seconds`, and the tools'
+text states `code_bytes` and `file_bytes`** (section 2.2, the operator's approval and
+the review of 2026-12-24, `weaver-coordinator-Spec` sections 5 and 6): the coordinator
+loop reads no declaration, and the grant is what it is handed.
 The gate uses none of `clock_max_seconds`, `code_bytes` and `file_bytes`. **Every member
 is required**: the type denies an unknown member and defaults none, so a grant without
 `clock-max-seconds` refuses at the parse, and admin, the worker and the gate change
 together. **Every number of the grant is judged at the parse, wherever the grant is
 read**: each of the four bounds refuses outside its key's range in the table below,
 `clock-max-seconds` outside 1 to 3600, both ends inclusive, `answer-bytes` outside
-`tool-answer-bytes`'s, and `uid` refuses 0, which is root's and never the runner's
+`tool-answer-bytes`'s, and `uid` refuses 0, which is root's and never shell-con's
 account's (`weaver-admin-Spec` section 9). The declaration's own check and this one read
-the same ranges, `RUNNER_BOUNDS` and `TOOL_ANSWER_BYTES`. A grant that refuses leaves
+the same ranges, `SHELL_CON_BOUNDS` and `TOOL_ANSWER_BYTES`. A grant that refuses leaves
 its envelope undecodable, as a missing member does, so the enter or the raise carrying
 it is never acted on, and no reader of a parsed grant meets a number no declaration
 could carry. **The gate uses neither `interpreter` nor `tree_sha256`**: they are the
 record's, so a score names the interpreter and the tree it ran on. The gate authors no
 trace event (`weaver-coordinator-gate-contract` section 6), so the coordinator loop,
 which carries the grant to the raise, records it with the raise, and the record names
-the interpreter and the tree every runner call of the run ran under. Contract section 9
+the interpreter and the tree every shell-con call of the run ran under. Contract section 9
 places them in the grant. **A diagnostic binding with `tool-set` electing either refuses
 at the parse**, `BadValue` naming `tool-set`, as `sh` does.
 
-**The runner's bounds are the declaration's `[runner]` table**
-(`weaver-gate-runner-contract` section 4). Each key is optional, its default the
+**shell-con's bounds are the declaration's `[shell-con]` table**
+(`weaver-gate-shell-con-contract` section 4). Each key is optional, its default the
 contract's, and a value outside its range refuses `BadValue` naming the key:
 
 | Key | Default | Range |
@@ -1022,10 +1022,15 @@ contract's, and a value outside its range refuses `BadValue` naming the key:
 The contract's fixed bounds (the containment bound, no core) and its derived bounds
 (the request line, the answer line) are not keys: a key for a fixed bound would be a
 control nothing reads, and a derived one could disagree with what it derives from.
-**A `[runner]` table where `tool-set` elects neither tool refuses**, `BadValue` naming
-`runner`, a bound declared for a tool nothing offers being a declaration that says
+**A `[shell-con]` table where `tool-set` elects neither tool refuses**, `BadValue` naming
+`shell-con`, a bound declared for a tool nothing offers being a declaration that says
 nothing true. A key the table does not name refuses as an unknown field, by the derive
-below.
+below. A `[runner]` table, shell-con's under its earlier name, refuses
+`UnknownField` naming `runner`, in a text that says `[shell-con]`.
+
+**Specified, not yet built:** `[shell-con]` gets a table for each of
+its programs, and `bash` joins the registered names while `sh` leaves them
+(`weaver-shell-con-amendment` SHC-1, SHC-3 and SHC-8).
 
 **`SpuInstruction` and `GateInstruction` are defined here and are the same types the
 wire carries, and the feature gate never reaches them.** The `config` feature gates the
@@ -1868,7 +1873,7 @@ origin = "<the template's identity>"
 
 **One value, `GrantedTools`, holds what a run's tools are held to, and the words that
 tell a model of them are made from it.** It is built from the enter's two grants
-(section 2): the shell where its grant is present, and each runner tool the runner's
+(section 2): the shell where its grant is present, and each shell-con tool shell-con's
 grant names. For each it holds the clock its calls are sent with, the most text a call
 may carry and the most of an answer the model is given. Beside them it holds the
 binding's `turn_tool_seconds`, which the coordinator loop holds a turn to.
@@ -1902,14 +1907,14 @@ not be elected:
   `sys.path`; no network and no other program; and the most the code may hold.
 - **`write_file`** takes `path` and `content`. It describes one UTF-8 text file written
   whole in the working folder, where the agent's Python programs start; the relative
-  path's grammar, with the runner's three limits on it, 1 to 16 names, each of 1 to 255
-  bytes, and 1024 bytes in all (`weaver-gate-runner-contract` section 2.2); and the most
+  path's grammar, with shell-con's three limits on it, 1 to 16 names, each of 1 to 255
+  bytes, and 1024 bytes in all (`weaver-gate-shell-con-contract` section 2.2); and the most
   the content may hold.
 
 The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
 required, no other named. **The most the code or the content may hold is the smaller of
-two numbers** (the review of 2026-12-24): the declared bound the runner's grant carries,
-`code_bytes` or `file_bytes`, past which the runner refuses; and 60,000 bytes, which one
+two numbers** (the review of 2026-12-24): the declared bound shell-con's grant carries,
+`code_bytes` or `file_bytes`, past which shell-con refuses; and 60,000 bytes, which one
 message carries beside its envelope and the longest path when the text needs no
 escaping. Escaped text costs more, so both schemas also state that the whole call must
 fit one message of 65,536 bytes (`weaver-coordinator-Spec` section 6), and what a tab, a
@@ -2427,7 +2432,7 @@ pub enum LifecycleDirective {
         instruction: GateInstruction,
         socket: PathBuf,
         shell: Option<ShellGrant>,
-        runner: Option<RunnerGrant>,
+        shell_con: Option<ShellConGrant>,
     },
     Quiesce,
     Lower,
@@ -3176,7 +3181,7 @@ pub enum EnterBinding {
     Serving {
         gate_instruction: GateInstruction,
         shell: Option<ShellGrant>,
-        runner: Option<RunnerGrant>,
+        shell_con: Option<ShellConGrant>,
         turn_tool_seconds: u64,
     },
     Diagnostic,
@@ -4729,7 +4734,7 @@ already discharged.
   check is dropped. The watch is the
   derive's removal while the surface is one type's, and it moves with the surface.
 - In this crate: `tool-answer-bytes` parses absent, at both ends of its range and
-  between, with `sh` alone and with either runner tool alone, and refuses one past
+  between, with `sh` alone and with either shell-con tool alone, and refuses one past
   either end, a negative number, a string and any value with no tool elected, each
   naming the key, at the serving parse as well. Each grant refuses the number out of
   range and refuses its absence. Each is watched to fail when its check is dropped.

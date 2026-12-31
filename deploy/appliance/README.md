@@ -335,7 +335,7 @@ system's own, holds none. Where fewer stand, it says one or both go in folders.
   `<folder> <place> none bind,nofail 0 0` under its mark. systemd mounts a bind after
   the mount that holds its source. A place is never either use's folder, inside one or
   holding one.
-- **A state disk the walk formats carries project quotas**, which the runner's tools
+- **A state disk the walk formats carries project quotas**, which shell-con's tools
   need, and no other disk does (the operator's approval of 2026-12-24). The walk formats
   it with `mkfs.ext4 -O quota,project`, records `quota=project` for it, mounts it with
   `-o prjquota`, and writes its line as `UUID=<uuid> <place> auto
@@ -347,7 +347,7 @@ system's own, holds none. Where fewer stand, it says one or both go in folders.
   a folder on the system's own disk, or on a disk an earlier setup formatted, the walk
   says so once in a run that sets the disks up or finds them set up, and goes on:
   "State here has no project quotas: setup gives them only to a state disk it formats."
-  "So this machine's agents cannot use the runner's tools. Setup goes on."
+  "So this machine's agents cannot use shell-con's tools. Setup goes on."
 - **A walk that ends between a format and the disk's record loses no quota.** The
   format's own record, `formatted`, holds the disk's UUID, its use and, for state,
   `quota=project`, in one write. Where the next run keeps that disk for state, the
@@ -701,7 +701,7 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
   chosen, then `--no-schema --connector-role operator --apply`. **`--no-schema`** makes
   the agent with no state schema: its state comes from Weaver Web's pages, and the walk
   lays no template. The call asks for no tools: the walk does not pass
-  `create-agent.sh`'s `--tools` or `--runner` yet, and its call is where they are added,
+  `create-agent.sh`'s `--tools` or `--shell-con` yet, and its call is where they are added,
   for a state disk with project quotas. From root's own login it runs as root with `--root-operator`, with
   `WEAVER_ADMIN_CONFIG` and `WEAVER_STACK_RECORD` cleared, so the agent is made where
   the walk looks. Through `sudo` it runs as the person who ran the walk (`SUDO_USER`),
@@ -823,7 +823,7 @@ list, `null` included; an item that is not a string; a name outside the allowed 
 and a name given twice. The refusal names `tools`.
 
 **What its reader does with it:** a list with names goes to `create-agent.sh` as
-`--tools`, the names joined by commas, with `--runner` where it holds `run_python` or
+`--tools`, the names joined by commas, with `--shell-con` where it holds `run_python` or
 `write_file`. An absent or empty one passes neither option. The act that takes the
 member also retires the walk's fixed set, since an absent member would otherwise mean
 two things.
@@ -1060,14 +1060,14 @@ digest under the root before and after a run, as root and not, and find them equ
 - **A2 reads the walk's own program list** from `walk/weaver-setup`, so the two cannot
   drift.
 - **A5 reads one library beside its packages**: `/usr/lib64/libgomp.so.1`, a 64-bit
-  file, which the runner's Python needs from the machine (`weaver-gate-runner-contract`
+  file, which shell-con's Python needs from the machine (`weaver-gate-shell-con-contract`
   section 9). The image must hold Fedora's package `libgomp`, which a clean Fedora 45 may
   lack: `dnf install libgomp`. The check reads the file and not the package, since rpm
   says `libgomp` is installed where only its 32-bit build is, or where its file is gone.
   Without it A5 reads missing, so `finish-copy` and `finish` refuse the image at its
-  making, not the runner's install on the machine made from it. A5 reads the file's
+  making, not shell-con's install on the machine made from it. A5 reads the file's
   first six bytes alone, so a file cut short after them passes. The tree's `libgcc_s`,
-  `libstdc++`, `libz` and `libexpat` are not read here, and the runner's install refuses
+  `libstdc++`, `libz` and `libexpat` are not read here, and shell-con's install refuses
   where one is missing.
 - **G1 and G4 compare** the installed walk and prompt with this repository's `walk/`.
 - **C1 reads the install as `deploy/install-carry.sh` lays it**: its record, each program of

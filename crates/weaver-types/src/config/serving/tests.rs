@@ -147,7 +147,7 @@ fn absent_classifier_survives_draft_binding_and_wire_round_trip() {
 }
 
 /// **A tool needs no classifier** (the operator's ruling of 2026-12-20): the
-/// shell, or a runner tool, elected with its policy and no
+/// shell, or a shell-con tool, elected with its policy and no
 /// `[state-management.ste100]` validates, and the policy is still judged.
 ///
 /// Perturbation: restore "tools require an elected STE100 classifier" in
@@ -854,20 +854,23 @@ fn the_serving_draft_holds_the_gate_rule_to_sixteen_gids() {
     );
 }
 
-/// **The serving draft judges `[runner]` as the declaration parse does**
+/// **The serving draft judges `[shell-con]` as the declaration parse does**
 /// (`weaver-types-Spec` section 2): a key out of range refuses naming
-/// `runner.<key>`, and a table where `tool-set` elects neither runner tool
-/// refuses naming `runner`, both before the state grammar is read.
+/// `shell-con.<key>`, and a table where `tool-set` elects neither shell-con tool
+/// refuses naming `shell-con`, both before the state grammar is read.
 ///
-/// Perturbation: drop `check_runner_bounds` from `parse_serving_draft` and the
-/// first case answers `runner` rather than its key.
+/// Perturbation: drop `check_shell_con_bounds` from `parse_serving_draft` and the
+/// first case answers `shell-con` rather than its key.
 #[test]
-fn the_serving_draft_judges_the_runner_table() {
+fn the_serving_draft_judges_the_shell_con_table() {
     assert_bad(
-        &format!("{}runner.code-bytes = 1\n", full()),
-        "runner.code-bytes",
+        &format!("{}shell-con.code-bytes = 1\n", full()),
+        "shell-con.code-bytes",
     );
-    assert_bad(&format!("{}runner.code-bytes = 2048\n", full()), "runner");
+    assert_bad(
+        &format!("{}shell-con.code-bytes = 2048\n", full()),
+        "shell-con",
+    );
 }
 
 /// **The serving draft judges `tool-answer-bytes` and `turn-tool-seconds` as
@@ -900,16 +903,16 @@ fn the_serving_draft_judges_the_tools_bounds() {
     );
 }
 
-/// **Each runner tool carries its own policy, bounded by `[runner]`** (option 1
+/// **Each shell-con tool carries its own policy, bounded by `[shell-con]`** (option 1
 /// of 2026-12-20): `run_python` and `write_file` each take `clock-ms` and
 /// `measurement-ref`, required exactly where elected, the clock from 1 to
 /// `clock-max-seconds` times 1000 (240 s at the default). Past it refuses
 /// naming `state-management.tools.<tool>.clock-ms`. The shell keeps 60000.
 ///
-/// Perturbation: bound a runner tool by the shell's 60000 and the 240000 case
-/// refuses; ignore `[runner]` and the declared 3600 s case refuses.
+/// Perturbation: bound a shell-con tool by the shell's 60000 and the 240000 case
+/// refuses; ignore `[shell-con]` and the declared 3600 s case refuses.
 #[test]
-fn runner_tool_policies_are_bounded_by_the_runner_table() {
+fn shell_con_tool_policies_are_bounded_by_the_shell_con_table() {
     let elect = |tools: &str, policies: &[(&str, u64)]| {
         let mut source = replace(&full(), "tool-set", tools);
         for (tool, clock) in policies {
@@ -922,7 +925,7 @@ fn runner_tool_policies_are_bounded_by_the_runner_table() {
     };
     let both = "[\"sh\", \"run_python\", \"write_file\"]";
     let draft = parse_serving_draft(&elect(both, &[("run_python", 240_000), ("write_file", 1)]))
-        .expect("both runner tools at their bounds parse");
+        .expect("both shell-con tools at their bounds parse");
     let tools = &draft.state_management().tools;
     assert_eq!(tools.run_python.as_ref().unwrap().clock_ms, 240_000);
     assert_eq!(tools.write_file.as_ref().unwrap().clock_ms, 1);
@@ -946,31 +949,31 @@ fn runner_tool_policies_are_bounded_by_the_runner_table() {
         assert_bad(&elect("[\"sh\"]", &[(tool, 1)]), "state-management.tools");
     }
     let declared = elect(both, &[("run_python", 3_600_000), ("write_file", 1)])
-        + "runner.clock-max-seconds = 3600\n";
+        + "shell-con.clock-max-seconds = 3600\n";
     parse_serving_draft(&declared).expect("the declared clock bounds the policy");
     let past = elect(both, &[("run_python", 3_600_001), ("write_file", 1)])
-        + "runner.clock-max-seconds = 3600\n";
+        + "shell-con.clock-max-seconds = 3600\n";
     assert_bad(&past, "state-management.tools.run_python.clock-ms");
     let narrowed = elect(both, &[("run_python", 10_001), ("write_file", 1)])
-        + "runner.clock-max-seconds = 10\n";
+        + "shell-con.clock-max-seconds = 10\n";
     assert_bad(&narrowed, "state-management.tools.run_python.clock-ms");
 }
 
-/// **A runner tool's ceiling with no declaration is the table's top**
-/// (the Planner's review of #870): `RUNNER_MAX_CLOCK_MS` is derived from
-/// `RUNNER_BOUNDS` at compile time, so it reads the contract's 3600 s and
+/// **A shell-con tool's ceiling with no declaration is the table's top**
+/// (the Planner's review of #870): `SHELL_CON_MAX_CLOCK_MS` is derived from
+/// `SHELL_CON_BOUNDS` at compile time, so it reads the contract's 3600 s and
 /// moves with the table.
 ///
 /// Perturbation: write the constant back as a literal of 3_000_000 and the
 /// first assertion fails; look a key up by its prefix alone and the
 /// `clock-max` case answers another row.
 #[test]
-fn the_runner_clock_ceiling_is_derived_from_the_table() {
-    assert_eq!(crate::state_flow::RUNNER_MAX_CLOCK_MS, 3_600_000);
-    let (_, _, high) = crate::runner_bound("clock-max-seconds");
-    assert_eq!(crate::state_flow::RUNNER_MAX_CLOCK_MS, high * 1000);
-    for (key, default, low, high) in crate::RUNNER_BOUNDS {
-        assert_eq!(crate::runner_bound(key), (default, low, high), "{key}");
+fn the_shell_con_clock_ceiling_is_derived_from_the_table() {
+    assert_eq!(crate::state_flow::SHELL_CON_MAX_CLOCK_MS, 3_600_000);
+    let (_, _, high) = crate::shell_con_bound("clock-max-seconds");
+    assert_eq!(crate::state_flow::SHELL_CON_MAX_CLOCK_MS, high * 1000);
+    for (key, default, low, high) in crate::SHELL_CON_BOUNDS {
+        assert_eq!(crate::shell_con_bound(key), (default, low, high), "{key}");
     }
-    assert!(std::panic::catch_unwind(|| crate::runner_bound("clock-max")).is_err());
+    assert!(std::panic::catch_unwind(|| crate::shell_con_bound("clock-max")).is_err());
 }

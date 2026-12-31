@@ -328,6 +328,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -506,6 +507,7 @@ fn a_refused_ask_reaches_the_record() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -653,6 +655,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -831,6 +834,7 @@ fn a_turn_authors_the_whole_bracket() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -1088,6 +1092,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -1374,6 +1379,7 @@ fn tool_rounds(scale: Option<f32>) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -1406,7 +1412,7 @@ fn tool_rounds(scale: Option<f32>) {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
                 now: &std::time::Instant::now,
@@ -1665,14 +1671,14 @@ fn a_long_unelected_name_is_quoted_within_the_echo_bound() {
     assert!(!judged.completed.contains(&name));
 }
 
-/// A runner's grant naming `tools`, its clock maximum `seconds`.
-pub(super) fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
-    weaver_types::RunnerGrant {
+/// shell-con's grant naming `tools`, its clock maximum `seconds`.
+pub(super) fn shell_con_grant(tools: &[&str], seconds: u64) -> weaver_types::ShellConGrant {
+    weaver_types::ShellConGrant {
         tools: tools
             .iter()
             .map(|name| weaver_types::ToolName((*name).to_string()))
             .collect(),
-        socket: "/nonexistent/runner.sock".into(),
+        socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
         interpreter: "/nonexistent/python3".into(),
         tree_sha256: "ab".repeat(32),
@@ -1684,17 +1690,17 @@ pub(super) fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::Runner
     }
 }
 
-/// **A runner tool the declaration does not elect is refused though the
+/// **A shell-con tool the declaration does not elect is refused though the
 /// other is granted** (`weaver-coordinator-Spec` section 6, the operator's
 /// approval of 2026-12-24): with `write_file` alone in the grant's `tools`, a
 /// `run_python` call closes `Refused` in this crate, naming what is elected,
 /// and nothing crosses the gate.
 ///
-/// Perturbation: elect both runner tools wherever a runner's grant is
+/// Perturbation: elect both shell-con tools wherever shell-con's grant is
 /// present, ignoring its `tools`, and the call opens an exchange.
 #[test]
-fn a_runner_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
-    let grant = runner_grant(&["write_file"], 240);
+fn a_shell_con_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
+    let grant = shell_con_grant(&["write_file"], 240);
     let judged = a_judged_call(
         crate::tools::GrantedTools::of(true, Some(&grant)),
         "run_python",
@@ -1703,7 +1709,7 @@ fn a_runner_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
     judged.refused_in_the_harness(&["run_python is not a tool", "(it elects sh, write_file)"]);
 }
 
-/// **An elected runner tool crosses to the gate with no shell granted**
+/// **An elected shell-con tool crosses to the gate with no shell granted**
 /// (`weaver-coordinator-Spec` section 6): the execution opens naming the tool,
 /// its arguments as the parse recovered them, and the gate's answer is the
 /// tool-result turn.
@@ -1712,8 +1718,8 @@ fn a_runner_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
 /// (`shell_granted && name == sh`), and the call closes `Refused` with
 /// nothing sent.
 #[test]
-fn an_elected_runner_tool_crosses_with_no_shell_granted() {
-    let grant = runner_grant(&["run_python"], 240);
+fn an_elected_shell_con_tool_crosses_with_no_shell_granted() {
+    let grant = shell_con_grant(&["run_python"], 240);
     let arguments = r#"{"code":"print(1)"}"#;
     let judged = a_judged_call(
         crate::tools::GrantedTools::of(false, Some(&grant)),
@@ -1753,7 +1759,7 @@ fn as_counted(content: &str) -> usize {
 /// the control characters pass the number.
 #[test]
 fn a_refusal_of_the_harnesss_own_is_under_the_least_answer_bound() {
-    let grant = runner_grant(&["run_python", "write_file"], 240);
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
     for (unit, times, cut) in [
         ("n", 2_000, "[cut at 256 of 2000 octets]"),
         ("\"", 2_000, "[cut at 256 of 2000 octets]"),
@@ -1774,14 +1780,14 @@ fn a_refusal_of_the_harnesss_own_is_under_the_least_answer_bound() {
 
 /// **Each call is sent on its own tool's clock** (`weaver-coordinator-Spec`
 /// section 6, the operator's approval of 2026-12-24): the shell's stays 30 s
-/// beside a runner; `run_python`'s is the declared maximum; and
+/// beside a shell-con; `run_python`'s is the declared maximum; and
 /// `write_file`'s is 30 s, or the declared maximum where that is lower, on
 /// both sides of 30 s.
 ///
 /// Perturbations: send every call on the shell's clock, and the `run_python`
-/// rows fail; send every runner call on the declared maximum, and
+/// rows fail; send every shell-con call on the declared maximum, and
 /// `write_file` at 240 and at 31 reads past 30 s; send `write_file` at 30 s
-/// always, and its rows at 10 and 29 fail; clock the shell by the runner's
+/// always, and its rows at 10 and 29 fail; clock the shell by shell-con's
 /// maximum, and the first row fails.
 #[test]
 fn each_call_is_sent_on_its_own_tools_clock() {
@@ -1797,7 +1803,7 @@ fn each_call_is_sent_on_its_own_tools_clock() {
         ("write_file", 29, 29_000),
         ("write_file", 10, 10_000),
     ] {
-        let grant = runner_grant(&["run_python", "write_file"], maximum);
+        let grant = shell_con_grant(&["run_python", "write_file"], maximum);
         let judged = a_judged_call(
             crate::tools::GrantedTools::of(true, Some(&grant)),
             tool,
@@ -1855,7 +1861,7 @@ fn code_filling(bytes: usize) -> String {
 fn a_call_too_large_for_one_message_is_refused_before_it_is_sent() {
     let bound = weaver_types::MAX_ENVELOPE_BYTES;
     assert_eq!(bound, 65_536);
-    let grant = runner_grant(&["run_python"], 240);
+    let grant = shell_con_grant(&["run_python"], 240);
     let granted = crate::tools::GrantedTools::of(false, Some(&grant));
 
     let fits = code_filling(bound);
@@ -2173,6 +2179,7 @@ fn a_judged_call_by(
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -2202,7 +2209,7 @@ fn a_judged_call_by(
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted,
                 now: &std::time::Instant::now,
@@ -2380,6 +2387,7 @@ fn each_field_intermediate_authors_its_event() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -2734,6 +2742,7 @@ fn dial_mid_stream_ending(
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -3274,6 +3283,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -3303,7 +3313,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 ordinal: &mut gate_ordinal,
                 held: &mut held_frames,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(granted, None),
                 now: &std::time::Instant::now,
@@ -4856,6 +4866,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -4894,7 +4905,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
                 now: &std::time::Instant::now,
@@ -5128,6 +5139,7 @@ fn stop_dialed_mid_stream(latched: bool) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -5644,6 +5656,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -6122,6 +6135,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -6399,6 +6413,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -6428,7 +6443,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
                 now: &std::time::Instant::now,
@@ -6644,6 +6659,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -9232,7 +9248,7 @@ fn a_refused_tool_round_leaves_the_pair_of_the_round_before() {
             ordinal: &mut ordinal,
             held: &mut held,
             tools: None,
-            runner: None,
+            shell_con: None,
             contained: None,
             granted: crate::tools::GrantedTools::of(true, None),
             now: &std::time::Instant::now,

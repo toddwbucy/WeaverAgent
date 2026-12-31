@@ -785,7 +785,7 @@ BUILT="$BUILT/release"
 # repository on 2026-09-30. The build below is
 # the whole workspace, the frontend having left the repository on 2026-09-26.
 # A member joins the installed set by being written here.
-MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-runner"
+MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-shell-con"
 # **The agent's shell** (#29): the static busybox build-busybox.sh writes
 # beside the members, and its applet list, installed into the members'
 # directory and rolled back with them.
@@ -1412,7 +1412,7 @@ LOOP_DIR_NEW=0
 LOADED_AGENT=""
 COMPLETED=0
 SHELL_KEY_WRITTEN=0
-RUNNER_KEYS_WRITTEN=()
+SHELL_CON_KEYS_WRITTEN=()
 # The two keys of the connectors, each kept as it stood before its write.
 CONNECTOR_KEYS_WRITTEN=()
 declare -A CONNECTOR_KEY_PRIOR=()
@@ -1775,11 +1775,11 @@ restore() {
     sudo rm -f "$STACK/shell-binary" \
       || { printf '  FAILED to remove %s\n' "$STACK/shell-binary" >&2; failed=1; }
   fi
-  local runner_key
-  for runner_key in "${RUNNER_KEYS_WRITTEN[@]}"; do
-    printf '  removing the stack record'"'"'s %s, which this run wrote\n' "$runner_key" >&2
-    sudo rm -f "$STACK/$runner_key" \
-      || { printf '  FAILED to remove %s\n' "$STACK/$runner_key" >&2; failed=1; }
+  local shell_con_key
+  for shell_con_key in "${SHELL_CON_KEYS_WRITTEN[@]}"; do
+    printf '  removing the stack record'"'"'s %s, which this run wrote\n' "$shell_con_key" >&2
+    sudo rm -f "$STACK/$shell_con_key" \
+      || { printf '  FAILED to remove %s\n' "$STACK/$shell_con_key" >&2; failed=1; }
   done
   # The connectors' keys this run wrote go back to what they held, or go.
   local key
@@ -1860,7 +1860,7 @@ conclude() {
   # a repair-only run installs nothing and may still write it, and restore's
   # binary branch stays guarded by INSTALL_DONE, so such a restore removes
   # the key and touches no binary.
-  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ ${#RUNNER_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#CONNECTOR_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then
+  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ ${#SHELL_CON_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#CONNECTOR_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then
     printf '\n  the run did not complete (exit %d)\n' "$rc" >&2
     restore
   fi
@@ -2174,32 +2174,32 @@ if [ ! -e "$STACK/shell-binary" ]; then
   sudo chmod 0644 "$STACK/shell-binary"
   printf '  the stack record gains shell-binary = %s\n' "$BIN_DIR/busybox"
 fi
-# **The stack record names the runner** (weaver-admin-Spec section 9): a box
-# bootstrapped before the runner gains `runner-binary`, the member installed
-# above, and `runner-interpreter`, the pinned interpreter's one file under
+# **The stack record names shell-con** (weaver-admin-Spec section 9): a box
+# bootstrapped before shell-con gains `shell-con-binary`, the member installed
+# above, and `python-interpreter`, the pinned interpreter's one file under
 # the record's prefix, which create-agent.sh copies into each new agent's
 # root. **The two keys are written only where they agree as admin judges
-# them** (review of #882): admin takes runner-binary at <prefix>/bin and the
+# them** (review of #882): admin takes shell-con-binary at <prefix>/bin and the
 # interpreter under that same prefix, so a record whose worker-binary lies
 # outside <prefix>/bin, where the member was just installed, gains neither,
-# and an agent electing the runner there refuses at load, naming the keys.
+# and an agent electing shell-con there refuses at load, naming the keys.
 # bootstrap-stack.sh and install-carry.sh lay the members in <prefix>/bin.
 # A rollback removes each key this run wrote, as it removes the shell's.
-for runner_key in runner-binary runner-interpreter; do
-  [ ! -e "$STACK/$runner_key" ] || continue
+for shell_con_key in shell-con-binary python-interpreter; do
+  [ ! -e "$STACK/$shell_con_key" ] || continue
   if [ "$BIN_DIR" != "$PREFIX/bin" ]; then
-    printf '  the stack record gains no %s: its worker-binary lies in %s, not %s/bin, so the runner installed there has no interpreter under one prefix with it, and an agent that elects the runner on this stack refuses at load\n' "$runner_key" "$BIN_DIR" "$PREFIX"
+    printf '  the stack record gains no %s: its worker-binary lies in %s, not %s/bin, so shell-con installed there has no interpreter under one prefix with it, and an agent that elects shell-con on this stack refuses at load\n' "$shell_con_key" "$BIN_DIR" "$PREFIX"
     continue
   fi
-  case $runner_key in
-    runner-binary) runner_value="$BIN_DIR/weaver-runner" ;;
-    *) runner_value="$PREFIX/lib/weaver-runner-python/bin/python3.10" ;;
+  case $shell_con_key in
+    shell-con-binary) shell_con_value="$BIN_DIR/weaver-shell-con" ;;
+    *) shell_con_value="$PREFIX/lib/weaver-shell-con-python/bin/python3.10" ;;
   esac
   # Named before the write, so a run that ends part way removes it.
-  RUNNER_KEYS_WRITTEN+=("$runner_key")
-  printf '%s\n' "$runner_value" | sudo tee "$STACK/$runner_key" >/dev/null
-  sudo chmod 0644 "$STACK/$runner_key"
-  printf '  the stack record gains %s = %s\n' "$runner_key" "$runner_value"
+  SHELL_CON_KEYS_WRITTEN+=("$shell_con_key")
+  printf '%s\n' "$shell_con_value" | sudo tee "$STACK/$shell_con_key" >/dev/null
+  sudo chmod 0644 "$STACK/$shell_con_key"
+  printf '  the stack record gains %s = %s\n' "$shell_con_key" "$shell_con_value"
 done
 # **The connectors' two keys**: gate-con's path, which create-agent.sh copies
 # into each new agent's root, and the digests of what this run laid. A run that

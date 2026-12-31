@@ -34,7 +34,7 @@ pub enum Domain {
     /// The loop's launcher, and the operator's loop, in Python, that it becomes.
     Loop,
     Shell,
-    Runner,
+    ShellCon,
     GateCon,
 }
 
@@ -48,7 +48,7 @@ impl Domain {
             Domain::Gate => "weaver_gate_t",
             Domain::Loop => "weaver_loop_t",
             Domain::Shell => "weaver_shell_t",
-            Domain::Runner => "weaver_runner_t",
+            Domain::ShellCon => "weaver_shellcon_t",
             Domain::GateCon => "weaver_gatecon_t",
         }
     }

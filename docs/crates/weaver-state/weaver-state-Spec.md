@@ -1072,6 +1072,9 @@ The instruments are the tests of `changes.rs`, `changes/keeping.rs` and
 `tests/changes.rs` in this crate, each perturbation named beside its test. The contents
 of the agent's files are a later act's.
 
+**Specified, not yet built:** for an agent with tools that write files, state and files
+go back together (`weaver-shell-con-amendment` SHC-5 and SHC-10).
+
 ### 3.2 An earlier run's lines, from the coordinator
 
 On the operator's rulings of 2026-12-30 on playing on

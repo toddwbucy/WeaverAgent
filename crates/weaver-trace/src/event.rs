@@ -1654,19 +1654,25 @@ pub struct Elections {
     /// unrecoverable from the record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schema: Option<SchemaIdentity>,
-    /// **The runner's interpreter and tree**, per `weaver-trace-Spec`
+    /// **No longer written**, per `weaver-trace-Spec` section 3: shell-con's
+    /// interpreter and tree under the name the program had before. The member
+    /// stays, skipped where absent, since a member is never retired (section
+    /// 3's growth by addition), so a record of that time still reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner: Option<ShellConIdentity>,
+    /// **shell-con's interpreter and tree**, per `weaver-trace-Spec`
     /// section 3 on the operator's approval of 2026-12-21: present only
-    /// where the enter carried the runner's grant, copied from it, and
+    /// where the enter carried shell-con's grant, copied from it, and
     /// absent otherwise, never null.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub runner: Option<RunnerIdentity>,
+    pub shell_con: Option<ShellConIdentity>,
 }
 
-/// **The runner as the load event names it** (`weaver-trace-Spec` section
+/// **shell-con as the load event names it** (`weaver-trace-Spec` section
 /// 3): the pinned interpreter's path and the sha256 hex of its tree's
 /// manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RunnerIdentity {
+pub struct ShellConIdentity {
     pub interpreter: String,
     pub tree_sha256: String,
 }
