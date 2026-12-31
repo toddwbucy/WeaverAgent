@@ -1041,6 +1041,7 @@ fn a_refused_line_names_its_case_and_its_exchange() {
         (WorldRefusal::NoModel, "no_model"),
         (WorldRefusal::NoLoop, "no_loop"),
         (WorldRefusal::PromptHole, "prompt_hole"),
+        (WorldRefusal::OtherRun, "other_run"),
         (WorldRefusal::ReportOtherRun, "report_other_run"),
         (WorldRefusal::ReportUnknown, "report_unknown"),
         (WorldRefusal::More, "more"),

@@ -1297,12 +1297,17 @@ connection was sent, so a catcher on a new connection sends `from` and receives 
 before its first `taken`. Otherwise a `taken` at or below the agent's last `taken` frees
 nothing and is ignored.
 
-**While nothing is sent for 5 seconds, the service sends `idle`**, naming the number the
-next line will take:
+**When nothing was sent for 250 milliseconds, the service sends `idle`**, naming the
+number the next line will take:
 
 ```json
 {"idle":{"next":18}}
 ```
+
+While still nothing is sent, it sends one more every 5 seconds. A line or a `gone` it
+sends, and a `from` it reads, start the 250 milliseconds again. So a verb that waits for
+the `idle` waits for no longer than it must, and the lines of one act, which come close
+together, bring one `idle` after the last of them and none between.
 
 A connector that reads `idle` with `next` one past the last line it holds is caught up.
 An agent with no feed yet reads `idle` with `next` 1. The service judges the name by
@@ -1520,7 +1525,7 @@ service:
 | A connector's line on a trace connection | 4096 bytes with its newline | `refused` `ask_malformed`, closed |
 | A line of the feed (section 8.5.1) | the worker's line at most 16,777,216 bytes without its newline, with the three members around it | a longer line is recorded `malformed`, its bytes not carried |
 | A line the service sends on a trace connection | written whole within 10 seconds of its first byte | the connection closed. The feed keeps every line held |
-| `idle` on a trace connection | after 5 seconds with nothing sent | none |
+| `idle` on a trace connection | after 250 milliseconds with nothing sent, then every 5 seconds while nothing is | none |
 | An agent's buffer of untaken lines | Weaver Web's size for the agent, at least 32 MiB and at most the ceiling, `--trace-buffer`, which is 64 MiB where it is not set, at least 32 MiB and at most 1 GiB; the ceiling where Weaver Web has set none (sections 8.5.2 and 8.5.4) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
 | The service's own lines in an agent's buffer | 64 KiB above the size (section 8.5.2) | an intake, or an `on_full` change, that would pass it refused `buffer_full` |
 | A log line carried | 8 KiB | the `oversized` marker |
@@ -1651,7 +1656,7 @@ the M events.
 | K7 | V: 10 seconds pass from `open` with no `from` | K9, `refused` `ask_malformed` |
 | K7, K11 | C: a line that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent | K9, `refused` `ask_malformed` |
 | K11 | V: a line of the feed numbered, or held and not yet sent | K11, the line sent whole, in number order |
-| K11 | V: 5 seconds pass with nothing sent | K11, `idle` naming the next number |
+| K11 | V: 250 milliseconds pass with nothing sent, or 5 seconds since the last `idle` | K11, `idle` naming the next number |
 | K11 | C: a `from` naming a number no higher than the next line's | K11. The line being written finishes, then the lines from the number named, `gone` first where it is below the oldest held |
 | K11 | C: a `taken` naming a number no higher than the highest line sent | K11. The lines through its number are freed for the agent, a number below the last `taken` ignored |
 | K7, K11 | V: a newer trace connection of the agent opens | K9, closed once the line being written finishes, within 10 seconds |

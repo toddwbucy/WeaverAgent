@@ -619,6 +619,20 @@ pub enum PassEnd {
     Broken(String),
 }
 
+/// What the record says of a classify leg that was lost, and how the
+/// classifier ended where it is its process that went: a bound that expired is
+/// no death.
+pub(crate) fn lost_leg(channel: &crate::channel::ClassifyChannel) -> serde_json::Value {
+    use std::os::fd::AsFd;
+    let mut account = serde_json::json!({"organ": "coordinator", "leg": "classify"});
+    if let Some(pid) = channel.process.get()
+        && crate::lifecycle::hung_up(channel.as_fd())
+    {
+        crate::ending::tell(&mut account, pid);
+    }
+    account
+}
+
 /// **What the dialer receives at the close**, read by the frame path's
 /// render (`weaver-gate-world-contract` section 3) for a pass the operator's
 /// stop did not abort.
@@ -1731,7 +1745,7 @@ impl<'a> Ports<'a> {
         });
         if asked.is_err() {
             channel.retire();
-            self.author_classify_lost();
+            self.author_classify_lost(channel);
             return None;
         }
         match channel.recv_answer_by(CLASSIFY_ANSWER_BOUND_MS) {
@@ -1762,7 +1776,7 @@ impl<'a> Ports<'a> {
             // and the arm below answers it as the lost leg were it to.
             Ok(crate::channel::ClassifyReply::Answer(weaver_types::LabelAnswer::Ready)) => {
                 channel.retire();
-                self.author_classify_lost();
+                self.author_classify_lost(channel);
                 None
             }
             // The in-flight fault is this exchange's typed answer, per
@@ -1794,7 +1808,7 @@ impl<'a> Ports<'a> {
             // cases and nothing else.
             Err(_) => {
                 channel.retire();
-                self.author_classify_lost();
+                self.author_classify_lost(channel);
                 None
             }
         }
@@ -1824,8 +1838,8 @@ impl<'a> Ports<'a> {
     /// dead party's report. The asking loop still loses its judgment and
     /// never its turn, the leg converting to the same absence a missing one
     /// serves.
-    fn author_classify_lost(&mut self) {
-        let account = "{\"organ\":\"coordinator\",\"leg\":\"classify\"}";
+    fn author_classify_lost(&mut self, channel: &crate::channel::ClassifyChannel) {
+        let account = lost_leg(channel).to_string();
         // Latched on a failure (#116), read before the dialer is answered.
         let _ = self.author.author_fault(
             self.recorder,
@@ -1833,7 +1847,7 @@ impl<'a> Ports<'a> {
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::OrganDeathObserved,
-                account,
+                &account,
             ),
         );
     }
@@ -3264,7 +3278,7 @@ impl<'a> Ports<'a> {
                     return Ok(());
                 };
                 match self.coordination.accept_root() {
-                    Ok(connection) => *slot = Some(connection),
+                    Ok(connection) => *slot = connection,
                     // A refused peer never reaches an exchange, and the
                     // stream continues.
                     Err(crate::failure::ChannelFault::WrongPeer { .. }) => {}
@@ -3910,7 +3924,7 @@ impl<'a> Ports<'a> {
                         continue;
                     };
                     match self.coordination.accept_root() {
-                        Ok(connection) => *slot = Some(connection),
+                        Ok(connection) => *slot = connection,
                         Err(crate::failure::ChannelFault::WrongPeer { .. }) => {}
                         Err(_) => return Err(TurnError::ChannelLost),
                     }

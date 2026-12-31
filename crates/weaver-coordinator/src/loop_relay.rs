@@ -118,6 +118,8 @@ pub struct LoopRelay<W: Write> {
     reasons: W,
     pass: u64,
     broken: bool,
+    /// The loop's process, whose ending a break's reason says.
+    process: Option<nix::unistd::Pid>,
 }
 
 /// The wait a frame's reads and sends take on the loop's end: the seat's,
@@ -164,7 +166,27 @@ impl<W: Write> LoopRelay<W> {
             reasons,
             pass: 0,
             broken: false,
+            process: None,
         })
+    }
+
+    /// The process whose end the relay holds.
+    pub(crate) fn of_process(mut self, pid: nix::unistd::Pid) -> Self {
+        self.process = Some(pid);
+        self
+    }
+
+    /// A break's reason, and how the loop ended where it is its process that
+    /// went (`weaver-coordinator-Spec` section 2.2).
+    fn reason(&self, cause: &Break) -> String {
+        match self
+            .process
+            .filter(|_| crate::lifecycle::hung_up(self.end.as_fd()))
+            .and_then(crate::ending::phrase)
+        {
+            Some(ended) => format!("{cause}; the loop was {ended}"),
+            None => cause.to_string(),
+        }
     }
 
     /// **The stop, the relay's own act** (`weaver-coordinator-Spec` section 2.5,
@@ -215,7 +237,8 @@ impl<W: Write> LoopRelay<W> {
             }
             Err(cause) => {
                 self.break_with(&cause);
-                seat.close_pass(PassEnd::Broken(cause.to_string()))
+                let reason = self.reason(&cause);
+                seat.close_pass(PassEnd::Broken(reason))
             }
         }
     }
@@ -228,7 +251,7 @@ impl<W: Write> LoopRelay<W> {
             return None;
         }
         self.break_with(&Break::Standing);
-        Some(Break::Standing.to_string())
+        Some(self.reason(&Break::Standing))
     }
 
     /// Whether the relay is `Broken`, its loop to be replaced.
@@ -1471,7 +1494,7 @@ impl fmt::Display for Break {
             Break::NoKind => f.write_str("a frame with no kind"),
             Break::KindNotString => f.write_str("a frame whose kind is not a string"),
             Break::UnknownKind(kind) => write!(f, "an unknown kind {kind:?}"),
-            Break::HarnessKind(kind) => write!(f, "the {kind} frame came from the loop, and only the harness sends it"),
+            Break::HarnessKind(kind) => write!(f, "the {kind} frame came from the loop, and only the coordinator sends it"),
             Break::Extra { kind, member } => write!(f, "a member outside the {kind} frame's: {member:?}"),
             Break::Missing { kind, member } => write!(f, "the {kind} frame lacks its member {member:?}"),
             Break::Type { kind, member, want } => write!(f, "the {kind} frame's {member:?} is not {want}"),
