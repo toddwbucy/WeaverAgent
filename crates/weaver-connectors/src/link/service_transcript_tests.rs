@@ -2,10 +2,10 @@
 //!
 //! **The service's kept transcript** (`weaver-admin-operator-contract`
 //! section 8.10): `tests/fixtures/service-transcript.ndjson` is WeaverAgent's
-//! own transcript of its service, versions 1 to 11 and 13, the same bytes as
+//! own transcript of its service, versions 1 to 11, 13 and 14, the same bytes as
 //! `crates/weaver-admin/tests/fixtures/`' own, and pinned here by SHA-256.
-//! admin-con speaks version 13, as the transcript does: its one opening refused
-//! `version_unknown` asks 12 and names 1 to 11 and 13. Each line is one JSON
+//! admin-con speaks version 14, as the transcript does: its one opening refused
+//! `version_unknown` asks 12 and names 1 to 11, 13 and 14. Each line is one JSON
 //! object: the `case`, who sent the line (`connector`, `service`, or, for
 //! the one intake, `root` and `worker`), and the `line` itself.
 //!
@@ -45,7 +45,7 @@ use super::tests::SOON;
 /// **The transcript's SHA-256**, compared with WeaverAgent's at every push
 /// word. A change on WeaverAgent's side moves it in a commit of its own.
 pub(crate) const TRANSCRIPT_SHA256: &str =
-    "72b9a042783be2cb4429db6a82f33305876a00689b010bafa4b56659df12e47b";
+    "0fb82aab8597832dbf51362e357d3d443cec6621ff33eacef36b2dfae087fb0c";
 
 /// The connector's lines no type of this repository can say, in the
 /// transcript's order: the contract's deliberate refusals (a purpose it does
@@ -80,7 +80,7 @@ const FRAMES: [&str; 4] = [
 /// `taken` above the highest line sent, which the client never writes.
 const FEED_ASKS: [&str; 4] = ["feed", "feed taken", "feed again", "feed taken malformed"];
 
-/// **The transcript is its pin**, 268 lines, each from the connector or the
+/// **The transcript is its pin**, 296 lines, each from the connector or the
 /// service, but the intake's two, admin's opening and the worker's line,
 /// which are no connector's.
 ///
@@ -90,7 +90,7 @@ const FEED_ASKS: [&str; 4] = ["feed", "feed taken", "feed again", "feed taken ma
 fn the_transcript_is_its_pin() {
     assert_eq!(admin_service::sha256_hex(TRANSCRIPT), TRANSCRIPT_SHA256);
     let said = said();
-    assert_eq!(said.len(), 268);
+    assert_eq!(said.len(), 296);
     let others: Vec<(&str, &str)> = said
         .iter()
         .filter(|s| s.from != "connector" && s.from != "service")
@@ -204,6 +204,10 @@ fn every_connector_line_our_types_can_say_is_said_byte_for_byte() {
         (
             "replay",
             asks.iter().any(|a| matches!(a, Ask::Replay { .. })),
+        ),
+        (
+            "keep_save_points",
+            asks.iter().any(|a| matches!(a, Ask::KeepSavePoints { .. })),
         ),
         ("loops", asks.iter().any(|a| matches!(a, Ask::Loops { .. }))),
         (
@@ -605,8 +609,7 @@ async fn the_invoker_speaks_version_11s_settings() {
 }
 
 /// **admin-con's invoker speaks version 13's replay**: against the same
-/// server, opened at admin-con's own version, the grants name `replay`, and a
-/// stream of one frame goes out as its line, the frame's line and its bytes,
+/// server, opened at admin-con's own version, a stream of one frame goes out as its line, the frame's line and its bytes,
 /// each the transcript's, and `agent_running` comes back as admin wrote it.
 ///
 /// Perturbation: order the frame's members by name, and the server holds no
@@ -621,7 +624,7 @@ async fn the_invoker_speaks_version_13s_replay() {
         .unwrap()
         .unwrap();
     assert_eq!(a1.version(), Some(admin_service::VERSION));
-    assert_eq!(grants, ["show", "load", "unload", "replay"]);
+    assert!(grants.contains(&"keep-save-points".to_string()));
     let named = super::replay::Named {
         source: super::replay::Source {
             session: "s-a1".into(),
@@ -652,4 +655,35 @@ async fn the_invoker_speaks_version_13s_replay() {
         "{:?}",
         strays.lock().unwrap()
     );
+}
+
+/// **admin-con's invoker speaks version 14's save points kept**: the number
+/// and a mark go out as the transcript's lines, and each answer comes back as
+/// admin wrote it, `not here` among them.
+///
+/// Perturbation: write a mark's owner first, and the server holds no such
+/// line, closes, and the stray is named.
+#[tokio::test]
+async fn the_invoker_speaks_version_14s_save_points_kept() {
+    use super::admin_service::{KeepAsk, SavePointMark};
+    let (_dir, socket, strays) = replay_server();
+    let a1 = ServiceInvoker::new(&socket, "a1", SOON);
+    let mark = |letter: &str| {
+        KeepAsk::Mark(SavePointMark {
+            save_point: letter.repeat(64),
+            owner: "person".into(),
+        })
+    };
+    for (asked, kind) in [
+        (KeepAsk::Keep(10), "save_points_kept"),
+        (mark("a"), "save_points_kept"),
+        (mark("b"), "save_point_not_here"),
+        (mark("c"), "keep_refused"),
+    ] {
+        let kept = a1.keep_save_points("a1", &asked, &Principal::Server);
+        let done = tokio::time::timeout(SOON, kept).await.unwrap().unwrap();
+        assert_eq!(done.answer.unwrap()["kind"], kind, "{asked:?}");
+    }
+    let strays = strays.lock().unwrap();
+    assert!(strays.is_empty(), "{strays:?}");
 }

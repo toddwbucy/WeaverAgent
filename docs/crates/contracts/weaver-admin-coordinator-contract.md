@@ -225,7 +225,11 @@ sha256 names them (the planning seat's decision of 2026-12-04) (`weaver-admin-Sp
 section 4, the manifest line's `prompt`), and `entries`, `{"count":N,"sha256":"<hex>"}`,
 where the run is a state-form or tables-form install's `Seeding` run that wrote and read
 back every entry, a count of zero included, absent otherwise (`weaver-admin-Spec`
-section 4, the manifest line's `entries`) (`weaver-admin-Spec` section 3, S2 x
+section 4, the manifest line's `entries`), and `idle_since`, the sha256 of the save
+point that the enter's lineage named, where the run did nothing between its enter's end
+and its leave, absent otherwise and wherever the coordinator loop cannot say, which
+admin reads as a run that did something (`weaver-admin-Spec` section 4, the save points
+kept) (`weaver-admin-Spec` section 3, S2 x
 save-point and S9 x save-point, a run whose unload stopped at its save point taking one
 at rest as any other does). It refuses `ActivityNotAtRest` where a turn runs (S3 x
 save-point), `SavePointNotTaken` naming which leg missed, or `OutOfOrder` where the run
@@ -711,10 +715,12 @@ exchange to open and answers by `weaver-admin-Spec` section 3's ladder for `show
 only once it is free and no process of the agent stands, `InTransition` naming those
 that do, the one place residency is read.
 
-**Specified, not yet built:** `show` says how far behind the drive is in writing
-state's changes (`weaver-state-Spec` section 3.1). No member of this exchange carries
-that figure yet. Whether it crosses here, and as what, is written in the act that
-builds it.
+**An idle run's answer says how far behind the drive is** in writing state's changes
+(`weaver-state-Spec` section 3.1), in `State`'s optional `changes` (`weaver-types-Spec`
+section 4.2). The worker asks the state member for it as it answers, by the `behind` ask
+(`weaver-coordinator-state-contract` section 2), and waits two seconds at most. **During
+a turn it asks nothing**, so no turn waits for the figure, and `changes` is absent. It
+is absent too where the member keeps no changes file or did not answer.
 
 **There is no alert exchange, per the fault-carrier ruling of 2026-08-01.** A fault
 the worker survives is a `fault` event, authored by the coordinator loop into the stream

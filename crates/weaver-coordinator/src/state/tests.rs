@@ -1712,3 +1712,79 @@ fn handed_lines_wait_for_a_slow_member_and_not_for_a_deaf_one() {
     assert!(!seam.hand(&handed));
     assert!(seam.ask_restored().is_none());
 }
+
+const NOTHING_WAITS: &str = r#"{"bytes":0,"count":0}"#;
+
+/// **A `behind` ask's miss retires nothing**: the answer that came late is
+/// dropped by its number, and by its kind at every other ask. A member that keeps
+/// no changes file gives no figure.
+///
+/// Perturbations: retire the seam on the miss; take whatever number arrives; drop
+/// it at the small asks no longer, and at the snapshot no longer.
+#[test]
+fn a_late_behind_answer_is_dropped_at_every_ask() {
+    use std::io::BufRead as _;
+    let (ours, theirs) = UnixStream::pair().expect("pair");
+    let mut seam = StateSeam::new(ours);
+    let answer = |ordinal: u64, bytes: u64| {
+        format!(
+            "{{\"answer\":{{\"behind\":{{\"ordinal\":{ordinal},\"changes\":{{\"bytes\":{bytes},\"count\":1}}}}}}}}\n"
+        )
+    };
+    let late = answer(1, 1);
+    let script: Vec<String> = vec![
+        String::new(),
+        format!("{late}{}", answer(2, 2)),
+        format!("{late}{{\"answer\":{{\"grants\":{{\"surface\":[\"a\"]}}}}}}\n"),
+        format!("{late}{{\"answer\":{{\"filtered\":{{\"ordinal\":1,\"outcomes\":[]}}}}}}\n"),
+        format!(
+            "{late}{}\n",
+            r#"{"answer":{"snapshot":{"ask":1,"save-point":"a","run":"r","sequence":1,"turn":1,"digest":"d"}}}"#
+        ),
+        format!(
+            "{}\n",
+            r#"{"answer":{"finished":{"ask":1,"save-point":"a"}}}"#
+        ),
+        "{\"answer\":{\"behind\":{\"ordinal\":3}}}\n".to_string(),
+    ];
+    let peer = std::thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(theirs.try_clone().expect("clones"));
+        let mut writer = theirs;
+        let mut asks = Vec::new();
+        for answer in script {
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("an ask");
+            writer.write_all(answer.as_bytes()).expect("answers");
+            asks.push(line);
+        }
+        asks
+    });
+    assert_eq!(seam.ask_behind(), None, "silent past the bound");
+    assert!(!seam.dead());
+    assert_eq!(seam.ask_behind().expect("ask 2 is answered").bytes, 2);
+    assert_eq!(seam.ask_grants(), Some(vec!["a".to_string()]));
+    assert!(seam.ask_filtered("r-1", 1, 0).is_some());
+    assert_eq!(seam.ask_snapshot(None).expect("taken").stamp.digest, "d");
+    assert_eq!(seam.ask_behind(), None, "it keeps no file");
+    assert!(!seam.dead());
+    let asks = peer.join().unwrap();
+    assert_eq!(asks[0], behind_ask(1));
+    assert_eq!(asks[1], behind_ask(2));
+}
+
+/// **The `behind` answer is one shape.** Perturbation: admit unknown members, and
+/// the third is read.
+#[test]
+fn the_behind_answer_is_one_shape() {
+    let frame = |body: &str| format!(r#"{{"answer":{{"behind":{body}}}}}"#);
+    let whole = frame(&format!(r#"{{"ordinal":1,"changes":{NOTHING_WAITS}}}"#));
+    assert!(parse_behind_answer(&whole).expect("reads").1.is_some());
+    for body in [
+        r#"{"changes":{"bytes":0,"count":0}}"#,
+        r#"{"ordinal":1,"changes":{"bytes":0}}"#,
+        r#"{"ordinal":1,"changes":{"bytes":0,"count":0,"more":1}}"#,
+        r#"{"ordinal":1,"more":1}"#,
+    ] {
+        assert_eq!(parse_behind_answer(&frame(body)), None, "{body}");
+    }
+}

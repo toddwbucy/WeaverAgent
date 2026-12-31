@@ -1774,6 +1774,13 @@ discipline of `weaver-admin-coordinator-contract` section 3. A stop at rest answ
 deferred with the decode seam, per section 8, and the trace semantics are settled either
 way, which is what `basic-inference-loop` section 7 already records.
 
+**An idle run's answer to `Observe` holds how far behind the drive is**
+(`weaver-state-Spec` section 3.1). This crate sends the `behind` ask of
+`weaver-coordinator-state-contract` section 2 as it answers and awaits it inside two
+seconds, so a frame that comes meanwhile waits that long at most. While a turn runs it
+asks nothing, and the answer has no `changes`. A miss leaves `changes` out and retires
+nothing: a late answer is dropped by its number, and at every other ask by its kind.
+
 **Observe answers from any position and authors nothing**, per
 `weaver-admin-coordinator-contract` section 3 as of 2026-09-04. During pending Diagnostic
 setup or while a refused partial Diagnostic run is retained for rollback, it answers
@@ -3206,6 +3213,15 @@ served.
    nothing unanswered for the lower to meet.
 5. **The leave's save point** (step 6): the four legs below, the `save_point` event
    authored on the finished answer.
+   **Its report names `idle_since` where the run did nothing** (`weaver-admin-Spec`
+   section 4, the save points kept): the sha256 of the save point that the enter named
+   to restore, where this crate authored nothing but `save_point` events between the
+   enter's end and the leave's beginning. The wind-down turn, and what the operator's
+   rules land of it, are the leave's own and are not counted. Every kind of event counts
+   but `save_point`, one that a later act adds among them. The member is absent for a
+   run that restored none, one over whose save point a crash's changes landed, one that
+   plays on from a replay, a `Seeding` run, and a run whose enter did not end. A save
+   point on demand is reported by the same rule.
 6. **The release, then `unload`** (step 7; S7): the SPU and the member are released
    first: the SPU by its `Release`, answered `Released` (`Confirmed`) or not
    (`Unconfirmed`), an SPU that dies in it authored as a `fault` per
@@ -3414,7 +3430,8 @@ member whose every snapshot outruns the bound never leaves the retry one answer 
 which a longer bound would not close, the race being one of order and not of time.
 **A snapshot-protocol frame is never another ask's answer**: one that lands past the
 drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`,
-`restored`, `read`, `query` or `filtered`, is dropped and said and the wait goes on
+`restored`, `read`, `query`, `filtered` or `behind`, is dropped and said and the wait
+goes on
 inside that ask's own bound, so a late save-point frame never misses the next ask and
 never retires the seam. A late `filtered` answer is dropped the same way (section 4).
 Only a line that is neither the awaited answer nor such a frame misses it. A
@@ -4079,6 +4096,12 @@ events, so no `recall` is authored. `show` reads the replay's place from this cr
    generation is the one that the loop's first question about its room reads.
 6. **The doors stand**, by the enter's own last arm, the gate and then the loop, where the
    feeding is certified and no leave is held.
+
+**To the loop, the run is the source's conversation gone on.** `first_turn` answers
+`false` where a turn was fed, though this run holds no message yet. `recall` hands the
+loop the source's turns under this run's name, since a loop takes another run's turns
+for another conversation, and an older run's stay under their own. The `recall` event
+names the run that wrote each line. The `loop.ask` beside it holds what the loop got.
 
 | The run is | Event | What this crate does |
 |---|---|---|

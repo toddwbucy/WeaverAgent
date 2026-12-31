@@ -163,11 +163,11 @@
 # `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
 # `gate-request`, `gate-adopt`, `seed`, `check-model`, `lay-schema`,
 # `install-state`, `release-turn`, `refuse-turn`, `install-tables`,
-# `set-conversation`, `remove-loop` and `replay`, the twenty-four lines `VERBS` below
-# names, `seed` staying as `install-state`'s alias, whose removal moves to a
-# later version, not yet named (the operator contract sections 2, 8.9,
-# 8.11, 8.12, 8.13, 8.16 to 8.19 and 8.21). The
-# rule is checked with
+# `set-conversation`, `remove-loop`, `replay` and `keep-save-points`, the
+# twenty-five lines `VERBS` below names, `seed` staying as `install-state`'s
+# alias, whose removal moves to a later version, not yet named (the operator
+# contract sections 2, 8.9, 8.11, 8.12, 8.13, 8.16 to 8.19, 8.21 and 8.22).
+# The rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
@@ -439,7 +439,7 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state release-turn refuse-turn install-tables set-conversation remove-loop replay" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state release-turn refuse-turn install-tables set-conversation remove-loop replay keep-save-points" ;;
   observer) VERBS="show read-loop read-prompt list-save-points" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac

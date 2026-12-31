@@ -617,6 +617,7 @@ const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 
 fn report_holding(prompt: HeldPrompt) -> SavePointReport {
     SavePointReport {
+        idle_since: None,
         save_point: "ab".into(),
         name: "ab.save-point".into(),
         run: RunId("r-0".into()),
@@ -796,8 +797,10 @@ fn the_prompt_acts_answers_spell_as_written() {
         ),
         (
             LifecycleAnswer::SavePoints {
+                keep: Some(10),
                 lines: vec![
                     SavePointLine {
+                        marks: Vec::new(),
                         name: "a.save-point".into(),
                         sha256: DIGEST.into(),
                         ordinal: 1,
@@ -809,6 +812,7 @@ fn the_prompt_acts_answers_spell_as_written() {
                         },
                     },
                     SavePointLine {
+                        marks: vec!["person".into(), "tp-0123456789abcdef".into()],
                         name: "b.save-point".into(),
                         sha256: DIGEST.into(),
                         ordinal: 2,
@@ -820,18 +824,38 @@ fn the_prompt_acts_answers_spell_as_written() {
                 ],
                 cut: None,
             },
-            serde_json::json!({"kind": "save_points", "lines": [
+            serde_json::json!({"kind": "save_points", "keep": 10, "lines": [
                 {"name": "a.save-point", "sha256": DIGEST, "ordinal": 1, "taken": "2026-12-04T16:00:00Z",
-                 "how": "published", "prompt": null, "loadable": "its file does not stand"},
+                 "how": "published", "prompt": null, "loadable": "its file does not stand",
+                 "marks": []},
                 {"name": "b.save-point", "sha256": DIGEST, "ordinal": 2, "taken": "2026-12-04T16:01:00Z",
-                 "how": "named", "prompt": DIGEST, "loadable": true}]}),
+                 "how": "named", "prompt": DIGEST, "loadable": true,
+                 "marks": ["person", "tp-0123456789abcdef"]}]}),
         ),
         (
             LifecycleAnswer::SavePoints {
+                keep: None,
                 lines: Vec::new(),
                 cut: Some(3),
             },
             serde_json::json!({"kind": "save_points", "lines": [], "cut": 3}),
+        ),
+        (
+            LifecycleAnswer::SavePointsKept {
+                keep: 10,
+                marks: vec![crate::kept::SavePointMark {
+                    save_point: DIGEST.into(),
+                    owner: "person".into(),
+                }],
+            },
+            serde_json::json!({"kind": "save_points_kept", "keep": 10,
+                "marks": [{"save_point": DIGEST, "owner": "person"}]}),
+        ),
+        (
+            LifecycleAnswer::SavePointNotHere {
+                save_point: DIGEST.into(),
+            },
+            serde_json::json!({"kind": "save_point_not_here", "save_point": DIGEST}),
         ),
     ];
     for (answer, wire) in cases {
@@ -842,6 +866,18 @@ fn the_prompt_acts_answers_spell_as_written() {
         );
     }
     let refusals: Vec<(LifecycleRefusal, serde_json::Value)> = vec![
+        (
+            LifecycleRefusal::KeepRefused {
+                cause: crate::KeepInput::Input,
+            },
+            serde_json::json!({"kind": "keep_refused", "cause": "input"}),
+        ),
+        (
+            LifecycleRefusal::KeepRefused {
+                cause: crate::KeepInput::Count,
+            },
+            serde_json::json!({"kind": "keep_refused", "cause": "count"}),
+        ),
         (
             LifecycleRefusal::PromptRefused {
                 cause: PromptInput::Identity,

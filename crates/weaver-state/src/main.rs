@@ -1222,6 +1222,17 @@ fn answer_frame(
             *ordinal,
             *acknowledged,
         ))),
+        // **How far behind the drive is** (`weaver-state-Spec` section 3.1),
+        // with no figure where the member keeps no changes file.
+        Ask::Behind { ordinal } => {
+            let mut body = serde_json::json!({"ordinal": ordinal});
+            if let Some(keeping) = &custody.keeping {
+                body["changes"] = serde_json::json!(waiting(&keeping.behind()));
+            }
+            Ok(one_line(
+                serde_json::json!({"answer": {"behind": body}}).to_string(),
+            ))
+        }
         // **A named query's answer**, per `weaver-state-Spec` section 4:
         // answered against the holdings the stream carried before it, parking
         // never, its clock started at the member's read of the ask. An
@@ -1258,6 +1269,18 @@ fn answer_frame(
                 None => serde_json::json!({"answer": {"tables": {"refused": "bound"}}}).to_string(),
             })
         }),
+    }
+}
+
+/// The figure as `show` says it.
+fn waiting(behind: &weaver_state::changes::Behind) -> weaver_types::ChangesWaiting {
+    weaver_types::ChangesWaiting {
+        bytes: behind.bytes,
+        count: behind.changes,
+        oldest_ms: behind
+            .oldest
+            .map(|age| u64::try_from(age.as_millis()).unwrap_or(u64::MAX)),
+        stopped: behind.stopped.clone(),
     }
 }
 

@@ -499,6 +499,27 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no replay; replay did not run".into(),
         }))
     }
+    /// **Whether the hello states `keep`** (`weaver-link-Spec` section 6):
+    /// read after [`Invoker::grants`], true only where the service the grants
+    /// were read from speaks the operator contract's version 14 and the
+    /// invoker carries the ask. One that says no is never sent the frame.
+    fn speaks_keep(&self) -> bool {
+        false
+    }
+    /// **Say what save points the agent keeps** (the contract's section
+    /// 8.22), a verb ask by `keep-save-points` in everything. An invoker that
+    /// carries none answers `not_started`.
+    fn keep_save_points(
+        &self,
+        _agent: &str,
+        _asked: &admin_service::KeepAsk,
+        _principal: &Principal,
+    ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
+        std::future::ready(Err(VerbFault {
+            kind: VerbFault::NOT_STARTED.into(),
+            message: "this invoker keeps no save points; keep-save-points did not run".into(),
+        }))
+    }
     /// **Whether the hello states `conversation`** (Spec 7.12): read after
     /// [`Invoker::grants`], true only where the service the grants were
     /// read from speaks the operator contract's version 9 and the invoker
@@ -2155,6 +2176,7 @@ pub async fn run<I: Invoker>(
                     conversations: invoker.speaks_conversation(),
                     named: invoker.speaks_named(),
                     replays: invoker.speaks_replay(),
+                    keeps: invoker.speaks_keep(),
                     feed: invoker.speaks_feed(),
                 };
                 // **The hello reports the door, and an open door's boundary**
@@ -2354,6 +2376,9 @@ enum AskKind {
         channel: u64,
         conversation: Option<String>,
     },
+    /// The save points kept: the one ask of the frame's three, or none where
+    /// the frame held none or more than one.
+    KeepSavePoints(Option<admin_service::KeepAsk>),
     GateRequest,
     GateAdopt {
         sha256: String,
@@ -2442,6 +2467,8 @@ const REMOVE_LOOP: &str = "remove-loop";
 const SET_CONVERSATION: &str = "set-conversation";
 /// The line of a `replay`, which answers in a `verb` frame.
 const REPLAY: &str = "replay";
+/// The line of a `keep_save_points`, which answers in a `verb` frame.
+const KEEP_SAVE_POINTS: &str = "keep-save-points";
 /// The line of a `read_prompt`, which answers in a `prompt` frame of its own.
 const READ_PROMPT: &str = "read-prompt";
 /// The line of the save points, asked in a `verb` frame and sent to the
@@ -2989,6 +3016,18 @@ async fn relay<I: Invoker>(
                                 )
                                 .await
                                 .map(Done::Verb),
+                            AskKind::KeepSavePoints(Some(asked)) => invoker
+                                .keep_save_points(&agent, &asked, &principal)
+                                .await
+                                .map(Done::Verb),
+                            // Judged here, since no ask of the service can
+                            // say none or two (the contract's section 8.22).
+                            AskKind::KeepSavePoints(None) => Err(VerbFault {
+                                kind: VerbFault::NOT_STARTED.into(),
+                                message: format!(
+                                    "exactly one of keep, mark and unmark is asked; {KEEP_SAVE_POINTS} was not asked and did not run"
+                                ),
+                            }),
                             AskKind::GateRequest => invoker
                                 .gate_request(&agent, &principal)
                                 .await
@@ -3837,12 +3876,14 @@ struct Speaks {
     named: bool,
     feed: bool,
     replays: bool,
+    keeps: bool,
 }
 
 /// **The capabilities admin-con's hello states** (Spec 8): `close_show`
 /// always, `transfer` where the models place stands (Spec 8.3), and a word for
 /// each thing [`Speaks`] holds, where the service speaks the version that
-/// brought it (Spec 7.4, 7.5; `weaver-link-Spec` section 5.1 for `replay`).
+/// brought it (Spec 7.4, 7.5; `weaver-link-Spec` section 5.1 for `replay` and
+/// section 6 for `keep`).
 fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     let Speaks {
         loops,
@@ -3856,6 +3897,7 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
         named,
         feed,
         replays,
+        keeps,
     } = speaks;
     let mut names = vec![capability::CLOSE_SHOW.to_owned()];
     if transfer {
@@ -3894,6 +3936,9 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     if replays {
         names.push(capability::REPLAY.to_owned());
         names.push(capability::PLAY_ON.to_owned());
+    }
+    if keeps {
+        names.push(capability::KEEP.to_owned());
     }
     names
 }
@@ -4159,6 +4204,7 @@ async fn handle(
                 REMOVE_LOOP,
                 SET_CONVERSATION,
                 REPLAY,
+                KEEP_SAVE_POINTS,
             ]
             .contains(&verb.as_str())
             {
@@ -4743,6 +4789,29 @@ async fn handle(
                     channel,
                     conversation,
                 },
+            )
+            .await
+        }
+        // **The save points kept** (the contract's section 8.22), queued as
+        // sent; a value out of its shape is answered `not_started` by the
+        // invoker, and none or two of the three at the ask's turn, both
+        // before a connection opens.
+        Incoming::Frame(ToClient::KeepSavePoints {
+            id,
+            principal,
+            keep,
+            mark,
+            unmark,
+        }) => {
+            admit(
+                conn,
+                queue,
+                ceiling,
+                agent,
+                id,
+                KEEP_SAVE_POINTS.to_owned(),
+                principal,
+                AskKind::KeepSavePoints(admin_service::KeepAsk::one_of(keep, mark, unmark)),
             )
             .await
         }

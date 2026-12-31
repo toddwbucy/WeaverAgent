@@ -77,6 +77,14 @@ impl PlayOn {
         Box::new(self.standing.clone())
     }
 
+    /// The conversation that this run goes on with.
+    pub(super) fn source(&self) -> crate::engine::Source<'_> {
+        crate::engine::Source {
+            run: &self.named.source.run,
+            fed: self.standing.done > 0,
+        }
+    }
+
     /// What the ask said would differ from the source, and at which turn.
     pub(super) fn change(&self) -> Option<&ReplayChange> {
         self.named.go_on.as_ref().map(|go_on| &go_on.change)
@@ -361,6 +369,7 @@ impl Feeding<'_> {
                 load: Some(Box::new(self.load.clone())),
                 constituents: Vec::new(),
                 replay: Some(Box::new(self.standing.clone())),
+                changes: None,
             }),
             LifecycleDirective::HeldTurn { run, turn, .. } => {
                 weaver_types::Payload::Refusal(LifecycleRefusal::NotHeld { run, turn })

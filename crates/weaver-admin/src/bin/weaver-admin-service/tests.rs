@@ -6,6 +6,8 @@ use super::*;
 use std::io::BufRead;
 use std::os::unix::fs::PermissionsExt;
 
+#[path = "tests_keep.rs"]
+mod keep;
 #[path = "tests_replay.rs"]
 mod replay;
 
@@ -544,7 +546,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13])
+                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14])
                 )
             }
             "purpose_unknown" => {
@@ -3336,6 +3338,7 @@ fn the_transcript_is_the_services_own() {
     r.ask("feed taken malformed", &mut f, r#"{"taken":{"n":9}}"#);
     r.answer("feed taken malformed", &mut f);
     replay::transcript(&fx, &mut r);
+    keep::transcript(&fx, &mut r);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
