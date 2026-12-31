@@ -710,6 +710,7 @@ fn every_exclusive_verb_records_its_name() {
         HolderVerb::LaySchema,
         HolderVerb::InstallTables,
         HolderVerb::SetConversation,
+        HolderVerb::KeepSavePoints,
         HolderVerb::Replay,
     ] {
         // Exhaustive: a new verb fails to compile here until it is listed.
@@ -733,6 +734,7 @@ fn every_exclusive_verb_records_its_name() {
             | HolderVerb::LaySchema
             | HolderVerb::InstallTables
             | HolderVerb::SetConversation
+            | HolderVerb::KeepSavePoints
             | HolderVerb::Replay => {}
         }
         let mode = format!("take:{}", verb.spelled());

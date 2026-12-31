@@ -108,6 +108,7 @@ fn a_manifest_whose_creation_fails_is_unmade_and_the_next_append_succeeds() {
         gid: nix::unistd::getgid().as_raw(),
     };
     let line = ManifestLine {
+        idle_since: None,
         prompt: crate::save_points::LinePrompt::Absent,
         ordinal: 1,
         digest: "ab".into(),
@@ -168,6 +169,7 @@ fn a_new_manifest_takes_its_owner_and_group_explicitly() {
         gid: nix::unistd::getgid().as_raw(),
     };
     let line = ManifestLine {
+        idle_since: None,
         prompt: crate::save_points::LinePrompt::Absent,
         ordinal: 1,
         digest: "ab".into(),
@@ -563,6 +565,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
     std::fs::write(room.join(format!("{newer_digest}{SUFFIX}")), &newer).unwrap();
     std::fs::write(room.join(format!("{older_digest}{SUFFIX}")), &older).unwrap();
     let report = weaver_types::SavePointReport {
+        idle_since: None,
         prompt: weaver_types::HeldPrompt::None,
         save_point: newer_digest.clone(),
         name: format!("{newer_digest}{SUFFIX}"),
@@ -619,6 +622,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
     std::fs::write(room.join(format!("{ahead_digest}{SUFFIX}")), &ahead).unwrap();
     std::fs::write(room.join(format!("{behind_digest}{SUFFIX}")), &behind).unwrap();
     let report = weaver_types::SavePointReport {
+        idle_since: None,
         prompt: weaver_types::HeldPrompt::None,
         save_point: behind_digest.clone(),
         name: format!("{behind_digest}{SUFFIX}"),
@@ -677,6 +681,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
     )
     .unwrap();
     let report = weaver_types::SavePointReport {
+        idle_since: None,
         prompt: weaver_types::HeldPrompt::None,
         save_point: counted_low_digest.clone(),
         name: format!("{counted_low_digest}{SUFFIX}"),
@@ -1165,6 +1170,7 @@ fn recovered_save_points_order_by_the_members_count_and_two_processes_refuse() {
     let (room, dir, digests) = room_of("reported-other-process", &[recovered, reported]);
     let dir_fd = open_directory(&dir).unwrap();
     let report = weaver_types::SavePointReport {
+        idle_since: None,
         prompt: weaver_types::HeldPrompt::None,
         save_point: digests[1].clone(),
         name: format!("{}{SUFFIX}", digests[1]),
@@ -1369,6 +1375,7 @@ fn the_room_is_copied_from_bytes_judged_in_the_same_read() {
     let swapped = room.join(&names[0].0);
     let other = save_point("r-1", 9, 0, 9_000_000_000, b"other");
     let report = weaver_types::SavePointReport {
+        idle_since: None,
         prompt: weaver_types::HeldPrompt::None,
         save_point: names[2].1.clone(),
         name: names[2].0.clone(),
@@ -1617,6 +1624,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(dir.join(&name), std::fs::Permissions::from_mode(0o640)).unwrap();
         let line = ManifestLine {
+            idle_since: None,
             prompt: crate::save_points::LinePrompt::Absent,
             ordinal: next_ordinal(&lines),
             digest: judged.digest,
@@ -1975,6 +1983,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         dir_fd.as_fd(),
         mine,
         &ManifestLine {
+            idle_since: None,
             prompt: crate::save_points::LinePrompt::Absent,
             ordinal: 1,
             digest: elsewhere,
@@ -2317,6 +2326,7 @@ fn a_fifo_at_the_manifest_is_refused_without_blocking() {
         gid: nix::unistd::getgid().as_raw(),
     };
     let line = ManifestLine {
+        idle_since: None,
         prompt: crate::save_points::LinePrompt::Absent,
         ordinal: 1,
         digest: "ab".into(),
@@ -2420,6 +2430,7 @@ fn a_published_copy_that_does_not_read_back_gets_no_line() {
     let room_name = format!("{digest}{SUFFIX}");
     std::fs::write(room.join(&room_name), &bytes).unwrap();
     let report = || weaver_types::SavePointReport {
+        idle_since: None,
         prompt: weaver_types::HeldPrompt::None,
         save_point: digest.clone(),
         name: room_name.clone(),
@@ -2701,6 +2712,7 @@ fn a_manifest_lines_prompt_reads_back_in_three_states() {
         (LinePrompt::Absent, None),
     ] {
         let line = ManifestLine {
+            idle_since: None,
             ordinal: 3,
             digest: "ab".into(),
             name: "ab.save-point".into(),
@@ -2768,6 +2780,7 @@ fn a_manifest_lines_given_up_changes_read_back_or_refuse() {
 fn a_manifest_lines_entries_read_back_or_refuse() {
     let digest = "e".repeat(64);
     let line = |entries: Option<weaver_types::SeedEntries>| ManifestLine {
+        idle_since: None,
         ordinal: 3,
         digest: "ab".into(),
         name: "ab.save-point".into(),
@@ -2864,7 +2877,7 @@ fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
         let judged = judge(&bytes).unwrap().digest;
         std::fs::write(room.join(format!("{judged}{SUFFIX}")), &bytes).unwrap();
         let report = weaver_types::SavePointReport {
-            same_state_as: None,
+            idle_since: None,
             save_point: judged.clone(),
             name: format!("{judged}{SUFFIX}"),
             run: weaver_types::RunId("r-1".into()),
@@ -2985,7 +2998,7 @@ fn a_seeds_line_carries_its_entries_and_no_other_line_does() {
     let judged = judge(&bytes).unwrap().digest;
     std::fs::write(room.join(format!("{judged}{SUFFIX}")), &bytes).unwrap();
     let report = weaver_types::SavePointReport {
-        same_state_as: None,
+        idle_since: None,
         save_point: judged.clone(),
         name: format!("{judged}{SUFFIX}"),
         run: weaver_types::RunId("r-1".into()),
@@ -3104,7 +3117,7 @@ fn list_save_points_names_every_line_and_judges_each() {
         let judged = judge(&bytes).unwrap().digest;
         std::fs::write(room.join(format!("{judged}{SUFFIX}")), &bytes).unwrap();
         let report = weaver_types::SavePointReport {
-            same_state_as: None,
+            idle_since: None,
             save_point: judged.clone(),
             name: format!("{judged}{SUFFIX}"),
             run: weaver_types::RunId("r-1".into()),
@@ -3130,8 +3143,9 @@ fn list_save_points_names_every_line_and_judges_each() {
     name_at_restore(dir_fd.as_fd(), owner, &lines[0].name, mine, 0).unwrap();
     // The second's file goes.
     std::fs::remove_file(dir.join(&lines[1].name)).unwrap();
-    let LifecycleAnswer::SavePoints { lines: listed, cut } =
-        list(dir_fd.as_fd(), owner, mine).unwrap()
+    let LifecycleAnswer::SavePoints {
+        lines: listed, cut, ..
+    } = list(dir_fd.as_fd(), owner, mine, &Default::default()).unwrap()
     else {
         panic!("list answers SavePoints");
     };
@@ -3188,6 +3202,7 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
     // Lines whose files never stood: each lists, not loadable.
     let lines: Vec<ManifestLine> = (1..=10u64)
         .map(|ordinal| ManifestLine {
+            idle_since: None,
             ordinal,
             digest: format!("{ordinal:064x}"),
             name: format!("{ordinal:064x}{SUFFIX}"),
@@ -3205,17 +3220,28 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
             changes_given_up: 0,
         })
         .collect();
-    let whole = list_within(dir_fd.as_fd(), owner, &lines, ANSWER_BOUND).unwrap();
+    let whole = list_within(
+        dir_fd.as_fd(),
+        owner,
+        &lines,
+        &Default::default(),
+        ANSWER_BOUND,
+    )
+    .unwrap();
     let whole_bytes = serde_json::to_string(&whole).unwrap().len() + 1;
     assert!(matches!(
         whole,
         LifecycleAnswer::SavePoints { cut: None, .. }
     ));
     for bound in [whole_bytes, whole_bytes - 1, whole_bytes / 2, 60] {
-        let answer = list_within(dir_fd.as_fd(), owner, &lines, bound).unwrap();
+        let answer =
+            list_within(dir_fd.as_fd(), owner, &lines, &Default::default(), bound).unwrap();
         let bytes = serde_json::to_string(&answer).unwrap().len() + 1;
         assert!(bytes <= bound, "{bytes} within {bound}");
-        let LifecycleAnswer::SavePoints { lines: kept, cut } = answer else {
+        let LifecycleAnswer::SavePoints {
+            lines: kept, cut, ..
+        } = answer
+        else {
             panic!("SavePoints");
         };
         let cut = cut.unwrap_or(0) as usize;
@@ -3232,14 +3258,13 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
                     ordinal: cut as u64,
                     name: lines[cut - 1].name.clone(),
                     sha256: lines[cut - 1].digest.clone(),
-                    ..kept
-                        .first()
-                        .cloned()
-                        .unwrap_or_else(|| listed(dir_fd.as_fd(), owner, &lines[cut - 1]))
+                    ..kept.first().cloned().unwrap_or_else(|| {
+                        listed(dir_fd.as_fd(), owner, &lines[cut - 1], &Default::default())
+                    })
                 },
             );
             let fuller = LifecycleAnswer::SavePoints {
-                keep: None,
+                keep: Some(10),
                 lines: more,
                 cut: (cut > 1).then_some(cut as u64 - 1),
             };
@@ -3250,7 +3275,14 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
         }
     }
     assert_eq!(
-        list_within(dir_fd.as_fd(), owner, &lines, whole_bytes).unwrap(),
+        list_within(
+            dir_fd.as_fd(),
+            owner,
+            &lines,
+            &Default::default(),
+            whole_bytes
+        )
+        .unwrap(),
         whole,
         "a bound the whole answer meets exactly cuts nothing"
     );
@@ -3277,9 +3309,9 @@ fn a_listing_refuses_a_manifest_absent_beside_published_files() {
     };
     let owner = (mine.uid, mine.gid);
     assert_eq!(
-        list(dir_fd.as_fd(), owner, mine),
+        list(dir_fd.as_fd(), owner, mine, &Default::default()),
         Ok(LifecycleAnswer::SavePoints {
-            keep: None,
+            keep: Some(10),
             lines: Vec::new(),
             cut: None
         }),
@@ -3288,7 +3320,7 @@ fn a_listing_refuses_a_manifest_absent_beside_published_files() {
     let bytes = save_point("r-1", 1, 0, 1_000_000_000, b"unlisted");
     std::fs::write(dir.join(published_name(&judge(&bytes).unwrap())), &bytes).unwrap();
     assert_eq!(
-        list(dir_fd.as_fd(), owner, mine),
+        list(dir_fd.as_fd(), owner, mine, &Default::default()),
         Err(LifecycleRefusal::BoundaryUnverified),
         "a published file and no manifest"
     );

@@ -24,6 +24,8 @@ use weaver_types::{LifecycleAnswer, LifecycleRefusal, SavePointReport};
 #[allow(dead_code)]
 pub(crate) mod serving;
 
+pub(crate) mod kept;
+
 /// The manifest's name in the territory's `save-points/`.
 pub const MANIFEST: &str = "save-points.manifest";
 /// The marker's name in the agent's config root.
@@ -315,6 +317,11 @@ pub struct ManifestLine {
     /// changes file that stood in the member's room when the line was
     /// written, on a restore's line alone. Zero is none, and no member.
     pub changes_given_up: u64,
+    /// **The save point this one counts with**, by its sha256
+    /// (`weaver-admin-Spec` section 4, the save points kept), the manifest
+    /// line's `idle_since`: the run was loaded from it, or from one that
+    /// counts with it, and did nothing. Absent on every other line.
+    pub idle_since: Option<String>,
 }
 
 /// **The manifest line's `prompt`**, per `weaver-admin-Spec` section 4: the
@@ -624,6 +631,9 @@ fn render_line(line: &ManifestLine) -> String {
     if line.changes_given_up > 0 {
         object["changes_given_up"] = serde_json::json!(line.changes_given_up);
     }
+    if let Some(idle_since) = &line.idle_since {
+        object["idle_since"] = serde_json::json!(idle_since);
+    }
     format!("{object}\n")
 }
 
@@ -682,6 +692,16 @@ fn parse_line(text: &str) -> Option<ManifestLine> {
         changes_given_up: match value.get("changes_given_up") {
             None => 0,
             Some(number) => number.as_u64()?,
+        },
+        idle_since: match value.get("idle_since") {
+            None => None,
+            Some(digest) => {
+                let digest = digest.as_str()?;
+                if !weaver_types::is_sha256_hex(digest) {
+                    return None;
+                }
+                Some(digest.to_string())
+            }
         },
     })
 }
@@ -767,7 +787,8 @@ pub fn next_ordinal(lines: &[ManifestLine]) -> u64 {
 }
 
 /// **Append one line**, the manifest root-owned and mode `0644`, opened for
-/// appending alone and never rewritten.
+/// appending alone. Only the removal at a clean unload replaces it whole
+/// ([`kept::remove_past_the_newest`]).
 fn append_line(
     directory: BorrowedFd<'_>,
     owner: Owner,
@@ -1426,7 +1447,7 @@ fn publish_with(
             );
             break;
         }
-        let (position, arrived, prompt, seeded) = reports
+        let (position, arrived, prompt, seeded, idle_since) = reports
             .iter()
             .find(|(report, _)| report.save_point == entry.digest)
             .map(|(report, arrival)| {
@@ -1438,11 +1459,13 @@ fn publish_with(
                     *arrival,
                     LinePrompt::reported(&report.prompt),
                     report.entries.clone(),
+                    kept::counts_with(&lines, report.idle_since.as_deref()),
                 )
             })
             // **A recovered file carries no `prompt` and no `entries`**: no
-            // report names it, so admin holds no digest of what it holds.
-            .unwrap_or((None, Arrival::Recovered, LinePrompt::Absent, None));
+            // report names it, so admin holds no digest of what it holds. It
+            // counts for itself, since nobody says that its run did nothing.
+            .unwrap_or((None, Arrival::Recovered, LinePrompt::Absent, None, None));
         let name = published_name(&Judged {
             stamp: entry.stamp.clone(),
             digest: entry.digest.clone(),
@@ -1679,6 +1702,7 @@ fn publish_with(
             prompt,
             entries: seeded,
             changes_given_up: 0,
+            idle_since,
         };
         append_line(directory, owner, &line)?;
         lines.push(line.clone());
@@ -2097,6 +2121,7 @@ pub fn name_at_restore(
         prompt: LinePrompt::Absent,
         entries: None,
         changes_given_up: newest,
+        idle_since: None,
     };
     // **A digest names the file that computes to it**: a name of the
     // published form is opened as written, and a bare digest finds the one
@@ -2334,12 +2359,15 @@ pub const ANSWER_BOUND: usize = 65_536;
 
 /// **`list-save-points`**, per `weaver-admin-Spec` section 4: every manifest
 /// line in ordinal order, newest last, each judged `loadable` as the load
-/// judges the latest. Where the answer would pass [`ANSWER_BOUND`], the oldest
-/// lines are left out and `cut` names how many. It takes no lock and writes
+/// judges the latest, and with the owners that marked it. Where the answer
+/// would pass [`ANSWER_BOUND`], the oldest lines are left out and `cut` names
+/// how many; **a marked save point stays in the answer**, by its newest line.
+/// `keep` is how many the agent keeps. It takes no lock and writes
 /// nothing; a manifest that does not read, or a manifest absent beside
 /// published files, refuses `BoundaryUnverified` as the load would.
 ///
-/// **Lines are judged newest first and the judging stops where the answer is
+/// **Lines are judged the newest and the marked ones before the rest, newest
+/// first, and the judging stops where the answer is
 /// full**: judging a line reads and digests its whole file, so a line is
 /// judged only where it would fit at its shortest, `loadable` being `true`.
 /// The one line read and then left out is the first whose reason makes it
@@ -2348,11 +2376,12 @@ pub fn list(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
     owner: Owner,
+    kept: &weaver_types::kept::Kept,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let mut lines = read_manifest(directory, owner)?;
     refuse_unlisted_files(directory, &lines, &mut list_directory)?;
     lines.sort_by_key(|line| line.ordinal);
-    list_within(directory, file_owner, &lines, ANSWER_BOUND)
+    list_within(directory, file_owner, &lines, kept, ANSWER_BOUND)
 }
 
 /// [`list`] over lines already read, within `bound` bytes, so a test can
@@ -2361,6 +2390,7 @@ fn list_within(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
     lines: &[ManifestLine],
+    marks: &weaver_types::kept::Kept,
     bound: usize,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let render = |answer: &LifecycleAnswer| serde_json::to_string(answer).map(|text| text.len());
@@ -2371,26 +2401,36 @@ fn list_within(
     // The object with no line and a given cut, whose bytes every line adds to.
     let frame = |cut: usize| {
         render(&LifecycleAnswer::SavePoints {
+            keep: Some(marks.keep),
             lines: Vec::new(),
             cut: (cut > 0).then_some(cut as u64),
         })
     };
     let mut kept: Vec<weaver_types::SavePointLine> = Vec::new();
     let mut kept_bytes = 0usize;
-    for line in lines.iter().rev() {
+    let first = |at: usize| {
+        at + 1 == lines.len()
+            || marks.marked(&lines[at].digest)
+                && lines[at + 1..]
+                    .iter()
+                    .all(|later| later.digest != lines[at].digest)
+    };
+    let (before, rest): (Vec<usize>, Vec<usize>) =
+        (0..lines.len()).rev().partition(|at| first(*at));
+    for line in before.into_iter().chain(rest).map(|at| &lines[at]) {
         let count = kept.len() + 1;
         // The lines, the commas between them, the frame, and the newline.
         let total = |bytes: usize| {
             frame(lines.len() - count).map(|frame| frame + kept_bytes + bytes + (count - 1) + 1)
         };
         // At its shortest, `loadable: true`, before its file is read.
-        let shortest = serde_json::to_string(&unjudged(line))
+        let shortest = serde_json::to_string(&unjudged(line, marks))
             .map_err(refuse)?
             .len();
         if total(shortest).map_err(refuse)? > bound {
             break;
         }
-        let listed = listed(directory, file_owner, line);
+        let listed = listed(directory, file_owner, line, marks);
         let bytes = serde_json::to_string(&listed).map_err(refuse)?.len();
         if total(bytes).map_err(refuse)? > bound {
             break;
@@ -2399,8 +2439,9 @@ fn list_within(
         kept_bytes += bytes;
     }
     let cut = lines.len() - kept.len();
-    kept.reverse();
+    kept.sort_by_key(|line| line.ordinal);
     Ok(LifecycleAnswer::SavePoints {
+        keep: Some(marks.keep),
         lines: kept,
         cut: (cut > 0).then_some(cut as u64),
     })
@@ -2414,6 +2455,7 @@ fn listed(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
     line: &ManifestLine,
+    marks: &weaver_types::kept::Kept,
 ) -> weaver_types::SavePointLine {
     let loadable = match open_published(directory, line, file_owner) {
         Ok(Some(_)) => weaver_types::Loadable::Yes,
@@ -2426,13 +2468,13 @@ fn listed(
     };
     weaver_types::SavePointLine {
         loadable,
-        ..unjudged(line)
+        ..unjudged(line, marks)
     }
 }
 
 /// One manifest line as listed before its file is judged, `loadable: true`,
 /// its shortest rendering.
-fn unjudged(line: &ManifestLine) -> weaver_types::SavePointLine {
+fn unjudged(line: &ManifestLine, marks: &weaver_types::kept::Kept) -> weaver_types::SavePointLine {
     weaver_types::SavePointLine {
         name: line.name.clone(),
         sha256: line.digest.clone(),
@@ -2449,6 +2491,7 @@ fn unjudged(line: &ManifestLine) -> weaver_types::SavePointLine {
             LinePrompt::Null | LinePrompt::Absent => None,
         },
         loadable: weaver_types::Loadable::Yes,
+        marks: marks.owners(&line.digest),
     }
 }
 
