@@ -417,6 +417,7 @@ sudo visudo -f /etc/sudoers.d/weaver-<name>
 sudo -n -l -U weaver-admin | grep -c 'weaver-admin replay <name>'    # 1
 ```
 
+`keep-save-points` is added the same way, with its own name in place of `replay`.
 `visudo` checks the file before it replaces it. An agent that is taken down and made
 again needs none of this.
 

@@ -478,6 +478,7 @@ fn the_end_of_an_unmarked_run_writes_no_marker() {
             load: None,
             constituents: Vec::new(),
             replay: None,
+            changes: None,
         })
     };
     let out_of_order = Payload::Refusal(LifecycleRefusal::OutOfOrder);
@@ -600,8 +601,9 @@ fn another_run_is_told_by_the_record_where_a_run_is_unmarked() {
     assert!(behind(&replay), "a second replay stands");
 }
 
-/// **What `show` says of a replay is the worker's**, and `admin.log` names how
-/// it ended and none of the two tokens' text.
+/// **What `show` says of a replay and of the drive is the worker's**, and
+/// `admin.log` names how the replay ended and none of the two tokens' text, with
+/// the drive's figure beside it too.
 #[test]
 fn show_passes_a_replay_on_and_the_log_holds_no_text_of_it() {
     let (config, _scratch) = scratch_config("replay-show");
@@ -614,6 +616,12 @@ fn show_passes_a_replay_on_and_the_log_holds_no_text_of_it() {
             "recorded_text": "secret", "recomputed_text": "words"}},
     }))
     .unwrap();
+    let waiting = weaver_types::ChangesWaiting {
+        bytes: 512,
+        count: 3,
+        oldest_ms: Some(40),
+        stopped: None,
+    };
     let mut holder = stand_in_holder(&config);
     let worker = recording_worker(
         &config,
@@ -623,18 +631,24 @@ fn show_passes_a_replay_on_and_the_log_holds_no_text_of_it() {
             load: None,
             constituents: Vec::new(),
             replay: Some(Box::new(standing.clone())),
+            changes: Some(Box::new(waiting.clone())),
         })],
     );
     let answered = crate::show(&config).unwrap();
     let _ = holder.kill();
     let _ = holder.wait();
     let _ = worker.join();
-    let LifecycleAnswer::State { replay, .. } = &answered else {
+    let LifecycleAnswer::State {
+        replay, changes, ..
+    } = &answered
+    else {
         panic!("{answered:?}");
     };
     assert_eq!(replay.as_deref(), Some(&standing));
+    assert_eq!(changes.as_deref(), Some(&waiting));
     let logged = crate::logged_answer(&answered);
     assert!(logged.contains(r#""outcome":"diverged""#), "{logged}");
+    assert!(logged.contains(r#""count":3"#), "{logged}");
     assert!(
         !logged.contains("secret") && !logged.contains("words"),
         "{logged}"
@@ -740,6 +754,7 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
             load: None,
             constituents: Vec::new(),
             replay: None,
+            changes: None,
         }),
     );
     // What the dead run left.

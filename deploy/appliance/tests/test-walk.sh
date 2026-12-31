@@ -2590,7 +2590,8 @@ for r in busy box_and_name_live setup_closed request_refused frame_refused no_re
     untouched "pr-$r" && ok "  on a refused pairing the key stays where it was made" \
         || bad "on a refused pairing the key stays where it was made ($r)"
 done
-grep -q 'Retire that agent' "$T/pair-refused-box_and_name_live.txt" && ok "  box_and_name_live names the register's retire" || bad "box_and_name_live's next step"
+grep -q '^Another name for the agent or for this machine is enough\.' "$T/pair-refused-box_and_name_live.txt" && ! grep -qi 'retire' "$T/pair-refused-box_and_name_live.txt" \
+    && ok "  box_and_name_live asks for another name and offers no retire" || bad "box_and_name_live's next step"
 grep -q "^Weaver Web did not receive this machine's survey\.$" "$T/pair-refused-no_report.txt" && grep -q "^Weaver Web refused this machine's survey\.$" "$T/pair-refused-report_refused.txt" \
     && ok "  no_report and report_refused each name the survey" || bad "no_report or report_refused"
 block "  frame_refused says Weaver Web did not take the call as a pairing, and what to check" pair-refused-frame_refused '^Setup calls Weaver Web at ' \

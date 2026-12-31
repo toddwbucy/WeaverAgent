@@ -1964,7 +1964,7 @@ do_pairing() {
             case ${2:-} in
             code_missed) new_code "The code was entered wrong three times, so it no longer works." ;;
             busy) refuse "Weaver Web is busy and cannot take this machine now." "Wait a few minutes, then type $START." ;;
-            box_and_name_live) refuse "Weaver Web already has a live agent of that name on a machine named $BOX." "Retire that agent on Weaver Web's register page, or give this machine another name, then type $START." ;;
+            box_and_name_live) refuse "Weaver Web already has a live agent of that name on a machine named $BOX." "Another name for the agent or for this machine is enough. Type $START, then type the agent's new name in Weaver Web, or this machine's new name here." ;;
             setup_closed) refuse "Weaver Web did not take this pairing." "The page \"$PAGE_FIRST\" in Weaver Web says why. Then type $START." ;;
             request_refused) refuse "Weaver Web refused this machine's keys." "Make this machine again from the appliance file." ;;
             frame_refused) refuse "Weaver Web did not take this machine's call as a pairing." "Check that this Weaver Web pairs appliances of this version, then type $START." ;;

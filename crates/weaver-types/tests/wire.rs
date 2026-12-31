@@ -100,6 +100,7 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
         })),
         constituents: Vec::new(),
         replay: None,
+        changes: None,
     };
     let json = serde_json::to_string(&state).expect("serializes");
     assert_eq!(
@@ -789,6 +790,7 @@ fn the_cause_and_the_constituents_render_as_stated() {
         load: None,
         constituents: Vec::new(),
         replay: None,
+        changes: None,
     };
     assert_eq!(
         serde_json::to_string(&bare).unwrap(),
@@ -800,11 +802,38 @@ fn the_cause_and_the_constituents_render_as_stated() {
         load: None,
         constituents: vec![4100, 4101, 4102],
         replay: None,
+        changes: None,
     };
     assert_eq!(
         serde_json::to_string(&held).unwrap(),
         r#"{"kind":"state","state":"unloaded","constituents":[4100,4101,4102]}"#
     );
+    for (oldest_ms, stopped, rendered) in [
+        (None, None, r#"{"bytes":0,"count":0}"#),
+        (
+            Some(12),
+            Some("why".to_string()),
+            r#"{"bytes":0,"count":0,"oldest_ms":12,"stopped":"why"}"#,
+        ),
+    ] {
+        let behind = LifecycleAnswer::State {
+            plan: None,
+            state: AgentState::Idle,
+            load: None,
+            constituents: Vec::new(),
+            replay: None,
+            changes: Some(Box::new(weaver_types::ChangesWaiting {
+                bytes: 0,
+                count: 0,
+                oldest_ms,
+                stopped,
+            })),
+        };
+        assert_eq!(
+            serde_json::to_string(&behind).unwrap(),
+            format!(r#"{{"kind":"state","state":"idle","changes":{rendered}}}"#)
+        );
+    }
     assert_eq!(
         serde_json::to_string(&LifecycleAnswer::InTransition {
             constituents: Vec::new()

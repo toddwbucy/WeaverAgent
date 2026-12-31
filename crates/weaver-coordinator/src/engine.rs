@@ -398,6 +398,9 @@ pub struct Ports<'a> {
     line_person: Option<String>,
     /// What a run that plays on was asked to change, and at which turn.
     line_changes: Option<&'a weaver_types::replay_stream::ReplayChange>,
+    /// The conversation that a run which plays on goes on with, lent by
+    /// [`Ports::goes_on`]. `None` in every other run.
+    source: Option<Source<'a>>,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
@@ -407,6 +410,13 @@ pub struct Ports<'a> {
     /// recall ports, and taken by [`Ports::close_pass`]. `None` between
     /// passes, which is when loop 0's own flushes run.
     pass: Option<Pass>,
+}
+
+/// What a run that plays on goes on with: the source's run, and whether any
+/// turn of it was fed.
+pub(crate) struct Source<'a> {
+    pub(crate) run: &'a str,
+    pub(crate) fed: bool,
 }
 
 /// An open pass's state, per `weaver-coordinator-loop-contract` section 3.1's
@@ -818,6 +828,7 @@ impl<'a> Ports<'a> {
             line_conversation: None,
             line_person: None,
             line_changes: None,
+            source: None,
             carried,
             pass: None,
         }
@@ -1250,7 +1261,7 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
-        let answered = self.state.as_mut()?.ask_recall(last_turns)?;
+        let mut answered = self.state.as_mut()?.ask_recall(last_turns)?;
         // **Inside a pass the recall carries the pass's turn**
         // (`weaver-trace-Spec` section 3), the recorder taking a turned
         // recall from this port's verb alone.
@@ -1264,6 +1275,16 @@ impl<'a> Ports<'a> {
                 turn.as_ref(),
             )
             .ok()?;
+        // **The source's turns are turns of this conversation** where the run
+        // plays on: the loop gets them under this run's name, and the record
+        // above names the run that wrote them.
+        if let Some(source) = &self.source {
+            for event in &mut answered {
+                if event.run == source.run {
+                    event.run = self.author.run().to_owned();
+                }
+            }
+        }
         Some(answered)
     }
 
@@ -1495,6 +1516,20 @@ impl<'a> Ports<'a> {
         change: Option<&'a weaver_types::replay_stream::ReplayChange>,
     ) {
         self.line_changes = change;
+    }
+
+    /// Lends what a run that plays on goes on with.
+    pub(crate) fn goes_on(&mut self, source: Option<Source<'a>>) {
+        self.source = source;
+    }
+
+    /// Whether this conversation has no turn yet, as the loop is told it. The
+    /// turns that a run which plays on was fed are turns of it.
+    pub(crate) fn first_turn(&self) -> bool {
+        !self.source.as_ref().is_some_and(|source| source.fed)
+            && self
+                .assembled()
+                .is_none_or(|prompt| prompt.messages.is_empty())
     }
 
     /// The turn's line is the operator's own.
@@ -3276,6 +3311,7 @@ impl<'a> Ports<'a> {
                                             load: Some(Box::new(self.load.clone())),
                                             constituents: Vec::new(),
                                             replay: None,
+                                            changes: None,
                                         },
                                     ),
                                 });
@@ -3842,6 +3878,7 @@ impl<'a> Ports<'a> {
                                                 plan: None,
                                                 constituents: Vec::new(),
                                                 replay: None,
+                                                changes: None,
                                             },
                                         ),
                                     });

@@ -247,9 +247,10 @@ earlier session stay outside their view: that bound is each ask's own definition
 never the store's wall. An ask that reaches across sessions enters under section 7 like
 any further ask.
 
-**The ask vocabulary is closed and enumerated here, and it holds thirteen names:
+**The ask vocabulary is closed and enumerated here, and it holds fourteen names:
 `shape`, `recall`, `replay`, `grants`, `identity`, `snapshot`, `restored`, `read`,
-`query`, `append`, `tables`, `filtered` and `prepare`.** **The live `restore` ask is
+`query`, `append`, `tables`, `filtered`, `prepare` and `behind`.** **The live `restore`
+ask is
 retired**, on the operator's ruling of 2026-10-08 on #99: a restore is a reload of
 state, made only at a load through the save point admin hands the member at spawn, and
 the live restore belongs to A5 with the decode seam's `Reopen`; a frame naming
@@ -685,6 +686,22 @@ by its ordinal (`weaver-coordinator-Spec` section 4). No turn waits on a rule: t
 run as the member lands the line, and the ask runs between turns. The state table of one
 ask is `state-management-spec-16` TF-RECORD's.
 
+**The `behind` ask answers how far behind the drive is in writing state's changes**
+(`weaver-state-Spec` section 3.1), on the operator's approval of 2026-12-29. The
+coordinator asks `{"ask":"behind","ordinal":K}`, `K` its number of the ask on this
+channel from 1. The member answers
+`{"answer":{"behind":{"ordinal":K,"changes":{"bytes":B,"count":N,"oldest_ms":A,"stopped":"..."}}}}`:
+
+- `bytes` and `count` are those of the changes not yet synced to the drive.
+- `oldest_ms` is the age of the oldest of them, and is absent where none waits.
+- `stopped` is why the writer stopped, and is absent where it has not.
+- `changes` is absent where the member keeps no changes file.
+
+**The coordinator asks it only between turns**, to answer an `Observe`
+(`weaver-admin-coordinator-contract` section 3), and awaits the answer inside two
+seconds. A missed answer retires nothing, as a missed `filtered` answer does, and a late
+one is dropped by its number.
+
 **The `tables` ask returns the nine tables' rows for the coordinator loop's load**,
 added with `state-management-spec-15` (VB-TABLES): "The harness reads them once, at
 load, across the state seam, and runs every turn from what it read". The ask is
@@ -770,7 +787,7 @@ section 7 and does not exist until it merges there.
   the frame's own allowed for above (#93 holds the exact measure as a cost with no
   correctness bearing); the other asks are bounded by their own definitions, `recall` by
   `last-turns`, `read` by the bound on a written value, `query` by the bound on its
-  answer, and `shape`, `grants`, `snapshot` and `restored` by their shapes.
+  answer, and `shape`, `grants`, `snapshot`, `restored` and `behind` by their shapes.
 
 ## 4. What state owes
 
@@ -858,7 +875,8 @@ coordinator loop's bound converts into the same missing-answer outcome, and a ma
 answer is dropped by the coordinator loop to the same effect. In every one of these the
 record remains whole and the next load's channel asks again against holdings that never
 moved. The `filtered` ask is retried on the same standing (section 2), its answer
-carrying the ordinal that tells a late one. The `identity` ask of section 2 at a
+carrying the ordinal that tells a late one, and so is the `behind` ask. The `identity`
+ask of section 2 at a
 diagnostic load is the stated exception, ruled 2026-09-04 and narrowed 2026-10-02: its
 miss refuses the enter rather than costing an answer, the turn it would cost being every
 turn of the replay. The `restored` ask at a serving enter is the second, ruled

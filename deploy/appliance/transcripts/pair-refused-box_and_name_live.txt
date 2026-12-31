@@ -126,4 +126,4 @@ The code is good for 10 more minutes.
 This screen goes on by itself once this machine is paired.
 
 Weaver Web already has a live agent of that name on a machine named appliance-one.
-Retire that agent on Weaver Web's register page, or give this machine another name, then type weaver-setup.
+Another name for the agent or for this machine is enough. Type weaver-setup, then type the agent's new name in Weaver Web, or this machine's new name here.

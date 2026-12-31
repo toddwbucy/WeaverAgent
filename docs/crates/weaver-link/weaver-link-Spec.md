@@ -213,3 +213,37 @@ no base64 and one late, each answered `not_started` with nothing sent to the ser
 wrong digest the same; a `go_on` that is an object carried to the service as it was
 sent; a link cut between two parts and one cut while the ask runs; a `show` answered
 between two parts; and admin's `replaying` and one `replay_refused` carried untouched.
+
+## 6. The save points kept, from a page
+
+This section is new text and replaces no section of `weaver-web-Spec`. It says how
+Weaver Web asks admin-con to say how many save points an agent keeps, and which are
+marked to stay. What each value may hold and what admin answers are section 8.22 of the
+contract.
+
+**admin-con states the capability `keep`** only where its service opened at the
+contract's version 14. The server sends the frame where the hello has both this word and
+the line `keep-save-points` in its ceiling.
+
+**The frame is `keep_save_points`.** It holds `id`, `principal` and exactly one of
+`keep`, `mark` and `unmark`. `keep` is the number to keep, 1 to 1000. `mark` and
+`unmark` are each an object of `save_point`, 64 lowercase hex characters, and `owner`,
+`person` or `tp-` and 16 lowercase hex characters.
+
+```json
+{"svc":"keep_save_points","id":5,"principal":{"kind":"server"},"keep":10}
+```
+
+**The `verb` frame answers it**, its verb `keep-save-points`. `answer` is the contract's
+object, untouched: `save_points_kept` or `save_point_not_here` with `exit_code` 0, or
+`keep_refused` with `exit_code` 1.
+
+**A value out of its shape is not run.** So is a frame that holds none or more than one
+of the three. admin-con answers `not_started` before it opens a connection, and the link
+stands. A frame whose member is of another type, or whose mark holds a member more or
+less than the two, does not parse, and the link takes it as it takes any other frame
+that does not.
+
+The tests prove each: the capability stated at version 14 and not below; each of the
+three forms carried to the service and answered; none, two and a value out of shape
+answered with nothing sent; and a service of version 13 opened at 13 and sent no ask.

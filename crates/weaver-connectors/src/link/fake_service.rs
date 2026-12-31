@@ -74,6 +74,13 @@
 //!   carried, and answer it with `started` and `conversation_kept` naming
 //!   them and the `at` it holds, refusing one whose conversation is not
 //!   `null` or of the grammar `ask_malformed` (section 8.19);
+//! - at version 14, take a `keep_save_points` (section 8.22), recording
+//!   what it was asked, and keep a number and marks: answer `started` and
+//!   `save_points_kept` naming both, `save_point_not_here` for a mark on a
+//!   digest its listed save points lack, `keep_refused` naming `count` for a
+//!   mark past the hundredth, and refuse a value out of its shape
+//!   `ask_malformed`. From 14 its `list-save-points` answer names `keep` and
+//!   each line's `marks`;
 //! - at version 10, lay loops by name (section 8.9): take an
 //!   `install_loop` naming a loop and a cap, recording the name, the cap
 //!   and the bytes, and lay it, a ninth name refused `loop_refused` naming
@@ -171,6 +178,10 @@ pub enum Act {
         channel: u64,
         conversation: Option<String>,
     },
+    /// **The save points kept** (section 8.22): the root program's answer
+    /// from the number and marks the fake holds. What an unscripted
+    /// `keep_save_points` answers.
+    KeepSavePoints { asked: admin_service::KeepAsk },
     /// A `read-loop` whose final is these bytes, as they stand, and then the
     /// close: a header and bytes that disagree with it.
     LoopRaw(Vec<u8>),
@@ -420,8 +431,8 @@ pub struct State {
     pub adopts: Vec<Vec<u8>>,
     /// Every opening the fake answered `open`, by purpose.
     pub opened: Vec<Purpose>,
-    /// The highest version the fake speaks: 10 by default, 13 for a service
-    /// that takes a replay, 9 for a service
+    /// The highest version the fake speaks: 10 by default, 14 for a service
+    /// that keeps save points, 13 for one that takes a replay, 9 for a service
     /// of one loop, 8 for a service
     /// with no held turn's answer and no tables' install, 7 for a service
     /// with no schema lay and no state install, 6 for one whose final lines
@@ -461,6 +472,12 @@ pub struct State {
     pub save_points: serde_json::Value,
     /// Every save point a `restore_named` named, in order.
     pub restores: Vec<String>,
+    /// Every `keep_save_points` ask the fake took, its members as they came.
+    pub keeps: Vec<serde_json::Value>,
+    /// How many save points are kept (section 8.22): 10 by default.
+    pub keep: u64,
+    /// The marks that stand, in the order they were put.
+    pub marks: Vec<admin_service::SavePointMark>,
     /// **What a `check_model` answers** (section 8.13): the root program's
     /// exit and its object. By default exit 0 and `model_checked` naming
     /// `bf16`, one file and [`FAKE_ARTIFACT`].
@@ -675,6 +692,9 @@ impl FakeService {
             prompts: Vec::new(),
             save_points: serde_json::json!({"kind": "save_points", "lines": []}),
             restores: Vec::new(),
+            keeps: Vec::new(),
+            keep: 10,
+            marks: Vec::new(),
             check: (
                 0,
                 serde_json::json!({
@@ -1224,6 +1244,7 @@ async fn control(
         // three asks of version 9, and from 10 the four loop asks.
         let judged_whole = (version >= 9
             && ["held_turn", "install_tables", "set_conversation"].contains(&name.as_str()))
+            || (version >= admin_service::KEEP_VERSION && name == "keep_save_points")
             || (version >= 10
                 && ["install_loop", "loop", "loops", "remove_loop"].contains(&name.as_str()));
         if judged_whole && names_a_member_twice(&line) {
@@ -2023,6 +2044,31 @@ async fn control(
                     .await;
                 });
             }
+            "keep_save_points" if version >= admin_service::KEEP_VERSION => {
+                // **One of the three** (section 8.22), each value of its
+                // shape, and the principal; anything else is
+                // `ask_malformed`.
+                let mut members = body.as_object().cloned().unwrap_or_default();
+                let principal = members.remove("principal").and_then(|p| principal(&p));
+                let asked = (members.len() == 1)
+                    .then(|| serde_json::from_value(serde_json::Value::Object(members)).ok())
+                    .flatten()
+                    .filter(admin_service::KeepAsk::admitted);
+                let (Some(asked), Some(principal)) = (asked, principal) else {
+                    say(&writer, &malformed()).await;
+                    close(&writer).await;
+                    return;
+                };
+                state.lock().unwrap().keeps.push(body.clone());
+                outstanding.store(true, Ordering::SeqCst);
+                let (state, writer, outstanding) =
+                    (state.clone(), writer.clone(), outstanding.clone());
+                tokio::spawn(async move {
+                    let act = Act::KeepSavePoints { asked };
+                    let verb = "keep-save-points".into();
+                    run(&state, &writer, &outstanding, version, verb, principal, act).await;
+                });
+            }
             // **The full-buffer setting and the size** (section 8.5.4): any
             // member but the two, or an `on_full` of another word, is
             // `ask_malformed` and closes; the word a test sets is answered
@@ -2674,7 +2720,7 @@ async fn run(
                 started_ms: None,
                 elapsed_ms: None,
                 exit_code: 0,
-                answer: s.save_points.clone(),
+                answer: listing(&s, version),
                 stderr: String::new(),
                 stderr_cut: false,
             }),
@@ -2813,6 +2859,19 @@ async fn run(
                     stderr_cut: false,
                 })
             }
+            Act::KeepSavePoints { asked } => {
+                let (exit_code, answer) = keep_points(&mut s, asked);
+                Final::Ran(Ran {
+                    run: run.clone(),
+                    verb: verb.clone(),
+                    started_ms: None,
+                    elapsed_ms: None,
+                    exit_code,
+                    answer,
+                    stderr: String::new(),
+                    stderr_cut: false,
+                })
+            }
             Act::SetConversation {
                 channel,
                 conversation,
@@ -2875,6 +2934,65 @@ fn timed(last: Final, started_ms: u64, elapsed_ms: u64) -> Final {
             Final::Fault(fault)
         }
     }
+}
+
+/// **The root program's `keep-save-points`, kept small** (section 8.22): the
+/// ask done on the number and marks held, so the same ask twice answers the
+/// same. A mark on a digest no listed save point has is
+/// `save_point_not_here`; an unmark of one that is gone is done.
+fn keep_points(s: &mut State, asked: admin_service::KeepAsk) -> (i32, serde_json::Value) {
+    match asked {
+        admin_service::KeepAsk::Keep(number) => s.keep = number,
+        admin_service::KeepAsk::Mark(mark) => {
+            let listed = s.save_points["lines"].as_array().is_some_and(|lines| {
+                lines
+                    .iter()
+                    .any(|l| l["sha256"] == mark.save_point.as_str())
+            });
+            if !listed {
+                return (
+                    0,
+                    serde_json::json!({"kind": "save_point_not_here", "save_point": mark.save_point}),
+                );
+            }
+            if !s.marks.contains(&mark) {
+                if s.marks.len() >= 100 {
+                    return (
+                        1,
+                        serde_json::json!({"kind": "keep_refused", "cause": "count"}),
+                    );
+                }
+                s.marks.push(mark);
+            }
+        }
+        admin_service::KeepAsk::Unmark(mark) => s.marks.retain(|held| *held != mark),
+    }
+    (
+        0,
+        serde_json::json!({"kind": "save_points_kept", "keep": s.keep, "marks": s.marks}),
+    )
+}
+
+/// **The listing as `list-save-points` answers it at `version`**: from 14
+/// with the number kept and each line's `marks`, its owners (section 8.22).
+fn listing(s: &State, version: u64) -> serde_json::Value {
+    let mut listing = s.save_points.clone();
+    if version < admin_service::KEEP_VERSION {
+        return listing;
+    }
+    if let Some(lines) = listing["lines"].as_array_mut() {
+        for line in lines {
+            let owners: Vec<&str> = s
+                .marks
+                .iter()
+                .filter(|mark| line["sha256"] == mark.save_point.as_str())
+                .map(|mark| mark.owner.as_str())
+                .collect();
+            line["marks"] = serde_json::json!(owners);
+        }
+    }
+    listing["keep"] = serde_json::json!(s.keep);
+    listing
 }
 
 /// **A final line as a connection opened at `version` reads it**: the

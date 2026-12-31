@@ -204,6 +204,7 @@ impl<'a> Setup<'a> {
                             plan: None,
                             constituents: Vec::new(),
                             replay: None,
+                            changes: None,
                         }
                     } else if !self.ready || self.leaving.is_some() {
                         LifecycleAnswer::InTransition {
@@ -216,6 +217,7 @@ impl<'a> Setup<'a> {
                             load: self.load.clone(),
                             constituents: Vec::new(),
                             replay: self.standing.clone().map(Box::new),
+                            changes: None,
                         }
                     }),
                     LifecycleDirective::Stop { .. } if self.ready && self.leaving.is_none() => {

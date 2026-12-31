@@ -61,6 +61,7 @@ table.
 | Declaration | `<territory>/agent.toml` | root:weaver-<name>-admin 0640, written by create-agent as root; you edit it with `sudoedit`, and admin refuses any other owner, group or mode |
 | Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; you read it through the access group and install it from a root shell with admin's `install-state`, while the agent is unloaded (section 4) |
 | Each channel's conversation | `<territory>/conversations` | made by admin's `set-conversation`, root:weaver-<name>-admin 0640, one line per channel, absent where none is set; `install-state`, `install-tables` and `restore` empty it |
+| Save points kept | `<territory>/save-points.kept` | made by admin's `keep-save-points`, root:weaver-<name>-admin 0640, one line of JSON with the number to keep and the marks, absent where nobody has set either, and the agent then keeps the newest ten |
 | Install record | `<territory>/seeding.pending` | made by admin's `install-state` or `install-tables` directly before its run empties the conversations, root:weaver-<name>-admin 0640, naming the verb; removed once the install answers or the next serving load publishes the room, and while it stands `set-conversation` refuses beside an unconcluded install |
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
@@ -903,7 +904,10 @@ before version 9 has no `release-turn`, `refuse-turn`, `install-tables` or
 `install_tables` or a `set_conversation` answers `not_granted`, and it is recreated too
 (`weaver-admin-operator-contract` sections 8.17 to 8.19). One made before version 10
 has no `remove-loop` line, so on a connection of version 10 a `remove_loop` answers
-`not_granted`, and it is recreated too (section 8.9). `deploy/prompt-trial.py` drives version 4's four
+`not_granted`, and it is recreated too (section 8.9). One made before the
+`keep-save-points` verb has no `keep-save-points` line, so that ask answers
+`not_granted`, and it is recreated, or its rule takes the line by hand as
+`REDEPLOY.md` shows for `replay`. `deploy/prompt-trial.py` drives version 4's four
 asks against the standing service as the connector's account; its header gives the
 command line. Its `seated` door, which read the next load's `seated` from a trace file,
 refuses as retired until Weaver Web exports a run record.
@@ -955,6 +959,20 @@ it the manifest's latest, then `load`. A save point the manifest already names i
 restored the same way, without the install. The manifest is root's; the one way a file enters it is the `restore`
 verb, and removing the manifest makes every published save point unloadable until a
 restore names one again.
+
+**A graceful unload removes the save points older than the newest ten**, one line of
+`admin.log` for each. A marked one is never removed, and a load after which nothing was
+done costs none of the ten. `keep-save-points` reads one line on standard input: the
+number, 1 to 1000, or one mark to lay or lift, by the sha256 that `list-save-points`
+answers (`weaver-admin-operator-contract` section 8.22):
+
+```bash
+printf '%s\n' '{"keep":20}' | sudo /opt/weaver/bin/weaver-admin keep-save-points <name>
+printf '%s\n' '{"mark":{"save_point":"<sha256>","owner":"person"}}' | sudo /opt/weaver/bin/weaver-admin keep-save-points <name>
+```
+
+An agent made before this verb that holds more than ten loses the older ones at its first
+graceful unload under it, so set the number or the marks before that unload.
 
 **`restore` reads one line, `{"save_point":"<name>"}`**, the name the published file
 carries or its digest, at most 255 bytes, within 30 seconds (`weaver-admin-Spec` section
@@ -1009,14 +1027,15 @@ for the box's weaver-admin account, which `weaver-admin-service` runs as:
 
 ```text
 Defaults:weaver-admin !pam_session
-weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>, /opt/weaver/bin/weaver-admin release-turn <name>, /opt/weaver/bin/weaver-admin refuse-turn <name>, /opt/weaver/bin/weaver-admin install-tables <name>, /opt/weaver/bin/weaver-admin set-conversation <name>, /opt/weaver/bin/weaver-admin remove-loop <name>, /opt/weaver/bin/weaver-admin replay <name>
+weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>, /opt/weaver/bin/weaver-admin release-turn <name>, /opt/weaver/bin/weaver-admin refuse-turn <name>, /opt/weaver/bin/weaver-admin install-tables <name>, /opt/weaver/bin/weaver-admin set-conversation <name>, /opt/weaver/bin/weaver-admin remove-loop <name>, /opt/weaver/bin/weaver-admin replay <name>, /opt/weaver/bin/weaver-admin keep-save-points <name>
 ```
 
-That is the operator role's twenty-four lines, `seed` staying as `install-state`'s
+That is the operator role's twenty-five lines, `seed` staying as `install-state`'s
 alias, whose removal moves to a later version of the service, not yet named. The
 observer role's rule grants `show`, `read-loop`, `read-prompt` and `list-save-points`
 alone, and never `seed`, `install-state`, `lay-schema`, `check-model`, `release-turn`,
-`refuse-turn`, `install-tables`, `set-conversation`, `remove-loop` or `replay`. Each grant is one
+`refuse-turn`, `install-tables`, `set-conversation`, `remove-loop`, `replay` or
+`keep-save-points`. Each grant is one
 fixed command line, so the service can pass no argument of its own, and it runs them
 with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out

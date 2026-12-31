@@ -128,6 +128,7 @@ P=(
  "the survey runs with no planes@@$F@@ --planes \"\$(rec_get \"\$STATE/planes\" layout)\")@@)@@the survey's run"
  "frame_refused takes the last branch@@$F@@            frame_refused) refuse@@            frame_refused_not) refuse@@frame_refused says Weaver Web did not take the call as a pairing"
  "format_refused takes the last branch@@$F@@            format_refused) refuse@@            format_refused_not) refuse@@format_refused says no survey version it reads was found"
+ "a taken name offers the retire again@@$F@@\"Another name for the agent or for this machine is enough. @@\"Retire that agent on Weaver Web's register page. @@box_and_name_live's next step"
  "frame_refused is read as other@@walk/read-lines.py@@\"request_refused\", \"frame_refused\",@@\"request_refused\",@@frame_refused says Weaver Web did not take the call as a pairing"
  "format_refused is read as other@@walk/read-lines.py@@\"report_refused\", \"format_refused\"},@@\"report_refused\"},@@format_refused says no survey version it reads was found"
  "the last branch is gone@@$F@@            *) refuse \"Weaver Web refused the pairing.\"@@            nothing_known) refuse \"Weaver Web refused the pairing.\"@@a word the walk does not know, code_misses among them, takes the last branch"
