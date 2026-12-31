@@ -600,6 +600,7 @@ fn the_serving_binary_admits_a_declared_adapter_and_records_it() {
                     .into_iter()
                     .collect(),
                 },
+                consults: std::collections::BTreeMap::new(),
             },
         },
     );

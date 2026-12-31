@@ -1154,6 +1154,13 @@ pub enum LifecycleRefusal {
         organ: RefusingOrgan,
         reason: Box<LifecycleRefusal>,
     },
+    /// **A further model that the declaration names did not stand**, so the
+    /// load refuses whole: `name` is its entry under `consults`, and `reason`
+    /// what the same failure of the decoder gives.
+    ConsultRefused {
+        name: String,
+        reason: Box<LifecycleRefusal>,
+    },
     ActivityNotAtRest,
     /// **The leave or the save point on demand did not finish its save
     /// point**, as of A3.2 on the operator's ruling of 2026-10-06 on #1 (A3.0
@@ -3023,6 +3030,14 @@ pub struct InputRefusal {
 #[serde(tag = "seam", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RefusalRecord {
     Decode {
+        asked: TokenAsk,
+        refusal: TokenRefusal,
+    },
+    /// A further model's refusal of an ask made for one consult, under the
+    /// name the declaration gives it, apart from the decoder's so a reader
+    /// of decode refusals never takes it for one.
+    Consult {
+        name: String,
         asked: TokenAsk,
         refusal: TokenRefusal,
     },

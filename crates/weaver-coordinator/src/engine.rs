@@ -335,6 +335,9 @@ pub struct Ports<'a> {
     /// section 6: written by the turn from the decode answer and the cuts,
     /// read by the loop before the wall.
     contexts: &'a mut crate::contexts::Contexts,
+    /// The further models, lent by the frame that runs a pass of the
+    /// operator's loop. None elsewhere, where no name is known.
+    consults: Option<&'a mut [crate::lifecycle::ConsultArm]>,
     /// The scale the decode in progress names, `None` for the declared
     /// scale, sent on every generation of the decode, its tool rounds
     /// included (`weaver-coordinator-Spec` section 6, SCL-1).
@@ -561,6 +564,39 @@ pub struct Generated {
     /// answers its generation so far with the cut named here and in its
     /// `loop.ask` (`weaver-coordinator-loop-contract` section 3.2).
     pub cut: bool,
+}
+
+/// What a consult answers: the further model's text and how its generation
+/// ended, the pass's halt, or the refusal that left the pass open:
+/// `unknown_name`, `lost`, or the model's own SPU's, by its kind.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Consulted {
+    Answered {
+        text: String,
+        finish: weaver_types::Finish,
+    },
+    Halted(Halt),
+    Refused(String),
+}
+
+/// What one arm's exchanges came to, before the pass's halt is judged.
+enum Further {
+    Answered {
+        text: String,
+        finish: weaver_types::Finish,
+    },
+    Refused(String),
+}
+
+/// The floor's finish in the record's spelling, all three cases carried: an
+/// if on the stopped flag flattened Length into Completed, which is issue
+/// #218's lie at the record.
+fn trace_finish(finish: weaver_types::Finish) -> weaver_trace::Finish {
+    match finish {
+        weaver_types::Finish::Completed => weaver_trace::Finish::Completed,
+        weaver_types::Finish::Stopped => weaver_trace::Finish::Stopped,
+        weaver_types::Finish::Length => weaver_trace::Finish::Length,
+    }
 }
 
 /// What a decode answers: a generation, or the pass's halt.
@@ -840,6 +876,7 @@ impl<'a> Ports<'a> {
             decode_scale: None,
             pressure_reported,
             leave: None,
+            consults: None,
             unload_interrupted: false,
             decode_interrupted: false,
             winding_down: false,
@@ -875,6 +912,11 @@ impl<'a> Ports<'a> {
         self.drain_bound = drain_bound;
     }
 
+    /// Lends the further models, which a pass may consult by name.
+    pub(crate) fn lend_consults(&mut self, arms: &'a mut [crate::lifecycle::ConsultArm]) {
+        self.consults = Some(arms);
+    }
+
     /// Whether a leave was heard this turn and is held.
     fn leave_held(&self) -> bool {
         self.winding_down || self.leave.as_ref().is_some_and(|held| held.is_some())
@@ -883,11 +925,13 @@ impl<'a> Ports<'a> {
     /// **What runs is ended by the unload** (3.0, S4 and S5 x force-unload
     /// and x a bound passes): a call out is interrupted, answered `Killed {
     /// by: unload }`, never cancelled; with none out, the generation is
-    /// cancelled. The one send a forced leave, a join and a bound share.
+    /// cancelled on `serves`, the channel it runs on. The one send a forced
+    /// leave, a join and a bound share.
     fn interrupt_running(
         &self,
         turn: &TurnKey,
         execution: Option<&weaver_types::ExchangeId>,
+        serves: &DecodeChannel,
     ) -> Result<(), TurnError> {
         if self.loop_waiting {
             return Ok(());
@@ -909,10 +953,17 @@ impl<'a> Ports<'a> {
                     },
                 })
                 .map_err(|_| TurnError::ChannelLost),
-            None => self
-                .decode
-                .send_directive(&TokenDirective::Cancel { turn: turn.clone() })
-                .map_err(|_| TurnError::ChannelLost),
+            None => self.cancel_on(serves, turn),
+        }
+    }
+
+    /// **The cancel of the generation running on `serves`.** A further
+    /// model that cannot be reached is found lost where its answer is read,
+    /// so the send's failure there is not the turn's.
+    fn cancel_on(&self, serves: &DecodeChannel, turn: &TurnKey) -> Result<(), TurnError> {
+        match serves.send_directive(&TokenDirective::Cancel { turn: turn.clone() }) {
+            Err(_) if std::ptr::eq(serves, self.decode) => Err(TurnError::ChannelLost),
+            _ => Ok(()),
         }
     }
 
@@ -2057,7 +2108,8 @@ impl<'a> Ports<'a> {
 
     /// **Hold an answer a changed row's text may copy**, by the mark
     /// `state-management-spec-15` VB-ORIGIN gives it: a decode's is `model`, or
-    /// `external` where it holds what a tool returned; a query's is the one the
+    /// `external` where it holds what a tool returned, and a consult's the
+    /// same, a model having said it too; a query's is the one the
     /// member named; a `read`'s and a `recall`'s, which name none, are
     /// `external`, the least trusted. An answer of any other ask holds no text
     /// but the harness's own.
@@ -2075,7 +2127,7 @@ impl<'a> Ports<'a> {
         let mut said = None;
         let origin = match ask {
             _ if value == "null" => return,
-            "decode" => {
+            "decode" | "consult" => {
                 let answer: Option<serde_json::Value> = serde_json::from_str(value).ok();
                 said = answer.and_then(|answer| answer["text"].as_str().map(str::to_owned));
                 let held = said.as_ref().is_some_and(|text| {
@@ -2154,7 +2206,7 @@ impl<'a> Ports<'a> {
         };
         let took = std::time::Instant::now();
         self.loop_waiting = true;
-        let heard = self.handle_turn_control(wake, &turn, &mut stop, None);
+        let heard = self.handle_turn_control(wake, &turn, &mut stop, None, self.decode);
         self.loop_waiting = false;
         let spent = took.elapsed();
         let unload = self.unload_halts();
@@ -2404,6 +2456,265 @@ impl<'a> Ports<'a> {
                 }
             }
         }
+    }
+
+    /// **One further model asked, from empty**, per
+    /// `weaver-coordinator-Spec` section 6: its context is flushed to
+    /// nothing, the messages are the whole of what it is given, and no tool
+    /// is offered or run. Its answer is no message, so it reaches neither the
+    /// decoder's context nor the loop's recall. A stop or an unload ends it
+    /// as it ends a decode. One that is refused or lost leaves the pass open.
+    pub fn consult(
+        &mut self,
+        name: &str,
+        messages: Vec<Message>,
+        sampling: Option<StepSampling>,
+    ) -> Consulted {
+        let Some(pass) = self.pass.as_mut() else {
+            return Consulted::Halted(Halt::Lost);
+        };
+        if let Some(halted) = pass.halt {
+            return Consulted::Halted(halted);
+        }
+        let turn = pass.turn.clone();
+        // Taken out for the ask, so that the arm and these ports are borrowed
+        // apart.
+        let mut arms = self.consults.take();
+        let found = arms
+            .as_deref_mut()
+            .and_then(|arms| arms.iter_mut().find(|arm| arm.name == name));
+        let consulted = match found {
+            None => Consulted::Refused("unknown_name".into()),
+            Some(arm) if arm.lost => Consulted::Refused("lost".into()),
+            Some(arm) => self.consult_arm(arm, &turn, messages, sampling),
+        };
+        self.consults = arms;
+        consulted
+    }
+
+    /// The ask of one standing arm, and the halt the pass takes from what
+    /// was heard while it ran.
+    fn consult_arm(
+        &mut self,
+        arm: &mut crate::lifecycle::ConsultArm,
+        turn: &TurnKey,
+        messages: Vec<Message>,
+        sampling: Option<StepSampling>,
+    ) -> Consulted {
+        let mut stop = self.pass.as_mut().and_then(|pass| pass.stop.take());
+        let asked = self.ask_further(arm, turn, messages, sampling, &mut stop);
+        // **An unload outranks the directive**, as after a decode.
+        let halt = match &asked {
+            Err(_) => Some(Halt::Lost),
+            Ok(_) if self.unload_halts() => Some(Halt::Unload),
+            Ok(_) if stop.is_some() => Some(Halt::Directive),
+            Ok(_) => None,
+        };
+        let pass = self
+            .pass
+            .as_mut()
+            .expect("the pass stands through its consult");
+        pass.stop = stop;
+        pass.halt = halt;
+        let asked = match asked {
+            Ok(asked) => asked,
+            Err(error) => {
+                pass.error = Some(error);
+                return Consulted::Halted(Halt::Lost);
+            }
+        };
+        // **A consult the halt cuts answers the halt**, and one that
+        // completed answers itself, a stop that lost that race included.
+        match (halt, asked) {
+            (Some(halted), Further::Refused(_)) => Consulted::Halted(halted),
+            (
+                Some(halted),
+                Further::Answered {
+                    finish: weaver_types::Finish::Stopped,
+                    ..
+                },
+            ) => Consulted::Halted(halted),
+            (_, Further::Answered { text, finish }) => Consulted::Answered { text, finish },
+            (None, Further::Refused(reason)) => Consulted::Refused(reason),
+        }
+    }
+
+    /// The exchanges of one consult on the arm's own channel, and its events.
+    /// An error is the turn's own, never the arm's.
+    fn ask_further(
+        &mut self,
+        arm: &mut crate::lifecycle::ConsultArm,
+        turn: &TurnKey,
+        messages: Vec<Message>,
+        step: Option<StepSampling>,
+        stop: &mut StopSlot,
+    ) -> Result<Further, TurnError> {
+        use std::os::fd::AsFd;
+        // **Each ask starts empty.** No `flush` event, which speaks of the
+        // decoder.
+        let flush = TokenDirective::Flush {
+            keep: 0,
+            scale: None,
+        };
+        if arm.decode().send_directive(&flush).is_err() {
+            return self.further_lost(arm, turn);
+        }
+        loop {
+            match arm.decode().recv_reply() {
+                Ok(crate::channel::DecodeReply::Answer(TokenAnswer::Flushed { .. })) => break,
+                // A cancel that crossed the last generation's close.
+                Ok(crate::channel::DecodeReply::Answer(TokenAnswer::AtRest)) => continue,
+                Ok(crate::channel::DecodeReply::Answer(TokenAnswer::Fault(report))) => {
+                    return self.further_fault(arm, turn, &report);
+                }
+                Ok(crate::channel::DecodeReply::Refusal(refusal)) => {
+                    let asked = weaver_types::TokenAsk::Flush {
+                        keep: 0,
+                        scale: None,
+                    };
+                    return self.further_refused(arm, turn, asked, refusal);
+                }
+                _ => return self.further_lost(arm, turn),
+            }
+        }
+        let sampling = step.map_or(arm.sampling, |step| step.over(arm.sampling));
+        let max_tokens = arm.generation_limit;
+        let asked = TokenDirective::AppendAndGenerate {
+            turn: turn.clone(),
+            delta: messages,
+            tool_schemas: Vec::new(),
+            sampling,
+            max_tokens,
+            scale: None,
+        };
+        if arm.decode().send_directive(&asked).is_err() {
+            return self.further_lost(arm, turn);
+        }
+        let generation = loop {
+            match self.exchange_wake(arm.decode().as_fd())? {
+                ExchangeWake::Work => match arm.decode().recv_reply() {
+                    Ok(crate::channel::DecodeReply::Answer(
+                        TokenAnswer::Token { .. } | TokenAnswer::AtRest,
+                    )) => continue,
+                    Ok(crate::channel::DecodeReply::Answer(TokenAnswer::Generated(generation))) => {
+                        break generation;
+                    }
+                    Ok(crate::channel::DecodeReply::Answer(TokenAnswer::Fault(report))) => {
+                        return self.further_fault(arm, turn, &report);
+                    }
+                    Ok(crate::channel::DecodeReply::Refusal(refusal)) => {
+                        let asked = weaver_types::TokenAsk::AppendAndGenerate {
+                            sampling,
+                            max_tokens,
+                            scale: None,
+                        };
+                        return self.further_refused(arm, turn, asked, refusal);
+                    }
+                    _ => return self.further_lost(arm, turn),
+                },
+                wake => self.handle_turn_control(wake, turn, stop, None, arm.decode())?,
+            }
+        };
+        arm.contexts
+            .generated(generation.scale, (generation.resident, generation.capacity));
+        let request = weaver_trace::ConsultRequest {
+            name: arm.name.clone(),
+            request: generation.request,
+        };
+        let output = weaver_trace::ConsultOutput {
+            name: arm.name.clone(),
+            emission: generation.emission.clone(),
+            finish: trace_finish(generation.finish),
+            resident: generation.resident,
+            capacity: generation.capacity,
+            measurement: generation.measurement,
+            invalid_utf8: crate::record::invalid_utf8(&generation.invalid_utf8),
+        };
+        for (kind, payload) in [
+            (Kind::ConsultRequest, Payload::ConsultRequest(request)),
+            (Kind::ConsultOutput, Payload::ConsultOutput(output)),
+        ] {
+            self.author
+                .author(
+                    self.recorder,
+                    kind,
+                    Subsystem::SpuDecoder,
+                    Some(turn),
+                    Some(payload),
+                )
+                .map_err(|_| TurnError::ChannelLost)?;
+        }
+        Ok(Further::Answered {
+            text: generation.emission,
+            finish: generation.finish,
+        })
+    }
+
+    /// **A further model's process or channel is gone**: one fault, inside
+    /// the turn, and it is asked nothing more.
+    fn further_lost(
+        &mut self,
+        arm: &mut crate::lifecycle::ConsultArm,
+        turn: &TurnKey,
+    ) -> Result<Further, TurnError> {
+        arm.lost = true;
+        let mut account = serde_json::json!({
+            "organ": "consult",
+            "name": arm.name,
+            "death": "its channel was lost in a consult",
+        });
+        crate::ending::tell(&mut account, arm.pid());
+        if let Some(line) = arm.last_word() {
+            account["last_word"] =
+                serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
+        }
+        let report = crate::authorship::harness_report(
+            weaver_types::FaultCase::OrganDeathObserved,
+            &account.to_string(),
+        );
+        self.author
+            .author_fault(self.recorder, Subsystem::Coordinator, Some(turn), &report)
+            .map_err(|_| TurnError::ChannelLost)?;
+        Ok(Further::Refused("lost".into()))
+    }
+
+    /// A further model's own `Fault`, authored as a decode's is. It is asked
+    /// nothing more.
+    fn further_fault(
+        &mut self,
+        arm: &mut crate::lifecycle::ConsultArm,
+        turn: &TurnKey,
+        report: &weaver_types::FaultReport,
+    ) -> Result<Further, TurnError> {
+        arm.lost = true;
+        self.author
+            .author_fault(self.recorder, Subsystem::Spu, Some(turn), report)
+            .map_err(|_| TurnError::ChannelLost)?;
+        Ok(Further::Refused("lost".into()))
+    }
+
+    /// A further model's refusal, on the record under its name. Answers the
+    /// refusal's kind as the wire spells it.
+    fn further_refused(
+        &mut self,
+        arm: &crate::lifecycle::ConsultArm,
+        turn: &TurnKey,
+        asked: weaver_types::TokenAsk,
+        refusal: weaver_types::TokenRefusal,
+    ) -> Result<Further, TurnError> {
+        let kind = serde_json::to_value(&refusal)
+            .ok()
+            .and_then(|spelled| spelled["kind"].as_str().map(str::to_owned))
+            .ok_or(TurnError::ChannelLost)?;
+        let record = weaver_types::RefusalRecord::Consult {
+            name: arm.name.clone(),
+            asked,
+            refusal,
+        };
+        self.author
+            .author_refusal(self.recorder, Some(turn), &record)
+            .map_err(|_| TurnError::ChannelLost)?;
+        Ok(Further::Refused(kind))
     }
 
     /// **The pass closes its turn once**, per `weaver-coordinator-Spec` section 6
@@ -3049,7 +3360,7 @@ impl<'a> Ports<'a> {
                 ));
             }
             if !matches!(wake, ExchangeWake::Work) {
-                self.handle_turn_control(wake, turn, stop, Some(&exchange))?;
+                self.handle_turn_control(wake, turn, stop, Some(&exchange), self.decode)?;
                 continue;
             }
             let gate = self.gate.as_mut().expect("invocation gate");
@@ -3231,6 +3542,7 @@ impl<'a> Ports<'a> {
         turn: &TurnKey,
         stop: &mut StopSlot,
         execution: Option<&weaver_types::ExchangeId>,
+        serves: &DecodeChannel,
     ) -> Result<(), TurnError> {
         match wake {
             // **The leave's bound passed** (S4 and S5 x a bound passes):
@@ -3256,7 +3568,7 @@ impl<'a> Ports<'a> {
                     self.unload_interrupted = true;
                     self.decode_interrupted = true;
                     self.cut_by_leave = true;
-                    self.interrupt_running(turn, execution)?;
+                    self.interrupt_running(turn, execution, serves)?;
                 }
             }
             ExchangeWake::Deadline => {
@@ -3269,7 +3581,7 @@ impl<'a> Ports<'a> {
                     self.unload_interrupted = true;
                     self.decode_interrupted = true;
                 }
-                self.interrupt_running(turn, execution)?;
+                self.interrupt_running(turn, execution, serves)?;
             }
             // Taken by `execute_call` before it reaches here.
             ExchangeWake::InterruptBound => {}
@@ -3327,11 +3639,7 @@ impl<'a> Ports<'a> {
                                         })
                                         .map_err(|_| TurnError::ChannelLost)?;
                                 } else {
-                                    self.decode
-                                        .send_directive(&TokenDirective::Cancel {
-                                            turn: turn.clone(),
-                                        })
-                                        .map_err(|_| TurnError::ChannelLost)?;
+                                    self.cancel_on(serves, turn)?;
                                 }
                                 *stop = Some((exchange, cause));
                             }
@@ -3374,7 +3682,7 @@ impl<'a> Ports<'a> {
                                     self.unload_interrupted = true;
                                     self.decode_interrupted = true;
                                     self.cut_by_leave = true;
-                                    self.interrupt_running(turn, execution)?;
+                                    self.interrupt_running(turn, execution, serves)?;
                                 }
                             }
                             weaver_types::Payload::Directive(
@@ -3425,7 +3733,7 @@ impl<'a> Ports<'a> {
                                 // A call out is interrupted by any leave; a
                                 // forced one with none out cancels the turn.
                                 if execution.is_some() || forced {
-                                    self.interrupt_running(turn, execution)?;
+                                    self.interrupt_running(turn, execution, serves)?;
                                 }
                                 if let Some(held) = self.leave.as_deref_mut() {
                                     *held = Some(PendingLeave {
@@ -3647,7 +3955,7 @@ impl<'a> Ports<'a> {
                     }
                     crate::channel::DecodeReply::Answer(_) => return Err(TurnError::ChannelLost),
                 },
-                wake => self.handle_turn_control(wake, turn, stop, None)?,
+                wake => self.handle_turn_control(wake, turn, stop, None, self.decode)?,
             }
         };
 
@@ -3681,14 +3989,7 @@ impl<'a> Ports<'a> {
                 Some(turn),
                 Some(Payload::ModelOutput(ModelOutput {
                     emission: generation.emission.clone(),
-                    // The one conversion site, all three cases carried: an
-                    // if on the stopped flag flattened Length into
-                    // Completed, which is issue #218's lie at the record.
-                    finish: match generation.finish {
-                        weaver_types::Finish::Completed => weaver_trace::Finish::Completed,
-                        weaver_types::Finish::Stopped => weaver_trace::Finish::Stopped,
-                        weaver_types::Finish::Length => weaver_trace::Finish::Length,
-                    },
+                    finish: trace_finish(generation.finish),
                     // The same reading the fullness port answers from,
                     // written down: an analysis placing a turn in the
                     // context has no other source once the run is over.
@@ -4000,11 +4301,7 @@ impl<'a> Ports<'a> {
                 Some(turn),
                 Some(Payload::ModelOutput(ModelOutput {
                     emission: generation.emission.clone(),
-                    finish: match generation.finish {
-                        weaver_types::Finish::Completed => weaver_trace::Finish::Completed,
-                        weaver_types::Finish::Stopped => weaver_trace::Finish::Stopped,
-                        weaver_types::Finish::Length => weaver_trace::Finish::Length,
-                    },
+                    finish: trace_finish(generation.finish),
                     resident: generation.resident,
                     capacity: generation.capacity,
                     invalid_utf8: crate::record::invalid_utf8(&generation.invalid_utf8),

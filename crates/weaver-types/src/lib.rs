@@ -120,6 +120,7 @@
 //!         LifecycleRefusal::WorkerWouldNotExit => "worker_would_not_exit",
 //!         LifecycleRefusal::Unanswered => "unanswered",
 //!         LifecycleRefusal::OrganRefused { .. } => "organ_refused",
+//!         LifecycleRefusal::ConsultRefused { .. } => "consult_refused",
 //!         LifecycleRefusal::ActivityNotAtRest => "activity_not_at_rest",
 //!         LifecycleRefusal::SavePointNotTaken { .. } => "save_point_not_taken",
 //!         LifecycleRefusal::Unloading => "unloading",
@@ -160,14 +161,14 @@ mod wire;
 pub mod write_grammar;
 
 pub use config::{
-    AdapterBinding, AgentConfig, ArtifactRef, BaseDigest, BindingKind, ClassifyInstruction,
-    ConfigError, ConfigErrorKind, DecoderInstruction, DeviceOrdinal, ElectedKindConfig,
-    FieldElection, FieldName, FileType, GateInstruction, Lifecycle, ModelBinding, PythonBounds,
-    PythonGrant, REGISTERED_TOOLS, RUN_PYTHON_TOOL, ResolvedPythonBounds, ResolvedShellConBounds,
-    SAMPLING_DEFAULT_NAMES, SHELL_CON_BOUNDS, SHELL_CON_MEMORY_ROOM, SHELL_CON_PYTHON_BOUNDS,
-    SHELL_CON_TOOLS, SHELL_TOOL, ShellConBounds, ShellConGrant, ShellGrant, SpuInstruction,
-    StateElection, StateStore, StoreEngine, TOOL_ANSWER_BYTES, TURN_TOOL_SECONDS, ToolName,
-    TurnContext, WRITE_FILE_TOOL, shell_con_bound,
+    AdapterBinding, AgentConfig, ArtifactRef, BaseDigest, BindingKind, CONSULTS_BOUND,
+    ClassifyInstruction, ConfigError, ConfigErrorKind, ConsultInstruction, DecoderInstruction,
+    DeviceOrdinal, ElectedKindConfig, FieldElection, FieldName, FileType, GateInstruction,
+    Lifecycle, ModelBinding, PythonBounds, PythonGrant, REGISTERED_TOOLS, RUN_PYTHON_TOOL,
+    ResolvedPythonBounds, ResolvedShellConBounds, SAMPLING_DEFAULT_NAMES, SHELL_CON_BOUNDS,
+    SHELL_CON_MEMORY_ROOM, SHELL_CON_PYTHON_BOUNDS, SHELL_CON_TOOLS, SHELL_TOOL, ShellConBounds,
+    ShellConGrant, ShellGrant, SpuInstruction, StateElection, StateStore, StoreEngine,
+    TOOL_ANSWER_BYTES, TURN_TOOL_SECONDS, ToolName, TurnContext, WRITE_FILE_TOOL, shell_con_bound,
 };
 pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,

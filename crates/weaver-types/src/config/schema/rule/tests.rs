@@ -282,7 +282,7 @@ fn a_rule_names_a_kind_of_the_vocabulary_and_none_of_the_nine() {
     bad(&chat("kind = \"turn.started\"", "kind = 4"), "rule.0.kind");
 }
 
-/// **`TRACE_KINDS` is forty-two distinct spellings, and the list
+/// **`TRACE_KINDS` is forty-four distinct spellings, and the list
 /// `weaver-types-Spec` section 2.1 writes for Weaver Web**, read from the
 /// Spec so the constant and the document cannot part.
 ///
@@ -290,7 +290,7 @@ fn a_rule_names_a_kind_of_the_vocabulary_and_none_of_the_nine() {
 /// Spec's list fails.
 #[test]
 fn trace_kinds_is_the_specs_list() {
-    assert_eq!(TRACE_KINDS.len(), 42);
+    assert_eq!(TRACE_KINDS.len(), 44);
     for (at, kind) in TRACE_KINDS.iter().enumerate() {
         assert!(!TRACE_KINDS[..at].contains(kind), "{kind} stands twice");
     }
@@ -300,7 +300,7 @@ fn trace_kinds_is_the_specs_list() {
     ))
     .expect("the Spec reads");
     let start = spec
-        .find("the forty-two spellings of `weaver-trace-Spec`")
+        .find("the forty-four spellings of `weaver-trace-Spec`")
         .expect("the Spec holds the list");
     let list = &spec[start..];
     let list = &list[list.find(':').expect("the list opens") + 1..];

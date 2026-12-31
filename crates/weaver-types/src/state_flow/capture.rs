@@ -348,7 +348,8 @@ impl CaptureEnvelope {
 fn contains_legacy_save(refusal: &crate::LifecycleRefusal) -> bool {
     match refusal {
         crate::LifecycleRefusal::SavePointNotTaken { .. } => true,
-        crate::LifecycleRefusal::OrganRefused { reason, .. } => contains_legacy_save(reason),
+        crate::LifecycleRefusal::OrganRefused { reason, .. }
+        | crate::LifecycleRefusal::ConsultRefused { reason, .. } => contains_legacy_save(reason),
         _ => false,
     }
 }

@@ -574,8 +574,13 @@ agent needs and that is not there yet refuses `NotReady`**, on the operator's ap
 of 2026-12-30: a disk, the card's driver or a card, named in `missing`, with `needed`
 and `found` beside `card` (`weaver-admin-Spec-vm-environment` section 1). Nothing was
 started, and the same ask may go through once the part is there. A reader made before it
-meets a refusal of a kind that it does not know. A declaration that still names
-`trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
+meets a refusal of a kind that it does not know. **A further model that the declaration
+names and that does not stand refuses `ConsultRefused`**: `name` is its entry under
+`consults` and `reason` the refusal that the same failure of the decoder gives, as
+`{"kind":"consult_refused","name":"second","reason":{"kind":"device_cannot_admit"}}`.
+The load is rolled back, and a reader made before it meets an unknown kind as well. A
+declaration that still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`.
+An `unload` or a
 `force-unload` that finds the run lock held by no process of the agent's scope signals
 nothing and refuses `LockHolderUnknown`, saying on standard error how root finds the
 holder, and one whose worker still holds the run lock after the escalation refuses
@@ -4066,6 +4071,7 @@ program's travel in `ran` at exit 1:
 | the same, `go_on` | `go_on` is out of its shape, does not fit the source, or asks what is not built, such as `tools` `on` (section 8.21.1). `stderr` names the member | shows it. The replay alone is still possible |
 | `AgentRunning` | a run stands | asks the person first, unloads, and asks again |
 | `InvocationInFlight` | another command holds the agent | asks again once it ends |
+| `ConfigInvalid` naming `spu-instruction.consults` | the declaration names a further model, and an agent that has one is not replayed yet. No model was loaded | says so, and offers no replay for this agent |
 | a load's refusal | as section 5 has it | shows it |
 
 **The grant.** Version 13's list is version 11's twenty-three and `replay`. An
@@ -4144,7 +4150,9 @@ notes stood as rows. **Three things are needed for it:**
 - **The whole rule, `carried` among it.** The rule on a `load` has three members,
   `all_kinds`, `keys` and `carried`, and a line may have `carried` and `elided` beside
   its `pairs` (`weaver-trace-Spec` section 11). A sender that leaves `carried` out fills
-  short the tables that the operator's rules fill.
+  short the tables that the operator's rules fill. The stream ends with the close of the
+  cut's turn, so a line after it is not in state: Chat's table `exchange` has no row for
+  the end of the last kept reply, and answers it as not known.
 - **The laid schema that the run had.** The state member refuses a save point of another
   schema, as at every load, so a playing on after the schema changed is refused. The
   trace names the schema by its digest and does not hold it.

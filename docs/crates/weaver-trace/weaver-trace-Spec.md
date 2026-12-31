@@ -241,6 +241,8 @@ pub enum Kind {
     #[serde(rename = "replay.fed")]           ReplayFed,
     #[serde(rename = "replay.changed")]       ReplayChanged,
     #[serde(rename = "tool.files")]           ToolFiles,
+    #[serde(rename = "consult.request")]      ConsultRequest,
+    #[serde(rename = "consult.output")]       ConsultOutput,
 }
 
 #[serde(untagged)]
@@ -276,6 +278,8 @@ pub enum Payload {
     ConversationSet(ConversationSet),
     StateFiltered(StateFiltered),
     ReplyEnded(ReplyEnded),
+    ConsultRequest(ConsultRequest),
+    ConsultOutput(ConsultOutput),
 }
 
 pub struct TurnStarted {
@@ -792,7 +796,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-forty-two variants, forty-two renames, and the wire spelling is the charter's.
+forty-four variants, forty-four renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -881,14 +885,16 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Forty-two kinds, exhaustive.** `tool.files` joins on the operator's approval of
-2026-12-29 of shell-con (`weaver-gate-shell-con-contract` section 3), the charter edited
-in that act. `replay.fed` and `replay.changed` join on the operator's word of 2026-12-30
-on playing on, the charter edited in that act. `reply.ended` joins on the operator's
-approval of 2026-12-29 of the gate table, the charter edited in that act. `state.change`
-and `state.remove` join on the operator's approval of 2026-12-28 that an agent changes
-and removes rows of its own tables, the charter edited in that act. `loop.ask` joined on
-the operator's ruling of 2026-12-02 ("Each ask writes an event with its name and what it
+**Forty-four kinds, exhaustive.** `consult.request` and `consult.output` join on the
+operator's approval of 2026-12-30 of asking a further model, the charter edited in that
+act. `tool.files` joins on the operator's approval of 2026-12-29 of shell-con
+(`weaver-gate-shell-con-contract` section 3), the charter edited in that act.
+`replay.fed` and `replay.changed` join on the operator's word of 2026-12-30 on playing
+on, the charter edited in that act. `reply.ended` joins on the operator's approval of
+2026-12-29 of the gate table, the charter edited in that act. `state.change` and
+`state.remove` join on the operator's approval of 2026-12-28 that an agent changes and
+removes rows of its own tables, the charter edited in that act. `loop.ask` joined on the
+operator's ruling of 2026-12-02 ("Each ask writes an event with its name and what it
 returned"), the charter edited in the same act, `state.write` on the planning seat's
 acceptance of 2026-12-03 of act 4's plan, the charter edited in that act, and
 `admin.act` on the operator's word of 2026-12-11 that every admin act on an agent writes
@@ -1145,7 +1151,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, forty-two kinds and thirty-six dispositions**,
+**The kind-to-payload mapping is total, forty-four kinds and thirty-eight dispositions**,
 the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
 organ's own account of what it turned away. `session.closed` carries `None`,
 `turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant
@@ -1224,13 +1230,15 @@ carries `TurnPath`, `match` carries `Match`, `state.clear` carries `StateClear` 
 `state.append` carries `StateAppend` (below), `conversation.set` carries
 `ConversationSet`, `state.filtered` carries `StateFiltered`, `state.change` and
 `state.remove` carry `RowWrite`, each under its own variant, `reply.ended` carries
-`ReplyEnded`, `replay.fed` carries `ReplayFed` and `replay.changed` carries
-`ReplayChanged` (below). Three plus one plus five plus one plus one plus two plus six
+`ReplyEnded`, `replay.fed` carries `ReplayFed`, `replay.changed` carries
+`ReplayChanged`, and `consult.request` and `consult.output` carry `ConsultRequest` and
+`ConsultOutput` (below). Three plus one plus five plus one plus one plus two plus six
 plus two plus two plus one plus one plus one plus one plus one plus one plus one plus
-four plus one plus one plus two plus one plus two plus one is forty-two: the twenty-nine
-kinds through `admin.act`, `model.context`, the four of `state-management-spec-15`,
-`conversation.set`, `state.filtered`, `state.change`, `state.remove`, `reply.ended`,
-`replay.fed`, `replay.changed` and `tool.files`, each in charter section 3.1.
+four plus one plus one plus two plus one plus two plus one plus two is forty-four: the
+twenty-nine kinds through `admin.act`, `model.context`, the four of
+`state-management-spec-15`, `conversation.set`, `state.filtered`, `state.change`,
+`state.remove`, `reply.ended`, `replay.fed`, `replay.changed`, `tool.files`,
+`consult.request` and `consult.output`, each in charter section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -1731,6 +1739,18 @@ value's reason, the member is absent and the digest alone stands. A reader that 
 record written before the member, which stays valid. The dialer receives the text whole
 in every case. Loop 0's wind-down turn closes
 `Clean` with `reply` `null`.
+
+**`consult.request` and `consult.output` are the record of one consult**
+(`weaver-coordinator-loop-contract` row 19), authored by the coordinator loop under
+`spu_decoder` inside the pass's turn, both when the generation closes, request first.
+`consult.request` is `{"name", "request"}`: the further model's name, and its SPU's own
+request block spliced verbatim as `model.request`'s payload is, so it holds the rendered
+messages, the sampling and the seed. `consult.output` is `{"name", "emission", "finish",
+"resident", "capacity", "measurement"}`, with `invalid_utf8` as `model.output` has it
+and `measurement` spliced verbatim. A consult the SPU refuses, or that is lost, has
+neither: `refusal` or `fault` stands, and the `loop.ask` names the ask. **Neither is a
+message**, so nothing of a consult reaches the context, the loop's recall or a rule that
+reads messages.
 
 **`loop.ask` is the record of one answered ask**, authored by the coordinator loop
 inside the pass's turn after the ask's port authored its own events and before the

@@ -701,6 +701,9 @@ struct Run {
     /// carried rather than rebuilt.
     run: weaver_types::RunId,
     spu: Option<SpuChannels>,
+    /// The further models' SPUs, in the order of their names
+    /// ([`consults`]).
+    consults: Vec<consults::ConsultArm>,
     gate: Option<GateChannel>,
     /// The handle on the agent's `tools/` cgroup, opened once at the enter
     /// before the gate's fork and handed it at descriptor 4
@@ -946,6 +949,52 @@ struct SpuChannels {
     /// The organ's last typed stderr line, held so a death's account can
     /// carry the reason, per `weaver-coordinator-Spec` section 2.2.
     last_word: crate::spawn::LastWord,
+}
+
+/// **Forks one SPU, the decoder's or a further model's.** The residency and
+/// decode pairs are created in one act before the fork: a socket with no
+/// address cannot be reached later by resolving one, so the only moment it can
+/// reach a child is before that child exists.
+///
+/// # Safety
+///
+/// The calling thread's lifetime is the worker's: the child dies with the
+/// thread that forked it.
+unsafe fn fork_spu(
+    binary: &std::path::Path,
+    arguments: &[String],
+    devices: &[weaver_types::DeviceOrdinal],
+) -> Result<SpuChannels, LifecycleRefusal> {
+    let (lifecycle, lifecycle_child) =
+        OrganChannel::pair().map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
+    let (decode, decode_child) =
+        DecodeChannel::pair().map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
+    let (last_word, stderr) =
+        crate::spawn::LastWord::stand().map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
+    // SAFETY: the caller's thread outlives the child, and the child performs
+    // only the async-signal-safe calls of `place_child_ends` before its exec.
+    let pid = unsafe {
+        crate::spawn::fork_organ(
+            weaver_types::domain::Domain::Spu,
+            binary,
+            &[lifecycle_child.as_fd(), decode_child.as_fd()],
+            arguments,
+            &crate::spawn::device_environment(devices),
+            Some(std::os::fd::AsRawFd::as_raw_fd(&stderr)),
+        )
+    }
+    .map_err(|_| LifecycleRefusal::BindFailed)?;
+    drop(lifecycle_child);
+    drop(decode_child);
+    // The parent's write-end copy closes here, or the reader never sees EOF
+    // and the last word never settles.
+    drop(stderr);
+    Ok(SpuChannels {
+        lifecycle,
+        decode,
+        pid,
+        last_word,
+    })
 }
 
 /// The classify readiness bound: generous against an admission that loads a
@@ -2002,6 +2051,7 @@ impl Coordinator {
                     run.carried,
                 );
                 ports.hold_leave(&mut run.leave, run.drain_bound);
+                ports.lend_consults(&mut run.consults);
                 ports.line_came_by(crate::authorship::crossing(&exchange));
                 ports.line_names(request.conversation, request.person);
                 ports.line_changes(run.play_on.as_ref().and_then(feed::PlayOn::change));
@@ -2574,9 +2624,7 @@ impl Coordinator {
             Err(crate::engine::TurnError::ChannelLost) => {
                 // The wind-down is the leave's: nothing waits on `tools/`.
                 close_turn_on_death(run, crate::tools_cgroup::Context::Leave)?;
-                // **An SPU dead in the wind-down turns the leave forced**
-                // (A): the wind-down cannot run.
-                if run.spu.is_none() {
+                if wind_down_cannot_run(run) {
                     leave.progress.leave = crate::lifecycle_table::Leave::Forced;
                 }
                 Ok(())
@@ -2869,6 +2917,9 @@ impl Coordinator {
                     words.insert(name.to_string(), value);
                 }
             }
+            if let Some(spoken) = consults::last_words(&run) {
+                words.insert("consults".to_string(), spoken);
+            }
             if !words.is_empty() {
                 account["last_word"] = serde_json::Value::Object(words);
             }
@@ -2877,7 +2928,7 @@ impl Coordinator {
             for (name, pid) in gone(&run) {
                 let mut how = serde_json::json!({});
                 crate::ending::tell(&mut how, pid);
-                if how.get("signal").is_some() {
+                if how.as_object().is_some_and(|how| !how.is_empty()) {
                     ended.insert(name.to_string(), how);
                 }
             }
@@ -3283,6 +3334,9 @@ impl Coordinator {
             Some(held) if held.named.go_on.is_some() => (None, Some(held)),
             other => (other, None),
         };
+        if let Some(refusal) = consults::refused(&payload, played.is_some()) {
+            return Err(EnterFailure::BeforeLoad(refusal));
+        }
         // **Admin's queued act records are judged before anything is
         // authored** (`weaver-coordinator-Spec` section 6.1): a diagnostic enter
         // naming `acts` is refused, and where a serving or `Seeding` enter
@@ -4060,6 +4114,7 @@ impl Coordinator {
             operator: payload.operator,
             run: payload.run.clone(),
             spu: None,
+            consults: Vec::new(),
             gate: None,
             tools: None,
             shell_con: None,
@@ -4463,49 +4518,19 @@ impl Coordinator {
         {
             after_load!(run, LifecycleRefusal::NoResidency);
         }
-        // The residency and decode pairs are created in one act before the SPU
-        // fork: a socket with no address cannot be reached later by resolving
-        // one, so the only moment it can reach a child is before that child
-        // exists.
-        let (lifecycle, lifecycle_child) = match OrganChannel::pair() {
-            Ok(pair) => pair,
-            Err(_) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
-        };
-        let (decode, decode_child) = match DecodeChannel::pair() {
-            Ok(pair) => pair,
-            Err(_) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
-        };
-        // SAFETY: the fork runs on the serving thread, whose lifetime is the
-        // worker's, and the child performs only the async-signal-safe calls of
-        // `place_child_ends` before its exec.
-        let (spu_word, spu_stderr) = match crate::spawn::LastWord::stand() {
-            Ok(pair) => pair,
-            Err(_) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
-        };
-        let spu_pid = match unsafe {
-            crate::spawn::fork_organ(
-                weaver_types::domain::Domain::Spu,
+        // SAFETY: the enter runs on the serving thread, whose lifetime is the
+        // worker's.
+        let forked = unsafe {
+            fork_spu(
                 &self.organs.spu,
-                &[lifecycle_child.as_fd(), decode_child.as_fd()],
                 &self.parameters.spu_arguments(),
-                &crate::spawn::device_environment(&spu_instruction.decoder.model_binding.devices),
-                Some(std::os::fd::AsRawFd::as_raw_fd(&spu_stderr)),
+                &spu_instruction.decoder.model_binding.devices,
             )
-        } {
-            Ok(pid) => pid,
-            Err(_) => after_load!(run, LifecycleRefusal::BindFailed),
         };
-        drop(lifecycle_child);
-        drop(decode_child);
-        // The parent's write-end copy closes here, or the reader never sees
-        // EOF and the last word never settles.
-        drop(spu_stderr);
-        run.spu = Some(SpuChannels {
-            lifecycle,
-            decode,
-            pid: spu_pid,
-            last_word: spu_word,
-        });
+        run.spu = match forked {
+            Ok(channels) => Some(channels),
+            Err(refusal) => after_load!(run, refusal),
+        };
 
         // Admit carries the SPU instruction uninterpreted, less the six
         // sampling names, under both bindings: no sampling value reaches the
@@ -4615,6 +4640,21 @@ impl Coordinator {
             && setup.checkpoint().is_err()
         {
             after_load!(run, LifecycleRefusal::NoResidency);
+        }
+
+        // **The further models stand after the decoder and before the
+        // classifier** ([`consults`]).
+        // SAFETY: as the decoder's fork above.
+        let consulted = unsafe {
+            consults::stand(
+                &mut run,
+                &self.organs.spu,
+                &self.parameters.spu_arguments(),
+                &spu_instruction.consults,
+            )
+        };
+        if let Err(refusal) = consulted {
+            after_load!(run, refusal);
         }
 
         // The classify arm, per `weaver-coordinator-Spec` section 6 and
@@ -5033,7 +5073,7 @@ fn classifier_stands(
         if setup.checkpoint().is_ok() {
             let mut account = classify_account(&why, &arm);
             say_last_word(&mut account, arm.last_word.take());
-            author_classify_fault(run, &account);
+            author_unstood_fault(run, &account);
         }
         run.classify = Some(arm);
         return false;
@@ -5044,7 +5084,7 @@ fn classifier_stands(
     let _ = nix::sys::signal::kill(arm.pid, nix::sys::signal::Signal::SIGKILL);
     reap(arm.pid);
     say_last_word(&mut account, arm.last_word.take());
-    author_classify_fault(run, &account);
+    author_unstood_fault(run, &account);
     false
 }
 
@@ -5089,11 +5129,12 @@ fn classify_not_ready(
     }
 }
 
-/// **The fault of a classifier that did not stand at a load** (#995,
-/// `weaver-coordinator-Spec` section 6): turnless, of the case an organ's
-/// death has, naming the organ, why, and its last word where it spoke one.
+/// **The fault of a classifier or of a further model that did not stand at a
+/// load** (#995, `weaver-coordinator-Spec` section 6): turnless, of the case an
+/// organ's death has, naming the organ, why, and its last word where it spoke
+/// one.
 /// Best-effort: the load is refused already, so a failure has nothing to end.
-fn author_classify_fault(run: &mut Run, account: &serde_json::Value) {
+fn author_unstood_fault(run: &mut Run, account: &serde_json::Value) {
     let _ = run.author.author_fault(
         &mut run.recorder,
         Subsystem::Coordinator,
@@ -5641,6 +5682,8 @@ fn leave_after(
     // `unload`, its own close being `replay.closed`, the loop's to author,
     // per `weaver-diagnostic-Spec` section 4.
     let serving = run.recorder.serving().is_some();
+    // The further models fall in the reverse of the order they stood in.
+    consults::release(run, serving, shared);
     // **The grant surface read back**, per `weaver-trace-PRD` section 3.1 as
     // of 2026-09-04, before the member is released: where a member stood,
     // the leave asks again and the event carries the comparison, a surface
@@ -5802,6 +5845,23 @@ fn release_spu(
         return weaver_trace::ReleaseOutcome::Unconfirmed;
     };
     run.spu_ordinal += 1;
+    let lost = serde_json::json!({
+        "organ": "spu",
+        "death": "its channel was lost in the release",
+    });
+    release_channels(run, spu, run.spu_ordinal, lost, serving, shared)
+}
+
+/// The release of one SPU process, the decoder's or a further model's, `lost`
+/// being the fault's account where its channel is lost in it.
+fn release_channels(
+    run: &mut Run,
+    spu: SpuChannels,
+    ordinal: u64,
+    lost: serde_json::Value,
+    serving: bool,
+    shared: Option<std::time::Instant>,
+) -> weaver_trace::ReleaseOutcome {
     // **The decode end drops first**, ending the worker's decode phase so
     // the release lands on a seam that is listening, per the serve loop's
     // one-loop rule: from admit until its decode end closes, the worker reads
@@ -5815,7 +5875,7 @@ fn release_spu(
     let released = exchange_by(
         &spu.lifecycle,
         Opener::Coordinator,
-        run.spu_ordinal,
+        ordinal,
         weaver_types::RefusingOrgan::Spu,
         LifecycleDirective::Release,
         shared,
@@ -5826,10 +5886,7 @@ fn release_spu(
             use std::os::fd::AsFd;
             // Authored where the queue has room below `unload`'s reserve.
             if serving && has_room(&run.recorder) && hung_up(spu.lifecycle.as_fd()) {
-                let mut account = serde_json::json!({
-                    "organ": "spu",
-                    "death": "its channel was lost in the release",
-                });
+                let mut account = lost;
                 crate::ending::tell(&mut account, spu.pid);
                 let account = account.to_string();
                 // Latched on a failure (#116), read at the leave's seal, which refuses
@@ -5907,14 +5964,18 @@ pub(crate) fn judge_sampling_defaults(
     Ok(sampling)
 }
 
-/// The instruction the SPU's admit carries: the enter's, less the six
-/// sampling names (`weaver-coordinator-spu-contract` section 2).
+/// The instruction the decoder's admit carries: the enter's, less the six
+/// sampling names and the further models
+/// (`weaver-coordinator-spu-contract` section 2).
 pub(crate) fn admitted_instruction(
     instruction: &weaver_types::SpuInstruction,
 ) -> weaver_types::SpuInstruction {
     weaver_types::SpuInstruction {
         decoder: instruction.decoder.without_sampling_defaults(),
         classify: instruction.classify.clone(),
+        // An SPU serves one model, and these carry sampling values, which
+        // reach no SPU at admit.
+        consults: std::collections::BTreeMap::new(),
     }
 }
 
@@ -7423,6 +7484,14 @@ fn says_shell_con_lost(last_word: Option<&str>) -> bool {
         .is_some_and(|line| line == serde_json::json!({"fault": "shell_con_lost"}))
 }
 
+/// **What turns a leave forced in its wind-down** (A): an SPU that is dead, so
+/// the wind-down cannot run, or a shell-con that is lost, whose files no save
+/// point can name. An agent with no state member asks for no save point, so
+/// nothing later would say the second.
+fn wind_down_cannot_run(run: &Run) -> bool {
+    run.spu.is_none() || run.shell_con_lost
+}
+
 /// **A lost shell-con ends service**, as a `tools/` that will not empty does:
 /// outside a leave, which goes on forced. The caller says which it is, since a
 /// leave being carried out is no longer the run's to show.
@@ -7481,6 +7550,10 @@ mod tests;
 
 #[path = "lifecycle/diagnostic_admission.rs"]
 pub(crate) mod diagnostic_admission;
+
+mod consults;
+pub(crate) use consults::ConsultArm;
+
 #[path = "lifecycle/feed.rs"]
 mod feed;
 

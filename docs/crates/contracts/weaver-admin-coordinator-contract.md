@@ -982,6 +982,12 @@ refusing an ask, because admin answers nothing. The cases:
 - an organ the enter fans out to refused, and the refusal names which organ and
   carries its reason, so the aggregate answer is one refusal rather than a report to
   parse
+- a further model named under `spu-instruction.consults` did not stand, refused
+  `ConsultRefused` with its `name` and, as `reason`, what the same failure of the
+  decoder gives, after `load` and one turnless `fault` (`weaver-coordinator-Spec`
+  section 3)
+- a diagnostic enter, or one whose `replay` plays on, whose instruction names a further
+  model, refused `ConfigInvalid` naming `spu-instruction.consults` with nothing recorded
 - the directive is out of order for the channel's state: a `JoinLeave` with no leave
   pending, or against a force's or a rollback's leave; and, while a leave is pending, any directive but `Observe` (answered
   `InTransition`) and `JoinLeave`, a `Leave` of either kind included

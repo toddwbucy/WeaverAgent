@@ -1005,6 +1005,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
                 column_permission: false,
                 tunable_values: Default::default(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -2843,4 +2844,21 @@ fn a_not_ready_refusal_names_the_missing_part() {
             refusal
         );
     }
+}
+
+/// **`consult_refused` names the further model and carries the decoder's
+/// reason.** Perturbation: rename the case or a member and the line differs.
+#[test]
+fn a_consult_refusal_names_the_further_model_and_its_reason() {
+    let refusal = LifecycleRefusal::ConsultRefused {
+        name: "second".into(),
+        reason: Box::new(LifecycleRefusal::DeviceCannotAdmit),
+    };
+    let wire =
+        r#"{"kind":"consult_refused","name":"second","reason":{"kind":"device_cannot_admit"}}"#;
+    assert_eq!(serde_json::to_string(&refusal).unwrap(), wire);
+    assert_eq!(
+        serde_json::from_str::<LifecycleRefusal>(wire).unwrap(),
+        refusal
+    );
 }
