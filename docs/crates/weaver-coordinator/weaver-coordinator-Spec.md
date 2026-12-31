@@ -4659,17 +4659,20 @@ new one stands for the side run, and a new one stands again for the real run.
 **The steps of F1**, each before anything of the real run is lost:
 
 1. The directive's streams are judged as a play-on's are (section 6.1).
-2. The member makes the second set (`weaver-coordinator-state-contract` section 2,
+2. `fork.opened` is written on the real run's trace. **It comes before the switch of the
+   next step**, since the recorder's tee brings it to the member as every line, and it
+   is the real run's.
+3. The member makes the second set (`weaver-coordinator-state-contract` section 2,
    `fork`). A refusal of it is the directive's.
-3. The prompt that the second set seats is the one in the stream, by its digests.
-4. `fork.opened` is written on the real run's trace.
+4. The prompt that the second set seats is the one in the stream, by its digests.
 5. The side run's recorder opens on its sink and writes `load`.
 6. The real run's loop is ended, and `Reopen` gives the side run a new context
    (`weaver-coordinator-spu-decode-contract` section 2). **This is the first step that
    cannot be undone**, and F2 begins with its answer.
 
-A failure of steps 1 to 5 leaves F0. Where `fork.opened` was written, `fork.closed`
-follows it, so the trace never shows a fork that stays open.
+A failure of steps 1 to 5 leaves F0: the second set is dropped where it was made, and
+then `fork.closed` is written where `fork.opened` was. So the trace never shows a fork
+that stays open.
 
 **The steps of F6:** the side run's loop is ended; its `unload` is written and its sink
 drained within `SIDE_DRAIN_BOUND`, 10 seconds; the member drops the second set and
@@ -4713,8 +4716,8 @@ takes its save point: the real talk is whole, and only the model's context is go
 - FK2. No save point is taken of a second set, and none at all while one stands.
 - FK3. The side run writes nothing on the real run's sink, and the real run writes its
   two lines alone.
-- FK4. The real run's numbers, its `idle_since` and its conversations are after the fork
-  what they were before it.
+- FK4. The real run's turns are numbered on as if there had been no fork, its two lines
+  count for nothing in `idle_since`, and its conversations are what they were.
 - FK5. A side run serves only after `certified`.
 - FK6. Every `fork.opened` has one `fork.closed`, but where the worker itself dies.
 - FK7. No process, context or value of the loop's crosses from one run to the other.
