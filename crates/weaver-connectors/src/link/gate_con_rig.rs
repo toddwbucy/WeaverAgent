@@ -30,6 +30,8 @@ pub struct GateSeen {
     pub max: AtomicUsize,
     /// Request texts in the order their exchanges reached the gate.
     pub started: Mutex<Vec<String>>,
+    /// The request lines whole, in the same order.
+    pub lines: Mutex<Vec<String>>,
     /// Held exchanges whose client closed before the answer.
     pub abandoned: AtomicUsize,
     /// What a `wait:` exchange waits on: one permit answers one, in the
@@ -43,6 +45,7 @@ impl Default for GateSeen {
             now: AtomicUsize::new(0),
             max: AtomicUsize::new(0),
             started: Mutex::new(Vec::new()),
+            lines: Mutex::new(Vec::new()),
             abandoned: AtomicUsize::new(0),
             answers: tokio::sync::Semaphore::new(0),
         }
@@ -95,6 +98,7 @@ impl FakeGate {
                     }
                     let request: serde_json::Value = serde_json::from_str(line.trim_end()).unwrap();
                     let text = request["text"].as_str().unwrap().to_owned();
+                    state.lines.lock().unwrap().push(line.trim_end().to_owned());
                     state.started.lock().unwrap().push(text.clone());
                     let n = state.now.fetch_add(1, Ordering::SeqCst) + 1;
                     state.max.fetch_max(n, Ordering::SeqCst);

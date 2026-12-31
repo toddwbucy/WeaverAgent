@@ -71,7 +71,8 @@ fn serving(coordination: CoordinationListener, run: Run) -> Coordinator {
 /// of the four, and a sweep meanwhile finds nobody and does not wait.
 ///
 /// Perturbations: read the shortage as the listener's end, and the first
-/// accept is a fault; make no pause, and the listener is ready at once.
+/// accept is a fault; make no pause, and the listener is ready at once; drop
+/// the caller after the pause, and it is not taken.
 #[test]
 fn a_shortage_is_waited_out_and_the_caller_is_taken() {
     for short in SHORTAGES {
@@ -82,14 +83,21 @@ fn a_shortage_is_waited_out_and_the_caller_is_taken() {
         assert!(matches!(listener.accept_root(), Ok(None)), "{short}");
         let ready = ready_within(&listener, Duration::ZERO);
         let swept = listener.try_accept_root();
-        // A machine that took the whole pause to get here says nothing.
+        // A machine that took the whole pause to get here says nothing of the
+        // pause, and its sweep may have taken the caller already.
         if since.elapsed() < ACCEPT_PAUSE {
             assert!(!ready, "{short}: no pause");
             assert!(matches!(swept, Ok(None)), "{short}: {swept:?}");
             assert_eq!(listener.script().tried.get(), 1, "{short}: too soon");
-            assert!(ready_within(&listener, Duration::from_secs(10)), "{short}");
-            assert!(taken(listener.accept_root()), "{short}: the caller waits");
         }
+        let answer = match swept {
+            Ok(None) => {
+                assert!(ready_within(&listener, Duration::from_secs(10)), "{short}");
+                listener.accept_root()
+            }
+            swept => swept,
+        };
+        assert!(taken(answer), "{short}: the caller waits");
     }
 }
 

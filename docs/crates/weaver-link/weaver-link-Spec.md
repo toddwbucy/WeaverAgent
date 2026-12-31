@@ -273,7 +273,21 @@ serves: the gate's socket holds request lines and nothing else. After an update 
 may stand that the older build serves. Its gate refuses a line with a member that it
 does not know, no turn opens, and the server shows the refusal as any.
 
+**The `turn` frame carries the three beside its text**, each optional and left out where
+there is none. gate-con puts each that it was given into the line at the gate as it
+stands, and the bound of a line holds for the whole of it. What a name may hold is the
+gate's to judge.
+
+```json
+{"svc":"turn","id":7,"text":"hi","conversation":"garden","person":"pe-0123456789abcdef","run":"r-1"}
+```
+
+**No frame carries the report of a delivered reply yet.** The agent's gate takes one, and
+the link has no way to bring it there.
+
 A server that does not know the word ignores it.
 
-The tests prove that gate-con states the word and nothing of the admin plane's, and that
-the hello above parses.
+The tests prove that gate-con states the word and nothing of the admin plane's; that the
+hello above parses; that all three names go from the frame to the line at the gate, and
+that a frame without them makes the line that holds the text alone; and that the bound
+is judged with the names in the line.
