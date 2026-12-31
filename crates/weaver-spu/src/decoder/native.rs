@@ -69,6 +69,9 @@ pub struct ResidentModel {
     /// generation config names several, the config's own scalar is the
     /// declared one and the family's promoted conditions carry the rest.
     eos: super::backend::TokenId,
+    /// How many positions the artifact declares (`max_position_embeddings`).
+    /// Both forwards build their rotary table to this length and no longer.
+    positions: usize,
     /// The admitted device's handle, held once at load: the tensors know
     /// where they live, but candle carries no model-level accessor, and
     /// reconstructing the handle per session would be a second account of a
@@ -117,12 +120,11 @@ impl ResidentModel {
 
         let config = read_config(&config_path)?;
         let eos = read_eos(&config_path)?;
-        let tokenizer =
-            tokenizers::Tokenizer::from_file(dir.join("tokenizer.json")).map_err(|error| {
-                AdmitRefusal::LoadFailed {
-                    detail: format!("tokenizer.json: {error}"),
-                }
-            })?;
+        let tokenizer = crate::tokenizer::whole(&dir.join("tokenizer.json")).map_err(|error| {
+            AdmitRefusal::LoadFailed {
+                detail: format!("tokenizer.json: {error}"),
+            }
+        })?;
 
         let markers = marker_texts(&tokenizer)?;
 
@@ -165,6 +167,7 @@ impl ResidentModel {
             markers,
             device,
             eos,
+            positions: config.max_position_embeddings,
         })
     }
 
@@ -500,6 +503,16 @@ impl NativeEngine {
         if capacity == 0 {
             return Err(DecodeFault::Engine {
                 detail: "a session capacity of zero serves nothing".into(),
+            });
+        }
+        // A forward past the model's positions has no rotary table to read, so
+        // a longer context would end the session at that token.
+        if capacity as usize > model.positions {
+            return Err(DecodeFault::Engine {
+                detail: format!(
+                    "a session capacity of {capacity} is past the {} positions the model has",
+                    model.positions
+                ),
             });
         }
         let device = model.device.clone();

@@ -365,3 +365,45 @@ fn a_vocabulary_that_can_make_a_marker_by_normalizing_is_refused() {
         }
     }
 }
+
+/// **A context longer than the model's positions is refused at the open**, by
+/// both numbers, and one of the model's own length decodes to its end. A small
+/// model of zeros on the host, so no card is read. Perturbation: open whatever
+/// is asked, and the session ends in an engine fault at the ninth token.
+#[test]
+fn a_context_past_the_models_positions_is_refused_at_the_open() {
+    let config: Config = serde_json::from_str(
+        r#"{"vocab_size": 300, "hidden_size": 8, "intermediate_size": 8,
+            "num_hidden_layers": 1, "num_attention_heads": 2, "num_key_value_heads": 1,
+            "max_position_embeddings": 8, "sliding_window": 8, "max_window_layers": 1,
+            "tie_word_embeddings": true, "rope_theta": 10000.0, "rms_norm_eps": 1e-6,
+            "use_sliding_window": false, "hidden_act": "silu"}"#,
+    )
+    .expect("the shapes parse");
+    let vb = candle_nn::VarBuilder::zeros(DType::F32, &Device::Cpu);
+    let tokenizer = first_tokenizer();
+    let model = ResidentModel {
+        model: Forward::Single(ModelForCausalLM::new(&config, vb).expect("the model builds")),
+        markers: marker_texts(&tokenizer).expect("the markers read"),
+        tokenizer,
+        eos: TokenId(0),
+        device: Device::Cpu,
+        positions: config.max_position_embeddings,
+    };
+    let mut whole = NativeEngine::open(&model, 8, false).expect("the model's own length opens");
+    whole
+        .decode_at(&[TokenId(1); 8], 0)
+        .expect("every position decodes");
+    let refused = match NativeEngine::open(&model, 9, false) {
+        Err(DecodeFault::Engine { detail }) => detail,
+        Err(other) => panic!("refused as {other:?}"),
+        Ok(mut longer) => panic!(
+            "opened, and then: {:?}",
+            longer.decode_at(&[TokenId(1); 9], 0)
+        ),
+    };
+    assert!(
+        refused.contains("capacity of 9") && refused.contains("8 positions"),
+        "{refused}"
+    );
+}
