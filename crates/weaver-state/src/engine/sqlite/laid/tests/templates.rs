@@ -22,7 +22,7 @@ const REMEMBER: &str =
 /// (`templates/README.md`), and never after.
 const HELD: &[(&str, &str)] = &[(
     "chat/1",
-    "70f492df3da322d4aa60829fef485e35b10f6bcb7bf21e175e0fa420e0301e12",
+    "38479a2abbc126666943b17410c94df8f5be39a101994bed5f58ba8164cf6df9",
 )];
 
 fn sha(bytes: &[u8]) -> String {

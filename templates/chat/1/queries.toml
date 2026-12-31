@@ -343,7 +343,7 @@ parameters = [
 most_rows = 64
 sql = """
 SELECT event_run AS run, opener, ordinal, max(turn) AS turn, max(tool) AS tool,
-       max(conversation) AS conversation,
+       max(conversation) AS conversation, max(person) AS person,
        max(CASE WHEN kind IN ('turn.closed', 'tool.call.completed') THEN how END) AS closed,
        max(CASE WHEN kind = 'reply.ended' THEN how END) AS ended,
        max(kind = 'refusal') AS refused, origin

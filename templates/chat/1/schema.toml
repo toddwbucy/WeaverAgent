@@ -311,6 +311,12 @@ required = false
 about = "The conversation the message named."
 
 [[table.column]]
+name = "person"
+type = "text"
+required = false
+about = "Who sent the message, as the client named them."
+
+[[table.column]]
 name = "tool"
 type = "text"
 required = false
@@ -352,6 +358,7 @@ copy = [
   { column = "kind", path = "envelope.kind" },
   { column = "turn", path = "envelope.turn" },
   { column = "conversation", path = "conversation" },
+  { column = "person", path = "person" },
 ]
 
 [[rule]]

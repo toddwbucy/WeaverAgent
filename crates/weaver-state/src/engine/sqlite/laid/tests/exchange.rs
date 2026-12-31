@@ -46,6 +46,7 @@ struct Agent {
     election: weaver_trace::Election,
     sequence: u64,
     run: &'static str,
+    person: Option<&'static str>,
 }
 
 impl Agent {
@@ -69,6 +70,7 @@ impl Agent {
             },
             sequence: 0,
             run: RUN,
+            person: Some("p-7"),
         }
     }
 
@@ -113,7 +115,7 @@ impl Agent {
             }),
             loop_name: exchange.map(|_| "chat".into()),
             conversation: conversation.map(|name| Some(name.to_string())),
-            person: exchange.map(|_| "p-7".into()),
+            person: exchange.and(self.person).map(Into::into),
             exchange,
         };
         self.line("turn.started", Some(turn), json!(started))
@@ -164,6 +166,7 @@ impl Agent {
                 "turn",
                 "tool",
                 "conversation",
+                "person",
                 "closed",
                 "ended",
                 "refused",
@@ -240,7 +243,7 @@ fn a_request_and_a_call_each_find_their_own_end() {
     agent.run = LATER;
     agent.opened("t-1", Some(gate(5)), None);
 
-    let of = |run: &str, opener: &str, ordinal: u64, rest: [Value; 6]| {
+    let of = |run: &str, opener: &str, ordinal: u64, rest: [Value; 7]| {
         let mut row = vec![json!(run), json!(opener), json!(ordinal)];
         row.extend(rest);
         row.push(json!("filter"));
@@ -259,6 +262,7 @@ fn a_request_and_a_call_each_find_their_own_end() {
                     json!("t-1"),
                     none.clone(),
                     none.clone(),
+                    json!("p-7"),
                     none.clone(),
                     none.clone(),
                     no.clone()
@@ -272,6 +276,7 @@ fn a_request_and_a_call_each_find_their_own_end() {
                     json!("t-2"),
                     none.clone(),
                     none.clone(),
+                    json!("p-7"),
                     json!("stopped"),
                     json!("failed"),
                     no.clone()
@@ -285,6 +290,7 @@ fn a_request_and_a_call_each_find_their_own_end() {
                     json!("t-1"),
                     none.clone(),
                     json!("garden"),
+                    json!("p-7"),
                     json!("clean"),
                     json!("delivered"),
                     no.clone()
@@ -298,6 +304,7 @@ fn a_request_and_a_call_each_find_their_own_end() {
                     json!("t-1"),
                     json!("run_python"),
                     none.clone(),
+                    none.clone(),
                     json!("result"),
                     none.clone(),
                     no.clone()
@@ -310,6 +317,7 @@ fn a_request_and_a_call_each_find_their_own_end() {
                 [
                     json!("t-1"),
                     json!("write_file"),
+                    none.clone(),
                     none.clone(),
                     json!("killed"),
                     none.clone(),
@@ -377,7 +385,7 @@ fn a_line_that_crossed_nothing_leaves_no_row() {
     assert_eq!(
         agent.exchanges(64),
         [json!([
-            RUN, "gate", 9, none, none, none, none, none, 1, "filter"
+            RUN, "gate", 9, none, none, none, none, none, none, 1, "filter"
         ])]
     );
 }
@@ -401,16 +409,29 @@ fn holds_the_person(agent: &Agent) -> Vec<String> {
     found
 }
 
-/// **State holds no person of a message**: the line names one, and the tee
-/// carries none of it under the template's election.
+/// **The person of a message stands in the request's row alone**, and the
+/// question finds them by the run and the turn. A message that names none has
+/// none.
 ///
-/// Perturbation: elect `person` for `turn.started`, and a field row holds them.
+/// Perturbations: leave `person` out of the request's rule, or copy the
+/// conversation for it.
 #[test]
-fn state_holds_no_person_of_a_message() {
+fn the_question_finds_who_sent_a_message_by_its_run_and_turn() {
     let mut agent = Agent::new();
     agent.opened("t-1", Some(gate(1)), Some("garden"));
-    assert_eq!(agent.exchanges(64).len(), 1);
-    assert!(holds_the_person(&agent).is_empty());
+    agent.closed("t-1", clean(), Some(gate(1)));
+    agent.person = None;
+    agent.opened("t-2", Some(gate(2)), Some("garden"));
+    assert_eq!(holds_the_person(&agent), ["exchange.person"]);
+    let of = |turn: &str| {
+        let rows = agent.exchanges(64);
+        let row = rows
+            .iter()
+            .find(|row| row[0] == json!(RUN) && row[3] == json!(turn));
+        row.expect("the exchange")[6].clone()
+    };
+    assert_eq!(of("t-1"), json!("p-7"));
+    assert_eq!(of("t-2"), Value::Null);
 }
 
 /// **The table comes back with the save point**, and the lines of the next run go
@@ -460,7 +481,7 @@ fn the_question_answers_in_time_over_many_rows() {
     assert_eq!(rows.len(), 64);
     assert_eq!(rows[0][2], json!(10_000));
     assert_eq!(
-        (&rows[0][6], &rows[0][7]),
+        (&rows[0][7], &rows[0][8]),
         (&json!("clean"), &json!("delivered"))
     );
 }

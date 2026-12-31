@@ -73,7 +73,7 @@ the gate has no part in it:
 
 | The line | Its row says |
 | --- | --- |
-| `turn.started` | a message came in: its turn, and the conversation it named |
+| `turn.started` | a message came in: its turn, and the conversation and the person it named |
 | `refusal` | a line came in and was refused, and opened no turn |
 | `turn.closed` | the turn ended, `clean` or `stopped`, and its reply goes to the gate |
 | `reply.ended` | the reply is `delivered`, on the world's word, or its send `failed` |
@@ -88,8 +88,8 @@ the gate has no part in it:
 - **After each turn the coordinator loop asks state what the rules wrote**, and records it
   as `state.filtered`. The next message waits for that answer, two seconds at most.
 - After a crash the table is as the last save point held it. The trace holds the rest.
-- The person of a message is not in the table, and state holds them nowhere else. The
-  trace's `turn.started` names them.
+- **A request's row names the person who sent the message**, as the client named them, and
+  `exchanges` answers it beside the run and the turn. State holds them nowhere else.
 
 ### The lines Chat answers itself
 
