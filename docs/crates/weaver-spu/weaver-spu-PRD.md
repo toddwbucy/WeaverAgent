@@ -1440,22 +1440,22 @@ line.
 code as it stands.** The module, the lineage, owns its placement, its shared
 orchestration, and the renderers it holds, one or two for a decode lineage and none for
 a classify lineage, whose entries sit in the classify table and render nothing. A
-renderer, the format the module renders and the thing an entry names, owns the rendering
-of an identity prefix and of a turn's delta, the fold where its template names no system
-turn, the marker vocabulary, the parsing of the emission, the stop conditions and the
-turn terminator. A registry entry, which carries one architecture where an architecture
-may carry several entries, owns the architecture string the artifact's header declares
-and the tensor layout it names, the configuration shape, the template identity, the
-generation opener, which renderer it names, the markers that select it where its
-architecture is contested, the flush mechanism with rollback derived from it, the
-readout tap, the column, and the shard widths, which together are the capabilities
-admission judges. Which operation an entry's models serve is which table the entry sits
-in, the decode registry or the classify table, and not a field of the entry. The
-artifact owns its tokenizer and its weights, and a lineage's tokenizer conventions are
-what its renderers' markers ask of that tokenizer, every control marker promoting to one
-token. Where one architecture string carries two formats, the module holds both entries
-and the artifact's own template selects between them. Admission and the decode path read
-an entry's facts from the entry the artifact resolved to, and a renderer's from the
+renderer, the format the module renders and the thing an entry names, owns the
+rendering of an identity prefix and of a turn's delta, the fold where its template
+names no system turn, the marker vocabulary, the parsing of the emission, the stop
+conditions and the turn terminator. A registry entry, which carries one architecture
+where an architecture may carry several entries, owns the architecture string the
+artifact's header declares and the tensor layout it names, the configuration shape, the
+template identity, the generation opener, which renderer it names, the chat forms it
+serves, the flush mechanism with rollback derived from it, the readout tap, the column,
+and the shard widths, which together are the capabilities admission judges. Which
+operation an entry's models serve is which table the entry sits in, the decode registry
+or the classify table, and not a field of the entry. The artifact owns its tokenizer
+and its weights, and a lineage's tokenizer conventions are what its renderers' markers
+ask of that tokenizer, every control marker promoting to one token. Where one
+architecture string carries two formats, the module holds both entries and the
+artifact's own chat form selects between them. Admission and the decode path read an
+entry's facts from the entry the artifact resolved to, and a renderer's from the
 renderer that entry names, never from a module by its name.
 
 **Both directions of the end-to-end template requirement live here and are tested
