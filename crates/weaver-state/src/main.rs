@@ -22,8 +22,8 @@
 
 use std::io::Read;
 
-#[cfg(feature = "sqlite")]
 mod fork;
+#[cfg(feature = "sqlite")]
 mod member;
 
 use weaver_state::save_point::{Room, SavePoint, schema_digest};
