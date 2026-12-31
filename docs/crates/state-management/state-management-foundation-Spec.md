@@ -132,7 +132,7 @@ PERSIST-5, PERSIST-6]
 
 | Old surface | Cutover disposition |
 | --- | --- |
-| trace tee distill/ingest frame and owned socket | TRACE-COPY yields AdmittedCopy to the one harness owner |
+| trace tee distill/ingest frame and owned socket | TRACE-COPY yields AdmittedCopy to the one coordinator loop owner |
 | event/field serving writer and Store::land | STATE-FILE writes the fixed serving schema with a receipt after commit |
 | identity_of and identity ask | Read the seeded system_prompt span through its end mark |
 | recall, Recalled.pairs and implicit boot-tail recall | Typed ReadEntry, bounded conversation query for explicit consumers, no boot-tail replay |
@@ -155,15 +155,15 @@ before landing. This documentation pass changes no deploy implementation.
 
 **FOUNDATION-OWNERS.** The trace records one completed event and leaves it whole. The
 tee takes its copy and applies only the validated envelope declaration. No classifier
-labels a statement, so the harness files no statement in serving (HARNESS-LEDGER), and
-the lookup of `state-management-spec-15` section 5 stands where the classifier stood.
-Statement filings are parked, not retired, until after January, with marks and plan
-steps, on the operator's approval of 2026-12-16 at 20:22 UTC. The harness carries a
-complete pair item on the store's one serving channel. The member commits its content
-and index atomically, then returns its source-matched receipt. Reads use that same owner
-and return held content without filing it again. Reason: the fixed verbs and single-feed
-rule need one accountable owner at each handoff. [FLOW-1, FLOW-2, TAP-1, TAP-4, SEAM-1,
-SEAM-2, STORE-8]
+labels a statement, so the coordinator loop files no statement in serving
+(HARNESS-LEDGER), and the lookup of `state-management-spec-15` section 5 stands where
+the classifier stood. Statement filings are parked, not retired, until after January,
+with marks and plan steps, on the operator's approval of 2026-12-16 at 20:22 UTC. The
+coordinator loop carries a complete pair item on the store's one serving channel. The
+member commits its content and index atomically, then returns its source-matched
+receipt. Reads use that same owner and return held content without filing it again.
+Reason: the fixed verbs and single-feed rule need one accountable owner at each handoff.
+[FLOW-1, FLOW-2, TAP-1, TAP-4, SEAM-1, SEAM-2, STORE-8]
 
 The seeded system prompt is the sole pre-agent insertion. At load it is read into the
 head once, before the user channel opens. The trace head records the deployment and
@@ -176,12 +176,12 @@ PLAN-6]
 
 | Boundary and owning clause | Sender may assume after success | Receiver must refuse or report |
 | --- | --- | --- |
-| Admin to member/harness, ADMIN-LOAD and TYPES-ENTER | Root-selected image and declaration identify the same indexed artifact | Bad custody, A/B mismatch, unsupported schema or scheme, inconsistent start position |
-| Harness to trace, TRACE-SUBMIT and HARNESS-AWAIT-AUTHOR | Recorded has one sequence and a consumed tap outcome | Bad envelope or sink failure, distinguish CapacityPending from admission |
-| Trace to harness, TRACE-COPY and HARNESS-RECORD | Immutable StatementCopy or PairCopy with original source identity | Projection failure distinct from Unselected, never silently skip a selected item |
-| Harness to member, TYPES-WIRE and STATE-FILE/PAIR-FILE | filed names a committed source, not merely carried bytes | Invalid binding/reference, duplicate source or pair transition, wrong run or scheme |
-| Member to harness reader, TYPES-READ and STATE-PAGES | Complete bounded tagged result from one immutable snapshot | Invalid selector, wrong cursor, over-limit result or unavailable read, never empty-success substitution |
-| Harness/admin/member persistence, section 5 | Published identity only after the defined confirmation and index act | Wrong phase/capture/hash, unconfirmed room image or changed loaded declaration |
+| Admin to member/coordinator loop, ADMIN-LOAD and TYPES-ENTER | Root-selected image and declaration identify the same indexed artifact | Bad custody, A/B mismatch, unsupported schema or scheme, inconsistent start position |
+| Coordinator loop to trace, TRACE-SUBMIT and HARNESS-AWAIT-AUTHOR | Recorded has one sequence and a consumed tap outcome | Bad envelope or sink failure, distinguish CapacityPending from admission |
+| Trace to coordinator loop, TRACE-COPY and HARNESS-RECORD | Immutable StatementCopy or PairCopy with original source identity | Projection failure distinct from Unselected, never silently skip a selected item |
+| Coordinator loop to member, TYPES-WIRE and STATE-FILE/PAIR-FILE | filed names a committed source, not merely carried bytes | Invalid binding/reference, duplicate source or pair transition, wrong run or scheme |
+| Member to coordinator loop reader, TYPES-READ and STATE-PAGES | Complete bounded tagged result from one immutable snapshot | Invalid selector, wrong cursor, over-limit result or unavailable read, never empty-success substitution |
+| Coordinator loop/admin/member persistence, section 5 | Published identity only after the defined confirmation and index act | Wrong phase/capture/hash, unconfirmed room image or changed loaded declaration |
 
 **FOUNDATION-FAILURE.** Failed copying, failed carry, refused filing, malformed
 component results and component loss revoke decisions before reporting. A text the
@@ -210,9 +210,9 @@ ordinary flow until it is released. Reason: flow, store and boot cannot each ass
 different moment of readiness or acceptance. [FLOW-7, SEAM-2, SEAM-3, PERSIST-4,
 PERSIST-6]
 
-| Standing | Trigger | Admin | Harness and trace | State member and next standing |
+| Standing | Trigger | Admin | Coordinator loop and trace | State member and next standing |
 | --- | --- | --- | --- | --- |
-| No serving run | Admin's seed on a new chain | Validate fixed inputs, stand seed member | No harness or tee exists | Create schema and prompt span, return image, publish under PERSIST-SEED |
+| No serving run | Admin's seed on a new chain | Validate fixed inputs, stand seed member | No coordinator loop or tee exists | Create schema and prompt span, return image, publish under PERSIST-SEED |
 | Unloaded | Load indexed start | Verify custody, A/B, scheme bytes and loaded copy | No user decisions | Scratch-adopt image, AwaitOpen |
 | AwaitOpen | Matching serving open | Await enter within existing load budget | Receive opened and verify exact start/scheme/read limits | Ready, no content mutation |
 | Preflight | State open accepted | Await enter | Record untapped load, validate partition, activate one tee | Ready |
@@ -272,12 +272,12 @@ sequence as proof of completeness. [SEAM-2, MARK-4, CLASS-6, FALS-5]
 **FOUNDATION-OBSERVATION.** Each correlatable serving answer carries Spec 09's
 StateOperationObservation. TYPES-OBSERVATION, STATE-OBSERVE and HARNESS-OBSERVE give its
 matching type, producer and consumer. A snapshot continuation is a new observed
-operation within its existing exchange. The harness records the validated observation
-before granting completion, with the single held open result recorded after load and
-partition activation. A malformed answer halts even when its filed payload claims
-commit. Unknown optional OS counters do not halt. Reason: the operator needs store costs
-and uncertainty without adding a content feed or weakening the receipt. [COST-2, COST-5,
-SEAM-2, FLOW-4]
+operation within its existing exchange. The coordinator loop records the validated
+observation before granting completion, with the single held open result recorded after
+load and partition activation. A malformed answer halts even when its filed payload
+claims commit. Unknown optional OS counters do not halt. Reason: the operator needs
+store costs and uncertainty without adding a content feed or weakening the receipt.
+[COST-2, COST-5, SEAM-2, FLOW-4]
 
 **FOUNDATION-READ.** Every caller consumes the tagged QueryResult. Ordinary queries
 return entries with whole paired outcomes, while open_pairs returns its explicit pair
@@ -286,8 +286,9 @@ A valid read refusal is an operation outcome, not fabricated empty history. The 
 prompt read is mandatory once for boot and permitted later as an explicit recall,
 without a second insertion. subjects returns whole matched blocks with all their
 bindings and pairs. statement resolves one original StatementRef. ReadBinding preserves
-that original ordinal in every filtered result. The harness owns selection and
-placement, not the store's read mechanic. [SEAM-3, STORE-8, PERSIST-6, READ-1, READ-5]
+that original ordinal in every filtered result. The operator's loop owns selection and
+the coordinator loop owns placement. Neither is the store's read mechanic.
+[SEAM-3, STORE-8, PERSIST-6, READ-1, READ-5]
 
 marks returns the allocation/open-path view, and span_preview returns an explicitly
 tagged view of work through a committed frontier. Neither writes or closes a mark.
@@ -297,8 +298,8 @@ before issuing held-content or cut grants. [MARK-1, MARK-3, MARK-5, MARK-6]
 
 plan_current and plan return Spec 07's typed plan snapshots with
 PLAN-SUMMARY-EVIDENCE's operator document digest and exact last-transition
-SourcePosition. The member validates their stored provenance. The harness checks
-strict shape and already-held trusted expectations, then projects its summary at
+SourcePosition. The member validates their stored provenance. The coordinator loop
+checks strict shape and already-held trusted expectations, then projects its summary at
 HARNESS-RECALL's Recording/Recorded transition. A failed mandatory boot read cannot
 establish enter success. A failed required refresh after a committed effect latches
 component failure and cannot expose a successful stale Observe/show summary.
@@ -312,7 +313,8 @@ writer. [PLAN-1, PLAN-3, SEAM-3, COST-4]
 observations returns the bounded, run-keyed metadata range defined by
 TYPES-OBSERVATION-READ and STATE-OBSERVATION-READ. Its read does not include its own
 later observation, alter content order or grant automatic presentation. The outer
-response metadata remains a separate harness-bound account. [SEAM-3, COST-2, R20-19]
+response metadata remains a separate account bound to the coordinator loop. [SEAM-3,
+COST-2, R20-19]
 
 ## 5. Persistence representation and actor protocols
 
@@ -442,18 +444,19 @@ serving contract remains applicable.
 
 **PERSIST-SAVE.** An operator save request may queue during S3 and waits for the next
 turn boundary. It cannot force a mid-round cut. This replaces ActivityNotAtRest for
-save-point only. The harness starts no new turn after that boundary until save finishes.
-The capture uses the loaded configuration copy, never a newly edited territory draft. A
-successful rebind is a separate administrative act. [PERSIST-1, PERSIST-4, R2, R7]
+save-point only. The coordinator loop starts no new turn after that boundary until save
+finishes. The capture uses the loaded configuration copy, never a newly edited territory
+draft. A successful rebind is a separate administrative act. [PERSIST-1, PERSIST-4, R2,
+R7]
 
-| State | Admin event or duty | Harness event or duty | Member event or duty |
+| State | Admin event or duty | Coordinator loop event or duty | Member event or duty |
 | --- | --- | --- | --- |
 | Requested | Send save window, or leave under its existing lifecycle timing | Queue to boundary, or drain/wind down/lower for leave | No action |
 | Beginning | Receive SavePointBeginning and validate its windows | Freeze input, send the exact capture and tail windows | No action |
 | Barrier | Await outcome within applicable windows | Drain authoring and filing through the frozen trace boundary using cut_wait | Finish accepted writes |
 | Capturing | Await named image | Send snapshot with new capture_id | Serialize and write part, answer name/size/position |
 | Hashing | Open judged room part, copy into private publication directory, compute A | Remain paused and keep state slot | Hold capture, accept no file/read |
-| Finishing | Send A through harness | Send acknowledge with same exchange ID | Finish named image, return finished |
+| Finishing | Send A through coordinator loop | Send acknowledge with same exchange ID | Finish named image, return finished |
 | Preparing | Write configuration with A, compute B, write binding, send SavePointPrepared | Check frozen trace boundary, settled source obligations and no halt | Hold stable image |
 | Confirming | Await SavePointCommit | Author save_point confirmation with A/B, then send Commit if latch still clear | No mutation |
 | Publishing | Publish and index after valid Commit | Remain paused until outcome | No mutation |
@@ -465,7 +468,7 @@ successful rebind is a separate administrative act. [PERSIST-1, PERSIST-4, R2, R
 | Failure after Commit | Mark broken, stop publication, retain artifacts and report their locations | Halt, no further capture | No new save |
 
 The ladder above summarizes duties. The actor tables below determine transitions. The
-member's complete state table is STATE-PERSIST-STATES. The harness owns the one
+member's complete state table is STATE-PERSIST-STATES. The coordinator loop owns the one
 outstanding state exchange. On image/finished timeout its only permitted continuation
 is PERSIST-CLEANUP's abort with the original request and capture IDs. No fresh state ask
 passes it before matching aborted. Admin never treats a room file as a protocol answer.
@@ -511,7 +514,7 @@ rewrite follows from this distinction. [FLOW-3, PERSIST-3, PERSIST-4, STORE-5, C
 | After Commit | Worker fails or no final outcome | Mark the pending capture broken, publish nothing further, retain artifacts, never invent Left |
 | Any | Wrong run, capture ID, direction, phase or hash | Protocol failure, cancel unconfirmed publication, preserve evidence |
 
-| Harness state | Event | Action and next state |
+| Coordinator loop state | Event | Action and next state |
 | --- | --- | --- |
 | Running | Save accepted | Allocate capture ID, author requested save_point with its original window before any barrier, QueueBoundary |
 | QueueBoundary | Current turn finishes, window remains, no halt | Freeze next turn, queue SavePointBeginning, Beginning |
@@ -553,15 +556,15 @@ rewrite follows from this distinction. [FLOW-3, PERSIST-3, PERSIST-4, STORE-5, C
 | ReleasingRefusedCapture | Missing, refused, malformed or wrongly correlated cleanup, failed carry or dead peer | Component failure, halt without successful leave |
 | After Commit | Aborted or other backward continuation | Protocol failure, do not retract a sent Commit |
 
-**PERSIST-LEAVE-REFUSAL.** A save refusal does not close an accepted Leave before
-its lifecycle outcome. After Beginning and before Commit, an explicit image or finish
+**PERSIST-LEAVE-REFUSAL.** A save refusal does not close an accepted Leave before its
+lifecycle outcome. After Beginning and before Commit, an explicit image or finish
 refusal, a missing-result timeout with successful PERSIST-CLEANUP, or a local admin
-preparation refusal follows this rule. The harness records the refusal and proves
-capture cleanup before continuing. A cleanup failure still halts with no successful
-Left. A timeout alone does not halt. [PERSIST-4, FLOW-4, FLOW-5, R20-6]
+preparation refusal follows this rule. The coordinator loop records the refusal and
+proves capture cleanup before continuing. A cleanup failure still halts with no
+successful Left. A timeout alone does not halt. [PERSIST-4, FLOW-4, FLOW-5, R20-6]
 
-Once the member has released its holdings and the refusal is Recorded, the harness
-carries SavePointCaptureRefused {capture_id,missed} on the original Leave exchange.
+Once the member has released its holdings and the refusal is Recorded, the coordinator
+loop carries SavePointCaptureRefused {capture_id,missed} on the original Leave exchange.
 It is a Continue frame acknowledging the completed refused capture, not the command's
 final response. missed is Answer, Finished or Published under TYPES-PERSIST. The trace
 retains the refusal_code or missing-result attribution in its existing save_point
@@ -634,7 +637,7 @@ reverse that election. A caller still completes the normal leave duties before
 reporting Unloaded. Terminal unwind refusals use ADMIN-SAVE's enumerated negative
 outcomes instead, preserving the original worker evidence and Open marker without
 claiming publication or a retryable standing run. No saved state is claimed.
-[PERSIST-4, admin Spec 3.0, harness Spec 6]
+[PERSIST-4, admin Spec 3.0, coordinator loop's Spec 6]
 
 On-demand save keeps its existing final SavePointNotTaken response after cleanup.
 An absent admin permits no invented acknowledgement or final response. The worker
@@ -667,13 +670,13 @@ is still a halt. After Commit, R20-7 forbids finishing an
 incomplete publication after worker failure. [FLOW-4, FLOW-5, PERSIST-4, R20-6, R20-7]
 
 The cross-cutting rows below apply in every listed phase, not only at the barrier. They
-replace the corresponding serving cells of admin Spec 3.0 and harness Spec 6. [FLOW-4,
-FLOW-5, PERSIST-4, R3]
+replace the corresponding serving cells of admin Spec 3.0 and coordinator loop's Spec 6.
+[FLOW-4, FLOW-5, PERSIST-4, R3]
 
 | Event | Required disposition |
 | --- | --- |
-| Member death before serving capture completes | Harness latches failure, admin receives no successful Left. No new capture. Before Commit cancel publication, after Commit retain a broken save point under R20-7 |
-| Admin disconnect before Commit | Harness cancels capture when its state slot is available and reports refusal, a missing component continuation follows its bound |
+| Member death before serving capture completes | Coordinator loop latches failure, admin receives no successful Left. No new capture. Before Commit cancel publication, after Commit retain a broken save point under R20-7 |
+| Admin disconnect before Commit | Coordinator loop cancels capture when its state slot is available and reports refusal, a missing component continuation follows its bound |
 | Gate death during paused save | Apply admin Spec 3.0's organ-death cells, including containment and forced leave where applicable, preserve healthy capture, halt if containment or the flow fails |
 | Second save, seed, bind or restore invocation | Existing invocation-lock refusal, never a second capture |
 | Force-unload joins an unload | Existing join changes leave mode, keeps the same capture and deadlines, no second publisher |
@@ -684,10 +687,10 @@ FLOW-5, PERSIST-4, R3]
 | Index appended but final worker outcome missing | Mark the save point broken and ineligible, keep artifact identity and Open marker as evidence |
 
 Commit authorizes the matching captured image and its returned content SourcePosition,
-after the harness checks the unchanged frozen trace boundary, settled selected-source
-obligations and clear latch. It proves neither publication nor completion of the save
-operation. A worker failure before final matching SavePointTaken or Left breaks that
-save point, even after a valid Commit. Admin stops publication,
+after the coordinator loop checks the unchanged frozen trace boundary, settled
+selected-source obligations and clear latch. It proves neither publication nor
+completion of the save operation. A worker failure before final matching SavePointTaken
+or Left breaks that save point, even after a valid Commit. Admin stops publication,
 keeps committed artifacts in place and reports the capture, A/B when known, phase and
 every extant location. It never promotes the leftovers in recovery. A save completed
 before a later unrelated worker failure remains a good save point. [PERSIST-2,
@@ -740,7 +743,7 @@ substitutes the mutable draft after checking B. It hands raw dump fd4 to the mem
 plus verified StartIdentity through the existing enter fields. The member never receives
 configuration or a caller path. [PERSIST-2, PERSIST-3, R2]
 
-| Load state | Admin | Member | Harness |
+| Load state | Admin | Member | Coordinator loop |
 | --- | --- | --- | --- |
 | Selected | Verify three checks and declaration, or refuse before spawn | Absent | Absent |
 | Spawned | Create channels, fd3/fd4/fd9 under existing custody. The read-only fd4 now carries the raw dump image | Verify/adopt scratch image | Stand required ports under remaining load budget |
@@ -784,10 +787,10 @@ TAP-2, R2]
 
 **PERSIST-RECOVERY.** An unclean end without Commit retains the last indexed save point
 as the next start. Under existing S0d/S8b recovery, admin supplies Reset {prior_run,
-reason} and the verified StartIdentity on enter. The harness records load.reset beside
-load.state_start, so the same load line holds the unclean run and selected A/B. No
-standalone reset event or new Reset member is added. Unconfirmed pre-Commit parts may be
-discarded under the existing cleanup. A pending or broken publication guard keeps its
+reason} and the verified StartIdentity on enter. The coordinator loop records load.reset
+beside load.state_start, so the same load line holds the unclean run and selected A/B.
+No standalone reset event or new Reset member is added. Unconfirmed pre-Commit parts may
+be discarded under the existing cleanup. A pending or broken publication guard keeps its
 artifacts for manual repair. Only a fully completed save with no guard is selectable,
 and no incomplete publication is recovered. Refuse a malformed latest index entry
 instead of skipping it. Old one-file save points are unsupported_layout, and old agents
@@ -834,11 +837,11 @@ duration. Both sides retain the same values. An on-demand SavePoint directive ca
 window. Admin samples began_ns just before carrying its first byte and computes
 deadline_ns from the loaded persistence.save_wait. The prior Observe exchange spends its
 own existing bound. The window includes carry, any queued turn, barrier, image, hashing,
-confirmation, publication and the result. The harness requires the declared duration and
-began_ns no later than its receive reading. A well-formed window already expired in
-transit follows queued expiry, not a renewed timer. Reason: one absolute window exposes
-transport delay without electing another clock or resetting a bound at a later phase.
-[PERSIST-1, PERSIST-4, CLASS-8, COST-4]
+confirmation, publication and the result. The coordinator loop requires the declared
+duration and began_ns no later than its receive reading. A well-formed window already
+expired in transit follows queued expiry, not a renewed timer. Reason: one absolute
+window exposes transport delay without electing another clock or resetting a bound at a
+later phase. [PERSIST-1, PERSIST-4, CLASS-8, COST-4]
 
 **PERSIST-FORCE-ADMISSION.** Before a sole force-unload has sent Leave, capture
 admission can fail because no trustworthy loaded facts or declaration copy is
@@ -859,20 +862,20 @@ on-demand save or an already admitted capture. [PERSIST-3, PERSIST-4, FLOW-5]
 and escalation rules in admin Spec 3.0, with ADMIN-FORCE-ADMISSION's pre-capture
 exception. No save window runs during S4 or S5. If either declared lifecycle bound is
 absent, the graceful phase remains unbounded. After the lower, at entry to the save
-stage, the harness samples began_ns and computes the capture
-deadline from save_wait, capped by its existing shared leave deadline. That shared
-window still starts at the recorded interrupt/lower anchor, under harness Spec 6, and
-uses LEAVE_BOUND_MS. A rollback or flow halt starts no capture. Reason: a save's budget
-must not replace the operator's graceful-drain election. [PERSIST-4, FLOW-5, admin Spec
-3.0, harness Spec 6]
+stage, the coordinator loop samples began_ns and computes the capture deadline from
+save_wait, capped by its existing shared leave deadline. That shared window still starts
+at the recorded interrupt/lower anchor, under coordinator loop's Spec 6, and uses
+LEAVE_BOUND_MS. A rollback or flow halt starts no capture. Reason: a save's budget must
+not replace the operator's graceful-drain election. [PERSIST-4, FLOW-5, admin Spec 3.0,
+coordinator loop's Spec 6]
 
-**PERSIST-BEGIN.** Before the filing barrier, the harness carries SavePointBeginning
-{capture_id,window,tail_window} on the original lifecycle exchange. window is the exact
-on-demand window, or the newly started leave capture window above. tail_window is null
-on demand and the actual shared leave SaveWindow on unload. It is not a new command or a
-grant to publish. The harness completes that frame before beginning the barrier and
-retains the same bytes across partial sends. Later messages may not replace either
-window. [PERSIST-4, SEAM-2, COST-4]
+**PERSIST-BEGIN.** Before the filing barrier, the coordinator loop carries
+SavePointBeginning {capture_id,window,tail_window} on the original lifecycle exchange.
+window is the exact on-demand window, or the newly started leave capture window above.
+tail_window is null on demand and the actual shared leave SaveWindow on unload. It is
+not a new command or a grant to publish. The coordinator loop completes that frame
+before beginning the barrier and retains the same bytes across partial sends. Later
+messages may not replace either window. [PERSIST-4, SEAM-2, COST-4]
 
 Admin validates the run/exchange and capture ID. On demand it requires equality with the
 sent window and null tail_window. On leave it requires began_ns <= now, the declared
@@ -888,15 +891,16 @@ applicable deadline wins. This makes S6's already bounded tail visible even when
 preceding graceful drain was unbounded. A join may shorten a wait under the existing
 force rule and never restarts a capture. Pre-Commit Leave cancellation uses
 PERSIST-LEAVE-REFUSAL's refusal-only timing. On success, the capture window ends when
-the image is released and the capture's trace outcomes are recorded. On demand that includes the
-command reply. On leave, the harness then carries SavePointCaptureComplete {capture_id}
-before disarming that window. Admin consumes that exact completion before disarming its
-capture window. It is permitted only on a leave exchange after Published and is not
-Left. Remaining release/unload/Left work uses the unchanged shared tail and admin's
-outer leave window. [PERSIST-4, FLOW-5, admin Spec 3.0, harness Spec 6]
+the image is released and the capture's trace outcomes are recorded. On demand that
+includes the command reply. On leave, the coordinator loop then carries
+SavePointCaptureComplete {capture_id} before disarming that window. Admin consumes that
+exact completion before disarming its capture window. It is permitted only on a leave
+exchange after Published and is not Left. Remaining release/unload/Left work uses the
+unchanged shared tail and admin's outer leave window. [PERSIST-4, FLOW-5, admin Spec
+3.0, coordinator loop's Spec 6]
 
-**PERSIST-EXPIRY.** If the on-demand window expires while still queued, the harness
-withdraws that save and returns CaptureNotReady after recording its refusal. It
+**PERSIST-EXPIRY.** If the on-demand window expires while still queued, the coordinator
+loop withdraws that save and returns CaptureNotReady after recording its refusal. It
 continues the current turn. Admin reports that case only when it receives the typed
 answer. Silence at its own deadline is Unanswered, never an invented CaptureNotReady or
 successful save. No new turn starts past a begun save barrier until that operation
@@ -912,8 +916,8 @@ authorize an unconfirmed publication or become a timely success. An index append
 before the operation failed remains evidence under its pending/broken publication guard.
 It is neither silently retracted nor loadable. [PERSIST-4, FLOW-5, COST-4]
 
-The member snapshot leg's declared snapshot_wait deadline starts when the harness
-enqueues its snapshot request on the sole state owner, including carry time. The
+The member snapshot leg's declared snapshot_wait deadline starts when the coordinator
+loop enqueues its snapshot request on the sole state owner, including carry time. The
 finished leg's 2-second deadline starts when acknowledge is enqueued. This moves the old
 post-send anchor to include queued/partial carry. Both are capped by the outer remaining
 save and leave budgets. Public capture_not_ready is an explicit SavePointNotTaken
@@ -947,14 +951,14 @@ SEAM-3, FLOW-7, October 18 A1]
 | weaver-trace Spec 3/5/6/9/10/11 | [Envelope, registry, tee, writer capacity and load/result evidence](weaver-trace-Spec-amendment.md) |
 | weaver-state Spec 2/3/4/5/6 | [Schema, atomic writes, read service, seeded adoption and member capture](weaver-state-Spec-amendment.md) |
 | weaver-spu Spec 1/4.2/4.3/5/6/9/10/new 12 | [Placement/rendering near side and the retired STE100 checker bin](weaver-spu-Spec-amendment.md) |
-| weaver-internal Spec 1/2/5 and harness Spec 1/6 | [Pure recall constructor, retired](weaver-internal-Spec-amendment.md) |
+| weaver-internal Spec 1/2/5 and coordinator loop's Spec 1/6 | [Pure recall constructor, retired](weaver-internal-Spec-amendment.md) |
 | weaver-coordinator Spec 2/3/4/6/7/8 | [Authoring, loops, the retired classifier port, single owner, waits and halt](weaver-coordinator-Spec-amendment.md) |
 | weaver-admin Spec 3.0/4/6/9/10 | [Custody, fixed verbs, load/save/selection and unclean recovery](weaver-admin-Spec-amendment.md) |
 | Gate and diagnostic Specs | [Gate interruption and refused input](weaver-gate-Spec-amendment.md), [diagnostic conversion and isolation](weaver-diagnostic-Spec-amendment.md) |
 | Charter clauses named by the register | [Exact charter amendments and retirement register](charter-amendments.md) |
-| Harness-trace/state/gate/SPU-decode, gate-world and admin-harness contracts | [Flow and boundary contract text](contract-amendments.md) |
-| Harness-SPU STE100 contract | [Retired in the documents with the `state-management.ste100` election](weaver-coordinator-spu-ste100-contract.md) (`state-management-spec-15` section 11) |
-| Admin-operator, admin-harness and harness-state persistence clauses | [Persistence obligations](persistence-contract-amendments.md), represented by section 5 here |
+| Coordinator-trace/state/gate/SPU-decode, gate-world and admin-coordinator contracts | [Flow and boundary contract text](contract-amendments.md) |
+| Coordinator-SPU STE100 contract | [Retired in the documents with the `state-management.ste100` election](weaver-coordinator-spu-ste100-contract.md) (`state-management-spec-15` section 11) |
+| Admin-operator, admin-coordinator and coordinator-state persistence clauses | [Persistence obligations](persistence-contract-amendments.md), represented by section 5 here |
 
 R20-5 elects this repository's analysis-state contract as authoritative. WeaverAnalysis
 mirrors it and owns its reader conformance. The same single document PR carries the
@@ -973,12 +977,12 @@ document-PR direction, R20-5]
 | Foundation circuit | STATE-CIRCUIT-INSTRUMENT's spawned member and real recorder, with in-crate transaction hooks under STATE-FILING-INSTRUMENTS | Skip the real member, add a test-only serving query or treat a scripted transaction as SQLite commit evidence |
 | FOUNDATION-READ | Cross-run history, open-pair, cursor and result-limit fixtures | Swap tagged results, expose partial content or return empty on refusal |
 | PERSIST-ARTIFACT-CODEC | Shared publication/load/restore corpus, including invalid newest with valid older artifact, plus types' state-start-v1 fixtures | Accept an old alias, inconsistent binding/index, wrong ordinal/name or A/B, or fall back past malformed newest |
-| PERSIST-TIME, PERSIST-LEAVE-TIME | Admin/harness fake-clock actor walk, existing leave_window baseline | Arm save_wait during an unbounded S4/S5, move an anchor on partial carry, or ignore an earlier tail |
+| PERSIST-TIME, PERSIST-LEAVE-TIME | Admin/coordinator loop fake-clock actor walk, existing leave_window baseline | Arm save_wait during an unbounded S4/S5, move an anchor on partial carry, or ignore an earlier tail |
 | PERSIST-BEGIN | Shared frame corpus and fragmented lifecycle exchange | Accept Image before Beginning, change a window, or accept CaptureComplete as Left |
 | PERSIST-LEAVE-CAUSE | Graceful, forced, converted and joined Leave. Pending-tail replacement failures | Use the initiating mode after conversion, revise a completed save or foreign index bytes, remove a guard after uncertain finalization |
 | PERSIST-PUBLICATION-GUARD | Crash before/after rename, index append and final outcome, plus failed guard update | Publish after worker failure, load a guarded artifact, skip newest silently or remove guard before final success |
 | PERSIST-EXPIRY | Queued and active save cases, delayed local I/O completion | Infer CaptureNotReady from silence, issue a late Commit, or claim kernel I/O was preempted |
-| PERSIST-CLEANUP projections | Harness/member actor walk through late snapshot, finished and refusal, successful abort and cleanup failure | Send filing before aborted, retain a held image after cleanup, publish a late result or halt on the original timeout alone |
+| PERSIST-CLEANUP projections | Coordinator loop/member actor walk through late snapshot, finished and refusal, successful abort and cleanup failure | Send filing before aborted, retain a held image after cleanup, publish a late result or halt on the original timeout alone |
 | FOUNDATION-AMENDMENTS | Cross-document review against baseline main | Leave a retired merged clause effective at the same cutover |
 
 The flow pass certifies one accounted disposition per selected source and committed
@@ -1005,7 +1009,7 @@ changed. No separate inventory document is needed to interpret an INV reference.
 | INV-6 | Message contains role and Vec<ContentBlock>. ToolCall has name and arguments, without a call ID | TRACE-PROJECT selects whole Text blocks by source index. PairCopy and Spec 05 carry complete pair payloads and their association. Mixed-block fixtures reject unsafe projection |
 | INV-7 | distill maps malformed canonical input to None and skips missing paths | TRACE-COPY distinguishes Unselected from failed projection. Malformed-copy fixtures must halt rather than silently omit selected content |
 | INV-8 | Lifecycle clones the inherited state stream between Tee and StateSeam | HARNESS-OWNERS gives one channel owner all files and controls. Lost-receipt and overlapping-control fixtures detect a second reader or writer |
-| INV-9 | Writer::enqueue waits on a full queue and blocks its submitting harness | TRACE-CAPACITY and HARNESS-AWAIT-AUTHOR reserve without blocking, retain the pending Event and service deadlines. Pressure fixtures prove ownership and progress |
+| INV-9 | Writer::enqueue waits on a full queue and blocks its submitting coordinator loop | TRACE-CAPACITY and HARNESS-AWAIT-AUTHOR reserve without blocking, retain the pending Event and service deadlines. Pressure fixtures prove ownership and progress |
 | INV-10 | Sqlite::land uses one transaction but ingest sends no success receipt | STATE-FILE/PAIR-FILE return source-matched acceptance only after commit. Real-member fixtures hold or lose the answer without granting acceptance early |
 | INV-11 | AgentConfig parses state-election while the apex names state-management | TYPES-CONFIG implements the chartered table and retires the old serving spelling at cutover. Declaration fixtures reject the retired form |
 | INV-12 | Load passes the tap, and recall/Identity records the boot identity read | TRACE-LOAD makes load the untapped trace head. HARNESS-BOOT records the read without copying or filing it. Seeded-boot fixtures check both boundaries |

@@ -1,9 +1,9 @@
 # Diagnostic Replay Loop
 
 **Status:** MERGED, v0.8, proposed 2026-10-29. The workflow for diagnostic replay,
-filed under the harness's `Loops/` container per the Document Format's container
-entry. It argues no edges of its own: the seams it walks are declared in the crate
-charters, and a graph block here would duplicate a record that already has a home.
+filed under the coordinator loop's `Loops/` container per the Document Format's
+container entry. It argues no edges of its own: the seams it walks are declared in the
+crate charters, and a graph block here would duplicate a record that already has a home.
 
 **Document ID:** `diagnostic-replay-loop`
 **Parent:** `weaver-coordinator-PRD`
@@ -21,17 +21,17 @@ The null replay of that charter's section 4 is this loop run with no reader
 elected, and every certified instrument after it is this loop with a reader
 on, which is what the charter means by the class being authored once.
 
-**It runs in the harness's seat under a diagnostic binding.** The binding's kind selects
-the compiled replay at the run's opening rather than on an arriving frame, because under
-a diagnostic binding no frame can arrive, there being no gate. **That entry landed
-2026-08-31**: `weaver-coordinator-Spec` section 6.2 carries the second criterion beside the
-frame's, the seat granted once at the run's opening on the run itself as the work, the
-sealed preload having arrived owed its certification. An earlier form of this sentence
-rested it on the precedent the context-injection loop set, which does not carry it: that
-loop gained a port on a seat a turn had already granted, and a turn begins at the gate
-and nowhere else. The loop composes what the seat grants and nothing else - the state
-port, the decode surface, the flush and, since 2026-09-26, the elision - and it mints no
-port, per `weaver-coordinator-Spec` section 6.
+**It runs in the coordinator loop's seat under a diagnostic binding.** The binding's
+kind selects the compiled replay at the run's opening rather than on an arriving frame,
+because under a diagnostic binding no frame can arrive, there being no gate. **That
+entry landed 2026-08-31**: `weaver-coordinator-Spec` section 6.2 carries the second
+criterion beside the frame's, the seat granted once at the run's opening on the run
+itself as the work, the sealed preload having arrived owed its certification. An earlier
+form of this sentence rested it on the precedent the context-injection loop set, which
+does not carry it: that loop gained a port on a seat a turn had already granted, and a
+turn begins at the gate and nowhere else. The loop composes what the seat grants and
+nothing else - the state port, the decode surface, the flush and, since 2026-09-26, the
+elision - and it mints no port, per `weaver-coordinator-Spec` section 6.
 
 **It is no exception to the one deployed loop**, per the operator's rulings of
 2026-10-02 on issue #1. The loop an agent serves under is state management, the wire
@@ -362,9 +362,9 @@ and the loop reproduces a source's, the recall because the replay port authors o
 refusal because that grant and section 4's third failure both produce one, the
 unrecovered call because a re-feed's answer reports one where the recorded path's parse
 refuses a call, and the outcome the certification reaches. The seventeenth,
-`residual.column`, is the harness's authoring from the seam's column stream rather than
-an act of this loop, so this loop's own authored set is unchanged by it: the loop drives
-the replay and the columns ride the pass where the ask stood, per that Spec's section
-3.2. This document is the workflow that binds them, and it moves when any of them lands,
-per the Working Rules on documents that cite owed acts, which is what this entry
-records.
+`residual.column`, is the coordinator loop's authoring from the seam's column stream
+rather than an act of this loop, so this loop's own authored set is unchanged by it: the
+loop drives the replay and the columns ride the pass where the ask stood, per that
+Spec's section 3.2. This document is the workflow that binds them, and it moves when any
+of them lands, per the Working Rules on documents that cite owed acts, which is what
+this entry records.

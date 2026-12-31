@@ -119,7 +119,7 @@ pub fn statement(seed: &SeedRequest, sequence: u64, text: &str) -> StatementFile
             kind: "message.assistant".into(),
             channel: "output".into(),
             origin: "model".into(),
-            subsystem: "harness".into(),
+            subsystem: "coordinator".into(),
             causal_parent: None,
             wall_ms: 0,
             monotonic_ns: sequence.into(),

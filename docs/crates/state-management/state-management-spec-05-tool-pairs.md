@@ -46,18 +46,18 @@ to whichever matching command happens to be pending. [PAIR-1, PAIR-2, STORE-5]
 
 No inward recall pair opens (Spec 02 RECALL). Conforming external requests are handled
 in source-content order, and that order governs their pair records and dispatch. No
-call ID is added to the gate payload. The harness binds the active CallId to its
-outgoing ExchangeId before sending. [READ-3, PAIR-3]
+call ID is added to the gate payload. The coordinator loop binds the active CallId to
+its outgoing ExchangeId before sending. [READ-3, PAIR-3]
 
-**PAIR-OPEN.** Add flow/pairs.rs in the harness. For every conforming recovered request,
-including requests that a plan break, stop or round bound prevents executing, author
-tool.call.started with the typed PairStarted payload below. It replaces that kind's
-current deferred name/arguments object in serving. It means the communication opened,
-not that an OS command ran. Wait for the PairStarted receipt before dispatch, and for
-the statement's filed receipt as well where the pair names a statement. No classifier
-rejects a request statement, and a decode's tool round reaches the gate's shell, whose
-return goes back to the model as it is (`state-management-spec-15` section 7,
-VB-TOOLS). A pair whose statement is null opens with none. A statement named and not
+**PAIR-OPEN.** Add flow/pairs.rs in the coordinator loop. For every conforming recovered
+request, including requests that a plan break, stop or round bound prevents executing,
+author tool.call.started with the typed PairStarted payload below. It replaces that
+kind's current deferred name/arguments object in serving. It means the communication
+opened, not that an OS command ran. Wait for the PairStarted receipt before dispatch,
+and for the statement's filed receipt as well where the pair names a statement. No
+classifier rejects a request statement, and a decode's tool round reaches the gate's
+shell, whose return goes back to the model as it is (`state-management-spec-15` section
+7, VB-TOOLS). A pair whose statement is null opens with none. A statement named and not
 filed is a recorded protocol refusal with no pair, never a guessed send. Reason: an
 executed request keeps the identity it opened with. [PAIR-1, CLASS-3, SEAM-2]
 
@@ -88,11 +88,11 @@ and never examines the fate to decide admission. [PAIR-3, TAP-1, TAP-4, SEAM-2]
 
 Both kinds use channel tool. Started has origin model for model-requested calls and loop
 for review calls. Completed has origin tool for a gate answer and origin loop for a
-harness outcome. Retain subsystem harness/gate as attribution of who supplied
-the answer. A load-time coverage check requires the whole pair projection for every such
-tuple and all model Text statement blocks in the enabled serving tool path. Failure is
-StateManagementInvalid at partition, forbidden_projection with the missing tuple in
-detail. The check belongs to the loader, never the tee. [TAP-2, TAP-3, PAIR-1]
+coordinator loop outcome. Retain subsystem coordinator/gate as attribution of who
+supplied the answer. A load-time coverage check requires the whole pair projection for
+every such tuple and all model Text statement blocks in the enabled serving tool path.
+Failure is StateManagementInvalid at partition, forbidden_projection with the missing
+tuple in detail. The check belongs to the loader, never the tee. [TAP-2, TAP-3, PAIR-1]
 
 Review calls use the instruction's sequence, call zero and call_block zero. Its
 StatementRef names that one-Text instruction. Only the trusted pair port can construct
@@ -128,8 +128,8 @@ request. [PAIR-1, PAIR-3, STORE-2, October 18 R4]
 | Gate Killed by cancel | failed, cancelled | Whole Killed outcome, existing stop rule decides delivery |
 | Gate Killed by unload | failed, unload | Whole Killed outcome, marked eligible for an explicit later re-ask |
 | Gate Killed by flow_failure | failed, flow_failure | Terminal trace account only after latch, no filing on the broken flow |
-| Harness closure Killed by fault | failed, gate_fault | Whole indeterminate outcome, never automatically retried |
-| Harness Refused because no tool grant | failed, not_granted | Whole harness refusal, no gate exchange, model grant preserved |
+| Coordinator loop closure Killed by fault | failed, gate_fault | Whole indeterminate outcome, never automatically retried |
+| Coordinator loop Refused because no tool grant | failed, not_granted | Whole coordinator loop refusal, no gate exchange, model grant preserved |
 | No dispatch due to pass purpose, plan break, round limit, stop, leave or absent gate | failed, not_dispatched with cause | No fabricated gate return, visible model notice where the turn continues |
 | Open pair found on load | failed, abandoned_at_load | No outcome or model turn, current trace event names loaded_from |
 
@@ -140,12 +140,12 @@ metadata codes, not text passed through the classifier. All non-null outcomes re
 their exact received content. A partial attachment remains marked partial and never
 satisfies a completed pair. [PAIR-1 through PAIR-4]
 
-For a not-dispatched notice, the harness uses the same private grant-construction
-pattern as its existing not-granted refusal, and records who spoke. It does not pretend
-a gate exchange occurred. Tools remaining after the first interrupted call are each
-closed through this row, instead of disappearing at the stopped dispatch batch.
-UnrecoveredCall has no recovered send identity and keeps its existing recovery account
-without a fabricated pair. [PAIR-1, STORE-5]
+For a not-dispatched notice, the coordinator loop uses the same private
+grant-construction pattern as its existing not-granted refusal, and records who spoke.
+It does not pretend a gate exchange occurred. Tools remaining after the first
+interrupted call are each closed through this row, instead of disappearing at the
+stopped dispatch batch. UnrecoveredCall has no recovered send identity and keeps its
+existing recovery account without a fabricated pair. [PAIR-1, STORE-5]
 
 An outbound identity choice and the plan check can bar execution, but cannot erase a
 conforming recovered send. Open every such pair and then close each barred request as
@@ -166,18 +166,18 @@ FLOW-4]
 **PAIR-MATCH.** A gate answer is eligible only for the one live execution's exact
 ExchangeId, opener, close position and ToolOutcome payload, while its CallId is opened
 and its send receipts are held. The gate's first-outcome rule decides races among
-result, clock, cancel and interrupt. The harness does not compare arrival time to a
-second timeout. The matching pass certifies exchange identity and disposition, not the
-return's truth or side effects. Evidence is the recorded send, file receipts, exchange
-mapping and exact outcome. [PAIR-1, PAIR-2, PAIR-3]
+result, clock, cancel and interrupt. The coordinator loop does not compare arrival time
+to a second timeout. The matching pass certifies exchange identity and disposition, not
+the return's truth or side effects. Evidence is the recorded send, file receipts,
+exchange mapping and exact outcome. [PAIR-1, PAIR-2, PAIR-3]
 
-A valid late answer for an exchange the harness already closed by fault is authored as
-tool.return_rejected before it can be discarded by the lower path. Keep that closed
-exchange/CallId mapping through lower and gate reap. A duplicate known close uses the
-same kind with duplicate_return. An unexpected exchange has reason unexpected_exchange
-and call_id null unless its mapping is known. A malformed organ frame is a protocol
-fault, not a fabricated tool return. Preserve the merged fault and teardown behavior
-after recording the available raw evidence. [PAIR-2, PAIR-3, FLOW-3]
+A valid late answer for an exchange the coordinator loop already closed by fault is
+authored as tool.return_rejected before it can be discarded by the lower path. Keep that
+closed exchange/CallId mapping through lower and gate reap. A duplicate known close uses
+the same kind with duplicate_return. An unexpected exchange has reason
+unexpected_exchange and call_id null unless its mapping is known. A malformed organ
+frame is a protocol fault, not a fabricated tool return. Preserve the merged fault and
+teardown behavior after recording the available raw evidence. [PAIR-2, PAIR-3, FLOW-3]
 
 RejectedReturn is {call_id:CallId-or-null,execution:ExchangeId,reason,
 raw_envelope:String}. The string is the exact UTF-8 text of the received organ frame's
@@ -199,10 +199,10 @@ state projection. [PAIR-2, PAIR-3, TAP-1, TAP-3]
 
 ## 3. The coordinator and the single clock
 
-**PAIR-STATES.** The harness owns one coordinator and the state channel owns the filing
-order. Table rows are test cases. All pending records retain their source identity,
-copied bytes and receipt state. A stop changes dispatch eligibility, never rewrites an
-already recorded fate. [PAIR-1, PAIR-4, FLOW-4]
+**PAIR-STATES.** The coordinator loop owns one coordinator and the state channel owns
+the filing order. Table rows are test cases. All pending records retain their source
+identity, copied bytes and receipt state. A stop changes dispatch eligibility, never
+rewrites an already recorded fate. [PAIR-1, PAIR-4, FLOW-4]
 
 | State | Event | Action and next state |
 | --- | --- | --- |
@@ -228,12 +228,12 @@ remaining load deadline wins. No partial write or unrelated readiness resets any
 deadline. [PAIR-4, CLASS-8, FLOW-4]
 
 **TOOL-CLOCK.** Keep ToolExecution.clock_ms and the gate's existing kill and containment
-completion rules in harness-gate contract section 2. The harness has no independent
-expiry decision. Keep the gate's current maximum of 60000 ms for the shell, a runner
-tool's maximum being the declaration's (below), and check a deployment's chosen clock is
-positive and no greater than its tool's maximum at load. This is an existing tool bound,
-not a newly measured choice in this Spec. Qualify the chosen value and its measurement
-reference under the actual command workload. [PAIR-1, PAIR-2]
+completion rules in coordinator-gate contract section 2. The coordinator loop has no
+independent expiry decision. Keep the gate's current maximum of 60000 ms for the shell,
+a runner tool's maximum being the declaration's (below), and check a deployment's chosen
+clock is positive and no greater than its tool's maximum at load. This is an existing
+tool bound, not a newly measured choice in this Spec. Qualify the chosen value and its
+measurement reference under the actual command workload. [PAIR-1, PAIR-2]
 
 Add `[state-management.tools.sh]` with clock-ms:u64 and measurement-ref:String. Both are
 required when tool-set elects sh. Add `[state-management.tools.run_python]` and
@@ -273,13 +273,13 @@ R20-12]
 
 **COMPLETED-PAIR.** After the terminal receipt, the pair port returns a private
 CompletedPair holding {started:PairStarted,ended:PairEnded,
-terminal_source:SourceBlockId,receipt:FiledReceipt}. FiledReceipt is the harness-private
-grant {request_id:DecimalU64, block_id:SourceBlockId}, created from a fully validated
-StateFrame::Filed and its recorded observation. It is not another wire frame. Only the
-pair coordinator can construct it, after matching both commits and the terminal mapping.
-A gate response, model text or read record cannot mint this grant. When closure uses a
-review pair, it additionally requires lane review, completed fate and
-ToolOutcome::Result under Spec 07. Closure without a review pair uses attest_closure
+terminal_source:SourceBlockId,receipt:FiledReceipt}. FiledReceipt is the coordinator
+loop's private grant {request_id:DecimalU64, block_id:SourceBlockId}, created from a
+fully validated StateFrame::Filed and its recorded observation. It is not another wire
+frame. Only the pair coordinator can construct it, after matching both commits and the
+terminal mapping. A gate response, model text or read record cannot mint this grant.
+When closure uses a review pair, it additionally requires lane review, completed fate
+and ToolOutcome::Result under Spec 07. Closure without a review pair uses attest_closure
 under either category value, never a fabricated pair; no primitive enforces
 review_required (#423). [R20-17] [PAIR-1, PAIR-3, PLAN-2]
 
@@ -330,14 +330,15 @@ committed statement_binding and check its source, lane and binding shape. Insert
 content_block and pair_event at its ID, then an opened tool_pair, which holds no
 statement where the pair names none. The catalog's `tool_pair.statement_id` stays `NOT
 NULL` until the code act that makes it nullable (`weaver-state-Spec-amendment`
-STATE-SCHEMA). The harness owns the Spec 02 adjacency proof, which cannot be
+STATE-SCHEMA). The coordinator loop owns the Spec 02 adjacency proof, which cannot be
 reconstructed from the Text-only statement filing. On ended, find exactly one opened
 CallId, validate the closed outcome mapping, insert content_block and pair_event at its
 ID, and update that row's fate/reason/terminal_event. Pair source block must be zero and
 its kind must agree with record_type. Zero updated rows, duplicate source, a named
 statement absent, or a second terminal refuses the transaction. No SQL update runs
-merely because the harness sent bytes. terminal_event points to the actual admitted
-terminal block, never a model claim or inferred timeout. [PAIR-1, PAIR-3, SEAM-2]
+merely because the coordinator loop sent bytes. terminal_event points to the actual
+admitted terminal block, never a model claim or inferred timeout. [PAIR-1, PAIR-3,
+SEAM-2]
 
 The recall opening's checks retire with Spec 02 RECALL: no pair opens in the `recall`
 lane, at filing or at saved-image adoption. [READ-3, PAIR-4, PERSIST-4]
@@ -464,12 +465,12 @@ The dispatch pass certifies a unique conforming send and its committed receipts 
 action, with a live eligible exchange. It does not certify safe side
 effects, successful command exit or complete output beyond the gate's stated output
 contract. The terminal pass certifies one mapped fate for that CallId, based on the
-matching exchange or a named harness closure. These passes use recorded source, receipt
-and outcome evidence, not elapsed-time guesses. [PAIR-1, PAIR-3]
+matching exchange or a named coordinator loop closure. These passes use recorded source,
+receipt and outcome evidence, not elapsed-time guesses. [PAIR-1, PAIR-3]
 
 | Claims | Instrument | Protective change that must fail |
 | --- | --- | --- |
-| PAIR-IDENTITY, PAIR-OPEN | Real harness generation with same-emission identical calls and mixed block types | Collapse equal calls, count UnrecoveredCall as recovered, or dispatch before either receipt |
+| PAIR-IDENTITY, PAIR-OPEN | Real coordinator loop generation with same-emission identical calls and mixed block types | Collapse equal calls, count UnrecoveredCall as recovered, or dispatch before either receipt |
 | PAIR-PROJECTION | Valid/invalid partition matrix with real tee copies | Select model-facing message.tool_result, omit a required tuple or inspect fate inside tee |
 | PAIR-OPEN | Requests with a null statement and with a named one, through the real association owner | Wait for a statement receipt the pair does not name, open a pair whose named statement is not filed, or change a later CallId |
 | PAIR-END | Every row of the outcome table through real codecs and store transactions | Treat a clock kill as completed, classify a fate or hide a partial attachment |
@@ -481,7 +482,7 @@ and outcome evidence, not elapsed-time guesses. [PAIR-1, PAIR-3]
 | PAIR-READ | Noun/condition read with complete joined outcomes and byte-limit cases | Return a partial block, skip over-large rows or detach the request reference |
 | BOOT-REPAIR | Dump with several open pairs, failure at each repair receipt, reload | Serve before the empty recheck, mutate during adoption or invent a return |
 | PAIR-LEAVE | S3/S4/S5/S10, round bound and mid-list gate-death integration | Drop remaining requests, save ahead of closure or publish after broken carry |
-| Private grants | Compile-fail and manifest instruments | Deserialize a grant, construct one from a record, or link weaver-state into harness |
+| Private grants | Compile-fail and manifest instruments | Deserialize a grant, construct one from a record, or link weaver-state into the coordinator loop |
 
 Each behavior test must fail when its stated guard is removed or inverted. Extend
 harness-tool-result-granted-not-minted to the not-dispatched private construction
@@ -506,18 +507,18 @@ PAIR-4, October 18 A1, R4]
 | Owner and clause | Replacement or addition |
 | --- | --- |
 | weaver-coordinator-Spec sections 5, 6 and 8 | Add PAIR-IDENTITY through PAIR-MATCH, PAIR-STATES, TOOL-CLOCK, RETRY and PAIR-LEAVE. Keep serial gate execution and private grants. Add the never-dispatched closures. Render the shell clock from the loaded declaration. |
-| weaver-coordinator-gate-contract sections 2, 4 and 5 | Execution still carries name/arguments/clock_ms and the channel's ExchangeId alone. First outcome and containment remain the gate's. Pair fate is a harness/store account derived from that outcome, not a second kill clock. A known late close is recorded rejected before lower discards it. |
+| weaver-coordinator-gate-contract sections 2, 4 and 5 | Execution still carries name/arguments/clock_ms and the channel's ExchangeId alone. First outcome and containment remain the gate's. Pair fate is a coordinator loop/store account derived from that outcome, not a second kill clock. A known late close is recorded rejected before lower discards it. |
 | weaver-coordinator-state-contract sections 2, 3, 4 and 8 | Add unclassified admitted pair metadata, atomic file_pair receipts, read joins and open-pair boot repair. The member refuses unknown pairs or a second terminal. A matched return is held whole under the request's statement binding. |
 | weaver-types-PRD section 2.3 and Spec sections 2 and 4 | Add CallId, StatementRef, PairStarted, PairEnded, PairFailure, PairFile, ReadPair and tool policy. Retain ToolExecution and ToolOutcome shapes. Share the existing shell maximum constant. |
 | weaver-state-Spec sections 3, 4 and 5 | Add the complete PAIR-SCHEMA, file_pair transaction and pair read joins to the serving catalog and its adoption validator. Diagnostic schema stays separate. |
 | weaver-trace-PRD section 3.1 and Spec sections 3 and 11 | Extend started/completed payloads and admit one new kind tool.return_rejected. Pair terminal is turnless only during boot repair. Registry projection and load coverage are PAIR-PROJECTION. Model-facing result records remain unselectable. |
-| weaver-coordinator-Spec section 4 and harness-diagnostic contract vocabulary | Converter rejects serving pair payloads/new rejected-return kind as outside diagnostic vocabulary. Legacy diagnostic records retain their old shapes. |
+| weaver-coordinator-Spec section 4 and coordinator-diagnostic contract vocabulary | Converter rejects serving pair payloads/new rejected-return kind as outside diagnostic vocabulary. Legacy diagnostic records retain their old shapes. |
 | weaver-admin-Spec sections 3.0 and 6 | Enter confirmation waits for BOOT-REPAIR. Healthy save waits for pair source dispositions through the frozen trace boundary. Broken flow still follows foundation no-save/failed-run cells. No new lifecycle command or timeout clock. |
 
-This revises the harness-gate supplies clause that unopened remaining calls have no
-further account: they still open no gate exchange, but the harness now owes their failed
-pair records. It does not change the gate's meaning of its four outcomes. No
-tool.pair_outcome kind or classifiable failure template is added. [PAIR-1, PAIR-3,
+This revises the coordinator-gate supplies clause that unopened remaining calls have no
+further account: they still open no gate exchange, but the coordinator loop now owes
+their failed pair records. It does not change the gate's meaning of its four outcomes.
+No tool.pair_outcome kind or classifiable failure template is added. [PAIR-1, PAIR-3,
 October 18 R4]
 
 | Delta | Required foundation integration |

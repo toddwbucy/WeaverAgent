@@ -478,7 +478,7 @@ fn the_rules_run_through_the_real_member() {
         run.author
             .author_fault(
                 &mut run.recorder,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 &crate::authorship::harness_report(
                     weaver_types::FaultCase::OrganDeathObserved,
@@ -648,7 +648,7 @@ fn the_real_member_tells_a_frame_past_the_bound_by_its_length() {
             format!(
                 concat!(
                     r#"{{"session":"s-1","run":"r-1","turn":"t-1","kind":"message.user","#,
-                    r#""sequence":"{}","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                    r#""sequence":"{}","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"1","#,
                     r#""payload":{{"big":"{}","tag":"t"}}}}"#
                 ),
                 n,

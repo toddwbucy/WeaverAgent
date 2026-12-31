@@ -134,7 +134,7 @@ Do not begin device loading when either identity differs.
 
 The admission account identifies the failed artifact and stage. It includes
 the process uid and gid under the existing SPU Spec 3 error-account rule.
-No parser in admin or the harness acquires a second artifact-reading duty.
+No parser in admin or the coordinator loop acquires a second artifact-reading duty.
 
 | Failure | SPU admission result |
 | --- | --- |

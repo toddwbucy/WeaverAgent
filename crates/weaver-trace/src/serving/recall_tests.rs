@@ -122,7 +122,7 @@ pub(super) fn event(record: RecallRecord) -> Event {
             kind: Kind::Recall,
             channel: Channel::Internal,
             origin: Origin::Runtime,
-            subsystem: Subsystem::Harness,
+            subsystem: Subsystem::Coordinator,
             causal_parent: None,
             wall_ms: 42,
             monotonic_ns: MonotonicNs(100),

@@ -43,7 +43,7 @@ fn packet(peer: &OwnedFd, exchange: &ExchangeId, payload: CapturePayload) {
         },
         payload,
     };
-    let bytes = envelope.encode(CaptureSender::Harness).unwrap();
+    let bytes = envelope.encode(CaptureSender::Coordinator).unwrap();
     assert_eq!(
         send(peer.as_raw_fd(), &bytes, MsgFlags::MSG_NOSIGNAL),
         Ok(bytes.len())

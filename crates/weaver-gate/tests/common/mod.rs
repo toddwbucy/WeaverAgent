@@ -231,7 +231,7 @@ pub fn bound_receives(end: &OwnedFd, seconds: i64) {
 pub fn ask(end: &OwnedFd, ordinal: u64, directive: LifecycleDirective) -> OrganEnvelope {
     let envelope = OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal,
         },
         position: Position::Open,
@@ -255,7 +255,7 @@ pub fn ask(end: &OwnedFd, ordinal: u64, directive: LifecycleDirective) -> OrganE
 pub fn tell(end: &OwnedFd, ordinal: u64, directive: LifecycleDirective) {
     let envelope = OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal,
         },
         position: Position::Open,

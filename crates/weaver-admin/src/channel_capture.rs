@@ -183,7 +183,7 @@ impl Coordination {
         windows: &CaptureWindows,
     ) -> Result<ReceivedCapture, ChannelFault> {
         self.recv_capture_with(windows, |bytes| {
-            CaptureEnvelope::decode(bytes, CaptureSender::Harness)
+            CaptureEnvelope::decode(bytes, CaptureSender::Coordinator)
                 .map_err(|_| ChannelFault::Undecodable)
         })
     }
@@ -193,7 +193,7 @@ impl Coordination {
         windows: &CaptureWindows,
     ) -> Result<CaptureRead, ChannelFault> {
         self.recv_capture_retained_with(windows, |bytes| {
-            CaptureEnvelope::decode(bytes, CaptureSender::Harness)
+            CaptureEnvelope::decode(bytes, CaptureSender::Coordinator)
                 .map_err(|_| ChannelFault::Undecodable)
         })
     }
@@ -209,7 +209,7 @@ impl Coordination {
             windows.check()?;
             return Ok(None);
         };
-        let envelope = CaptureEnvelope::decode(&wire, CaptureSender::Harness)
+        let envelope = CaptureEnvelope::decode(&wire, CaptureSender::Coordinator)
             .map_err(|_| ChannelFault::Undecodable)?;
         Ok(Some(CaptureRead {
             received: ReceivedCapture { envelope, wire },

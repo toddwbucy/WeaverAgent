@@ -20,15 +20,16 @@ validates transition evidence, while the caller chooses review and progression. 
 removes that orchestration from this Spec. [PLAN-1 through PLAN-6, SORT-1]
 
 **Plan steps are parked until after January**, on the operator's approval of 2026-12-16
-at 20:22 UTC. The harness refuses every plan effect (`weaver-coordinator-Spec-amendment`
-HARNESS-MARKS), and the clauses below stand unbuilt until they come back. Meanwhile an
-agent records a fact through a behaviour row's save (`state-management-spec-15`
-VB-SAVE). [PLAN-1]
+at 20:22 UTC. The coordinator loop refuses every plan effect
+(`weaver-coordinator-Spec-amendment` HARNESS-MARKS), and the clauses below stand unbuilt
+until they come back. Meanwhile an agent records a fact through a behaviour row's save
+(`state-management-spec-15` VB-SAVE). [PLAN-1]
 
 The baseline is 2eb5c5a2. Admin accepts fixed command lines and no stdin. The only
-external execution tool is the confined sh grant. The harness does not execute programs.
-The revised carriers below extend those interfaces, rather than inventing a management
-request from WeaverWeb or a private test runner. [PLAN-6, October 18 R5, October 18 R6]
+external execution tool is the confined sh grant. The coordinator loop does not execute
+programs. The revised carriers below extend those interfaces, rather than inventing a
+management request from WeaverWeb or a private test runner. [PLAN-6, October 18 R5,
+October 18 R6]
 
 ## 1. Operator carrier and declaration
 
@@ -66,17 +67,17 @@ groups, review, preserved_closures: Vec<StepId>} and requires expected. answer_b
 contains {replacement: PlanReplacement}, the replace body rather than a recursive
 operation. A StepDraft is {id: null-or-StepId, instruction: String}. New IDs are null.
 create requires every ID null and expected null. authorize also requires expected null.
-replace and answer_break require an exact expected PlanRef. The harness allocates them
-after classification, never before a model has supplied its step count. Every
-instruction must classify as exactly one statement. [PLAN-1, PLAN-5, PLAN-6]
+replace and answer_break require an exact expected PlanRef. The coordinator loop
+allocates them after classification, never before a model has supplied its step count.
+Every instruction must classify as exactly one statement. [PLAN-1, PLAN-5, PLAN-6]
 
 The typed operation is authoritative. There is no second free prose description whose
-equivalence the harness must guess. Task and instruction strings are the exact STE100
-content to check and file. Model creation takes each accepted binding in Spec 02's
-EffectiveEmission order as one step instruction, and no classifier supplies one now,
-so model creation is parked with the plan. The original pass must finish
-Completed, with nonempty statements and attempted_call false. The candidate remains a
-proposal until lock. [PLAN-1, PLAN-5, CLASS-2]
+equivalence the coordinator loop must guess. Task and instruction strings are the exact
+STE100 content to check and file. Model creation takes each accepted binding in Spec
+02's EffectiveEmission order as one step instruction, and no classifier supplies one
+now, so model creation is parked with the plan. The original pass must finish Completed,
+with nonempty statements and attempted_call false. The candidate remains a proposal
+until lock. [PLAN-1, PLAN-5, CLASS-2]
 
 **CATEGORY.** A category is {id, verbs: Vec<String>, acts: Vec<PlanAct>,
 review_required:bool}. The operator supplies review_required explicitly for every
@@ -151,7 +152,7 @@ refusal answer, it records RefusalRecord::Lifecycle with asked LifecycleAsk::Pla
 from TYPES-PLAN-CONTROL, encoded as {"ask":"plan_update"}, and that unchanged refusal
 under the existing refusal event. This requires the floor ask variant, its codec and
 typed refusal consumers to be implemented with the author path before this accounting
-is enabled. The event is harness/runtime metadata with no turn or causal parent.
+is enabled. The event is coordinator/runtime metadata with no turn or causal parent.
 Its envelope omits turn and causal_parent under the trace's absence rule, without
 explicit JSON null members. It is not a plan input or effect and grants no allocator,
 read, placement or generation. [PLAN-6, FLOW-3, FLOW-4]
@@ -211,14 +212,15 @@ preserved as the read's refusal, never recast as an empty instruction or permiss
 preserve a closure. A valid later next refusal keeps the acquired cursor until release.
 No refusal alone proves that release occurred. [PLAN-1, PLAN-6, MARK-6, SEAM-3]
 
-The initial selector table excludes unsupported_operation and invalid_selector:
-these are required, harness-constructed selectors in this serving contract. wrong_seed
-and the span-only codes do not belong to these selectors. read_busy is incompatible
-with the sole owner's initial read, and unknown_snapshot/wrong_offset are not initial
-read outcomes. Do not downgrade an invalid leg/code, uncorrelated reply, malformed
-result or observation, failed cleanup, dead seam, or expired bound to read_refused.
-Their existing component-failure or lifecycle account applies. This rule changes no
-generic read codec, selector semantics or state-member refusal. [SEAM-3, FLOW-4]
+The initial selector table excludes unsupported_operation and invalid_selector: these
+are required selectors that the coordinator loop constructs in this serving contract.
+wrong_seed and the span-only codes do not belong to these selectors. read_busy is
+incompatible with the sole owner's initial read, and unknown_snapshot/wrong_offset are
+not initial read outcomes. Do not downgrade an invalid leg/code, uncorrelated reply,
+malformed result or observation, failed cleanup, dead seam, or expired bound to
+read_refused. Their existing component-failure or lifecycle account applies. This rule
+changes no generic read codec, selector semantics or state-member refusal. [SEAM-3,
+FLOW-4]
 
 Copy the validated read's code into read_code and its detail unchanged into detail. Keep
 rejected_blocks empty. Record the existing lifecycle refusal with ask plan_update before
@@ -308,8 +310,8 @@ groups, task text and preserved_closures come from the referenced operator conte
 another effect field. The store verifies all required blocks of that event are held
 under its scheme. Each supplied step block has exactly one binding. Model candidate
 references equal the complete effective statement list from one proposal operation.
-The harness's private proposal grant proves that derivation, and the store verifies
-every held reference. [PLAN-1, PLAN-6]
+The coordinator loop's private proposal grant proves that derivation, and the store
+verifies every held reference. [PLAN-1, PLAN-6]
 
 Authorize allocates the next PlanId at revision one, status authorized, no steps. Its
 model lock consumes that same authorization and PlanRef once, without changing
@@ -388,7 +390,7 @@ prompt or materialized plan. A turnless last transition carries turn null, never
 the boot run's turn or the previous nonnull turn. [PLAN-1, PLAN-6, STORE-5, SEAM-3]
 
 The member owns consistency with its held operator and transition sources, both
-when adopting the image and when deriving a read. At boot the harness validates
+when adopting the image and when deriving a read. At boot the coordinator loop validates
 strict shape, selector/result association and any already-held trusted expected
 facts. With no independent expected digest or turn, it relies on the member's
 source validation. It cannot detect a well-shaped false digest or turn merely
@@ -396,7 +398,7 @@ from that snapshot. No extra source lookup or invented comparison is required.
 [PLAN-1, PLAN-6, STORE-5, PERSIST-6, SEAM-3]
 
 At HARNESS-RECALL's Recording/Recorded transition, after HARNESS-READ has completed
-snapshot release, the harness projects PlanSummary from plan, status,
+snapshot release, the coordinator loop projects PlanSummary from plan, status,
 document_sha256 and last_source. After its own plan-effect receipt, it must also
 match last_source to that effect's exact SourcePosition, including nullable turn.
 It compares document_sha256 with any already-held trusted expected operator digest
@@ -442,9 +444,9 @@ the literal query. [PLAN-3, COST-4, SCOPE-1, October 18 R9]
 
 through is the greatest held operating position in the same read transaction, and
 includes after. The store compares their internal commit order, never the lexical order
-of run IDs. The harness checks the exact plan/after echo and count sum before exposing
-the result. A typed read refusal yields an unavailable measurement, not zero, a plan
-rollback or a conformance halt. A broken read seam retains the foundation's
+of run IDs. The coordinator loop checks the exact plan/after echo and count sum before
+exposing the result. A typed read refusal yields an unavailable measurement, not zero, a
+plan rollback or a conformance halt. A broken read seam retains the foundation's
 component-failure rule. [STORE-5, FLOW-4, COST-4]
 
 ## 3. Transition ports and closure evidence
@@ -516,7 +518,7 @@ PLAN-4, PLAN-6, SEAM-3]
 | --- | --- |
 | not_found from plan or statement | invalid_target, retaining read_code not_found. |
 | invalid_selector, span_pending or partial_pair from span_preview | work_changed, retaining that exact read_code. The requested work frontier cannot establish closure evidence. |
-| wrong_seed from any required read | Foundation protocol failure. The harness must validate the loaded seed before submitting the selector. A foreign request identity is refused locally as invalid_target with null read_code. |
+| wrong_seed from any required read | Foundation protocol failure. The coordinator loop must validate the loaded seed before submitting the selector. A foreign request identity is refused locally as invalid_target with null read_code. |
 | not_found from plan_current, marks or span_preview | Foundation protocol failure. These selectors do not license this outcome. |
 | invalid_selector from plan_current, plan, marks or statement | Foundation protocol failure. These required validated selectors do not license this outcome. |
 | unknown_span or span_open from any required read | Foundation protocol failure. They belong to the closed-span selector, which this port table does not authorize. span_preview uses invalid_selector for an absent or terminal span. |
@@ -564,28 +566,27 @@ assess_act, work_reference, observe_review, attest_closure, close or record_brea
 step_id is required nonnull except for record_break, where it preserves the request's
 optional step. expected and step_id preserve the request's exact typed values, including
 a foreign identity refused before a read. These metadata values grant no loaded-seed
-authority. The harness validates the loaded seed before constructing a selector or
-private grant. The nested refusal is the same value returned to the caller. Busy
+authority. The coordinator loop validates the loaded seed before constructing a selector
+or private grant. The nested refusal is the same value returned to the caller. Busy
 admission
 returns the unaccepted request under PLAN-STATES and is outside this record. [PLAN-2,
 PLAN-5, PLAN-6, FLOW-3]
 
-License internal/runtime, subsystem harness, the accepted operation's run and nullable
-turn, with no selectable content. For any nonnull read_code, causal_parent is the
-refusing leg's Recorded state.store.measurement sequence. For template_rejected it is
-the existing
-Recorded state_template_rejected fault sequence. For the remaining cases use the latest
-Recorded read proof consumed by that operation, including a checked proof already held
-in its committed cache. Use null only when the refusal precedes consumption of any
-read proof, such as local request-identity validation or a record_break validation that
-needs no read. A judgment about held plan or work state still requires its owning
-clause's checked proof. Do not omit that proof to manufacture a null parent. This rule
-adds no fresh read when an already held proof satisfies the owning clause.
-The owner retains that parent before authoring. Neither a caller-supplied sequence nor a
+License internal/runtime, subsystem coordinator, the accepted operation's run and
+nullable turn, with no selectable content. For any nonnull read_code, causal_parent is
+the refusing leg's Recorded state.store.measurement sequence. For template_rejected it
+is the existing Recorded state_template_rejected fault sequence. For the remaining cases
+use the latest Recorded read proof consumed by that operation, including a checked proof
+already held in its committed cache. Use null only when the refusal precedes consumption
+of any read proof, such as local request-identity validation or a record_break
+validation that needs no read. A judgment about held plan or work state still requires
+its owning clause's checked proof. Do not omit that proof to manufacture a null parent.
+This rule adds no fresh read when an already held proof satisfies the owning clause. The
+owner retains that parent before authoring. Neither a caller-supplied sequence nor a
 later unrelated event can replace it. Keep the same event and author ticket through
-pressure. Only Recorded completes the refusal, and cancellation/failure retains the
-owed account without releasing a dependent grant. No lifecycle plan_update ask, new
-trace kind, counter or clock is introduced. [PLAN-6, FLOW-3, FLOW-4, COST-4]
+pressure. Only Recorded completes the refusal, and cancellation/failure retains the owed
+account without releasing a dependent grant. No lifecycle plan_update ask, new trace
+kind, counter or clock is introduced. [PLAN-6, FLOW-3, FLOW-4, COST-4]
 
 **WORK-REFERENCE.** WorkRef is {plan:PlanRef,step_id:StepId,span:SpanRef,
 through:SourcePosition,content_sha256:Digest}. PLAN-PORT's
@@ -788,7 +789,7 @@ or task success. [PLAN-1 through PLAN-6, R20-12]
 
 | Claim | Instrument and evidence | Protective change that must fail |
 | --- | --- | --- |
-| PLAN-SUMMARY-EVIDENCE | Member current/historical reads and reload verify held-source derivation. Harness fixtures check strict shape, held receipt/digest expectations, Recording/Recorded gating and failed refresh | Member hashes snapshot or substitutes turn/source. Harness omits required fields, ignores held expectation, projects early or serves stale success after failed refresh |
+| PLAN-SUMMARY-EVIDENCE | Member current/historical reads and reload verify held-source derivation. Coordinator loop fixtures check strict shape, held receipt/digest expectations, Recording/Recorded gating and failed refresh | Member hashes snapshot or substitutes turn/source. Coordinator loop omits required fields, ignores held expectation, projects early or serves stale success after failed refresh |
 | PLAN-ADMIN | Root/sudo cause, fixed-file, extra-argument, stdin and whole-envelope cases | Remove cause check or measure unencoded text only |
 | PLAN-TYPES and CATEGORY | Stable-ID and operator-only category fixtures | Reuse a retired ID or accept model category changes |
 | PLAN-EXCHANGE | Busy, stale, cancelled, refused and lost-answer transitions | Blindly retry an unanswered committed update |
@@ -809,11 +810,11 @@ closure pass does not certify the external reviewer. [PLAN-2, SEAM-2, R20-12]
 
 Exercise both category values with reviewed and unreviewed grants. Unreviewed closure
 succeeds under either value, and either value may use a valid review. Remove the
-harness's category-existence check, the private-grant check or the unchanged-work check
-separately and require each fixture to fail. The store's category existence is held by
-plan_step's foreign key to plan_category, so removing its Rust lookup alone fails no
-fixture. Repeat the unreviewed closure under review_required true after dump and load
-and after a replacement that preserves it. [PLAN-2, PLAN-5, R20-17]
+coordinator loop's category-existence check, the private-grant check or the
+unchanged-work check separately and require each fixture to fail. The store's category
+existence is held by plan_step's foreign key to plan_category, so removing its Rust
+lookup alone fails no fixture. Repeat the unreviewed closure under review_required true
+after dump and load and after a replacement that preserves it. [PLAN-2, PLAN-5, R20-17]
 
 ## 7. Owning amendments and dependencies
 

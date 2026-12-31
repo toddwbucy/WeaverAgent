@@ -424,7 +424,7 @@ fn pair_open_and_terminal_file_once_and_retrieve_the_whole_return() {
         PairRecord::Ended(PairEnded {
             call_id: opened.call_id,
             execution: Some(weaver_types::ExchangeId {
-                opener: weaver_types::Opener::Harness,
+                opener: weaver_types::Opener::Coordinator,
                 ordinal: 1,
             }),
             fate: TerminalPairFate::Completed,

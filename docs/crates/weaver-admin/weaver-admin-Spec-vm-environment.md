@@ -64,11 +64,11 @@ of 2026-12-30, by `deploy/create-agent.sh` in the agent's root, in `required-at-
 
 **The state disk's line stands because the agent's folder lies on that disk**, the
 declaration in it, so nothing of the agent can be read without it. The script asks which
-disk the folder lies on, and not under which mount: a btrfs subvolume of the machine's own
-disk, as `/var` is one on our image, is mounted at every start and guards nothing. It
-makes only agents that elect state, so on an appliance it stops where the folder lies on
-the machine's own disk, and names the key `agent-directory` and the state disk's folder. An agent that elects no state and lies
-elsewhere needs no such line.
+disk the folder lies on, and not under which mount: a btrfs subvolume of the machine's
+own disk, as `/var` is one on our image, is mounted at every start and guards nothing.
+It makes only agents that elect state, so on an appliance it stops where the folder lies
+on the machine's own disk, and names the key `agent-directory` and the state disk's
+folder. An agent that elects no state and lies elsewhere needs no such line.
 
 - Each line stands at most once, in any order. The path is absolute. The file is root's,
   and nobody else may write it, as for every file of the agent's root.
@@ -96,8 +96,8 @@ declaration says what they are:
   with a stand-in;
 - **a machine with no card misses the card, and not its driver**, although the driver
   does not stay loaded without one: where the driver is away and the machine's bus
-  (`/sys/bus/pci/devices`) holds no NVIDIA display device, the refusal names `card`, with
-  0 found;
+  (`/sys/bus/pci/devices`) holds no NVIDIA display device, the refusal names `card`,
+  with 0 found;
 - fewer cards than the need refuse. **More do not**: a machine that a person runs by
   hand may hold a card that this agent does not use.
 
@@ -145,8 +145,8 @@ Per `weaver-admin-PRD` sections 4.1 and 7.2.
 **The refusal of state this version cannot read stands for save points.** The inventory
 of `weaver-admin-Spec` section 4 judges a save point's stamp, its check and its digest,
 and a save point that fails refuses the load. The member answers the enter's `restored`
-ask with a refusal naming a schema mismatch, so the harness refuses the enter before it
-authors `load`, per `weaver-state-Spec` section 3.
+ask with a refusal naming a schema mismatch, so the coordinator loop refuses the enter
+before it authors `load`, per `weaver-state-Spec` section 3.
 
 **State is transferable, and reproducibility is not claimed across versions**, per the
 charter's section 7.2: an upgrade moves the state and the model to a new version of the
