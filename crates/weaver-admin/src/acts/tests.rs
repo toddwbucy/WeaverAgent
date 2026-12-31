@@ -305,7 +305,7 @@ fn an_appender_reopens_a_queue_replaced_beneath_it() {
     std::fs::write(config.territory.join(QUEUE), b"").unwrap();
     let (territory, owner) = (fd(&config), config.file_owner());
     let mut replaced = false;
-    let file = locked_queue_with(territory, owner, &mut |stage| {
+    let file = locked_queue_with(territory, owner, Duration::from_secs(1), &mut |stage| {
         if stage == Opening::Judged && !replaced {
             replaced = true;
             lay_queue(territory, owner, b"").unwrap();
@@ -341,7 +341,7 @@ fn an_appender_opens_again_where_the_queue_lost_its_last_link() {
     std::fs::write(config.territory.join(QUEUE), b"").unwrap();
     let (territory, owner) = (fd(&config), config.file_owner());
     let mut replaced = false;
-    let file = locked_queue_with(territory, owner, &mut |stage| {
+    let file = locked_queue_with(territory, owner, Duration::from_secs(1), &mut |stage| {
         if stage == Opening::Opened && !replaced {
             replaced = true;
             lay_queue(territory, owner, b"").unwrap();
@@ -706,4 +706,57 @@ fn the_handed_memfd_is_sealed() {
         canonical.len()
     );
     assert_eq!(held, canonical.as_bytes());
+}
+
+/// **A held lock is waited for only so long** (Spec section 8): with the
+/// queue locked from another open file, an append answers `unqueued` and a
+/// start step hands no acts, the queue left as it stood.
+///
+/// Perturbation: take the lock with no bound and both wait for the holder,
+/// which lets go only after them, so the append answers `Queued`.
+#[test]
+fn a_held_lock_leaves_the_append_unqueued_and_the_load_without_acts() {
+    let (config, _base) = territory("acts-held");
+    let standing = format!("{}\n", line(&act(1)));
+    std::fs::write(config.territory.join(QUEUE), &standing).unwrap();
+    let holder = std::fs::File::open(config.territory.join(QUEUE)).unwrap();
+    // SAFETY: flock on a descriptor this test owns.
+    let locked = unsafe { nix::libc::flock(holder.as_raw_fd(), nix::libc::LOCK_EX) };
+    assert_eq!(locked, 0, "the test takes the lock");
+    // The holder lets go on its own after a while, so a wait with no bound
+    // fails the assertions rather than hanging the suite.
+    let (done, waiting) = std::sync::mpsc::channel::<()>();
+    let held = std::thread::spawn(move || {
+        let _ = waiting.recv_timeout(Duration::from_secs(30));
+        drop(holder);
+    });
+
+    let queued = queue_within(
+        fd(&config),
+        config.file_owner(),
+        &line(&act(2)),
+        Duration::from_millis(100),
+    );
+    let Queuing::Unqueued(why) = queued else {
+        panic!("the append did not give the lock up: {queued:?}");
+    };
+    assert!(why.starts_with("the queue's lock is not taken"), "{why}");
+
+    // The load's own call, at the shipped bound.
+    let seeding = weaver_types::EnterBinding::Seeding {
+        prompt: None,
+        entries: None,
+    };
+    let handing = crate::hand_queue(&config, &seeding);
+    assert!(handing.is_none(), "no acts are handed: {handing:?}");
+    let logged = log_lines(&config).pop().expect("the handing's line");
+    let outcome = logged["outcome"].as_str().unwrap_or_default();
+    assert!(
+        outcome.starts_with("not handed: the queue's lock is not taken"),
+        "{logged}"
+    );
+
+    assert_eq!(queue_bytes(&config), standing.as_bytes());
+    drop(done);
+    held.join().unwrap();
 }

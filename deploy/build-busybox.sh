@@ -2,6 +2,9 @@
 # build-busybox.sh OUT [--tarball PATH]
 # build-busybox.sh --preflight
 #
+# `--tarball` is given once: a second one is refused before anything is read
+# or made, naming both values.
+#
 # **The agent's shell, built from a pinned source and a committed
 # configuration** (#29, weaver-gate-Spec section 8.1, weaver-admin-Spec
 # sections 4 and 9): busybox 1.36.1, its tarball checked against the pinned
@@ -74,7 +77,19 @@ fi
 [ $# -ge 1 ] || die "usage: build-busybox.sh OUT [--tarball PATH]"
 OUT=$1; shift
 TARBALL=""
+# **An option that takes a value is given once**, judged here for every option
+# here, so a new option needs no line of its own. The last of two would be
+# taken with no word.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || die "$1 is given twice, ${GIVEN[$1]@Q} and then ${2@Q}, and neither is taken: give it once (a list is one value, comma-separated)"
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case $1 in
     --tarball) [ $# -ge 2 ] || die "--tarball takes a path"; TARBALL=$2; shift 2 ;;
     *) die "unknown argument $1" ;;

@@ -2007,6 +2007,22 @@ said=$(PERTURB_ANCHORS_ONLY=1 bash "$S/anchors/tests/perturb-make.sh" "no such r
 if [ "$rc" = 1 ] && grep -qxF 'STALE    no such row: no row has that name' <<<"$said"; then
     ok "perturb-make.sh: a row name no row has is refused by name"
 else bad "perturb-make.sh: a row name no row has: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+# A row the cap ends is its own outcome, not judged, apart from the misses, and the run
+# still fails. In a copy whose suite is a stand-in and whose cap is one second, a row whose
+# suite runs past the cap is not judged, and one whose suite ends on its own is missed.
+mkdir -p "$S/cap" && cp -rp "$ROOT"/{walk,tests,make} "$S/cap/"
+sed -i 's/^CAP=.*/CAP=1/' "$S/cap/tests/perturb-make.sh"
+echo 'sleep 30' >"$S/cap/tests/test-make.sh"
+said=$(timeout 120 bash "$S/cap/tests/perturb-make.sh" "an account at uid 0 passes" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qE '^NOT JUDGED   an account at uid 0 passes \(the cap of 1 s ended it; its output kept in ' <<<"$said" \
+    && grep -qxF '== 1 run, 0 missed or not run, 1 not judged' <<<"$said" && ! grep -qE '^(CAUGHT|MISSED) ' <<<"$said"; then
+    ok "perturb-make.sh: a row the cap ends is not judged, apart from the misses, and the run fails"
+else bad "perturb-make.sh: a row the cap ends: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+: >"$S/cap/tests/test-make.sh"
+said=$(timeout 120 bash "$S/cap/tests/perturb-make.sh" "an account at uid 0 passes" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qE '^MISSED   an account at uid 0 passes \(exit 0' <<<"$said" && grep -qxF '== 1 run, 1 missed or not run, 0 not judged' <<<"$said"; then
+    ok "perturb-make.sh: a row whose suite ends on its own without the catch is missed"
+else bad "perturb-make.sh: a row that is missed: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
 
 # ---------------------------------------------------------------- the guard and the tripwire
 if [ -s "$S/guard.log" ]; then bad "a call reached the guard: $(head -n 3 "$S/guard.log" | tr '\n' ' ')"; else ok "no call slipped past a stand-in"; fi

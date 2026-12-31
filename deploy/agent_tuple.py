@@ -362,9 +362,9 @@ def index_of(counts, slot):
 # --- The family key (weaver-spu/src/family/mod.rs, `same_key`) -------------
 
 # The registry's family keys at this checkout, one per entry, in table order.
-# A key listed more than once is contested: the SPU selects among its entries
-# by rendering the artifact's template (`family::select`), which this script
-# cannot do. Pinned to the registry by FamilyRegistryMirrorTests.
+# The SPU selects among a key's entries by the digest of the artifact's chat
+# form (`family::select`, over `weaver_types::chat_forms`), a list this script
+# does not hold. Pinned to the registry by FamilyRegistryMirrorTests.
 REGISTRY_FAMILIES = (
     "llama", "llama", "llama", "qwen2", "qwen3", "qwen3moe", "qwen35",
     "qwen35moe", "gemma4", "nemotron_h_moe", "mistral3", "phi3", "phi3",
@@ -661,7 +661,7 @@ def artifact_rows(declaration, header, header_refusal, measurement, resolved=Non
         for number, field in ((2, "family"), (2, "chat template"), (3, "file type"),
                               (3, "tensor types")):
             lines.append(row(number, field, "-", "absent", why))
-        lines.append(row(2, "template selection", "-", "absent", "the TID code act is parked"))
+        lines.append(row(2, "template selection", "-", "absent", "the SPU's list of chat forms decides, and check-model says it"))
         return lines
     architecture = header.get("architecture")
     if architecture is None:
@@ -674,7 +674,7 @@ def artifact_rows(declaration, header, header_refusal, measurement, resolved=Non
         elif entries > 1:
             lines.append(row(2, "family", architecture, "absent",
                              f"the key is contested by {entries} registry entries; the SPU "
-                             "selects one by rendering the template (family::select)"))
+                             "selects one by the chat form's digest (family::select)"))
         else:
             lines.append(row(2, "family", architecture, "absent",
                              "no registry entry at this checkout carries the key"))
@@ -684,7 +684,7 @@ def artifact_rows(declaration, header, header_refusal, measurement, resolved=Non
     else:
         lines.append(row(2, "chat template", f"sha256 {template}", "derivable",
                          "the header's tokenizer.chat_template bytes, inside weights_hash"))
-    lines.append(row(2, "template selection", "-", "absent", "the TID code act is parked"))
+    lines.append(row(2, "template selection", "-", "absent", "the SPU's list of chat forms decides, and check-model says it"))
     file_type = header.get("file_type")
     if file_type is None:
         lines.append(row(3, "file type", "-", "absent", "the header carries no general.file_type"))

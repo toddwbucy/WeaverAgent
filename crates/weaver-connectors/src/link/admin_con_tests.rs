@@ -152,7 +152,7 @@ async fn an_admin_con_config_that_is_not_trusted_is_refused_at_start() {
     assert!(refused(&big).contains("backfill_bytes"));
 }
 
-/// **An ask during the replay waits behind at most one frame, never a
+/// **An ask during the replay waits behind a few frames, never a
 /// step, and behind no more than the link's unsent bound**: a fake server
 /// with a small receive buffer reads the replay slowly, a millisecond every
 /// four lines, so a megabyte of records, the step a reader might batch,
@@ -160,7 +160,7 @@ async fn an_admin_con_config_that_is_not_trusted_is_refused_at_start() {
 /// `show` once the replay is under way. The answer comes back within a
 /// tenth of such a step and inside that deadline.
 #[tokio::test]
-async fn an_ask_during_the_replay_waits_behind_one_frame_not_a_step() {
+async fn an_ask_during_the_replay_does_not_wait_behind_a_step() {
     let server = FakeServer::start().await;
     let trace = Trace::new();
     let mut body = String::new();
@@ -2933,4 +2933,220 @@ async fn admin_con_carries_the_faces_frames_at_version_10() {
             "the read after the removal answers none"
         );
     }
+}
+
+/// What one `grants` ask of a [`Faltering`] invoker comes to.
+enum Grant {
+    Fails,
+    Hangs,
+    Lists(&'static [&'static str]),
+}
+
+/// An invoker whose `grants` asks come to the scripted ends in order, and
+/// past the script to the last one again. It runs nothing.
+struct Faltering {
+    script: &'static [Grant],
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+impl Faltering {
+    fn new(script: &'static [Grant]) -> Arc<Self> {
+        Arc::new(Self {
+            script,
+            asked: Default::default(),
+        })
+    }
+
+    fn asked(&self) -> usize {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl admin_con::Invoker for Faltering {
+    async fn grants(&self) -> anyhow::Result<Vec<String>> {
+        let n = self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        match self.script[n.min(self.script.len() - 1)] {
+            Grant::Fails => anyhow::bail!("the service is not up"),
+            Grant::Hangs => std::future::pending().await,
+            Grant::Lists(verbs) => Ok(verbs.iter().map(|v| (*v).to_owned()).collect()),
+        }
+    }
+
+    async fn run(
+        &self,
+        agent: &str,
+        verb: &str,
+        principal: &Principal,
+    ) -> Result<super::frames::VerbOutcome, VerbFault> {
+        admin_con::Invoker::run(&NoVerbs, agent, verb, principal).await
+    }
+}
+
+/// The hello's ceiling.
+fn declared(hello: FromClient) -> Vec<String> {
+    match hello {
+        FromClient::Hello { ceiling, .. } => ceiling.expect("a ceiling"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The `ceiling_not_read` entries read off a connection, by sequence with
+/// their text, until the outage's own entry and a quiet after it.
+async fn unread_entries<R: tokio::io::AsyncRead + Unpin>(
+    reader: &mut super::frames::LineReader<R>,
+) -> std::collections::BTreeMap<u64, String> {
+    let mut unread = std::collections::BTreeMap::new();
+    let mut outage = false;
+    loop {
+        let bound = if outage {
+            Duration::from_millis(300)
+        } else {
+            SOON
+        };
+        let line = match tokio::time::timeout(bound, reader.next()).await {
+            Ok(Line::Frame(line)) => line,
+            Ok(other) => panic!("the connection ended: {other:?}"),
+            Err(_) if outage => return unread,
+            Err(_) => panic!("no outage entry: {unread:?}"),
+        };
+        if let FromClient::Entry { seq, entry, .. } =
+            serde_json::from_str::<FromClient>(&line).unwrap()
+        {
+            match entry["kind"].as_str() {
+                Some("ceiling_not_read") => {
+                    let said = entry["message"].as_str().expect("a message").to_owned();
+                    unread.insert(seq, said);
+                }
+                Some("link_outage") => outage = true,
+                _ => {}
+            }
+        }
+    }
+}
+
+/// **A `grants` ask that fails says no hello** (Spec 8): the attempt fails
+/// and is made again, so the one hello the server reads carries the whole
+/// list. A stretch of failures is one entry however long it is, and the
+/// next stretch is another.
+///
+/// Perturbations: say the hello with an empty ceiling on a failed ask, and
+/// the first hello declares nothing; write the entry at each failure, and
+/// the first stretch holds two; never mark the stretch ended, and the
+/// second writes none.
+#[tokio::test]
+async fn a_failed_grants_ask_says_no_hello_and_is_asked_again() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let invoker = Faltering::new(&[
+        Grant::Fails,
+        Grant::Fails,
+        Grant::Lists(&["show", "load"]),
+        Grant::Fails,
+        Grant::Lists(&["show", "load"]),
+    ]);
+    let mut con = Running::start(prompt_config(&server, &trace), invoker.clone());
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert_eq!(declared(hello), ["load", "show"]);
+    let status = con.wait("the admission", |s| s.admitted).await;
+    assert_eq!((status.attempts, status.admissions), (3, 1), "{status:?}");
+    let first = unread_entries(&mut reader).await;
+    assert_eq!(first.len(), 1, "{first:?}");
+    let said = first.values().next().unwrap();
+    assert!(
+        said.contains("the service is not up") && said.contains("no hello is said"),
+        "{said}"
+    );
+    drop(reader);
+    drop(write);
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert_eq!(declared(hello), ["load", "show"]);
+    // The first stretch's entry is sent again, since nothing was
+    // acknowledged.
+    let both = unread_entries(&mut reader).await;
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert_eq!(invoker.asked(), 5);
+    drop(reader);
+    drop(write);
+    con.stop().await;
+}
+
+/// **A `grants` ask past its bound says no hello** (Spec 8), as a failed
+/// one: it is asked again, and the hello carries the list.
+///
+/// Perturbation: say the hello with an empty ceiling where the bound is
+/// passed, and the hello declares nothing.
+#[tokio::test]
+async fn a_grants_ask_past_its_bound_says_no_hello_and_is_asked_again() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let invoker = Faltering::new(&[Grant::Hangs, Grant::Hangs, Grant::Lists(&["show"])]);
+    let mut cfg = prompt_config(&server, &trace);
+    cfg.grants_bound = Duration::from_millis(100);
+    let mut con = Running::start(cfg, invoker.clone());
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert_eq!(declared(hello), ["show"]);
+    let status = con.wait("the admission", |s| s.admitted).await;
+    assert_eq!((status.attempts, status.admissions), (3, 1), "{status:?}");
+    let unread = unread_entries(&mut reader).await;
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    let said = unread.values().next().unwrap();
+    assert!(said.contains("passed its 100ms bound"), "{said}");
+    drop(reader);
+    drop(write);
+    con.stop().await;
+}
+
+/// **An answer that grants nothing is an answer** (Spec 8): the hello goes
+/// out with an empty ceiling, at the first ask.
+///
+/// Perturbation: take an empty list for a failed ask, and no hello is said.
+#[tokio::test]
+async fn a_grants_answer_of_nothing_is_said_in_the_hello() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let invoker = Faltering::new(&[Grant::Lists(&[])]);
+    let con = Running::start(prompt_config(&server, &trace), invoker.clone());
+    let (hello, reader, write) = tokio::time::timeout(SOON, server.admit_hello(15))
+        .await
+        .expect("a hello");
+    assert!(declared(hello).is_empty());
+    assert_eq!((con.status().attempts, invoker.asked()), (1, 1));
+    drop(reader);
+    drop(write);
+    con.stop().await;
+}
+
+/// **A shutdown ends a connector that has no answer to `grants`** (Spec
+/// 8), at once, whether it waits out a backoff or the ask itself.
+///
+/// Perturbations: sleep the backoff out without watching the shutdown, and
+/// the first connector does not stop; await the hello without watching it,
+/// and the second does not.
+#[tokio::test]
+async fn a_shutdown_ends_a_connector_with_no_grants_answer() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let hour = Duration::from_secs(3600);
+
+    let invoker = Faltering::new(&[Grant::Fails]);
+    let slow = super::client::Backoff {
+        base: hour,
+        cap: hour,
+    };
+    let mut con = Running::start_with(prompt_config(&server, &trace), invoker, slow);
+    con.wait("the backoff", |s| s.next_delay.is_some()).await;
+    con.stop().await;
+
+    let invoker = Faltering::new(&[Grant::Hangs]);
+    let mut cfg = prompt_config(&server, &trace);
+    cfg.grants_bound = hour;
+    let mut con = Running::start(cfg, invoker.clone());
+    con.wait("the ask", |s| s.attempts == 1).await;
+    let asked = async {
+        while invoker.asked() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(SOON, asked).await.expect("the ask");
+    con.stop().await;
 }

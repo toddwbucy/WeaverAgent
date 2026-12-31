@@ -8,6 +8,9 @@
 #                                          as models-root (default /mnt/weaver/models)
 #   deploy/bootstrap-stack.sh --carry DIR  preflight, test, build; write a carry set to DIR, no sudo
 #
+# An option that takes a value is given once: a second one is refused before
+# anything is read or made, naming both values. `--install` may repeat.
+#
 # **A carry set is the stack built here to install on another box**
 # (weaver-admin-PRD section 7.2): `--carry DIR` tests and builds as the plan
 # does, then writes into DIR, which must not stand yet, the members, the
@@ -107,7 +110,20 @@ MODELS_ROOT=""
 MODELS_ROOT_GIVEN=0
 CARRY=""
 CARRY_GIVEN=0
+# **An option that takes a value is given once**, judged here for every option
+# but the switches, which may repeat, so a new option needs no line of its own.
+# The last of two would be taken with no word.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --install) ;;
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || die "$1 is given twice, ${GIVEN[$1]@Q} and then ${2@Q}, and neither is taken: give it once (a list is one value, comma-separated)"
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case $1 in
     --install) INSTALL=1; shift ;;
     --models-root) [ $# -ge 2 ] || die "--models-root takes the path of the models root"; MODELS_ROOT=$2; MODELS_ROOT_GIVEN=1; shift 2 ;;
@@ -115,10 +131,6 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] && [ -n "$2" ] || die "--carry takes one argument, the directory the carry set is written to"
       CARRY=$2
       CARRY_GIVEN=1
-      [[ "$CARRY" == /* ]] || CARRY=$CALLER/$CARRY
-      # The path as the set will stand, every link above it followed, so the
-      # plan names where the set is written.
-      CARRY=$(realpath -m -- "$CARRY")
       shift 2 ;;
     *) die "unknown argument $1" ;;
   esac
@@ -126,6 +138,13 @@ done
 # **--carry stands alone**: a carry set installs nothing on this box.
 if [ "$CARRY_GIVEN" = 1 ] && { [ "$INSTALL" = 1 ] || [ "$MODELS_ROOT_GIVEN" = 1 ]; }; then
   die "--carry takes one argument, the directory the carry set is written to, and no other option"
+fi
+
+# **The path as the set will stand**, every link above it followed, so the plan
+# names where the set is written. Looked up only once every argument is judged.
+if [ "$CARRY_GIVEN" = 1 ]; then
+  [[ "$CARRY" == /* ]] || CARRY=$CALLER/$CARRY
+  CARRY=$(realpath -m -- "$CARRY")
 fi
 
 PREFIX=${WEAVER_PREFIX:-/opt/weaver}

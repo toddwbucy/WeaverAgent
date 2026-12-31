@@ -197,32 +197,48 @@ impl LoopArm {
     /// `deadline`, killing it there (`SIGKILL`) if it has not gone, then reap
     /// it. Unbounded where no deadline stands. Then the last word settles, so
     /// the runner's end-of-file line has reached the worker's standard error
-    /// when the stop returns. The runner's status where this worker reaped
-    /// it, `None` where it was not this worker's to wait on.
-    pub fn stop(self, deadline: Option<Instant>) -> Option<WaitStatus> {
+    /// when the stop returns.
+    pub fn stop(self, deadline: Option<Instant>) -> Stopped {
         drop(self.relay.shut_down());
-        let status = reap_by(self.pid, deadline);
+        let stopped = reap_by(self.pid, deadline);
         // Bounded by the last word's own settle bound: the runner is gone,
         // so its end of the pipe is closed and the end of file is queued.
         let _ = self.last_word.take();
-        status
+        stopped
     }
 }
 
-fn reap_by(pid: Pid, deadline: Option<Instant>) -> Option<WaitStatus> {
+/// How a stop ended the runner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stopped {
+    /// The runner's status where this worker reaped it, `None` where it was
+    /// not this worker's to wait on.
+    pub status: Option<WaitStatus>,
+    /// It had not exited by the deadline, and was killed there.
+    pub killed: bool,
+}
+
+fn reap_by(pid: Pid, deadline: Option<Instant>) -> Stopped {
+    let exited = |status| Stopped {
+        status,
+        killed: false,
+    };
     let Some(deadline) = deadline else {
-        return waitpid(pid, None).ok();
+        return exited(waitpid(pid, None).ok());
     };
     loop {
         match waitpid(pid, Some(WaitPidFlag::WNOHANG)) {
             Ok(WaitStatus::StillAlive) => {}
-            Ok(status) => return Some(status),
-            Err(_) => return None,
+            Ok(status) => return exited(Some(status)),
+            Err(_) => return exited(None),
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             let _ = nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL);
-            return waitpid(pid, None).ok();
+            return Stopped {
+                status: waitpid(pid, None).ok(),
+                killed: true,
+            };
         }
         std::thread::sleep(remaining.min(std::time::Duration::from_millis(5)));
     }

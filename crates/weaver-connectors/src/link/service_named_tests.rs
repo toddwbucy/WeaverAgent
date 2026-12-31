@@ -9,7 +9,9 @@
 //! byte is sent; a service below the version sent none; and the fake's
 //! refusal of a line naming a member twice.
 
+use super::admin_con::Invoker;
 use super::admin_service::{self, CHANNEL_MAX, Purpose, sha256_hex, word};
+use super::entries::Entries;
 use super::fake_service::{Act, FakeService, Script};
 use super::frames::{Principal, VerbFault};
 use super::service_invoker::{LoopRead, LoopsRead, ServiceInvoker};
@@ -467,6 +469,117 @@ async fn a_header_naming_another_loop_or_a_list_out_of_shape_is_a_fault() {
         .unwrap_err();
     assert_eq!(fault.kind, VerbFault::FAULT, "{fault:?}");
     assert!(fault.message.contains("name order"), "{fault:?}");
+}
+
+/// Two lines no read can take: one that does not parse as a control line
+/// (a listed loop with its name alone), and one past the bound.
+fn unreadable_lines() -> [(Vec<u8>, &'static str); 2] {
+    let mut past = vec![b'x'; admin_service::CONTROL_LINE_BOUND + 1];
+    past.push(b'\n');
+    [
+        (
+            b"{\"loops\":[{\"name\":\"triage\"}]}\n".to_vec(),
+            "a malformed line",
+        ),
+        (past, "byte bound"),
+    ]
+}
+
+/// An invoker of the fake, and the entries it raises.
+fn invoker_with_entries(fake: &FakeService) -> (ServiceInvoker, Entries) {
+    let invoker = invoker(fake);
+    let entries = Entries::new("admin-con");
+    invoker.attach(&entries);
+    (invoker, entries)
+}
+
+fn kinds(entries: &Entries) -> Vec<String> {
+    entries
+        .pending()
+        .into_iter()
+        .filter_map(|(_, e)| e["kind"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// **A loop's read answered by a line it cannot read is admin-con's
+/// `fault`**: a read changes nothing, so its outcome is known.
+///
+/// Perturbation (measured 2026-12-30): answer `unknown` in the read's last
+/// arm, as before, and it fails.
+#[tokio::test]
+async fn an_unreadable_line_on_a_loops_read_is_a_fault() {
+    for (raw, says) in unreadable_lines() {
+        let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+        let (invoker, entries) = invoker_with_entries(&fake);
+        fake.script(Script::of(Some("read-loop"), Act::LoopRaw(raw)));
+        let fault = tokio::time::timeout(
+            SOON,
+            invoker.read_named_loop(AGENT, "triage", &Principal::Server),
+        )
+        .await
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(fault.kind, VerbFault::FAULT, "{says}: {fault:?}");
+        assert!(fault.message.contains(says), "{says}: {fault:?}");
+        assert_eq!(kinds(&entries), vec!["service_malformed"], "{says}");
+    }
+}
+
+/// **The loops' list answered by a line it cannot read is admin-con's
+/// `fault`**, as a loop's read is.
+///
+/// Perturbation (measured 2026-12-30): answer `unknown` in the list's last
+/// arm, as before, and it fails.
+#[tokio::test]
+async fn an_unreadable_line_on_the_loops_list_is_a_fault() {
+    for (raw, says) in unreadable_lines() {
+        let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+        let (invoker, entries) = invoker_with_entries(&fake);
+        fake.script(Script::of(Some("read-loop"), Act::LoopRaw(raw)));
+        let fault = tokio::time::timeout(SOON, invoker.list_loops(AGENT, &Principal::Server))
+            .await
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(fault.kind, VerbFault::FAULT, "{says}: {fault:?}");
+        assert!(fault.message.contains(says), "{says}: {fault:?}");
+        assert_eq!(kinds(&entries), vec!["service_malformed"], "{says}");
+    }
+}
+
+/// **A line cut short and a connection closed with no line are still
+/// `unknown`** on all three reads, and raise no entry: nothing was said
+/// that could be judged.
+///
+/// Perturbation (measured 2026-12-30): take `Io` and `Truncated` out of a
+/// read's lost arm, so a cut line falls to the unreadable one, and it fails.
+#[tokio::test]
+async fn a_line_cut_short_or_a_lost_connection_on_a_read_is_unknown() {
+    for raw in [b"{\"loops\":[".to_vec(), Vec::new()] {
+        let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+        let (invoker, entries) = invoker_with_entries(&fake);
+        fake.script(Script::of(Some("read-loop"), Act::LoopRaw(raw.clone())));
+        fake.script(Script::of(Some("read-loop"), Act::LoopRaw(raw.clone())));
+        fake.script(Script::of(Some("read-prompt"), Act::PromptRaw(raw)));
+        let one = tokio::time::timeout(
+            SOON,
+            invoker.read_named_loop(AGENT, "triage", &Principal::Server),
+        )
+        .await
+        .unwrap()
+        .unwrap_err();
+        let list = tokio::time::timeout(SOON, invoker.list_loops(AGENT, &Principal::Server))
+            .await
+            .unwrap()
+            .unwrap_err();
+        let prompt = tokio::time::timeout(SOON, invoker.read_prompt(AGENT, &Principal::Server))
+            .await
+            .unwrap()
+            .unwrap_err();
+        for fault in [one, list, prompt] {
+            assert_eq!(fault.kind, VerbFault::UNKNOWN, "{fault:?}");
+        }
+        assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
+    }
 }
 
 /// **A removal is a verb ask by its own line** (section 8.9): a service

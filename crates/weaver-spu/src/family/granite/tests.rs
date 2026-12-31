@@ -1,6 +1,6 @@
 use super::*;
 use crate::decoder::backend::FlushMechanism;
-use crate::family::{Content, ContentBlock, MarkerTexts, Reason, Role, select};
+use crate::family::{Content, ContentBlock, MarkerTexts, Reason, Role};
 use weaver_traits::{ToolCall, ToolResultBlock};
 use weaver_types::ToolName;
 
@@ -295,32 +295,6 @@ fn limit_a_historical_thought_is_kept() {
     );
     assert_eq!(ours.matches(&kept).count(), 1);
     assert_eq!(ours.replacen(&kept, &stripped, 1), expected);
-}
-
-/// **Named limit: admission reads no template for `granite`.** It is the only
-/// entry for its architecture, so `select` returns it whatever template the
-/// artifact carries, a Granite 3 `<|start_of_role|>` template included. The
-/// operator's ruling on judging an uncontested template, or on a measured
-/// second row, retires this test.
-///
-/// Perturbation: make `select` judge a lone candidate's selecting markers
-/// against the probe rendering and the Granite 3 template is refused.
-#[test]
-fn limit_an_uncontested_granite_key_admits_any_template() {
-    let granite3 = concat!(
-        "{%- for message in messages %}",
-        "{{- '<|start_of_role|>' + message['role'] + '<|end_of_role|>' ",
-        "+ message['content'] + '<|end_of_text|>\n' }}",
-        "{%- endfor %}",
-        "{%- if add_generation_prompt %}",
-        "{{- '<|start_of_role|>assistant<|end_of_role|>' }}",
-        "{%- endif %}"
-    );
-    let name = FamilyName("granite".into());
-    let admitted = select(&name, Some(granite3)).expect("today's selection admits it");
-    let entry = lookup(&name).unwrap();
-    assert!(std::ptr::eq(admitted, entry));
-    assert_eq!(admitted.template, TEMPLATE);
 }
 
 /// **A well-formed call recovers as its name and one JSON object of string
@@ -1119,6 +1093,11 @@ fn a_call_the_form_cannot_carry_refuses() {
         ("sh", "{\"command\":\"a</tool_call>b\"}"),
         ("sh", "{\"command\":\"</tool_call><tool_call>\"}"),
         ("sh", "{\"command\":[\"</parameter>\"]}"),
+        // Read back whole, this one is a well-formed call of two parameters.
+        (
+            "sh",
+            "{\"command\":\"a\\n</parameter>\\n<parameter=b>\\nc\"}",
+        ),
     ] {
         assert_eq!(
             render_delta(&turn(Role::Assistant, name, arguments)),
@@ -1384,7 +1363,7 @@ fn a_call_made_under_the_seated_instruction_recovers() {
 /// re-establishing, and this fails.
 #[test]
 fn granite_entry_keeps_its_opener_markers_stop_set_and_truncating_flush() {
-    let entry = select(&FamilyName("granite".into()), None).expect("granite is carried");
+    let entry = lookup(&FamilyName("granite".into())).expect("granite is carried");
     assert!(std::ptr::eq(entry, renderer().declaration()));
     assert!(std::ptr::eq((entry.renderer)(), renderer()));
     assert_eq!(entry.family, "granite");

@@ -364,6 +364,7 @@ fn check_watched(
     let mut found = Vec::with_capacity(walk.files.len());
     let mut format = None;
     let mut wanted_seen = false;
+    let mut chat = None;
     let mut all_dtypes = BTreeSet::new();
     for (index, file) in walk.files.iter_mut().enumerate() {
         let role = plan.role(index, format);
@@ -381,9 +382,10 @@ fn check_watched(
             return Err(unread(&path, Reason::HeaderUnparsed));
         }
         match header {
-            Some(Header::Gguf(value)) => {
+            Some(Header::Gguf(keys)) => {
                 format = Some(Format::Gguf);
-                judge_gguf(file_type, value, &path)?;
+                judge_gguf(file_type, keys.file_type, &path)?;
+                chat = Some((keys, path));
             }
             Some(Header::Safetensors(dtypes)) => {
                 format = Some(Format::Safetensors);
@@ -415,6 +417,11 @@ fn check_watched(
                 &root.join(&file.relative),
             ));
         }
+    }
+    // The digests hold, so this is the file the operator named: now whether
+    // the agent was tested with its chat form.
+    if let Some((keys, path)) = chat {
+        judge_chat_form(keys, &path)?;
     }
     // Step 4, last: the second listings, then the final resolutions.
     before_relisting();
@@ -1031,10 +1038,23 @@ fn entries(listing: &mut nix::dir::Dir) -> nix::Result<Vec<OsString>> {
 /// What a container's opening bytes said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Header {
-    /// A GGUF's `general.file_type`, or nothing where it carries none.
-    Gguf(Option<u64>),
+    /// What a GGUF's keys say.
+    Gguf(GgufKeys),
     /// A safetensors shard's tensor `dtype`s.
     Safetensors(BTreeSet<String>),
+}
+
+/// The three facts read from a GGUF's keys, each nothing where the file
+/// carries none.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct GgufKeys {
+    /// `general.file_type`.
+    file_type: Option<u64>,
+    /// `general.architecture`, the kind of model.
+    architecture: Option<String>,
+    /// The SHA-256 of `tokenizer.chat_template`, the chat form, over its
+    /// bytes as they stand.
+    form: Option<String>,
 }
 
 /// **One read of a file**: its SHA-256, and where it is a container, the
@@ -1190,19 +1210,21 @@ fn gguf_width(kind: u32) -> Option<u64> {
     }
 }
 
-/// **A GGUF's `general.file_type`**: magic, version, the tensor and key
-/// counts, then the keys in order until the one sought, walking no tensor
-/// data. A version other than 2 or 3, an unknown type, or a value of
-/// `general.file_type` that is not a non-negative integer does not parse.
+/// **A GGUF's keys**: magic, version, the tensor and key counts, then every
+/// key in order, walking no tensor data. The chat form stands after the word
+/// list in the files met, so the walk runs to the last key. A version other
+/// than 2 or 3, an unknown type, or a value of `general.file_type` that is
+/// not a non-negative integer does not parse.
 fn parse_gguf(bytes: &[u8]) -> Parse {
     let mut cursor = Cursor { bytes, at: 4 };
-    let walked = (|| -> Result<Result<Option<u64>, ()>, Short> {
+    let walked = (|| -> Result<Result<GgufKeys, ()>, Short> {
         let version = cursor.u32()?;
         if version != 2 && version != 3 {
             return Ok(Err(()));
         }
         let _tensors = cursor.u64()?;
         let keys = cursor.u64()?;
+        let mut found = GgufKeys::default();
         for _ in 0..keys {
             let length = cursor.u64()?;
             let key = cursor.take(length)?.to_vec();
@@ -1223,16 +1245,35 @@ fn parse_gguf(bytes: &[u8]) -> Parse {
                     GGUF_I64 => i128::from(i64::from_le_bytes(raw.try_into().expect("eight"))),
                     _ => return Ok(Err(())),
                 };
-                return Ok(u64::try_from(value).map(Some).map_err(|_| ()));
+                let Ok(value) = u64::try_from(value) else {
+                    return Ok(Err(()));
+                };
+                found.file_type = Some(value);
+                continue;
+            }
+            if kind == GGUF_STRING
+                && (key == b"general.architecture" || key == b"tokenizer.chat_template")
+            {
+                let length = cursor.u64()?;
+                let text = cursor.take(length)?;
+                if key == b"general.architecture" {
+                    let Ok(text) = std::str::from_utf8(text) else {
+                        return Ok(Err(()));
+                    };
+                    found.architecture = Some(text.to_owned());
+                } else {
+                    found.form = Some(format!("{:x}", Sha256::digest(text)));
+                }
+                continue;
             }
             if skip_gguf_value(&mut cursor, kind, 0)?.is_err() {
                 return Ok(Err(()));
             }
         }
-        Ok(Ok(None))
+        Ok(Ok(found))
     })();
     match walked {
-        Ok(Ok(value)) => Parse::Done(Header::Gguf(value)),
+        Ok(Ok(found)) => Parse::Done(Header::Gguf(found)),
         Ok(Err(())) => Parse::Bad,
         Err(Short::Incomplete) => Parse::Incomplete,
         Err(Short::Bound) => Parse::Bound,
@@ -1342,6 +1383,28 @@ fn judge_gguf(declared: FileType, found: Option<u64>, path: &Path) -> Result<(),
             path,
         )),
     }
+}
+
+/// **A GGUF's chat form against the list this agent was tested with**
+/// (`weaver_types::chat_forms`), the judgment the SPU makes at the load, so a
+/// person learns it when the agent is made. A safetensors model's form
+/// stands in files beside its weights and is judged at the load alone.
+fn judge_chat_form(keys: GgufKeys, path: &Path) -> Result<(), LifecycleRefusal> {
+    let Some(architecture) = keys.architecture else {
+        return Err(unread(path, Reason::HeaderUnparsed));
+    };
+    let form = keys
+        .form
+        .unwrap_or_else(|| weaver_types::FORM_ABSENT.to_owned());
+    if weaver_types::chat_forms::served_form(&architecture, &form).is_some() {
+        return Ok(());
+    }
+    diag!(
+        "weaver-admin: check-model: {} is of the kind {architecture}, and its chat form is not \
+         one this agent was tested with ({form})",
+        path.display()
+    );
+    Err(LifecycleRefusal::ChatFormUntested { architecture, form })
 }
 
 /// **A safetensors shard's precision against the binding's name**: every

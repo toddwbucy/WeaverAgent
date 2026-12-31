@@ -54,6 +54,7 @@ mod name_rule;
 mod prompt_seed;
 mod prompts;
 mod random;
+mod ready;
 mod replay;
 mod restore_input;
 mod runner;
@@ -129,6 +130,14 @@ struct ServiceConfig {
     /// where `check-model` reads beneath it (section 4), so a file out of
     /// shape refuses that verb and never an unload.
     models_root: Result<Option<String>, String>,
+    /// **The disks the root's `required-at-load` lists**, `None` where no
+    /// such file stands, which only an agent made before the key has.
+    required: Option<ready::Disks>,
+    /// The driver's folder, `/proc/driver/nvidia` unless the root's
+    /// `driver-folder` names another.
+    driver_folder: PathBuf,
+    /// The devices on the machine's bus, always [`ready::BUS`] outside a test.
+    bus: PathBuf,
     /// **The agent's territory**, root-owned, canonical as judged, per
     /// section 9 on the operator's ruling of 2026-10-07 on #1: it holds
     /// `agent.toml`, the prompt draft, `admin.log`, `worker.log`,
@@ -394,16 +403,27 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
     // **A refusal before the agent's root is admitted has no admin.log to
     // reach**, per Spec section 8: it goes to standard error alone.
     let forced = matches!(request, surface::Request::ForceUnload(_));
-    let config = load_service_config(request.agent(), forced).inspect_err(|refusal| {
-        diag!(
-            "weaver-admin: refused before admission: {}",
-            surface::render_refusal(refusal)
-        );
-    })?;
+    let config = load_service_config(request.agent(), forced, asks_state_disk(&request))
+        .inspect_err(|refusal| {
+            diag!(
+                "weaver-admin: refused before admission: {}",
+                surface::render_refusal(refusal)
+            );
+        })?;
     use std::os::fd::AsFd as _;
     let standard_input = std::io::stdin();
     let input = input_of(standard_input.as_fd(), &request);
     dispatch_said(&config, request, serving_plan::update, input, &start)
+}
+
+/// **Whether a verb waits for the state disk.** Every verb opens the
+/// territory, which lies on it. `show` and `unload`, and the force, stay as
+/// they are, so a run can still be seen and ended.
+fn asks_state_disk(request: &surface::Request) -> bool {
+    !matches!(
+        request,
+        surface::Request::Show(_) | surface::Request::Unload(_) | surface::Request::ForceUnload(_)
+    )
 }
 
 /// **The verb's input, read straight from `fd`**, standard input's
@@ -1111,9 +1131,24 @@ fn validate(
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::Validate)?;
     let inventory = take_inventory(config, agent)?;
+    // The disk and no card: `validate` starts no model, and answers on a
+    // machine that has none just now.
+    judge_models_disk(config, "validate")?;
     Ok(LifecycleAnswer::Validated {
         tool_text: weaver_types::GrantedTools::of_binding(&inventory.binding).text(),
     })
+}
+
+/// **The models disk**, asked once the declaration is parsed, of a start and
+/// of `validate`. A root with no `required-at-load` has no mount judged, and
+/// each such verb says so once.
+fn judge_models_disk(config: &ServiceConfig, verb: &'static str) -> Result<(), LifecycleRefusal> {
+    if config.required.is_none() {
+        let said = "no mounts were asked for: the agent was made without the list required-at-load";
+        diag!("weaver-admin: {said}");
+        record(config, verb, said);
+    }
+    ready::judge_models_disk(config.required.as_ref())
 }
 
 /// **The name is authorized before it reaches the filesystem**, and every verb
@@ -2582,6 +2617,12 @@ fn run_load_of(
     // The run opens the agent's gate and stands its state member.
     let serves = replay.is_none_or(|replay| replay.go_on.is_some());
     standing.unmarked = unmarked;
+    // **What is not there yet refuses before anything starts.** A `Seeding`
+    // run starts no model, so it asks for none of it.
+    if seeding.is_none() {
+        judge_models_disk(config, verb)?;
+        ready::judge_cards(&inventory.config, &config.driver_folder, &config.bus)?;
+    }
     // **The prompt is judged again on the inventory taken under the run
     // lock** (#743, Spec section 4, step 2), before the room is touched or
     // the copy laid: a declaration saved larger since step 2 would carry the
@@ -5579,7 +5620,11 @@ const DEFAULT_BASE: &str = "/etc/weaver/admin";
 /// judged before the path is built, the root existing is the admission, and
 /// the root must be root's and closed to every other writer before a value is
 /// read from it, since what it names runs under the agent's identity.
-fn load_service_config(agent: &AgentName, forced: bool) -> Result<ServiceConfig, LifecycleRefusal> {
+fn load_service_config(
+    agent: &AgentName,
+    forced: bool,
+    state_disk_asked: bool,
+) -> Result<ServiceConfig, LifecycleRefusal> {
     if !well_formed(&agent.0) {
         return Err(LifecycleRefusal::NoSuchAgent);
     }
@@ -5622,7 +5667,7 @@ fn load_service_config(agent: &AgentName, forced: bool) -> Result<ServiceConfig,
             None
         }
     };
-    load_service_config_judged(&base, &agent.0, 0, groups, forced)
+    load_service_config_judged(&base, &agent.0, 0, groups, forced, state_disk_asked)
 }
 
 /// **The territory's two groups**, on the operator's ruling of 2026-10-08 on
@@ -5688,7 +5733,7 @@ fn load_service_config_with(
     owner: u32,
     groups: TerritoryGroups,
 ) -> Result<ServiceConfig, LifecycleRefusal> {
-    load_service_config_judged(base, agent, owner, Some(groups), false)
+    load_service_config_judged(base, agent, owner, Some(groups), false, true)
 }
 
 /// The judgments, with the territory's judgment required except for a
@@ -5703,6 +5748,7 @@ fn load_service_config_judged(
     owner: u32,
     groups: Option<TerritoryGroups>,
     forced: bool,
+    state_disk_asked: bool,
 ) -> Result<ServiceConfig, LifecycleRefusal> {
     let root = base.join(agent);
     judge_root(&root, owner)?;
@@ -5717,6 +5763,11 @@ fn load_service_config_judged(
         // A value of the root's failing names no field.
         LifecycleRefusal::ConfigInvalid { field: None }
     })?;
+    // **Before the territory is opened or judged**: with its disk away the
+    // territory is not there, which is no broken boundary.
+    if state_disk_asked {
+        ready::judge_state_disk(config.required.as_ref())?;
+    }
     match groups
         .ok_or(LifecycleRefusal::BoundaryUnverified)
         .and_then(|groups| judge_territory(&config.territory, groups))
@@ -6266,9 +6317,9 @@ fn judge_library_path(
 /// Reads the root's values, per Spec section 9. Required: `worker-binary`,
 /// `spu-binary`, `gate-binary`, `coordination-root`, `territory`,
 /// and `operator`. Optional: `headroom-bytes`, `library-path`,
-/// `load-bound-seconds`, `models-root` and `shell-binary`, which the
-/// inventory requires where the declaration elects the shell (#29). A failure
-/// names the value.
+/// `load-bound-seconds`, `models-root`, `required-at-load`, `driver-folder`
+/// and `shell-binary`, which the inventory requires where the declaration
+/// elects the shell (#29). A failure names the value.
 fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<ServiceConfig, String> {
     // **A required value fails whether absent or unreadable**, and the
     // message says which, per Spec section 9.
@@ -6346,6 +6397,12 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
             ),
         },
     };
+    let required = optional("required-at-load")?
+        .map(|text| {
+            ready::parse(&text)
+                .map_err(|why| format!("the service configuration's required-at-load {why}"))
+        })
+        .transpose()?;
     Ok(ServiceConfig {
         agent: agent.to_string(),
         coordination_root: path("coordination-root")?,
@@ -6359,6 +6416,10 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         runner_interpreter: optional_path("runner-interpreter")?,
         load_bound,
         models_root: optional("models-root"),
+        required,
+        driver_folder: optional_path("driver-folder")?
+            .unwrap_or_else(|| PathBuf::from(ready::DRIVER_FOLDER)),
+        bus: PathBuf::from(ready::BUS),
         territory: path("territory")?,
         territory_fd: None,
         save_points: None,

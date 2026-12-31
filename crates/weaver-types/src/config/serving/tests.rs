@@ -666,6 +666,14 @@ fn common_operational_checks_and_inventory_boundaries_are_unchanged() {
     ] {
         assert_bad(&replace(&full(), key, value), field);
     }
+    // A classifier that takes no text refuses here too.
+    let artifact = "spu-instruction.classify.model-binding.artifact";
+    let limited = |limit| {
+        let line = format!("spu-instruction.classify.max-tokens = {limit}\n{artifact}");
+        full().replacen(artifact, &line, 1)
+    };
+    assert_bad(&limited(0), "classify.max-tokens");
+    assert!(parse_serving_draft(&limited(1)).is_ok());
     // The retired sink refuses by its name on the draft's path as on the
     // declaration's (`weaver-types-Spec` section 2).
     let source = format!(

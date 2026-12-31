@@ -6,6 +6,9 @@
 # each copy is removed after.
 set -uo pipefail
 ONLY=${1-}
+# The seconds one row's run of the suite may take: about twice a whole run on a machine
+# doing nothing else.
+CAP=1200
 ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
 F=walk/weaver-setup
 # Fields: name @@ file @@ text to change @@ its replacement @@ the FAIL text that must appear.
@@ -391,7 +394,15 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "the paired record is not checked@@$F@@\"since=\$(date -u +%Y-%m-%d)\" || rec_fail@@\"since=\$(date -u +%Y-%m-%d)\"@@W7: a record of the pairing that cannot be written"
  "the stack folder is not normalized@@walk/read-lines.py@@base = os.path.normpath(folder)@@base = folder@@W3: a link to a file outside the stack's folder is refused where the record ends in a slash"
  "an unknown member is a difference though the same@@walk/read-lines.py@@if any((k in old) != (k in new) or differ(old.get(k), new.get(k)) for k in (set(old) | set(new)) - known):@@if (set(old) | set(new)) - known:@@W9: a member no version knows, the same on both sides"
- "the values are compared by Python's ==@@walk/read-lines.py@@        return json.dumps(a, sort_keys=True) != json.dumps(b, sort_keys=True)@@        return a != b@@W9: a member no version knows, 1 in the file and true now"
+ "the values are compared by Python's ==@@walk/read-lines.py@@        if type(a) is not type(b):
+            return True@@        return a != b@@W9: a member no version knows, 1 in the file and true now"
+ "a refused delete at the start keeps the earlier connection aside@@$F@@nm delete id \"\$new\" || stuck=1; fi@@nm delete id \"\$new\" || return 1; fi@@W2: net-new-kept-first: the walk names the connection left"
+ "a refused delete in the rollback keeps the earlier connection aside@@$F@@        nm delete id \"\$new\" || stuck=1
+        [ -z@@        nm delete id \"\$new\" || { unfinished \"\$c\"; return 3; }
+        [ -z@@W2: net-new-kept-rename: the walk names the connection left"
+ "an earlier connection that cannot take its name back is said as put back@@$F@@then nm modify id \"\$old\" connection.id \"\$name\" || stuck=1@@then nm modify id \"\$old\" connection.id \"\$name\" || return 1@@W2: an earlier connection that cannot take its name back is named as left"
+ "a fraction is read as a float@@walk/read-lines.py@@,
+                         parse_float=decimal.Decimal)@@)@@W9: two fractions that differ past a float's precision are a difference"
  "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
  "a disk whose partitions changed is erased@@$F@@ || [ \"\${D_DETAIL[\$j]}\" != \"\$detail\" ]@@@@W4: a disk whose partitions changed since it was shown is not erased"
  "a stopped hand-over is chosen again@@$F@@    if { [ -n \"\$f\" ] || [ -n \"\$u\" ]; } && [ -n \"\$p\" ] && fstab_has \"\$role\" \"\$p\" && mounted_here \"\$role\" \"\$p\"; then@@    if false; then@@W5: the next run finishes the hand-over"
@@ -418,13 +429,14 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "the anchor check refuses no row@@tests/perturb-walk.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-walk.sh: a row standing twice"
 
  "a connection is named after --@@$F@@connection up id \"\$name\" >/dev/null@@connection up -- \"\$name\" >/dev/null@@W2: two cards with no address, each typed"
- "the new connection stays when the earlier one will not step aside@@$F@@        nm delete id \"\$new\" || { UNSURE=\"\$UNSURE \$c \"; return 3; }@@        :@@net-aside-refused: the card's connections are now"
- "the new connection stays when it cannot take the name@@$F@@        nm delete id \"\$new\" && { [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\"; } \\@@        { [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\"; } \\@@net-rename-refused-first: the card's connections are now"
- "the earlier connection keeps its aside name@@$F@@        nm delete id \"\$new\" && { [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\"; } \\@@        nm delete id \"\$new\" \\@@net-rename-refused-replace: the card's connections are now"
+ "the new connection stays when the earlier one will not step aside@@$F@@        nm delete id \"\$new\" || { unfinished \"\$c\"; return 3; }@@:@@net-aside-refused: the card's connections are now"
+ "the new connection stays when it cannot take the name@@$F@@        nm delete id \"\$new\" || stuck=1
+        [ -z@@        [ -z@@net-rename-refused-first: the card's connections are now"
+ "the earlier connection keeps its aside name@@$F@@        [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\" || stuck=1@@        :@@net-rename-refused-replace: the card's connections are now"
  "a refused delete of the earlier connection is not put back@@$F@@nm modify id \"\$name\" connection.id \"\$new\" && nm modify id \"\$old\" connection.id \"\$name\" && nm delete id \"\$new\"@@true@@net-delete-refused-replace: the card's connections are now"
  "a refusal not put back is said as put back@@$F@@        if [ \"\$r\" = 3 ]; then@@        if false; then@@W2: a refusal NetworkManager will not let setup put back is said as it is"
  "unused says a card not put back is as it was@@$F@@    *\" \$1 \"*) say \"\$1 is left unused. Setup gives it no plane. Its connections@@    *\" never \"*) say \"\$1 is left unused. Setup gives it no plane. Its connections@@W2: a refusal NetworkManager will not let setup put back is said as it is"
- "an earlier connection a stopped walk left aside is deleted@@$F@@        else nm modify id \"\$old\" connection.id \"\$name\" || return 1@@        else nm delete id \"\$old\" || return 1@@the connection left aside"
+ "an earlier connection a stopped walk left aside is deleted@@$F@@then nm modify id \"\$old\" connection.id \"\$name\" || stuck=1@@then nm delete id \"\$old\" || stuck=1@@the connection left aside"
  "a command without privilege holds the walk's lock@@$F@@    } <&0 9>&- &@@    } <&0 &@@W7: commands without privilege hold the walk's lock"
  "the walk's end leaves the sessions it started@@$F@@walk_end() { end_children; restore_kernel; }@@walk_end() { restore_kernel; }@@W7: the call waiting for the code outlived the walk"
  "the walk's end signals sessions alone@@$F@@        if kill -TERM -- \"-\$p\" 2>/dev/null || { ours \"\$p\" && kill -TERM -- \"\$p\" 2>/dev/null; }; then@@        if kill -TERM -- \"-\$p\" 2>/dev/null; then@@W7: end_children and a command outside its own session"
@@ -442,7 +454,14 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "a disk not as it was shown offers no stop@@$F@@as it was shown, so nothing was changed.\" \"Choose the disk again, or type stop.\"@@as it was shown, so nothing was changed.\" \"Choose the disk again.\"@@W4: refused-disk-swapped does not offer stop"
  "a pid recorded in another boot is signalled@@$F@@[ \"\$b\" = \"\$now\" ] && @@true && @@W7: the walk typed after a reboot signalled"
  "the record of a session carries no boot@@$F@@\"\$(started \"\$p\")\" \"\$(boot_id)\"@@\"\$(started \"\$p\")\" \"\"@@the walk typed again left the call an earlier walk left"
- "a session a killed walk left is not ended@@$F@@            kill -KILL -- \"-\$p\" 2>/dev/null && printf@@            false && printf@@the walk typed again left the call an earlier walk left"
+ "a session a killed walk left is not ended@@$F@@    end_children
+    for p in@@    for p in@@the walk typed again left the call an earlier walk left"
+ "the next walk signals the group alone@@$F@@    end_children
+    for p in@@    for p in \"\${left[@]}\"; do kill -KILL -- \"-\$p\" 2>/dev/null; rm -f -- \"\$CHILDREN/\$p\"; done
+    for p in@@W7: a record of a command not yet in its own session"
+ "an earlier walk's record goes while its process stands@@$F@@    end_children
+    for p in@@    end_children; rm -f -- \"\$CHILDREN\"/*
+    for p in@@W7: the record of a process that stands"
  "a config past 64 KiB is read@@$F@@if len(b) > 65536:@@if False:@@W7: a config in the exchange past 64 KiB is not laid"
  "a name is read by its spelling, not its parsed name@@$F@@any(k in doc for k in (\"key\", \"local_address\", \"admin_socket\", \"models_dir\"))@@any(l.split(\"=\")[0].strip() in (\"key\", \"local_address\", \"admin_socket\", \"models_dir\") for l in text.splitlines())@@W7: a config adopt wrote with a quoted key of its own is not laid"
  "the box facts are written after the document@@$F@@        f.write(head + text)@@        f.write(text + head)@@the box facts of a config ending in a table"
@@ -737,7 +756,7 @@ if [ "$anchors_rc" != 0 ] || [ -n "${PERTURB_ANCHORS_ONLY:-}" ]; then
     printf '%s\n' "$anchors_said"
     exit "$anchors_rc"
 fi
-fails=0 runs=0
+fails=0 runs=0 unjudged=0
 for spec in "${P[@]}"; do
     name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}
     new=${rest%%@@*}; want=${rest#*@@}
@@ -758,15 +777,17 @@ if s.count(old) != 1:
 open(p, "w").write(s.replace(old, new))
 PYEOF
     then echo "NOT RUN  $name"; fails=$((fails + 1)); rm -rf -- "$C"; continue; fi
-    # The bound is about twice a whole run of the suite on a machine doing nothing else. A
-    # run it cuts short reads as missed, never as caught.
-    timeout 1200 bash "$C/tests/test-walk.sh" >"$C.out" 2>&1; rc=$?
+    timeout "$CAP" bash "$C/tests/test-walk.sh" >"$C.out" 2>&1; rc=$?
     out=$(<"$C.out")
     # The match reads all its input: a grep -q that stops early can end the first grep by
     # SIGPIPE, which pipefail counts as no match.
     # Caught is the suite's own verdict: it ran to its summary and exited 1, so a run that
-    # timed out or stopped is not counted as caught.
-    if [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
+    # stopped is not counted as caught.
+    # timeout exits 124 where the cap ended the suite. That row was not judged, so it is
+    # neither caught nor missed, whatever the suite had printed by then.
+    if [ "$rc" = 124 ]; then
+        echo "NOT JUDGED   $name (the cap of $CAP s ended it; its output kept in $C.out)"; unjudged=$((unjudged + 1))
+    elif [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
         echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
     else
         echo "MISSED   $name (exit $rc; its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))
@@ -774,5 +795,5 @@ PYEOF
     rm -rf -- "$C"
 done
 [ "$runs" -gt 0 ] || { echo "NOT RUN  no row is named $ONLY"; fails=$((fails + 1)); }
-echo "== $runs run, $fails missed or not run"
-[ "$fails" = 0 ]
+echo "== $runs run, $fails missed or not run, $unjudged not judged"
+[ "$fails" = 0 ] && [ "$unjudged" = 0 ]

@@ -15,6 +15,7 @@ pub mod key_config;
 pub mod pair_client;
 pub mod relay;
 pub mod replay_parts;
+pub mod schema_lay;
 pub mod service_invoker;
 pub mod setup_pull;
 pub mod transfer_box;

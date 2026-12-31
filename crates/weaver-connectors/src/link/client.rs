@@ -11,7 +11,8 @@
 //! one reader both halves share. A connection's frames go out through one
 //! writer task over a bounded channel, each write held to the cadence, so a
 //! server that stops taking bytes ends the connection rather than
-//! suspending a task; the heartbeat rides the same channel. `close` stops
+//! suspending a task; the heartbeat rides the same channel. That channel
+//! holds at most one large frame at a time ([`FrameSender`]). `close` stops
 //! the heartbeat, drains the writer within the cadence and joins both, and
 //! a connection dropped without `close` aborts both, so no task of a
 //! connection outlives it.
@@ -26,11 +27,13 @@ use serde::Deserialize;
 use std::future::Future;
 use std::os::fd::{AsRawFd, RawFd};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::TcpStream;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc::error::{SendError, TrySendError};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
@@ -561,6 +564,9 @@ pub struct Link {
 }
 
 /// How one connection attempt ended.
+// One attempt's answer, matched at once and never held in numbers, so the
+// admitted connection is not worth a box.
+#[allow(clippy::large_enum_variant)]
 pub enum Connect {
     Admitted(Connection),
     Refused(Refusal),
@@ -896,12 +902,13 @@ fn keepalive(fd: RawFd, cadence: Duration) -> std::io::Result<()> {
 pub const UNSENT_BOUND: usize = 64 * 1024;
 
 /// **What the kernel holds unsent ahead of the next frame is bounded**, so
-/// a frame the connector sends next, a verb's answer among them, waits
-/// behind at most `UNSENT_BOUND` bytes plus what the link carries in
-/// flight, and not behind a send buffer autotuned to megabytes on a slow
-/// link, which would hold an admission `show` past its deadline whatever
-/// order the connector chose. A write blocks while the unsent bytes stand
-/// above the bound, and the link's throughput is not otherwise affected.
+/// a frame the writer writes next waits behind at most `UNSENT_BOUND` bytes
+/// plus what the link carries in flight, and not behind a send buffer
+/// autotuned to megabytes on a slow link, which would hold an admission
+/// `show` past its deadline whatever order the connector chose. A write
+/// blocks while the unsent bytes stand above the bound, and the link's
+/// throughput is not otherwise affected. The frames queued for the writer
+/// stand ahead of this, and [`FrameSender`] bounds the large ones.
 fn bound_unsent(fd: RawFd) -> std::io::Result<()> {
     let value = UNSENT_BOUND as libc::c_int;
     // SAFETY: a descriptor the caller's stream holds open, and an int option
@@ -925,6 +932,126 @@ fn bound_unsent(fd: RawFd) -> std::io::Result<()> {
 type Reader = LineReader<ReadHalf<TlsStream<TcpStream>>>;
 type Writer = WriteHalf<TlsStream<TcpStream>>;
 
+/// **Whether a frame is large**, judged by its kind and never its length:
+/// a trace event and a feed line's part may each be megabytes. Every kind is
+/// named, so a new one is judged when it is added.
+fn is_large(frame: &FromClient) -> bool {
+    match frame {
+        FromClient::Event { .. } | FromClient::Feed { .. } => true,
+        FromClient::Hello { .. }
+        | FromClient::Heartbeat
+        | FromClient::CaughtUp
+        | FromClient::ReplayHeld { .. }
+        | FromClient::Turn { .. }
+        | FromClient::Verb { .. }
+        | FromClient::Loop { .. }
+        | FromClient::Prompt { .. }
+        | FromClient::Door { .. }
+        | FromClient::Entry { .. }
+        | FromClient::FeedAsk
+        | FromClient::FeedInstance { .. }
+        | FromClient::FeedIdle { .. }
+        | FromClient::FeedGone { .. }
+        | FromClient::TraceFull { .. }
+        | FromClient::Setup { .. }
+        | FromClient::TransferProgress { .. }
+        | FromClient::TransferDone { .. } => false,
+    }
+}
+
+/// What the writer's queue holds: a frame, and a large one's permit, which
+/// the writer gives back once the frame is written.
+pub(crate) struct Queued {
+    pub(crate) frame: FromClient,
+    permit: Option<OwnedSemaphorePermit>,
+}
+
+/// **The write path**: the writer's queue, and the one permit a large frame
+/// takes into it, so **at most one large frame stands in the queue or is
+/// being written**, and an answer queued behind the trace finds no more
+/// than that one ahead of it here. There is one queue and no second lane,
+/// since an answer must not overtake the trace that stands before it.
+#[derive(Clone)]
+pub struct FrameSender {
+    queue: mpsc::Sender<Queued>,
+    /// One permit. The writer's end closes it.
+    large: Arc<Semaphore>,
+}
+
+impl FrameSender {
+    /// Queue a frame, waiting for room, a large one for the permit first.
+    /// It fails once the writer has ended. The frame is not handed back.
+    pub async fn send(&self, frame: FromClient) -> Result<(), SendError<()>> {
+        let queued = self.admit(frame).await?;
+        self.queue(queued).await
+    }
+
+    /// The frame with the permit it needs. **The wait has no bound of its
+    /// own**: the writer holds each write to the cadence, and its end closes
+    /// the permit.
+    async fn admit(&self, frame: FromClient) -> Result<Queued, SendError<()>> {
+        let permit = if is_large(&frame) {
+            let taken = self.large.clone().acquire_owned().await;
+            Some(taken.map_err(|_| SendError(()))?)
+        } else {
+            None
+        };
+        Ok(Queued { frame, permit })
+    }
+
+    async fn queue(&self, queued: Queued) -> Result<(), SendError<()>> {
+        self.queue.send(queued).await.map_err(|_| SendError(()))
+    }
+
+    /// As [`FrameSender::send`] without waiting: a large frame is refused as
+    /// `Full` while another holds the permit.
+    pub fn try_send(&self, frame: FromClient) -> Result<(), TrySendError<()>> {
+        let permit = if is_large(&frame) {
+            match self.large.clone().try_acquire_owned() {
+                Ok(permit) => Some(permit),
+                Err(TryAcquireError::NoPermits) => return Err(TrySendError::Full(())),
+                Err(TryAcquireError::Closed) => return Err(TrySendError::Closed(())),
+            }
+        } else {
+            None
+        };
+        self.queue
+            .try_send(Queued { frame, permit })
+            .map_err(|e| match e {
+                TrySendError::Full(_) => TrySendError::Full(()),
+                TrySendError::Closed(_) => TrySendError::Closed(()),
+            })
+    }
+
+    /// Whether the writer has ended.
+    pub fn is_closed(&self) -> bool {
+        self.queue.is_closed()
+    }
+
+    /// Whether the writer's end has closed the large frame's permit.
+    #[cfg(test)]
+    pub(crate) fn permit_closed(&self) -> bool {
+        self.large.is_closed()
+    }
+
+    /// A write path with no writer, its queue in the test's hand.
+    #[cfg(test)]
+    pub(crate) fn detached(capacity: usize) -> (Self, mpsc::Receiver<Queued>) {
+        let (queue, taken) = mpsc::channel(capacity);
+        let large = Arc::new(Semaphore::new(1));
+        (Self { queue, large }, taken)
+    }
+}
+
+/// Closes the large frame's permit when the writer's task ends.
+struct ClosesOnDrop(Arc<Semaphore>);
+
+impl Drop for ClosesOnDrop {
+    fn drop(&mut self) {
+        self.0.close();
+    }
+}
+
 /// An admitted connection.
 pub struct Connection {
     /// The cadence the hello's answer named: the heartbeat's period and
@@ -934,7 +1061,7 @@ pub struct Connection {
     /// (Spec 7.2); none on the gate plane.
     pub acknowledged: Option<Position>,
     reader: Reader,
-    tx: Option<mpsc::Sender<FromClient>>,
+    tx: Option<FrameSender>,
     /// Why the write path ended, once it has.
     failed: watch::Receiver<Option<String>>,
     writer: Option<JoinHandle<()>>,
@@ -960,25 +1087,36 @@ impl Connection {
         cadence: Duration,
         acknowledged: Option<Position>,
     ) -> Self {
-        let (tx, mut rx) = mpsc::channel::<FromClient>(WRITE_QUEUE);
+        let (queue, mut rx) = mpsc::channel::<Queued>(WRITE_QUEUE);
+        let large = Arc::new(Semaphore::new(1));
+        let closes = ClosesOnDrop(large.clone());
+        let tx = FrameSender { queue, large };
         let (failed_tx, failed) = watch::channel(None);
         let fail = failed_tx.clone();
         // **Every write is held to the cadence.** One that does not
         // complete within it is the server gone or no longer taking bytes,
         // and the connection ends for that reason.
         let writer = tokio::spawn(async move {
-            while let Some(frame) = rx.recv().await {
+            // The permit of the frame being written. **It is declared before
+            // the guard, so it is dropped after it**: however this task ends,
+            // an abort included, the semaphore is closed before the permit
+            // comes back, and no waiting send takes it from a writer that has
+            // ended.
+            let mut held;
+            let _closes = closes;
+            while let Some(Queued { frame, permit }) = rx.recv().await {
                 let Ok(mut line) = serde_json::to_vec(&frame) else {
                     continue;
                 };
                 line.push(b'\n');
+                held = permit;
                 let wrote = tokio::time::timeout(cadence, async {
                     write.write_all(&line).await?;
                     write.flush().await
                 })
                 .await;
                 match wrote {
-                    Ok(Ok(())) => {}
+                    Ok(Ok(())) => drop(held.take()),
                     Ok(Err(e)) => {
                         fail.send_replace(Some(format!("writing to the server: {e}")));
                         return;
@@ -1122,18 +1260,23 @@ impl Connection {
         }
     }
 
-    /// Queue a frame for the server, bounded by the cadence.
     /// **The write path, for a task beside the connection's own** (Spec
     /// 8.3, the transfer's frames): `None` once the connection is closing.
-    pub fn sender(&self) -> Option<mpsc::Sender<FromClient>> {
+    pub fn sender(&self) -> Option<FrameSender> {
         self.tx.clone()
     }
 
+    /// Queue a frame for the server, its wait for room bounded by the cadence.
+    /// A large one waits for its turn first, for as long as the writer goes on
+    /// writing.
     pub async fn send(&self, frame: FromClient) -> Result<(), String> {
         let Some(tx) = &self.tx else {
             return Err("the connection is closing".to_owned());
         };
-        match tokio::time::timeout(self.cadence, tx.send(frame)).await {
+        let Ok(queued) = tx.admit(frame).await else {
+            return Err(self.lost());
+        };
+        match tokio::time::timeout(self.cadence, tx.queue(queued)).await {
             Ok(Ok(())) => Ok(()),
             Ok(Err(_)) => Err(self.lost()),
             Err(_) => Err(format!(
@@ -1359,9 +1502,8 @@ pub async fn run<S, F, H, HF>(
         let agent = link.config().agent.clone();
         let plane = link.config().plane;
         status.send_modify(|s| s.attempts += 1);
-        // The hello is the plane's to make: admin-con's reads its trace
-        // file's tail and asks its invoker for the ceiling, either of which
-        // can fail and is then an attempt that ended.
+        // The hello is the plane's to make: admin-con's asks its invoker
+        // for the ceiling, which can fail and is then an attempt that ended.
         let attempt = tokio::select! {
             made = hello(link.config()) => match made {
                 Ok(frame) => tokio::select! {

@@ -112,7 +112,21 @@ admin-con's `request`, `pair` and `adopt`, and the loop's install runs gate-con'
 until the move, for an agent that was registered and not paired. It does so no more, and
 nothing here takes that over.
 
-### 1.3 The look after a first load
+### 1.3 No hello without the ceiling
+
+**admin-con says its hello only when the service has answered `grants`.** The hello
+declares what the service lets it ask, and Weaver Web holds that for the whole
+connection. An answer that names no line is an answer, and the hello goes out with it.
+**An ask that fails, or that passes its bound, is none.** The attempt ends there and
+admin-con tries again on its backoff. Before, it declared that nothing is granted, so an
+agent whose service came up a moment later could not be loaded from the page until the
+connection broke.
+
+The first failure of a stretch is one entry, `ceiling_not_read`, which Weaver Web gets
+once the connection stands. **One limit:** where the service refuses the ask each time,
+admin-con never connects, and the reason is in the machine's journal alone.
+
+### 1.4 The look after a first load
 
 After the first load through admin-con the operator can read each of the agent's
 processes in `/proc/<pid>/cgroup`. Each must stand in the agent's own scope
@@ -160,8 +174,9 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 
 ## 5. What changed since the packages came
 
-These six rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
-a word that a connector and the server speak.
+These ten rules go beyond `weaver-web-Spec`, or say what it left open (#989, and
+toddwbucy/WeaverWeb#11 for the tenth). None changes a word that a connector and the
+server speak.
 
 1. **A dial that is not admitted reads the config and the key again before the next
    one**, whatever ended it, a refusal's frame of any word among them. A server that
@@ -184,3 +199,32 @@ a word that a connector and the server speak.
    `save_point` and `admin.act`. A test reads them from the agent's source. A trace
    filter rule may name `reply.ended`, `replay.fed` and `replay.changed`, as the agent's
    own reading of a rule takes them.
+7. **A line of a read that does not parse, or is past its bound, is admin-con's
+   `fault`**: a loop's read, the list of the loops and the prompt's read. A read changes
+   nothing, so its outcome is known. A lost connection and a line cut short are still
+   `unknown`, and so is every such line on a verb's connection, since the verb may have
+   run. `show` and the save points' read go by a verb's connection and answer `unknown`
+   too.
+8. **A step down is kept only where `version_unknown` comes again after it.** The first
+   refusal names no instance, so a service replaced before the lower opening would be
+   held below its own version until one side restarted. Once the lower version opens,
+   the connector's own is asked once more. An `open` there is used. A `version_unknown`
+   keeps the lower version for the instance that opened at it. Any other end keeps
+   nothing, and the next opening asks again. That is one more dial for each step down.
+9. **The bound of the drain before a verb is held by a test** (`weaver-web-Spec` section
+   7.11). No socket stays readable for as long as that takes, so the drain is written
+   over a trait of the feed's source, and the test gives it a source whose read is
+   always ready. Both of the drain's loops must end at the bound. It changes no
+   behaviour.
+10. **The writer's queue holds at most one large frame**, counting the one being written
+    (`weaver-web-Spec` section 7.2). A large frame is an `event` or a `feed`, judged by
+    its kind and never by its length. A trace frame can be near 4 MiB, so a queue of
+    sixteen could hold a verb's answer past its deadline on a slow line. The order of
+    all frames is unchanged, since an answer must not overtake the trace that stands
+    before it. The wait for a large frame's turn has no bound of its own: the writer
+    holds each write to the cadence, and its end ends the wait at once. So in the replay
+    an answer waits behind at most the large frame being written and one more that
+    admin-con's loop had in hand, besides the small frames queued and what the socket
+    holds unsent. The second one is there since that loop reads no ask while a send
+    waits. What goes ahead of an answer by the trace's order is not bounded by this
+    rule.

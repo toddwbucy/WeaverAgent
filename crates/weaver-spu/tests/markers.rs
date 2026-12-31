@@ -53,8 +53,8 @@ use llama_cpp_2::vocab::LlamaVocab;
 use weaver_spu::decoder::backend::TokenId;
 use weaver_spu::decoder::gguf::{marker_texts, tokenize_recorded, tokenize_rendered};
 use weaver_spu::family::{
-    Declaration, FamilyName, REGISTRY, Rendered, gemma4, gpt_oss, granite, llama, mistral3, phi,
-    qwen2, render_generation, same_key,
+    Declaration, FamilyName, REGISTRY, Rendered, gemma4, gpt_oss, granite, llama, mistral3,
+    nemotron, phi, qwen2, render_generation, same_key,
 };
 use weaver_traits::{ContentBlock, Message, Role, ToolCall, ToolResultBlock};
 
@@ -187,23 +187,18 @@ const PROBES: &[Probe] = &[
         rendered: phi::SEP_RENDERED_MARKERS,
     },
     Probe {
-        // **A hybrid family rendering ChatML.** Its template is
-        // `<|im_start|>role\n ... <|im_end|>\n`, qwen2's scaffolding exactly,
-        // so it is another key citing that module and the claim that their
-        // markers agree is measured here rather than inherited.
-        //
-        // Its `<think>` pair is `USER_DEFINED` rather than `CONTROL`, as
-        // gemma4's channel pair is, but it is outbound: the model emits it and
-        // this crate matches it as text, so it is not in the rendered set.
+        // **A hybrid family rendering ChatML, with the thought pair its opener
+        // carries**, `USER_DEFINED` in the token table as gemma4's channel
+        // pair is, so it must still promote.
         family: "nemotron_h_moe",
         env: "WEAVER_VOCAB_NEMOTRON_H_MOE",
         default_path: "/opt/weaver/models/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16-heretic.i1-IQ4_XS.gguf",
-        rendered: qwen2::RENDERED_MARKERS,
+        rendered: nemotron::RENDERED_MARKERS,
     },
     Probe {
         // **ChatML turn markers and a thought pair the opener renders.** The
         // generation opener ends in `<think></think>`, so the pair is inbound
-        // here, unlike the outbound pairs of qwen3 and nemotron_h_moe. Both
+        // here, unlike qwen3's outbound pair. Both
         // are `USER_DEFINED` in the artifact's token table and must still
         // promote to one token each.
         family: "granite",
@@ -438,14 +433,11 @@ fn a_truncating_family_is_not_served_by_an_engine_that_cannot_roll_back() {
         // judges is the row a load would get.
         //
         // **A probe entry for a family the registry does not carry yet is not
-        // a failure**, the ordinary mid-act state of probe-before-entry. A
-        // contested architecture whose resolution refuses is also unverified
-        // rather than failed, because admission would refuse that artifact
-        // before any flush ran, and it is named with the refusal so a
-        // detector gap reads as what it is.
+        // a failure**, the ordinary mid-act state of probe-before-entry.
         let header = {
             let mut pinned = weaver_spu::artifact::pin(&path).expect("a probed artifact pins");
-            weaver_spu::artifact::read_header(&mut pinned).expect("a probed header reads")
+            weaver_spu::artifact::read_header(&mut pinned, weaver_spu::artifact::Reference::File)
+                .expect("a probed header reads")
         };
         assert_eq!(
             header.family,
@@ -455,25 +447,21 @@ fn a_truncating_family_is_not_served_by_an_engine_that_cannot_roll_back() {
             probe.family,
             header.family.0,
         );
-        let declaration =
-            match weaver_spu::family::select(&header.family, header.chat_template.as_deref()) {
-                Ok(declaration) => declaration,
-                Err(weaver_spu::family::FamilyRefusal::UnknownFamily(_)) => {
-                    absent.push(format!("{} (probed, not carried yet)", probe.family));
-                    continue;
-                }
-                Err(refusal) => {
-                    absent.push(format!(
-                        "{} (carried, unresolvable here: {refusal:?})",
-                        probe.family
-                    ));
-                    continue;
-                }
-            };
+        // **Every row of the architecture is judged**: how a state rolls back
+        // is the tensor layout's, and a vocabulary carries no chat form to
+        // name one row by.
+        let rows: Vec<_> = weaver_spu::family::REGISTRY
+            .iter()
+            .filter(|row| weaver_spu::family::same_key(row.family, &header.family.0))
+            .collect();
+        if rows.is_empty() {
+            absent.push(format!("{} (probed, not carried yet)", probe.family));
+            continue;
+        }
 
         verified += 1;
         let cannot_roll_back = model.is_hybrid() || model.is_recurrent();
-        if declaration.permits_truncation() && cannot_roll_back {
+        if rows.iter().any(|row| row.permits_truncation()) && cannot_roll_back {
             failures.push(format!(
                 "{}: declares a truncating flush, but this artifact is {} and its \
                  engine refuses a partial erase, so the flush would report an \
@@ -1062,8 +1050,8 @@ fn an_ordinary_granite_tool_conversation_tokenizes_as_the_whole_render_does() {
     assert_ne!(apart, served, "no join here would show a cut");
 }
 
-/// **A marker spelled in a rebuilt granite call reaches the model as plain
-/// text**, per `weaver-spu-Spec` section 5.1, against each vocabulary this run
+/// **A marker spelled in a rebuilt granite or nemotron call reaches the model
+/// as plain text**, per `weaver-spu-Spec` section 5.1, against each vocabulary this run
 /// can reach, since the form is text whatever tokenizer stands under it.
 ///
 /// A value and a nested member's name spell every special token the vocabulary
@@ -1078,7 +1066,9 @@ fn an_ordinary_granite_tool_conversation_tokenizes_as_the_whole_render_does() {
 #[test]
 fn a_marker_spelled_in_a_rebuilt_granite_call_reaches_the_model_as_plain_text() {
     let (models, _) = reached();
-    for (probe, model) in &models {
+    for ((probe, model), family) in models.iter().flat_map(|reached| {
+        [granite::renderer(), nemotron::renderer()].map(|family| (reached, family))
+    }) {
         let vocab = model.vocab();
         let markers = marker_texts(&vocab);
         let declared: Vec<String> = special_ids(&vocab, vocab.tokens().map(|token| token.0))
@@ -1104,7 +1094,7 @@ fn a_marker_spelled_in_a_rebuilt_granite_call_reaches_the_model_as_plain_text() 
                 name: name.into(),
                 arguments: arguments.to_string(),
             }));
-            render_generation(granite::renderer(), &[turn], &[], "").expect("the call renders")
+            render_generation(family, &[turn], &[], "").expect("the call renders")
         };
         let benign = render("sh", serde_json::json!({"a": "x"}));
         let expected = special_ids(&vocab, whole_ids(&vocab, benign.text()));

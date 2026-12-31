@@ -16,7 +16,9 @@
 //! 5. The bytes are written to `<blob>.incomplete`, opened without following
 //!    a link, and hashed as they come. A cut or a stall is a setback, retried
 //!    from the bytes written after `backoff` times the setbacks so far; the
-//!    sixth fails the command.
+//!    sixth fails the command. A console that answers `busy` is no setback:
+//!    it is asked again after `busy_pause`, and the command fails once one
+//!    file has waited `busy_limit` on it.
 //! 6. Only a SHA-256 match renames the partial to its blob, and each of the
 //!    blob's snapshot paths is linked to it. A mismatch removes the partial
 //!    and fails the command.
@@ -117,14 +119,17 @@ impl Progress {
 }
 
 /// **The pull's pace** (Spec 8.3): the bound on each ask's answer, the
-/// longest wait for a byte before a stall, the backoff's step and the
-/// setbacks a file may take before the command fails.
+/// longest wait for a byte before a stall, the backoff's step, the setbacks
+/// a file may take before the command fails, and the wait on a busy console,
+/// each ask's pause and the most one file waits.
 #[derive(Debug, Clone, Copy)]
 pub struct Pace {
     pub ask: Duration,
     pub stall: Duration,
     pub backoff: Duration,
     pub setbacks: u32,
+    pub busy_pause: Duration,
+    pub busy_limit: Duration,
 }
 
 impl Default for Pace {
@@ -134,6 +139,8 @@ impl Default for Pace {
             stall: Duration::from_secs(STALL_SECS),
             backoff: Duration::from_secs(BACKOFF_SECS),
             setbacks: SETBACKS,
+            busy_pause: Duration::from_secs(BUSY_PAUSE_SECS),
+            busy_limit: Duration::from_secs(BUSY_LIMIT_SECS),
         }
     }
 }
@@ -145,6 +152,10 @@ pub const STALL_SECS: u64 = 60;
 pub const BACKOFF_SECS: u64 = 5;
 /// The setback that fails the command.
 pub const SETBACKS: u32 = 6;
+/// A busy console is asked again after this.
+pub const BUSY_PAUSE_SECS: u64 = 30;
+/// The most one file waits on a busy console before the command fails.
+pub const BUSY_LIMIT_SECS: u64 = 2 * 60 * 60;
 /// The one buffer a file's bytes pass through.
 const CHUNK: usize = 256 * 1024;
 
@@ -375,6 +386,27 @@ pub(crate) fn partial_again(
     found(cache, Some(&dir), blob, None)
 }
 
+/// **A verified blob's mode set to 0644**, answered as it then stands.
+/// `verified` is how it stood before its bytes were hashed. The mode's change
+/// moves the change time, which is what tells of a write. So the file is
+/// compared whole just before the change, and by its size and modification
+/// time just after it: what is answered describes the bytes that were hashed,
+/// or nothing is.
+fn readable(
+    handle: &std::fs::File,
+    verified: &std::fs::Metadata,
+) -> anyhow::Result<std::fs::Metadata> {
+    const CHANGED: &str = "it changed after its bytes were hashed; it is left as it is";
+    let hashed = Seen::of(verified);
+    anyhow::ensure!(Seen::of(&handle.metadata()?) == hashed, CHANGED);
+    crate::link::dir_at::set_mode(handle, 0o644)?;
+    let left = handle.metadata()?;
+    let now = Seen::of(&left);
+    let ctime = now.ctime;
+    anyhow::ensure!(now == Seen { ctime, ..hashed }, CHANGED);
+    Ok(left)
+}
+
 /// **Step 2**: the blob, where it stands, hashed; else the partial, hashed
 /// again; else nothing. A link at either name, or a blob that stands with
 /// other bytes, is a fault, since the box never removes a file it did not
@@ -430,17 +462,20 @@ pub(crate) fn found(
                 );
             }
             let mut seen = Seen::of(&meta);
+            let mut left = meta.clone();
             if cache.modes() {
                 use std::os::unix::fs::PermissionsExt;
                 if meta.permissions().mode() & 0o7777 != 0o644 {
-                    crate::link::dir_at::set_mode(&handle, 0o644)?;
                     // The mode's change moves the change time: the look
-                    // before the link compares with the inode as left.
-                    seen = Seen::of(&handle.metadata()?);
+                    // before the link compares with the inode as left, and
+                    // so does the memory.
+                    left = readable(&handle, &meta)
+                        .map_err(|why| anyhow::anyhow!("{}: {why}", at.display()))?;
+                    seen = Seen::of(&left);
                 }
             }
             if let Some(memory) = memory {
-                memory.remember(&at, &meta, &blob.sha256);
+                memory.remember(&at, &left, &blob.sha256);
             }
             return Ok(Found::Present(seen));
         }
@@ -483,6 +518,83 @@ pub(crate) fn make_in(cache: &Cache) -> Make {
         Make::Yes
     }
 }
+
+/// **The folders that stand already, opened to readers** (Spec 8.3): each
+/// folder below the place on the way to a blob or to one of its paths gets
+/// read and search for all where it lacks them, so the agent's account reads
+/// under a folder an earlier run made under a tight umask. No folder loses a
+/// bit, and the place itself is the operator's and is not changed. Each is
+/// opened in its parent's descriptor without following a link. The walk ends
+/// at a name that is missing or is no folder, which the transfer's own steps
+/// judge. A folder whose mode cannot be set is the error, named below the
+/// place.
+pub(crate) fn open_to_readers(cache: &Cache, root: &Dir, blobs: &[Blob]) -> Result<(), String> {
+    for blob in blobs {
+        if let Ok(rel) = blobs_rel(cache, blob) {
+            open_along(cache, root, &rel)?;
+        }
+        for wanted in &blob.paths {
+            if let Ok(place) = cache.snapshot(&blob.repository, &wanted.commit, &wanted.in_snapshot)
+                && let Ok((folder, _)) = snapshot_rel(cache, &place)
+            {
+                open_along(cache, root, &folder)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Each folder of `rel` below `root` that stands, opened to readers.
+fn open_along(cache: &Cache, root: &Dir, rel: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(mut at) = root.try_clone() else {
+        return Ok(());
+    };
+    let mut walked = std::path::PathBuf::new();
+    for component in rel.components() {
+        let Some(name) = component.as_os_str().to_str() else {
+            break;
+        };
+        walked.push(name);
+        let Ok(folder) = at.open(name, libc::O_PATH | libc::O_DIRECTORY, 0) else {
+            break;
+        };
+        let set = folder.metadata().and_then(|meta| {
+            let mode = meta.permissions().mode() & 0o7777;
+            if mode & 0o055 == 0o055 {
+                return Ok(());
+            }
+            #[cfg(test)]
+            if MODES_FAIL
+                .lock()
+                .unwrap()
+                .contains(&cache.root().join(&walked))
+            {
+                return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+            }
+            #[cfg(not(test))]
+            let _ = cache;
+            crate::link::dir_at::set_mode(&folder, mode | 0o055)
+        });
+        set.map_err(|e| {
+            format!(
+                "the folder {} in the models place cannot be given read and search for all: {e}",
+                walked.display()
+            )
+        })?;
+        let Ok(next) = Dir::of(&folder) else {
+            break;
+        };
+        at = next;
+    }
+    Ok(())
+}
+
+/// The folders whose mode a test makes `open_along` fail to set, since a
+/// test makes no folder of another account's.
+#[cfg(test)]
+pub(crate) static MODES_FAIL: std::sync::Mutex<Vec<std::path::PathBuf>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// A blob's partial's name in its blobs folder, the cache's own.
 fn partial_name(blob: &Blob) -> String {
@@ -1189,6 +1301,10 @@ pub(crate) async fn fetch(
     };
     let mut sent = 0u64;
     let mut setbacks = 0u32;
+    // What this file has waited on a busy console. As the setbacks, it is
+    // counted over the whole file, and a byte that comes does not start it
+    // anew.
+    let mut busy_waited = Duration::ZERO;
     let mut buffer = vec![0u8; CHUNK];
     while held < blob.bytes {
         let setback = |why: String, setbacks: &mut u32| -> Option<String> {
@@ -1208,6 +1324,26 @@ pub(crate) async fn fetch(
         };
         let mut serving = match link.pull_within(ask, pace.ask).await {
             Pulled::Serving(serving) => serving,
+            // **`busy` is no setback**: a console serving other transfers is
+            // not at fault and may stay so for long, so it is waited on at
+            // its own pace, up to its own bound.
+            Pulled::Asked(Asked::Answer(ToClient::Refusal {
+                reason: Refusal::Busy,
+            })) => {
+                if busy_waited >= pace.busy_limit {
+                    return Fetched::Fault(
+                        format!(
+                            "{}: refused busy; the console was busy the whole {} s it was waited on, and the pull ends",
+                            blob.paths[0].path,
+                            busy_waited.as_secs_f64()
+                        ),
+                        sent,
+                    );
+                }
+                tokio::time::sleep(pace.busy_pause).await;
+                busy_waited += pace.busy_pause;
+                continue;
+            }
             // **`already_connected` is a setback too** (#258's review): the
             // console holds a setup claim until its connection's writer ends,
             // after the last byte, so this run's own describe or last file
@@ -1217,7 +1353,7 @@ pub(crate) async fn fetch(
             Pulled::Asked(Asked::Answer(ToClient::Refusal { reason }))
                 if matches!(
                     reason,
-                    Refusal::Busy | Refusal::StoreUnavailable | Refusal::AlreadyConnected
+                    Refusal::StoreUnavailable | Refusal::AlreadyConnected
                 ) =>
             {
                 if let Some(why) = setback(format!("refused {reason}"), &mut setbacks) {
@@ -1238,7 +1374,11 @@ pub(crate) async fn fetch(
                     sent,
                 );
             }
-            Pulled::Asked(Asked::Unreachable(why)) if sent == 0 && setbacks == 0 => {
+            // A console that answered `busy` was reached, so a later dial
+            // that fails is a setback.
+            Pulled::Asked(Asked::Unreachable(why))
+                if sent == 0 && setbacks == 0 && busy_waited.is_zero() =>
+            {
                 return Fetched::Unreachable(why, sent);
             }
             Pulled::Asked(Asked::Unreachable(why) | Asked::Ended(why) | Asked::Fault(why)) => {
@@ -1527,7 +1667,10 @@ fn ordinal(n: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::link::frames::{DescribedFile, DescribedModel};
+    use crate::link::client::Link;
+    use crate::link::fake_server::FakeServer;
+    use crate::link::frames::{DescribedFile, DescribedModel, Line, LineReader};
+    use tokio::io::AsyncWriteExt;
 
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
     const SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -1562,6 +1705,179 @@ mod tests {
 
     fn at(rest: &str) -> String {
         format!("models--org--m/snapshots/{COMMIT}/{rest}")
+    }
+
+    /// One pull's connection: its ask read, answered with `frame` and then
+    /// `bytes`, and closed.
+    async fn answer(server: &FakeServer, frame: ToClient, bytes: &[u8]) {
+        let (tcp, _) = server.listener.accept().await.unwrap();
+        let acceptor = tokio_rustls::TlsAcceptor::from(server.tls.clone());
+        let (read, mut write) = tokio::io::split(acceptor.accept(tcp).await.unwrap());
+        let mut reader = LineReader::new(read);
+        assert!(matches!(reader.next().await, Line::Frame(_)), "no ask");
+        let mut out = serde_json::to_vec(&frame).unwrap();
+        out.push(b'\n');
+        out.extend_from_slice(bytes);
+        write.write_all(&out).await.unwrap();
+        let _ = write.shutdown().await;
+    }
+
+    fn refusal(reason: Refusal) -> ToClient {
+        ToClient::Refusal { reason }
+    }
+
+    /// One blob of `abc` fetched from `link` into a place of its own, at
+    /// `pace`.
+    async fn fetch_abc(link: Link, pace: Pace) -> Fetched {
+        let dir = crate::test_dir::tempdir().unwrap();
+        let cache = Cache::under(dir.path());
+        let place: Place = std::sync::Arc::new(lock_place(cache.root()).unwrap());
+        let mut hasher = Hasher::new(3, false);
+        hasher.update(b"abc");
+        let blob = Blob {
+            repository: RepoId::parse("org/m").unwrap(),
+            name: SHA.to_owned(),
+            bytes: 3,
+            sha256: hasher.finish().0,
+            paths: vec![Wanted {
+                path: at("m.gguf"),
+                commit: COMMIT.to_owned(),
+                in_snapshot: "m.gguf".to_owned(),
+                bytes: 3,
+                sha256: String::new(),
+            }],
+        };
+        let folder = Dir::of(&place)
+            .unwrap()
+            .walk(&blobs_rel(&cache, &blob).unwrap(), Make::Yes)
+            .unwrap()
+            .unwrap();
+        fetch(
+            &link,
+            "karl",
+            &cache,
+            &place,
+            &folder,
+            &blob,
+            (0, Hasher::new(3, false)),
+            pace,
+            &Source::Plain,
+            None,
+        )
+        .await
+    }
+
+    /// A pace of two setbacks, its pauses a millisecond.
+    fn quick() -> Pace {
+        Pace {
+            backoff: Duration::from_millis(1),
+            setbacks: 2,
+            busy_pause: Duration::from_millis(1),
+            busy_limit: Duration::from_secs(1),
+            ..Pace::default()
+        }
+    }
+
+    fn fault(fetched: Fetched) -> String {
+        match fetched {
+            Fetched::Fault(why, _) => why,
+            _ => panic!("the fetch did not end in a fault"),
+        }
+    }
+
+    /// **A busy console spends no setback** (Spec 8.3): more `busy` answers
+    /// than the setbacks a file may take, then the bytes, place the blob.
+    /// Another refusal that waits, `store_unavailable`, still spends one.
+    ///
+    /// Perturbation: take `busy` as a setback again, and the second one
+    /// fails the pull.
+    #[tokio::test]
+    async fn a_busy_console_spends_no_setback() {
+        let server = FakeServer::start().await;
+        let link = Link::new(server.link(Plane::Admin)).unwrap();
+        let serving = async {
+            for _ in 0..8 {
+                answer(&server, refusal(Refusal::Busy), b"").await;
+            }
+            let serving = ToClient::Serving {
+                blob: SHA.to_owned(),
+                bytes: 3,
+                offset: 0,
+            };
+            answer(&server, serving, b"abc").await;
+            std::future::pending::<()>().await;
+        };
+        tokio::select! {
+            fetched = fetch_abc(link, quick()) => match fetched {
+                Fetched::Placed(3) => {}
+                Fetched::Fault(why, _) => panic!("{why}"),
+                _ => panic!("the blob was not placed"),
+            },
+            () = serving => unreachable!(),
+        }
+
+        let link = Link::new(server.link(Plane::Admin)).unwrap();
+        let serving = async {
+            loop {
+                answer(&server, refusal(Refusal::StoreUnavailable), b"").await;
+            }
+        };
+        let why = tokio::select! {
+            fetched = fetch_abc(link, quick()) => fault(fetched),
+            () = serving => unreachable!(),
+        };
+        assert!(why.contains("the second setback"), "{why}");
+    }
+
+    /// **A busy console is waited on only so long**: five pauses of a
+    /// millisecond fill a bound of five, and the sixth `busy` fails the
+    /// pull, saying the console was busy.
+    ///
+    /// Perturbation: take `busy` as a setback again, and the second one
+    /// fails the pull with the setbacks' words.
+    #[tokio::test]
+    async fn a_console_busy_past_the_bound_fails_the_pull() {
+        let server = FakeServer::start().await;
+        let link = Link::new(server.link(Plane::Admin)).unwrap();
+        let mut asks = 0;
+        let serving = async {
+            loop {
+                answer(&server, refusal(Refusal::Busy), b"").await;
+                asks += 1;
+            }
+        };
+        let pace = Pace {
+            busy_limit: Duration::from_millis(5),
+            ..quick()
+        };
+        let why = tokio::select! {
+            fetched = fetch_abc(link, pace) => fault(fetched),
+            () = serving => unreachable!(),
+        };
+        assert!(why.contains("the console was busy the whole"), "{why}");
+        assert_eq!(asks, 6, "{why}");
+    }
+
+    /// **A console that answered `busy` was reached**: a dial that fails
+    /// after it is a setback, not the pull's `unreachable`.
+    ///
+    /// Perturbation: take a failed dial as unreachable whatever was waited
+    /// on, and the first one ends the fetch as unreachable.
+    #[tokio::test]
+    async fn a_dial_that_fails_after_busy_is_a_setback() {
+        let server = FakeServer::start().await;
+        let link = Link::new(server.link(Plane::Admin)).unwrap();
+        let pace = Pace {
+            busy_pause: Duration::from_millis(500),
+            ..quick()
+        };
+        let serving = async move {
+            answer(&server, refusal(Refusal::Busy), b"").await;
+            drop(server);
+        };
+        let (fetched, ()) = tokio::join!(fetch_abc(link, pace), serving);
+        let why = fault(fetched);
+        assert!(why.contains("the second setback"), "{why}");
     }
 
     /// **A partial longer than its blob is never resumed** (Spec 8.3): a
@@ -1600,6 +1916,78 @@ mod tests {
             resumed(partial, 3, hasher(), 7, seen),
             Ok(Found::Partial(3, _, _))
         ));
+    }
+
+    /// **A blob rewritten after its hash is not taken as verified**, whether
+    /// its writer puts the modification time back or not, and its mode stays.
+    ///
+    /// Perturbation: drop the look before the mode's change, and both rows are
+    /// answered.
+    #[test]
+    fn a_blob_rewritten_after_its_hash_gets_no_mode_and_no_memory() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::test_dir::tempdir().unwrap();
+        for put_back in [false, true] {
+            let path = dir.path().join(format!("blob-{put_back}"));
+            std::fs::write(&path, b"abc").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+            let handle = std::fs::File::open(&path).unwrap();
+            let verified = handle.metadata().unwrap();
+            // Past the file system's timestamp step.
+            std::thread::sleep(Duration::from_millis(50));
+            std::fs::write(&path, b"xyz").unwrap();
+            if put_back {
+                let writer = std::fs::File::options().write(true).open(&path).unwrap();
+                writer.set_modified(verified.modified().unwrap()).unwrap();
+            }
+            let why = readable(&handle, &verified).unwrap_err().to_string();
+            assert!(why.contains("changed after its bytes were hashed"), "{why}");
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+            // The control: the file as it now stands is answered, readable.
+            let left = readable(&handle, &handle.metadata().unwrap()).unwrap();
+            assert_eq!(left.permissions().mode() & 0o777, 0o644);
+        }
+    }
+
+    /// **A found blob is remembered as its mode's change left it**: the
+    /// change moves its change time, so an entry made before it would not be
+    /// known and the blob would be hashed again.
+    ///
+    /// Perturbation: remember the blob as it was looked at before its mode
+    /// was set, and it is not known.
+    #[test]
+    fn a_found_blob_is_remembered_as_its_mode_change_left_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::test_dir::tempdir().unwrap();
+        let cache = Cache::under(dir.path()).with_modes();
+        let mut hasher = Hasher::new(3, false);
+        hasher.update(b"abc");
+        let blob = Blob {
+            repository: RepoId::parse("org/m").unwrap(),
+            name: SHA.to_owned(),
+            bytes: 3,
+            sha256: hasher.finish().0,
+            paths: Vec::new(),
+        };
+        let folder = Dir::of(&std::fs::File::open(cache.root()).unwrap())
+            .unwrap()
+            .walk(&blobs_rel(&cache, &blob).unwrap(), Make::Yes)
+            .unwrap()
+            .unwrap();
+        let path = cache.blob(&blob.repository, &blob.name).unwrap();
+        std::fs::write(&path, b"abc").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        // Past the file system's timestamp step.
+        std::thread::sleep(Duration::from_millis(50));
+        let mut memory = Verified::read(cache.root());
+        assert!(matches!(
+            found(&cache, Some(&folder), &blob, Some(&mut memory)),
+            Ok(Found::Present(_))
+        ));
+        let now = std::fs::metadata(&path).unwrap();
+        assert_eq!(now.permissions().mode() & 0o7777, 0o644);
+        assert!(memory.knows(&path, &now, &blob.sha256));
     }
 
     /// **Step 1's checks refuse before any byte** (Spec 8.3): a path that
