@@ -72,21 +72,24 @@ fn fd(config: &ServiceConfig) -> BorrowedFd<'_> {
 #[test]
 fn an_act_queues_its_record_beside_its_final_line() {
     let (config, _base) = territory("acts-queued");
-    let agent = AgentName("alpha".into());
-    let answered = crate::dispatch_with_plan(
-        &config,
-        surface::Request::PlanUpdate(agent.clone()),
-        |_, _| Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
-    );
-    assert_eq!(
-        answered,
-        Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None })
-    );
-    let refused =
-        crate::dispatch_with_plan(&config, surface::Request::PlanUpdate(agent), |_, _| {
-            Err(LifecycleRefusal::Malformed)
-        });
-    assert_eq!(refused, Err(LifecycleRefusal::Malformed));
+    for outcome in [
+        Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
+        Err(LifecycleRefusal::Malformed),
+    ] {
+        crate::record_final(
+            &config,
+            "validate",
+            &outcome,
+            crate::Final {
+                laid: None,
+                schema: None,
+                entries: None,
+                after: Vec::new(),
+                start: &ActStart::draw(),
+                stdin: None,
+            },
+        );
+    }
     let queued = String::from_utf8(queue_bytes(&config)).unwrap();
     let records: Vec<AdminActRecord> = queued
         .lines()
@@ -95,8 +98,8 @@ fn an_act_queues_its_record_beside_its_final_line() {
     assert_eq!(records.len(), 2, "{queued}");
     let lines = log_lines(&config);
     for (record, line) in records.iter().zip(&lines[lines.len() - 2..]) {
-        assert_eq!(record.verb, "plan-update");
-        assert_eq!(record.command, "weaver-admin plan-update alpha");
+        assert_eq!(record.verb, "validate");
+        assert_eq!(record.command, "weaver-admin validate alpha");
         assert_eq!(record.inputs, Vec::<ActInput>::new(), "it read neither");
         assert_eq!(line["act"], record.act.as_str(), "{line}");
         assert_eq!(line["started_ms"], record.started_wall_ms, "{line}");
@@ -201,14 +204,15 @@ fn a_refused_queue_names_unqueued_and_changes_no_answer() {
                 nix::unistd::mkfifo(&path, nix::sys::stat::Mode::from_bits_truncate(0o640)).unwrap()
             }
         }
-        let answered = crate::dispatch_with_plan(
+        // The answer is the run directory's refusal, a coordination root this
+        // crate does not own, which every act's path to its record passes.
+        let answered = crate::dispatch(
             &config,
-            surface::Request::PlanUpdate(AgentName("alpha".into())),
-            |_, _| Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
+            surface::Request::Validate(AgentName("alpha".into())),
         );
         assert_eq!(
             answered,
-            Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
+            Err(LifecycleRefusal::BoundaryUnverified),
             "{plant}"
         );
         let line = log_lines(&config).pop().expect("the final line");

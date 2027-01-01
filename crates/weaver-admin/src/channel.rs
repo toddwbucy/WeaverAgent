@@ -31,17 +31,6 @@ use nix::sys::socket::{
 };
 use weaver_types::{MAX_ENVELOPE_BYTES, OrganEnvelope};
 
-#[allow(dead_code)]
-#[path = "channel_capture.rs"]
-mod capture;
-pub(crate) use capture::{CaptureSendFailure, ReceivedCapture};
-#[path = "channel_plan.rs"]
-mod plan;
-#[cfg(test)]
-pub(crate) use capture::{TestCaptureSend, with_before_capture_send};
-#[cfg(test)]
-pub(crate) use plan::with_plan_deadlines;
-
 /// A fault below the exchange layer on the coordination channel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChannelFault {
@@ -268,32 +257,6 @@ fn clear_nonblocking(fd: &OwnedFd) -> Result<(), ChannelFault> {
 }
 
 impl Coordination {
-    /// Observe and Leave use separate exchanges/connections. The invocation
-    /// keeps the first socket until this check: kernel pidfds, not a reused
-    /// numeric PID, pin the worker whose loaded facts authorized the directive.
-    pub(crate) fn require_same_worker(&self, observed: &Self) -> Result<(), ChannelFault> {
-        use nix::sys::socket::{getsockopt, sockopt};
-        let peer = getsockopt(&self.fd, sockopt::PeerCredentials)
-            .map_err(|_| ChannelFault::Undecodable)?;
-        let prior = getsockopt(&observed.fd, sockopt::PeerCredentials)
-            .map_err(|_| ChannelFault::Undecodable)?;
-        let current_pidfd =
-            getsockopt(&self.fd, sockopt::PeerPidfd).map_err(|_| ChannelFault::Undecodable)?;
-        let observed_pidfd =
-            getsockopt(&observed.fd, sockopt::PeerPidfd).map_err(|_| ChannelFault::Undecodable)?;
-        if peer.pid() != prior.pid()
-            || peer.uid() != prior.uid()
-            || pidfd_pid(&current_pidfd) != Some(peer.pid())
-            || pidfd_pid(&observed_pidfd) != Some(prior.pid())
-        {
-            return Err(ChannelFault::WrongPeer {
-                uid: peer.uid(),
-                pid: peer.pid(),
-            });
-        }
-        Ok(())
-    }
-
     /// The next exchange identity: ordinals assigned serially by this crate,
     /// per `weaver-organ-channel` section 1.
     pub fn next_ordinal(&mut self) -> u64 {
@@ -440,31 +403,6 @@ impl Coordination {
     pub fn recv_within(&self, bound: Duration) -> Result<OrganEnvelope, ChannelFault> {
         self.wait_readable(bound)?;
         self.recv()
-    }
-
-    /// The replacement observation keeps this invocation's sole channel reader.
-    pub(crate) fn recv_observation_within(
-        &self,
-        bound: Duration,
-    ) -> Result<weaver_types::state_flow::enter::ObservationEnvelope, ChannelFault> {
-        self.wait_readable(bound)?;
-        let mut buffer = vec![0u8; MAX_ENVELOPE_BYTES];
-        let message = recv_packet(self.fd.as_raw_fd(), &mut buffer, MsgFlags::empty())
-            .map_err(|_| ChannelFault::Closed)?;
-        if message.flags.contains(MsgFlags::MSG_TRUNC) {
-            return Err(ChannelFault::Truncated {
-                bound: MAX_ENVELOPE_BYTES,
-            });
-        }
-        if message.flags.contains(MsgFlags::MSG_CTRUNC) {
-            return Err(ChannelFault::Undecodable);
-        }
-        let read = message.bytes;
-        if read == 0 {
-            return Err(ChannelFault::Closed);
-        }
-        weaver_types::state_flow::enter::ObservationEnvelope::decode(&buffer[..read])
-            .map_err(|_| ChannelFault::Undecodable)
     }
 
     fn wait_readable(&self, bound: Duration) -> Result<(), ChannelFault> {

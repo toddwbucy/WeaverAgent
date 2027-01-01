@@ -238,46 +238,6 @@ pub(crate) fn parse_declaration(
     })
 }
 
-/// The same inventory judgments over the separate serving authoring grammar.
-/// Only the floor parser can construct the draft. The active legacy callers
-/// continue through `take_inventory` and its unchanged parser.
-pub(crate) fn take_seed_inventory(
-    name: &AgentName,
-    source: &str,
-    draft: &weaver_types::ServingDraft,
-    boundary: &Boundary,
-    operator: u32,
-) -> Result<Inventory, LifecycleRefusal> {
-    // ADMIN-SEED starts the member under its own restricted identity. This
-    // seed-only judgment leaves the active legacy inventory unchanged.
-    if boundary
-        .member_account
-        .is_some_and(|member| member.uid == 0 || member.uid == boundary.agent_uid)
-    {
-        diag!("boundary unverified: the seed member must be neither root nor the agent");
-        return Err(LifecycleRefusal::BoundaryUnverified);
-    }
-    take_serving_inventory(name, source, draft, boundary, operator)
-}
-
-/// The shared operational judgments for a parsed serving authoring draft.
-/// Offline restore and bind start no agent member and need no seed certificate.
-/// The caller still judges the declaration's custody and shell grant.
-pub(crate) fn take_serving_inventory(
-    name: &AgentName,
-    source: &str,
-    draft: &weaver_types::ServingDraft,
-    boundary: &Boundary,
-    operator: u32,
-) -> Result<Inventory, LifecycleRefusal> {
-    judge_classifier_election(
-        draft.agent(),
-        draft.state_management().ste100.is_some(),
-        operator,
-    )?;
-    judge_config(name, source, draft.agent().clone(), boundary, None)
-}
-
 // ADMIN-STE100, Q6 and Q7. Judge before the common inventory walks host paths.
 // A tool needs no classifier (the operator's ruling of 2026-12-20,
 // `weaver-admin-Spec-amendment` ADMIN-STE100): only the gate's admission of a
@@ -303,6 +263,23 @@ fn judge_classifier_election(
         });
     }
     Ok(())
+}
+
+/// The inventory's judgments with the gate-dialer rule ahead of them, `elected`
+/// being whether the declaration elects a classifier.
+///
+/// No load calls it: whether the rule takes effect is the operator's to say.
+#[cfg_attr(not(test), allow(dead_code))]
+fn take_inventory_judging_dialers(
+    name: &AgentName,
+    source: &str,
+    elected: bool,
+    boundary: &Boundary,
+    operator: u32,
+) -> Result<Inventory, LifecycleRefusal> {
+    let config = parse_declaration(source)?;
+    judge_classifier_election(&config, elected, operator)?;
+    judge_config(name, source, config, boundary, None)
 }
 
 fn judge_config(

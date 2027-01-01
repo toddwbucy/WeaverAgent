@@ -528,31 +528,13 @@ fn a_reset_ahead_of_queued_packets_is_read_past_to_them() {
     assert_eq!(second.expect("the second packet").exchange.ordinal, 11);
     assert_eq!(admin.recv(), Err(ChannelFault::Closed));
 
-    // The nonblocking reader behind every capture and plan read.
-    let admin = reset_end(2);
-    for ordinal in [10, 11] {
-        let bytes = admin.packet_bytes().expect("a packet").expect("at once");
-        let envelope: OrganEnvelope = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(envelope.exchange.ordinal, ordinal);
-    }
-    assert_eq!(admin.packet_bytes(), Err(ChannelFault::Closed));
-
-    // The observation's reader reaches the queued packet, which is no
-    // observation, rather than the end.
-    let admin = reset_end(1);
-    let observe = |admin: &Coordination| {
-        admin
-            .recv_observation_within(Duration::from_secs(2))
-            .map(|_| ())
-    };
-    assert_eq!(observe(&admin), Err(ChannelFault::Undecodable));
-    assert_eq!(observe(&admin), Err(ChannelFault::Closed));
-
     // A reset with nothing queued behind it is the end, at once, for each.
     let start = Instant::now();
     assert_eq!(reset_end(0).recv(), Err(ChannelFault::Closed));
-    assert_eq!(reset_end(0).packet_bytes(), Err(ChannelFault::Closed));
-    assert_eq!(observe(&reset_end(0)), Err(ChannelFault::Closed));
+    assert_eq!(
+        reset_end(0).recv_within(Duration::from_secs(2)),
+        Err(ChannelFault::Closed)
+    );
     assert!(start.elapsed() < Duration::from_secs(1), "no reader waits");
 }
 
