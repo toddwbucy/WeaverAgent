@@ -2,9 +2,9 @@
 """`take-down.sh`'s plan and its refusals. The plan acts on nothing and needs no root, so
 it is what can be measured here: the runbook's order with the archive first, every path
 and account the agent's own and none the machine's, and the refusals before any step.
-The acts themselves are the appliance's (`PROCEDURE.md`).
+The acts themselves are the appliance's.
 
-Run: `python3 tools/identity-run/test_take_down.py`. Standard library alone.
+Run: `python3 tools/take-down/test_take_down.py`. Standard library alone.
 """
 
 import os

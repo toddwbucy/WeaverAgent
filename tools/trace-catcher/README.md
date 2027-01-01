@@ -5,7 +5,7 @@ speaks to the weaver-admin service as Weaver Web's will, and judges what it rece
 against the contract's text. Python, standard library alone, sharing no type and no
 code with the service (`test_manifest.py` pins that).
 
-It is a live instrument, like `tools/identity-run`. It never runs in the gate. Its own
+It is a live instrument. It never runs in the gate. Its own
 unit tests run with no service:
 
 ```bash
