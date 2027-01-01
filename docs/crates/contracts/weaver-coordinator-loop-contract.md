@@ -164,6 +164,10 @@ are answered by nothing. Version 7's rows 14 to 18 are answered by a `return` as
 | 13 | `change_state` | `name`: a string; `values`: an object (below); both present always | `change_state(name, values)` | `null`, `{"landed": true}` or `{"refused": r}` | `state.append`, `state.change` or `state.remove` where the member would run it, then `loop.ask` |
 | 19 | `consult` | `name`: a string; `messages`: a list in the form of `delta` (below); `sampling`: `null` or an object (below); each present always | `consult(name, messages, sampling)` | a consult's answer, or a halt, a cap or a refusal (below) | `consult.request` and `consult.output`, or `refusal` or `fault`, then `loop.ask` |
 
+- **A `recall` that is too large for the state member's answer returns its newest whole
+  turns.** The list does not say so, and the record's `recall` event does, by `omitted`
+  (`weaver-trace-Spec` section 3). Where the newest turn alone does not fit the return
+  is `null` and never an empty list, which says that the session holds no message.
 - **Every ask that is answered is recorded**, on the operator's ruling of 2026-12-02
   ("Each ask writes an event with its name and what it returned"): one `loop.ask` event
   inside the pass's turn, after the port's own events and before the `return` is sent,

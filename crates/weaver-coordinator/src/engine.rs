@@ -1334,6 +1334,10 @@ impl<'a> Ports<'a> {
     /// and the query do (the operator's approval of 2026-12-28): the holdings
     /// stopped growing at the detach, so a member that still answers would
     /// serve a conversation without its newest turns as the whole of it.
+    ///
+    /// **Turns that did not fit are named in the record**, by their count. A
+    /// newest turn that alone did not fit leaves nothing to hand over, and the
+    /// loop gets `None`: an empty list would say that nothing was ever said.
     pub fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<crate::state::Recalled>> {
         if self
             .recorder
@@ -1342,7 +1346,10 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
-        let mut answered = self.state.as_mut()?.ask_recall(last_turns)?;
+        let crate::state::RecallAnswer {
+            events: mut answered,
+            omitted,
+        } = self.state.as_mut()?.ask_recall(last_turns)?;
         // **Inside a pass the recall carries the pass's turn**
         // (`weaver-trace-Spec` section 3), the recorder taking a turned
         // recall from this port's verb alone.
@@ -1353,9 +1360,13 @@ impl<'a> Ports<'a> {
                 crate::authorship::TurnAsk::Recall,
                 last_turns,
                 &answered,
+                omitted,
                 turn.as_ref(),
             )
             .ok()?;
+        if answered.is_empty() && omitted.is_some() {
+            return None;
+        }
         // **The source's turns are turns of this conversation** where the run
         // plays on: the loop gets them under this run's name, and the record
         // above names the run that wrote them.
@@ -1397,6 +1408,7 @@ impl<'a> Ports<'a> {
                 crate::authorship::TurnAsk::Replay,
                 None,
                 &answered,
+                None,
                 // The replay port's whole-session recall stays turnless.
                 None,
             )
@@ -1486,7 +1498,13 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
-        self.state.as_mut()?.ask_shape()
+        let answered = self.state.as_mut()?.ask_shape();
+        if answered.is_none() {
+            let turn = self.pass.as_ref().map(|pass| pass.turn.clone());
+            self.author
+                .author_past_bound(self.recorder, self.state.as_deref_mut(), turn.as_ref());
+        }
+        answered
     }
 
     /// **The write port**, per `weaver-coordinator-Spec` section 6 and

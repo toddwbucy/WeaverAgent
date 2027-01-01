@@ -5893,6 +5893,126 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
     );
 }
 
+/// **What a recall left out is in the record**, per `weaver-trace-Spec`
+/// section 3: beside the identities stands how many older turns and events did
+/// not fit. Where even the newest turn did not, the record says so and the loop
+/// gets nothing, since an empty list would say that nothing was ever said. An
+/// answer of another ask that does not fit is a fault that names its size, and
+/// the member serves on.
+///
+/// Perturbation: drop `omitted` at the authoring and both counts fail; hand the
+/// loop the empty list and the second case fails; drop the fault and the last
+/// does.
+#[test]
+fn what_an_answer_left_out_for_its_size_is_recorded() {
+    use std::io::Write;
+    let (near, _far) = socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    let decode = crate::channel::decode_from_owned(near);
+    let (ours, mut member) = std::os::unix::net::UnixStream::pair().expect("pair");
+    let mut seam = crate::state::StateSeam::new(ours);
+    let (mut recorder, author) = loaded_recorder();
+    let mut turn_ordinal = 0u64;
+    let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
+    let (listener, _dir) = test_listener();
+    let mut fullness = crate::contexts::Contexts::standing((0, 32768));
+    let mut pressure_reported = false;
+    let load_facts = crate::engine::test_load_facts();
+    let mut ports = Ports::grant(
+        &decode,
+        &author,
+        &mut recorder,
+        &mut turn_ordinal,
+        &mut turn_in_flight,
+        &load_facts,
+        None,
+        &listener,
+        None,
+        None,
+        Some(&mut seam),
+        None,
+        &mut fullness,
+        &mut pressure_reported,
+        false,
+        weaver_types::TurnContext::Continuous,
+        Some(crate::engine::test_carried()),
+    );
+    let mut say = |line: &str| {
+        member
+            .write_all(format!("{line}\n").as_bytes())
+            .expect("answers in advance");
+    };
+    say(concat!(
+        r#"{"answer":{"recall":{"events":[{"envelope":{"session":"s-1","run":"r-1","#,
+        r#""turn":"t-4","kind":"message.user","sequence":"9"},"pairs":{}}],"#,
+        r#""omitted":{"turns":3,"events":6}}}}"#
+    ));
+    assert_eq!(ports.recall(Some(4)).map(|events| events.len()), Some(1));
+    say(r#"{"answer":{"recall":{"events":[],"omitted":{"turns":4,"events":8}}}}"#);
+    assert!(ports.recall(Some(4)).is_none(), "no empty list");
+    say(r#"{"answer":{"shape":{"past-bound":{"bytes":1048577,"bound":1048576}}}}"#);
+    assert!(ports.session_shape().is_none());
+    say(r#"{"answer":{"recall":{"events":[]}}}"#);
+    assert_eq!(
+        ports.recall(None).map(|events| events.len()),
+        Some(0),
+        "the member answers on, and a session that holds nothing says so"
+    );
+
+    let records = recorder.structure().expect("the serving record");
+    let payloads = |kind: Kind| -> Vec<serde_json::Value> {
+        records
+            .by_kind(kind)
+            .map(|r| serde_json::from_str::<serde_json::Value>(r.line.as_ref()).expect("parses"))
+            .map(|event| event["payload"].clone())
+            .collect()
+    };
+    let recalls = payloads(Kind::Recall);
+    let omitted: Vec<_> = recalls.iter().map(|r| r.get("omitted").cloned()).collect();
+    assert_eq!(
+        omitted,
+        [
+            Some(serde_json::json!({"turns": 3, "events": 6})),
+            Some(serde_json::json!({"turns": 4, "events": 8})),
+            None
+        ]
+    );
+    assert!(recalls.iter().all(|recall| recall.get("count").is_none()));
+    assert_eq!(
+        payloads(Kind::Fault),
+        [
+            serde_json::json!({"case": "state_answer_past_bound", "account": {
+                "organ": "state", "ask": "shape", "bytes": 1_048_577, "bound": 1_048_576
+            }})
+        ]
+    );
+}
+
+/// **The load's own recall never says that something was left out**, since a
+/// prompt is seated whole or not at all (`weaver-trace-Spec` section 3): one
+/// that does not fit is answered by its size and the load refuses.
+#[test]
+fn an_identity_recall_never_says_that_something_was_left_out() {
+    let (mut recorder, author) = loaded_recorder();
+    author
+        .author_identity_recall(&mut recorder, &[], None)
+        .expect("recorded");
+    let line = recorder
+        .structure()
+        .expect("the serving record")
+        .by_kind(Kind::Recall)
+        .next()
+        .expect("the recall")
+        .line
+        .to_string();
+    assert!(!line.contains("omitted"), "{line}");
+}
+
 /// **A whole-session replay answer is recorded by its bounds and its
 /// count, never as a list as long as the session**, per
 /// `weaver-trace-Spec` section 3's recall clause, and before the loop
@@ -7632,6 +7752,7 @@ fn a_recall_inside_a_pass_carries_its_turn() {
             crate::authorship::TurnAsk::Recall,
             Some(2),
             &[],
+            None,
             Some(&turn),
         )
         .expect("a turned recall lands");
@@ -7640,6 +7761,7 @@ fn a_recall_inside_a_pass_carries_its_turn() {
         crate::authorship::TurnAsk::Replay,
         None,
         &[],
+        None,
         Some(&turn),
     );
     assert!(refused.is_err(), "a turned replay recall is refused");

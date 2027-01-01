@@ -408,6 +408,7 @@ fn diagnostic_legacy_recall_keeps_its_own_payload_and_spelling() {
             }],
             count: Some(1),
             seated: None,
+            omitted: None,
         })),
     );
     event.envelope.turn = None;

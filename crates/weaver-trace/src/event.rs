@@ -1299,6 +1299,19 @@ pub struct RecallAccount {
     /// other verbs, whose answers feed a turn and never the open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seated: Option<Vec<String>>,
+    /// **What the answer left out for its size**, on a recall of the `recall`
+    /// verb alone and only where something was: `returned` names the newest
+    /// turns and these are the older ones, counted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub omitted: Option<RecallOmitted>,
+}
+
+/// How many turns and events a recall held and did not return, since they did
+/// not fit in one answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct RecallOmitted {
+    pub turns: u64,
+    pub events: u64,
 }
 
 /// The ask as the harness sent it: which of the state seam's asks, and the

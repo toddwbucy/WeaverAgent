@@ -12,12 +12,12 @@ fn the_answer_bound_is_the_contracts_mebibyte() {
 /// **Each answer crosses to its own bound**, per
 /// `weaver-coordinator-state-contract` section 3: a replay answer at sixteen
 /// mebibytes crosses whole, one byte more crosses as its size and the bound,
-/// and every other answer past one mebibyte is silence, as is a fault, the
-/// replay's among them.
+/// and so does every other answer past one mebibyte, so that a member that
+/// lives is not taken for a dead one. A fault is silence.
 ///
 /// Perturbation: hold the replay to `ANSWER_BOUND` and the first fails; answer
-/// nothing past its bound and the second does; let the replay's arm take every
-/// ask and the recall crosses.
+/// nothing past a bound and the second and the last do; give every ask the
+/// replay's bound and the last crosses.
 #[test]
 fn a_replay_answer_past_its_bound_names_its_size() {
     use super::{ANSWER_BOUND, REPLAY_ANSWER_BOUND, sendable};
@@ -35,8 +35,13 @@ fn a_replay_answer_past_its_bound_names_its_size() {
     );
     let recall = Ask::Recall { last_turns: None };
     assert!(sendable(&recall, Ok("x".repeat(ANSWER_BOUND))).is_some());
-    for ask in [recall, Ask::Identity, Ask::Shape] {
-        assert_eq!(sendable(&ask, Ok("x".repeat(ANSWER_BOUND + 1))), None);
+    for (ask, name) in [(Ask::Identity, "identity"), (Ask::Shape, "shape")] {
+        assert_eq!(
+            sendable(&ask, Ok("x".repeat(ANSWER_BOUND + 1))),
+            Some(format!(
+                "{{\"answer\":{{\"{name}\":{{\"past-bound\":{{\"bytes\":1048577,\"bound\":1048576}}}}}}}}\n"
+            ))
+        );
     }
     let fault = || weaver_state::CustodyFault::SavePoint("a fault".into());
     assert_eq!(sendable(&Ask::Replay, Err(fault())), None);
@@ -1996,3 +2001,94 @@ fn a_burst_of_whole_frames_is_taken_and_one_frame_past_the_bound_ends_the_channe
 #[cfg(feature = "sqlite")]
 #[path = "tests/changes.rs"]
 mod changes;
+
+/// **A bounded recall that is too large still answers**, per
+/// `weaver-coordinator-state-contract` section 3: of four turns of 300,000
+/// bytes it carries the newest three whole and counts the one it left out. A
+/// newest turn that alone does not fit leaves an empty list that says so, and
+/// an answer that fits says nothing of it.
+///
+/// Perturbation: keep the oldest turns and the turns named are others; go on
+/// past a turn that does not fit and the third case has a hole; leave `omitted`
+/// out and the counts fail.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_recall_past_the_bound_answers_its_newest_turns() {
+    for (case, sizes, kept, omitted) in [
+        ("four", vec![300_000; 4], vec!["t-2", "t-3", "t-4"], Some(1)),
+        ("newest", vec![10, 1_100_000], vec![], Some(2)),
+        ("middle", vec![10, 1_040_000, 20_000], vec!["t-3"], Some(2)),
+        ("fits", vec![10, 20], vec!["t-1", "t-2"], None),
+    ] {
+        recall_cut(case, &sizes, &kept, omitted);
+    }
+}
+
+/// Turns of two events, a question of the size named and a short reply.
+#[cfg(feature = "sqlite")]
+fn recall_cut(case: &str, sizes: &[usize], kept: &[&str], omitted: Option<u64>) {
+    let scratch = Scratch(
+        std::env::temp_dir().join(format!("weaver-state-recall-{case}-{}", std::process::id())),
+    );
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    for (at, size) in (1_i64..).zip(sizes) {
+        for (kind, sequence, size) in [
+            ("message.user", at * 2, *size),
+            ("message.assistant", at * 2 + 1, 5),
+        ] {
+            store
+                .land(&weaver_state::Distillate {
+                    carried: Vec::new(),
+                    elided: Vec::new(),
+                    past_carrying: false,
+                    session: "s-1".into(),
+                    run: "r-1".into(),
+                    turn: Some(format!("t-{at}")),
+                    kind: kind.into(),
+                    sequence,
+                    pairs: vec![("content".into(), format!("\"{}\"", "x".repeat(size)))],
+                })
+                .expect("lands");
+        }
+    }
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+        restored: weaver_state::Restored::Empty,
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: None,
+        append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
+    };
+    let ask = Ask::Recall {
+        last_turns: Some(4),
+    };
+    let answered = answer_frame(&ask, &mut custody);
+    let frame = super::sendable(&ask, answered).expect("an answer crosses");
+    assert!(
+        frame.len() <= super::ANSWER_BOUND,
+        "{case}: {}",
+        frame.len()
+    );
+    let answer: serde_json::Value = serde_json::from_str(&frame).expect("one frame");
+    let recall = &answer["answer"]["recall"];
+    let turns: Vec<&str> = recall["events"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|event| event["envelope"]["turn"].as_str().expect("a turn"))
+        .collect();
+    let whole: Vec<&str> = kept.iter().flat_map(|turn| [*turn, *turn]).collect();
+    assert_eq!(turns, whole, "{case}");
+    let counted = omitted.map(|turns| serde_json::json!({"turns": turns, "events": turns * 2}));
+    assert_eq!(recall.get("omitted"), counted.as_ref(), "{case}");
+}

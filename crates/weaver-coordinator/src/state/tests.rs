@@ -587,7 +587,8 @@ fn the_recall_answer_parses_under_its_own_name() {
         r#""turn":"t-9","kind":"message.user","sequence":"11"},"#,
         r#""pairs":{"content":[{"type":"text","text":"the plan"}]}}]}}}"#
     ))
-    .expect("parses");
+    .expect("parses")
+    .events;
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].run, "r-2");
     assert_eq!(events[0].turn.as_deref(), Some("t-9"));
@@ -715,6 +716,63 @@ fn a_replay_answer_is_read_to_its_own_bound_and_past_it_by_its_size() {
     assert!(seam.ask_identity_within(60_000).is_none());
     drop(seam);
     peer.join().expect("the member");
+}
+
+/// **An answer that does not fit is no dead member**, per
+/// `weaver-coordinator-state-contract` section 3: the ask gets nothing, the size
+/// is held once for the record, and the next ask is answered. A frame that says
+/// more than the size is malformed, and retires the seam as it did.
+///
+/// Perturbation: let `missed` retire the seam whatever the member said, and the
+/// second ask answers nothing; take the size from any frame that holds one, and
+/// the malformed frame leaves the seam standing.
+#[test]
+fn an_answer_past_the_bound_leaves_the_member_alive() {
+    let past = |ask: &str| {
+        format!(r#"{{"answer":{{"{ask}":{{"past-bound":{{"bytes":1048577,"bound":1048576}}}}}}}}"#)
+            + "\n"
+    };
+    let seam = || {
+        let (ours, theirs) = UnixStream::pair().expect("pair");
+        (StateSeam::new(ours), theirs)
+    };
+    for ask in ["shape", "identity", "query", "behind"] {
+        let (mut seam, mut member) = seam();
+        member.write_all(past(ask).as_bytes()).expect("the size");
+        let params = serde_json::value::RawValue::from_string("{}".into()).expect("raw");
+        let nothing = match ask {
+            "shape" => seam.ask_shape().is_none(),
+            "identity" => seam.ask_identity_within(ANSWER_BOUND_MS).is_none(),
+            "query" => seam.ask_query("q", &params).is_none(),
+            _ => seam.ask_behind().is_none(),
+        };
+        assert!(nothing && !seam.dead(), "{ask}");
+        member
+            .write_all(b"{\"answer\":{\"shape\":{\"runs\":[]}}}\n")
+            .expect("the next answer");
+        assert!(
+            seam.ask_shape().is_some(),
+            "{ask}: the next ask is answered"
+        );
+        assert_eq!(seam.take_past_bound(), None, "{ask}: a later ask clears it");
+    }
+    let (mut asked, mut member) = seam();
+    member
+        .write_all(past("shape").as_bytes())
+        .expect("the size");
+    assert!(asked.ask_shape().is_none());
+    let size = PastBound {
+        ask: "shape".into(),
+        bytes: 1_048_577,
+        bound: 1_048_576,
+    };
+    assert_eq!(asked.take_past_bound(), Some(size));
+    assert_eq!(asked.take_past_bound(), None, "once");
+
+    let (mut malformed, mut member) = seam();
+    let more = past("shape").replace("}}}}", "},\"note\":1}}}");
+    member.write_all(more.as_bytes()).expect("the frame");
+    assert!(malformed.ask_shape().is_none() && malformed.dead());
 }
 
 /// **A missed snapshot leg leaves the seam alive and the next ask drains
@@ -1066,7 +1124,7 @@ fn a_late_snapshot_frame_is_dropped_by_a_later_ask_of_another_kind() {
     let recalled = seam
         .ask_recall(None)
         .expect("the recall reads past the late snapshot frame to its own answer");
-    assert!(recalled.is_empty());
+    assert!(recalled.events.is_empty() && recalled.omitted.is_none());
     let taken = seam
         .ask_snapshot(None)
         .expect("the seam is alive for the snapshot ask that follows");
