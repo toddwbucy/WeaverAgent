@@ -70,40 +70,36 @@ else: no async runtime, no logging crate, no HTTP, per the corpus's standing ref
 
 ## 2. The process and its territory
 
-The member runs under its own account, owning one subdirectory in the
-operator-side territory where the session record lives, per the charter's
-custody ruling. **The live store is not in that subdirectory**: it lives in the
-member's memory. The subdirectory, the territory's `state/`, is the member's room: it
-holds the preload door's name where one stands and **the save points the member
-writes**, a new file each and never one rewritten, per the operator's ruling of
-2026-10-02 on #58 and `weaver-state-PRD` section 4, and admin, as root, publishes each
-finished one into the territory's `save-points/` at the next load or unload or at once
-on the operator's `save-point`, under a manifest it keeps there, per `weaver-admin-Spec`
-section 6.
-The room also holds the changes file (section 3.1).
-**The save point a load restores arrives as a descriptor and never as a path**, per
-`weaver-admin-Spec` section 6: admin opens the chosen save point in the territory's
-`save-points/` for reading, the manifest's latest, which admin's `restore` verb sets by name, and the member
-inherits it at its spawn the way it inherits the first door's end. Where no save point
-stands, the manifest naming none, the descriptor is absent, which is an agent's first
-load, and the member stands empty, per section 3; a manifest whose latest file is gone
-refuses the load, per `weaver-admin-Spec` section 4. **The descriptor's number is 4**, beside
-the first door's 3, a fixed convention between this crate and admin elected by the
-save-point act of 2026-10-05, and it is probed before it is adopted, by the rule below
-and before this process opens anything of its own, a regular file open for reading: a
-number holding nothing is the first load, and a number holding anything else is a fault
-the member refuses to start on. **The descriptor is the one way a save point reaches
-the holdings**: the live `restore` ask, which read the room by name, is retired on the
-operator's ruling of 2026-10-08 on #99, a restore being a reload of state made only at a
-load, and the live restore belongs to A5 with the decode seam's `Reopen`. **The room is
-opened once by its path and held as a directory descriptor for the member's life**: every
-save point is written relative to it and never by a path, and the `grants` ask reads its
-boundary through it. **Admin's vector carries no flag**: it is the territory
-and, under a diagnostic binding, the preload name, per `weaver-admin-Spec` section 6.
-The engine flag and the service engine's three flags left it with that engine, and the
-member's parse of that vector refuses any flag. The member also reads a first argument
-`--mode=serving|seed|diagnostic` (`src/member/entry.rs`), which admin's live launch
-does not pass.
+The member runs under its own account, owning one subdirectory in the operator-side
+territory where the session record lives, per the charter's custody ruling. **The live
+store is not in that subdirectory**: it lives in the member's memory. The subdirectory,
+the territory's `state/`, is the member's room: it holds the preload door's name where
+one stands and **the save points the member writes**, a new file each and never one
+rewritten, per the operator's ruling of 2026-10-02 on #58 and `weaver-state-PRD` section
+4, and admin, as root, publishes each finished one into the territory's `save-points/`
+at the next load or unload or at once on the operator's `save-point`, under a manifest
+it keeps there, per `weaver-admin-Spec` section 6. The room also holds the changes file
+(section 3.1). **The save point a load restores arrives as a descriptor and never as a
+path**, per `weaver-admin-Spec` section 6: admin opens the chosen save point in the
+territory's `save-points/` for reading, the manifest's latest, which admin's `restore`
+verb sets by name, and the member inherits it at its spawn the way it inherits the first
+door's end. Where no save point stands, the manifest naming none, the descriptor is
+absent, which is an agent's first load, and the member stands empty, per section 3; a
+manifest whose latest file is gone refuses the load, per `weaver-admin-Spec` section 4.
+**The descriptor's number is 4**, beside the first door's 3, a fixed convention between
+this crate and admin elected by the save-point act of 2026-10-05, and it is probed
+before it is adopted, by the rule below and before this process opens anything of its
+own, a regular file open for reading: a number holding nothing is the first load, and a
+number holding anything else is a fault the member refuses to start on. **The descriptor
+is the one way a save point reaches the holdings**: the live `restore` ask, which read
+the room by name, is retired on the operator's ruling of 2026-10-08 on #99, a restore
+being a reload of state made only at a load, and the live restore belongs to A5 with the
+decode seam's `Reopen`. **The room is opened once by its path and held as a directory
+descriptor for the member's life**: every save point is written relative to it and never
+by a path, and the `grants` ask reads its boundary through it. **Admin's vector carries
+no flag**: it is the territory and, under a diagnostic binding, the preload name, per
+`weaver-admin-Spec` section 6. The engine flag and the service engine's three flags left
+it with that engine, and the member's parse of that vector refuses any flag.
 
 The first door's end arrives with the process, per the operator's ruling of 2026-08-26:
 admin creates the pair at the spawn and this member inherits its end, so the peer is
