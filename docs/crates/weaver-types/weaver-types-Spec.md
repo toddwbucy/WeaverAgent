@@ -858,14 +858,11 @@ rule below, as `[restore]` does.
 the operator's ruling of 2026-10-08 that no old layout is carried forward, and the
 agent's declaration takes the two members by `sudoedit`. A load that restores a save
 point reads the current declaration (`weaver-admin-Spec` section 4), so the edit is all
-such a save point needs. Where a save point binds the declaration it was published
-under, as the state-management foundation's format does
-(`state-management-foundation-Spec`, PERSIST-FORMAT), that bound declaration predates
-the members and refuses, and its holdings are rebuilt from the trace. The instruments
-are the parse's tests, each perturbation-verified: a serving decode binding missing each
-member, a diagnostic binding missing both and parsing, a digest of 63 characters and one
-in upper case, an empty list, a name outside the list, each member on the classify
-binding, and a declaration carrying `[state-management.ste100]`.
+such a save point needs. The instruments are the parse's tests, each
+perturbation-verified: a serving decode binding missing each member, a diagnostic
+binding missing both and parsing, a digest of 63 characters and one in upper case, an
+empty list, a name outside the list, each member on the classify binding, and a
+declaration carrying `[state-management.ste100]`.
 
 **The binding may carry one LoRA adapter**, per the weaver-spu adapter binding
 amendment ADP-1: the optional table `[spu-instruction.decoder.model-binding.adapter]`
