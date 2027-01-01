@@ -224,7 +224,9 @@ server speak.
    7.11). No socket stays readable for as long as that takes, so the drain is written
    over a trait of the feed's source, and the test gives it a source whose read is
    always ready. Both of the drain's loops must end at the bound. It changes no
-   behaviour.
+   behaviour. **As a drain begins, admin-con says so in its log at debug**, before the
+   first read. So a test of a stop against a drain waits for that line, and not for a
+   time.
 10. **The writer's queue holds at most one large frame**, counting the one being written
     (`weaver-web-Spec` section 7.2). A large frame is a `feed`, judged by its kind and
     never by its length. A trace frame can be near 4 MiB, so a queue of sixteen could
