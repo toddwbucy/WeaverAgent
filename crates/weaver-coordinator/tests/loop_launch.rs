@@ -85,15 +85,17 @@ impl Layout {
         let root =
             std::env::temp_dir().join(format!("weaver-loop-launch-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
+        let interpreter = std::fs::canonicalize(find_python()).unwrap();
+        // The layout removes the folder when it drops, so it stands first.
+        let layout = Layout { root, interpreter };
+        let root = &layout.root;
         for dir in ["lib/weaver-loop", "pycache", "loop"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
-        set_mode(&root, 0o755);
+        set_mode(root, 0o755);
         std::fs::write(root.join("lib/weaver-loop/runner.py"), PROBE).unwrap();
         std::fs::write(root.join("loop/wires.py"), "the wire file\n").unwrap();
         std::fs::write(root.join("outside"), "outside the grant\n").unwrap();
-        let interpreter = std::fs::canonicalize(find_python()).unwrap();
-        let layout = Layout { root, interpreter };
         layout.write_grant(&layout.grant_text(None));
         layout
     }

@@ -327,7 +327,9 @@ fn containment_a_pid_outside_tools_is_never_signalled() {
 fn containment_a_worker_in_run_opens_tools_from_its_own_cgroup() {
     use std::os::unix::process::CommandExt;
     let layout = ScratchLayout::new("own");
-    let report = std::env::temp_dir().join(format!("weaver-tools-own-{}", std::process::id()));
+    let report = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-tools-own-{}", std::process::id())),
+    );
     let _ = std::fs::remove_file(&report);
     let procs = std::fs::OpenOptions::new()
         .write(true)
@@ -342,7 +344,7 @@ fn containment_a_worker_in_run_opens_tools_from_its_own_cgroup() {
             "--ignored",
             "--nocapture",
         ])
-        .env(STAND_IN, &report);
+        .env(STAND_IN, &report.0);
     // SAFETY: one write on a descriptor opened before the fork.
     unsafe {
         command.pre_exec(move || {
@@ -355,7 +357,6 @@ fn containment_a_worker_in_run_opens_tools_from_its_own_cgroup() {
     drop(procs);
     assert!(status.success());
     let reported = std::fs::read_to_string(&report).unwrap_or_default();
-    let _ = std::fs::remove_file(&report);
     assert_eq!(
         reported,
         format!(

@@ -103,6 +103,9 @@ impl Layout {
         let root =
             std::env::temp_dir().join(format!("weaver-loop-arm-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
+        // The layout removes the folder when it drops, so it stands first.
+        let layout = Layout { root };
+        let root = &layout.root;
         for dir in ["lib/weaver-loop", "pycache", "loop"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
@@ -132,7 +135,6 @@ impl Layout {
         ] {
             set_mode(&path, mode);
         }
-        let layout = Layout { root };
         let grant = Command::new("bash")
             .args([
                 "-c",

@@ -1864,6 +1864,9 @@ impl<'a> LineReader<'a> {
 mod run_lock_tests;
 
 #[cfg(test)]
+mod scratch;
+
+#[cfg(test)]
 mod tests;
 
 #[cfg(all(test, feature = "sqlite"))]

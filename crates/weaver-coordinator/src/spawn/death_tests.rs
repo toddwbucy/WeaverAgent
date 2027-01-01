@@ -43,7 +43,9 @@ fn organ_parent_stand_in() {
 /// organ, a `sleep 60`, outlives its worker.
 #[test]
 fn an_organ_dies_with_its_worker() {
-    let report = std::env::temp_dir().join(format!("weaver-organ-pid-{}", std::process::id()));
+    let report = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-organ-pid-{}", std::process::id())),
+    );
     drop(std::fs::remove_file(&report));
     let mut stand_in = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
@@ -51,7 +53,7 @@ fn an_organ_dies_with_its_worker() {
             "spawn::death_tests::organ_parent_stand_in",
             "--test-threads=1",
         ])
-        .env(STAND_IN, &report)
+        .env(STAND_IN, &report.0)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
@@ -69,7 +71,6 @@ fn an_organ_dies_with_its_worker() {
         );
         std::thread::sleep(std::time::Duration::from_millis(20));
     };
-    drop(std::fs::remove_file(&report));
     let alive = |pid: i32| {
         // A zombie has died and waits only for its reaper.
         std::fs::read_to_string(format!("/proc/{pid}/stat"))

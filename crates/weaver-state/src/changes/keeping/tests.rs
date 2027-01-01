@@ -1,10 +1,12 @@
 use super::*;
+use crate::scratch::Scratch;
 
 use std::os::fd::AsFd;
 
 struct Room {
     path: std::path::PathBuf,
     dir: std::fs::File,
+    _folder: Scratch,
 }
 
 impl Room {
@@ -13,9 +15,14 @@ impl Room {
             "weaver-state-keeping-{name}-{}",
             std::process::id()
         ));
+        let folder = Scratch(path.clone());
         std::fs::create_dir(&path).expect("room");
         let dir = std::fs::File::open(&path).expect("open room");
-        Self { path, dir }
+        Self {
+            path,
+            dir,
+            _folder: folder,
+        }
     }
 
     fn names(&self) -> Vec<String> {
@@ -31,12 +38,6 @@ impl Room {
             .collect();
         names.sort();
         names
-    }
-}
-
-impl Drop for Room {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
     }
 }
 

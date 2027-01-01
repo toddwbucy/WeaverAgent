@@ -11135,9 +11135,7 @@ fn the_gate_is_forked_with_shell_con_at_5_where_granted() {
 
 fn gate_walk(granted: bool) {
     use std::os::fd::AsFd;
-    let base =
-        std::env::temp_dir().join(format!("weaver-gate-walk-{granted}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
+    let base = crate::scratch::dir(format!("weaver-gate-walk-{granted}-{}", std::process::id()));
     std::fs::create_dir_all(base.join("tools")).unwrap();
     std::fs::create_dir_all(base.join("shell-con")).unwrap();
     let report = base.join("report");
@@ -11178,7 +11176,6 @@ fn gate_walk(granted: bool) {
     .expect("the fork");
     let _ = nix::sys::wait::waitpid(pid, None);
     let listed = std::fs::read_to_string(&report).unwrap_or_default();
-    let _ = std::fs::remove_dir_all(&base);
     let mut lines = listed.lines();
     let mut numbers: Vec<u32> = lines
         .by_ref()
@@ -12435,7 +12432,9 @@ fn containment_the_enter_opens_shell_con_only_with_the_grant() {
         } else {
             crate::tools_cgroup::tests::ScratchLayout::without_shell_con(tag)
         };
-        let report = std::env::temp_dir().join(format!("weaver-{tag}-{}", std::process::id()));
+        let report = crate::scratch::Scratch(
+            std::env::temp_dir().join(format!("weaver-{tag}-{}", std::process::id())),
+        );
         let _ = std::fs::remove_file(&report);
         let procs = std::fs::OpenOptions::new()
             .write(true)
@@ -12450,7 +12449,7 @@ fn containment_the_enter_opens_shell_con_only_with_the_grant() {
                 "--ignored",
                 "--nocapture",
             ])
-            .env(HANDLES_STAND_IN, &report)
+            .env(HANDLES_STAND_IN, &report.0)
             .env(HANDLES_GRANTED, if granted { "1" } else { "0" });
         // SAFETY: one write on a descriptor opened before the fork.
         unsafe {
@@ -12464,7 +12463,6 @@ fn containment_the_enter_opens_shell_con_only_with_the_grant() {
         drop(procs);
         assert!(status.success(), "{tag}");
         let reported = std::fs::read_to_string(&report).unwrap_or_default();
-        let _ = std::fs::remove_file(&report);
         assert_eq!(reported, expected, "{tag}");
     }
 }
