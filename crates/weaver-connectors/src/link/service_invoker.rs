@@ -1361,10 +1361,9 @@ impl ServiceInvoker {
     /// **One laid loop removed** (Spec 7.4; the contract's section 8.9): the
     /// service's `remove_loop`, a verb ask by `remove-loop` in everything, its
     /// drop table included. A name outside the loop grammar (`wires` refused)
-    /// is the server's defect, `not_started` with nothing sent; a service below
-    /// 10 is `not_started`. The answer is the root program's object as it came:
-    /// `loop_removed` naming the loop, or `no_loop`, or a refusal, which
-    /// admin-con carries and never parses.
+    /// is the server's defect, `not_started` with nothing sent. The answer is the
+    /// root program's object as it came: `loop_removed` naming the loop, or
+    /// `no_loop`, or a refusal, which admin-con carries and never parses.
     pub async fn remove_loop(
         &self,
         agent: &str,
