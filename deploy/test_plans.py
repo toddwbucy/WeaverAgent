@@ -17059,6 +17059,30 @@ class ShellConTreeTests(unittest.TestCase):
         self.assertIn(f"read\t{only}/glibc-hwcaps/x86-64-v2/libv.so.1\n", closure)
         self.assertNotIn("libin", closure)
 
+    def test_each_variant_finds_its_own_libraries(self):
+        """**A variant's need is found as the processor that takes that variant
+        finds it** (#915): the v2 file's library stands in a folder beside it, and
+        the v3 file has none there, so the system's own is loaded. Both are named.
+        A folder that holds a name for a newer processor alone is passed over by an
+        older one, which finds it in the next. Perturbations: read one processor
+        alone, or take the first folder whatever it holds, and a read is missing."""
+        final = "/opt/weaver/lib/weaver-shell-con-python"
+        host, system = self.root / "host", self.root / "system"
+        v2, v3 = (host / "glibc-hwcaps" / f"x86-64-{level}" for level in ("v2", "v3"))
+        for folder in (v2 / "private", v3, system):
+            folder.mkdir(parents=True)
+        for folder in (v2, v3):
+            (folder / "liba.so").write_bytes(self.elf(needed=["libb.so"], runpath="$ORIGIN/private"))
+        for at in (v2 / "private" / "libb.so", system / "libb.so", v3 / "libc1.so", system / "libc1.so"):
+            at.write_bytes(self.elf())
+        staged = self.staged_tree()
+        (staged / "bin" / "python3.10").write_bytes(self.elf(
+            needed=["liba.so", "libc1.so"], interp=self.interp, runpath=str(host)))
+        closure = self.rt.compute_closure(str(staged), final, self.cache([]), defaults=[str(system)])
+        for at in (v2 / "liba.so", v3 / "liba.so", v2 / "private" / "libb.so", system / "libb.so",
+                   v3 / "libc1.so", system / "libc1.so"):
+            self.assertIn(f"read\t{at}\n", closure)
+
     def test_a_malformed_elf_file_in_the_tree_refuses_in_one_line(self):
         """**An ELF file the reader cannot read refuses, naming it**, rather
         than ending the install in a traceback: one truncated past its

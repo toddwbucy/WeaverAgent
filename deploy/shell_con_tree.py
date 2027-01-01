@@ -99,6 +99,10 @@ CACHE_ARCH = {62: 0x0300, 183: 0x0a00}
 # underscore. Any other `$`, with the word after it, is a token the walk refuses.
 ORIGIN = re.compile(r"\$(?:\{ORIGIN\}|ORIGIN(?![A-Za-z0-9_]))")
 OTHER_TOKEN = re.compile(r"(?!" + ORIGIN.pattern + r")\$(?:\{[A-Za-z0-9_]*\}?|[A-Za-z0-9_]*)")
+# The glibc-hwcaps folders the loader reads on an x86_64 processor, by the level that
+# each needs. It reads none for aarch64.
+LEVEL = re.compile(r"/glibc-hwcaps/x86-64-v([234])/[^/]*\Z")
+LEVELS = {62: (4, 3, 2, 1), 183: (1,)}
 # The links one path may pass, the kernel's MAXSYMLINKS.
 MAX_LINKS = 40
 RENAME_EXCHANGE = 2
@@ -406,10 +410,14 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
     under that name or soname; where the needing file has no `DT_RUNPATH`, its
     `DT_RPATH`, then each loading object's `DT_RPATH` up to the interpreter, an object
     that carries a `DT_RUNPATH`, an empty one too, lending none; its `DT_RUNPATH`; the
-    loader's cache; the default folders. A search folder offers the name where it, or
-    one of its `glibc-hwcaps` folders, holds a file of the interpreter's machine, and
-    every such file is named, since the CPU picks among them. A name with a slash is a
-    path, opened with no search, its `$ORIGIN` the needing file's folder.
+    loader's cache; the default folders. A name with a slash is a path, opened with no
+    search, its `$ORIGIN` the needing file's folder.
+
+    **The walks are made once for each level of processor** (`LEVELS`), and the rows of
+    all are joined. A search folder offers a name in its `glibc-hwcaps` folders too, and
+    the processor takes the highest that it can run, so what that file needs is found by
+    that file's own way. A name that only a newer processor finds is no refusal: the
+    older one is given the lowest variant there is.
 
     Every path is followed as the kernel would follow it once the tree is placed
     (`led`), and a relative one leads nowhere, since the loader reads it in the folder
@@ -495,15 +503,22 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
                                       f"{quoted(text)}, and the walk expands $ORIGIN alone")
         return parsed[path]
 
-    def offered(folder, name):
-        """The files `folder` offers for `name`: its glibc-hwcaps variants, then its own."""
-        hwcaps = led(f"{folder}/glibc-hwcaps")
-        levels = sorted(os.listdir(hwcaps)) if hwcaps and os.path.isdir(hwcaps) else []
-        return fit([f"{folder}/glibc-hwcaps/{level}/{name}" for level in levels] + [f"{folder}/{name}"])
+    def offered(folder, name, processor):
+        """The files `folder` offers a `processor` for `name`: a glibc-hwcaps variant's,
+        else its own."""
+        variants = [f"{folder}/glibc-hwcaps/x86-64-v{level}/{name}" for level in LEVELS[machine] if level > 1]
+        return fit(variants + [f"{folder}/{name}"], processor)
 
-    def fit(paths):
-        """The files `paths` lead to that the loader would take."""
-        return [at for at in map(led, paths) if at and elf_fits(at, machine)]
+    def level_of(path):
+        found = LEVEL.search(path)
+        return int(found[1]) if found else 1
+
+    def fit(paths, processor):
+        """The files `paths` lead to that the loader would take on a `processor` of that
+        level: those of the highest level it can run."""
+        found = [(level_of(path), at) for path in paths if level_of(path) <= processor
+                 and (at := led(path)) and elf_fits(at, machine)]
+        return [at for level, at in found if level == max(found)[0]]
 
     def expand(text, path):
         """`text` with each `$ORIGIN` the folder of the file `path`, as the placed tree
@@ -513,11 +528,11 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
             origin = home + origin[len(staged):]
         return ORIGIN.sub(lambda _: origin, text)
 
-    def resolve(name, path, chain, loaded):
+    def resolve(name, path, chain, loaded, processor):
         if name in loaded:
             return loaded[name]
         if "/" in name:
-            return fit([name])
+            return fit([name], LEVELS[machine][0])
         needing = elf(path)
         folders = []
         if needing.runpath is None:
@@ -529,16 +544,16 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
         # An empty folder and a relative one offer nothing: the loader reads each in
         # the folder the process works in.
         for folder in folders:
-            if folder.startswith("/") and (found := offered(folder, name)):
+            if folder.startswith("/") and (found := offered(folder, name, processor)):
                 return found
-        if found := fit(names.get(name, ())):
+        if found := fit(names.get(name, ()), processor):
             return found
         for folder in DEFAULT_DIRS[machine] if defaults is None else defaults:
-            if found := offered(folder, name):
+            if found := offered(folder, name, processor):
                 return found
         return []
 
-    def walk(root, chain, loaded):
+    def walk(root, chain, loaded, processor):
         """Every file the load of `root`, by `chain` (its loaders, nearest first),
         reaches, with `loaded` grown by each name and soname it loads."""
         queue, reached = [(root, chain)], []
@@ -550,7 +565,8 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
                 # Expanded before the loaded names are read, as the loader expands it:
                 # one `$ORIGIN` spelling in two folders is two files.
                 name = expand(needed, path)
-                found = resolve(name, path, loaders, loaded)
+                found = next(filter(None, (resolve(name, path, loaders, loaded, level)
+                                           for level in sorted(LEVELS[machine]) if level >= processor)), [])
                 if not found:
                     missed.add((shown(path), needed))
                     continue
@@ -577,8 +593,6 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
     if loader is None or inside(loader) or not elf_fits(loader, machine):
         raise Refused(f"the loader {quoted(interpreter.interp)} {INTERPRETER} names does not stand outside the tree "
                       "as an ELF file of its machine")
-    base = {}
-    reached = set(walk(interpreter_path, [], base))
     others = []
     for here, _, files in os.walk(staged):
         for name in files:
@@ -599,19 +613,24 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
         return any(needers.get(name, set()) - {path} for name in (os.path.basename(path), elf(path).soname))
 
     roots = [p for p in others if not is_needed(p)]
-    for path in roots:
-        reached.update(walk(path, [interpreter_path], dict(base)))
-    # Two files that need only each other, or a file whose needers all found its name
-    # elsewhere. The list is whole before the first of them is walked, so one walk
-    # cannot excuse another.
-    for path in sorted(set(others) - set(roots) - reached):
-        reached.update(walk(path, [interpreter_path], dict(base)))
+    every = set()
+    for processor in LEVELS[machine]:
+        base = {}
+        reached = set(walk(interpreter_path, [], base, processor))
+        for path in roots:
+            reached.update(walk(path, [interpreter_path], dict(base), processor))
+        # Two files that need only each other, or a file whose needers all found its name
+        # elsewhere. The list is whole before the first of them is walked, so one walk
+        # cannot excuse another.
+        for path in sorted(set(others) - set(roots) - reached):
+            reached.update(walk(path, [interpreter_path], dict(base), processor))
+        every |= reached
     if missed:
         # A name is the ELF file's own text, and a file outside the tree is named by a
         # path of this box: each is quoted where it could break the line.
         pairs = "; ".join(f"{quoted(path)} needs {quoted(name)}" for path, name in sorted(missed))
         raise Refused(f"{pairs}, which {'does' if len(missed) == 1 else 'do'} not resolve on this box")
-    outside = {p for p in reached if not inside(p) and p != loader}
+    outside = {p for p in every if not inside(p) and p != loader}
     rows = sorted([("exec", loader)] + [("read", p) for p in outside], key=lambda r: r[1].encode())
     for _, path in rows:
         if not manifest_path(path[1:]):
