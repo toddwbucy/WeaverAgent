@@ -43,14 +43,6 @@ pub use tables::{
     TablesUnderCheck, check_tables, row_queries,
 };
 
-#[cfg(feature = "config")]
-mod serving;
-#[cfg(feature = "config")]
-pub use serving::{
-    DraftStateManagement, ServingDeclaration, ServingDraft, parse_serving_declaration,
-    parse_serving_draft,
-};
-
 /// The declared surface of an agent.
 ///
 /// Absence is a refusal rather than a default: an operator who stated no

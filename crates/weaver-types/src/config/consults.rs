@@ -1,7 +1,6 @@
 //! The judgments of `spu-instruction.consults`, per `weaver-types-Spec`
 //! section 2, on the operator's approval of 2026-12-30: the further models a
-//! declaration names beside the decoder. Both parsers call them, so the
-//! declaration parse and the serving grammar cannot differ.
+//! declaration names beside the decoder.
 
 use super::{
     BASE_MEMBERS, BindingKind, CONSULTS_BOUND, ConfigError, ConfigErrorKind, ConsultInstruction,

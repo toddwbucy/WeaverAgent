@@ -509,9 +509,9 @@ seed = 7
 not for the decoder. Without either, that model's SPU refuses its admission and the load
 is refused `ConsultRefused`.
 
-The parse judges the table, and the serving grammar by the same judgments. In the
-refusals below `<c>` is `spu-instruction.consults.<name>`, and each is `BadValue` but
-where the row says otherwise.
+The parse judges the table. In the refusals below `<c>` is
+`spu-instruction.consults.<name>`, and each is `BadValue` but where the row says
+otherwise.
 
 | The declaration | Field named |
 | --- | --- |
@@ -2092,12 +2092,10 @@ member. A peer the coordination seam judges carries its groups too, and its rule
 no gid, so nothing there changes. **The declaration's rule names at most 16 gids**, on
 the operator's ruling of 2026-12-17 that a frame's `dialer_groups` holds at most 16
 (`GROUP_ROUTES_BOUND`) whatever the rule's source: `allowed-gids` past it refuses
-`BadValue` naming `gate-instruction.access-rule.allowed-gids` at the parse, the
-declaration's and the serving draft's alike, since the seed's preparation and the
-serving load read the rule through the second. The gate refuses to raise under a wider
-rule whatever built it (`weaver-gate-Spec` section 3). Whether the
-line stays when the rule is derived from `routes` is the code act's that swaps the
-source.
+`BadValue` naming `gate-instruction.access-rule.allowed-gids` at the parse. The gate
+refuses to raise under a wider rule whatever built it (`weaver-gate-Spec` section 3).
+Whether the line stays when the rule is derived from `routes` is the code act's that
+swaps the source.
 
 **Denial wins over permission, and the ordering is the security property.**
 `authorized` returns false if the peer's uid is in `denied_uids`, whatever the
@@ -4915,11 +4913,11 @@ already discharged.
 - In this crate: `tool-answer-bytes` parses absent, at both ends of its range and
   between, with `sh` alone and with either shell-con tool alone, and refuses one past
   either end, a negative number, a string and any value with no tool elected, each
-  naming the key, at the serving parse as well. Each grant refuses the number out of
-  range and refuses its absence. Each is watched to fail when its check is dropped.
+  naming the key. Each grant refuses the number out of range and refuses its absence.
+  Each is watched to fail when its check is dropped.
 - In this crate: `turn-tool-seconds` parses and refuses as `tool-answer-bytes` does, at
-  its own range, at both parses. The enter's serving binding refuses the number out of
-  range and refuses its absence. Each is watched to fail when its check is dropped.
+  its own range. The enter's serving binding refuses the number out of range and refuses
+  its absence. Each is watched to fail when its check is dropped.
 - In this crate: the declaration `deploy/create-agent.sh` writes parses with every set
   of the registered tools, over a fixture that `deploy/test_plans.py` holds the script's
   written text to.
