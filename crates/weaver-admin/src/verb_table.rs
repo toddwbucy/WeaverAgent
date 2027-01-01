@@ -49,17 +49,13 @@ pub enum HolderVerb {
     /// config under the lock (`weaver-admin-Spec` section 4).
     GateRequest,
     GateAdopt,
-    /// Replacement seed driver. The command surface stays inactive until cutover.
+    /// `seed`, `install-state`'s alias, which records its own word.
     Seed,
-    /// Replacement offline binding. Its command is inactive until cutover.
-    BindState,
-    /// Root plan driver, held for the coupled command cutover.
-    PlanUpdate,
     /// `check-model`, which reads the declared base as root with the agent
     /// down (`weaver-admin-Spec` section 4, the model's check at pairing).
     CheckModel,
     /// `install-state`, `seed` renamed, which stands one `Seeding` run; `seed`
-    /// above is its alias's word and the dormant driver's.
+    /// above is its alias's word.
     InstallState,
     /// `lay-schema`, which lays the schema file and writes the declaration's
     /// key under both locks (`weaver-admin-Spec` section 4, the schema, laid).
@@ -97,8 +93,6 @@ impl HolderVerb {
             HolderVerb::GateRequest => "gate-request",
             HolderVerb::GateAdopt => "gate-adopt",
             HolderVerb::Seed => "seed",
-            HolderVerb::BindState => "bind-state",
-            HolderVerb::PlanUpdate => "plan-update",
             HolderVerb::CheckModel => "check-model",
             HolderVerb::InstallState => "install-state",
             HolderVerb::LaySchema => "lay-schema",
@@ -127,8 +121,6 @@ impl HolderVerb {
             "gate-request" => HolderVerb::GateRequest,
             "gate-adopt" => HolderVerb::GateAdopt,
             "seed" => HolderVerb::Seed,
-            "bind-state" => HolderVerb::BindState,
-            "plan-update" => HolderVerb::PlanUpdate,
             "check-model" => HolderVerb::CheckModel,
             "install-state" => HolderVerb::InstallState,
             "lay-schema" => HolderVerb::LaySchema,
@@ -198,7 +190,6 @@ pub enum Verb {
     Unload,
     ForceUnload,
     SavePoint,
-    PlanUpdate,
     // `restore` names the save point for the next load in every view it can
     // meet, so it reads no view until the live restore, A5.
     #[cfg_attr(not(test), expect(dead_code, reason = "read by the live restore, A5"))]
@@ -234,8 +225,6 @@ pub enum VerbAction {
     EndByEscalation,
     /// The `SavePoint` directive, the harness taking it at rest or refusing.
     DirectSavePoint,
-    /// A root update after the checked serving Observe; the worker checks rest again.
-    DirectPlanUpdate,
     /// Name the save point the next load restores.
     NameForNextLoad,
     /// Rung (0): `InTransition` at once, without dialing.
@@ -270,8 +259,6 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::GateRequest
             | HolderVerb::GateAdopt
             | HolderVerb::Seed
-            | HolderVerb::BindState
-            | HolderVerb::PlanUpdate
             | HolderVerb::CheckModel
             | HolderVerb::InstallState
             | HolderVerb::LaySchema
@@ -298,7 +285,7 @@ pub fn act(verb: Verb, view: AdminView) -> VerbAction {
         (Verb::Show, HeldByUnload | HeldByOther) => ShowInTransition,
         (Verb::ForceUnload, HeldByUnload) => Join,
         (
-            Verb::Load | Verb::Unload | Verb::SavePoint | Verb::Restore | Verb::PlanUpdate,
+            Verb::Load | Verb::Unload | Verb::SavePoint | Verb::Restore,
             HeldByUnload | HeldByOther,
         )
         | (Verb::ForceUnload, HeldByOther) => RefuseInvocationInFlight,
@@ -331,12 +318,6 @@ pub fn act(verb: Verb, view: AdminView) -> VerbAction {
         // answers `Unanswered`.
         (Verb::SavePoint, Serving | Wedged) => DirectSavePoint,
         (Verb::SavePoint, Down | LeavePendingUnheld | NeverEntered | WorkerGone) => {
-            RefuseOutOfOrder
-        }
-
-        (Verb::PlanUpdate, Serving) => DirectPlanUpdate,
-        (Verb::PlanUpdate, Wedged) => RefuseUnanswered,
-        (Verb::PlanUpdate, Down | LeavePendingUnheld | NeverEntered | WorkerGone) => {
             RefuseOutOfOrder
         }
 

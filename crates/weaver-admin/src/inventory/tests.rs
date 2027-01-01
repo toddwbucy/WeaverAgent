@@ -5,32 +5,24 @@ use super::*;
 
 /// **No classifier limits gate access, and no tool** (the operator's ruling of
 /// 2026-12-20 that a tool needs no classifier). A declaration electing `sh`, or
-/// a shell-con tool, with no `[state-management.ste100]` passes the judgment.
+/// a shell-con tool, with no classifier elected passes the judgment.
 ///
 /// Perturbation: restore the `tool_set` refusal in `judge_classifier_election`
-/// and the two tool cases refuse naming `state-management.ste100`.
+/// and the two tool cases refuse.
 #[test]
 fn no_classifier_limits_gate_access_before_host_checks_and_no_tool() {
-    let fixture = crate::seed::preparation::tests::fixture();
-    let original = std::fs::read_to_string(fixture.config.territory.join("agent.toml")).unwrap();
-    let source = original
-        .lines()
-        .filter(|line| !line.starts_with("state-management.ste100."))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let root = scratch("gate-dialers");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).expect("home");
+    let bound = boundary(&home, 65533);
+    let source = config_source().replace("denied-uids = [1701]", "denied-uids = []");
     let operator = 1000;
-    let name = AgentName(fixture.config.agent.clone());
-    let shell = source.replace("tool-set = []", "tool-set = [\"sh\"]").replace(
-        "state-management.tools = {}",
-        "state-management.tools.sh.clock-ms = 1\nstate-management.tools.sh.measurement-ref = \"fixture\"",
-    );
-    let shell_con = source
-        .replace("tool-set = []", "tool-set = [\"run_python\"]")
-        .replace(
-            "state-management.tools = {}",
-            "state-management.tools.run_python.clock-ms = 240000\n\
-             state-management.tools.run_python.measurement-ref = \"fixture\"",
-        );
+    let name = AgentName("alpha".into());
+    let shell = source.replace("tool-set = []", "tool-set = [\"sh\"]");
+    let shell_con = source.replace("tool-set = []", "tool-set = [\"run_python\"]");
     assert_ne!(shell, source, "the fixture's tool lines moved");
     assert_ne!(shell_con, source, "the fixture's tool lines moved");
     for source in [
@@ -44,16 +36,11 @@ fn no_classifier_limits_gate_access_before_host_checks_and_no_tool() {
         shell.clone(),
         shell_con,
     ] {
-        let accepted = weaver_types::parse_serving_draft(&source).unwrap();
-        for result in [
-            take_serving_inventory(&name, &source, &accepted, &fixture.boundary, 0),
-            take_seed_inventory(&name, &source, &accepted, &fixture.boundary, 0),
-        ] {
-            assert!(result.is_ok(), "{result:?}");
-        }
+        let result = take_inventory_judging_dialers(&name, &source, false, &bound, 0);
+        assert!(result.is_ok(), "{result:?}");
     }
-    let mut broken_host = fixture.boundary.clone();
-    broken_host.home = fixture.config.territory.join("missing-home");
+    let mut broken_host = bound.clone();
+    broken_host.home = root.join("missing-home");
     for (case, source, field) in [
         (
             "foreign uid",
@@ -85,24 +72,16 @@ fn no_classifier_limits_gate_access_before_host_checks_and_no_tool() {
             "gate-instruction.access-rule",
         ),
     ] {
-        let draft = weaver_types::parse_serving_draft(&source).unwrap();
-        for result in [
-            take_serving_inventory(&name, &source, &draft, &broken_host, operator),
-            take_seed_inventory(&name, &source, &draft, &broken_host, operator),
-        ] {
-            assert_eq!(
-                result.unwrap_err(),
-                LifecycleRefusal::ConfigInvalid {
-                    field: Some(FieldName(field.into())),
-                },
-                "{case}"
-            );
-        }
+        assert_eq!(
+            take_inventory_judging_dialers(&name, &source, false, &broken_host, operator)
+                .unwrap_err(),
+            LifecycleRefusal::ConfigInvalid {
+                field: Some(FieldName(field.into())),
+            },
+            "{case}"
+        );
     }
-    let mut agent = weaver_types::parse_serving_draft(&source)
-        .unwrap()
-        .agent()
-        .clone();
+    let mut agent = parse_declaration(&source).unwrap();
     let gate = agent.gate_instruction.as_mut().unwrap();
     gate.access_rule.allowed_uids = [operator].into();
     assert!(judge_classifier_election(&agent, false, operator).is_ok());

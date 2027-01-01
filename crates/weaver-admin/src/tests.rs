@@ -1523,12 +1523,8 @@ fn show_reads_the_lock_and_names_the_constituents() {
     // load or unload stands between the two. Perturbation: hand the answer
     // out of the lock, and the verb's lock is taken.
     let taken = |config: &ServiceConfig| {
-        start::take_invocation_lock_until(
-            &config.run_directory(),
-            crate::verb_table::HolderVerb::Load,
-            std::time::Instant::now() + std::time::Duration::from_millis(50),
-        )
-        .is_ok()
+        start::take_invocation_lock(&config.run_directory(), crate::verb_table::HolderVerb::Load)
+            .is_ok()
     };
     // In a process of its own, a process never being refused by its own lock.
     let elsewhere = |config: &ServiceConfig| match unsafe { nix::unistd::fork() }.unwrap() {
@@ -8700,7 +8696,6 @@ fn the_two_reads_take_no_lock_and_make_nothing() {
         dispatch_said(
             &config,
             surface::Request::ReadPrompt(agent.clone()),
-            serving_plan::update,
             std::io::empty(),
             &acts::ActStart::draw(),
         ),
