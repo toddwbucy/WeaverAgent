@@ -25,7 +25,8 @@
 //! one, when it waits on the backoff. A refusal of the opening by
 //! `log_unread` or by a word that says admin-con or its config is at fault
 //! raises one connector failure entry per change of word, not one at every
-//! retry.
+//! retry. **One still refused when the first grant comes is said again**: what
+//! was said before it raised no alert, since nothing could be read then.
 //!
 //! **It runs as a task of its own**: a slow or silent service never holds
 //! the trace or the verbs, and it ends at the stop or where the stop's
@@ -33,6 +34,8 @@
 
 pub use crate::link::frames::ADMIN_LOG_SOURCE as SOURCE;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::json;
@@ -102,13 +105,34 @@ fn raises(w: &str) -> bool {
     w == word::LOG_UNREAD || is_defect(w) || !(word::OPENING.contains(&w))
 }
 
+/// **What the grants asks have answered**, kept for the log's reader: whether
+/// the last named no verb, and whether one that names some came after it.
+#[derive(Default)]
+pub struct Ceiling {
+    empty: AtomicBool,
+    first_grant_came: AtomicBool,
+}
+
+impl Ceiling {
+    /// One answer, by whether it names a verb.
+    pub fn answered(&self, grants: bool) {
+        if !grants {
+            self.empty.store(true, Ordering::Relaxed);
+        } else if self.empty.swap(false, Ordering::Relaxed) {
+            self.first_grant_came.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
 /// **Read `admin.log` through the service at `socket` until `shutdown`**,
-/// as a task of its own, each message pushed to `entries`.
+/// as a task of its own, each message pushed to `entries`. `ceiling` tells it
+/// when the first grant comes.
 pub fn follow(
     socket: PathBuf,
     agent: String,
     entries: Entries,
     backoff: Backoff,
+    ceiling: Arc<Ceiling>,
     mut shutdown: watch::Receiver<bool>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
@@ -214,6 +238,10 @@ pub fn follow(
                 }
                 Ok(Opened::Refused(refusal)) => {
                     gap = true;
+                    // **The first grant makes an old refusal news** (#1006).
+                    if ceiling.first_grant_came.swap(false, Ordering::Relaxed) {
+                        last_word = None;
+                    }
                     if last_word.as_deref() != Some(refusal.word.as_str()) {
                         let why = format!(
                             "the service refused the log connection, {}: {}",

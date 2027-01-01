@@ -3116,6 +3116,57 @@ async fn a_grants_answer_of_nothing_is_said_in_the_hello() {
     con.stop().await;
 }
 
+/// **The log reader hears of the first grant from the hello's own ask**
+/// (#1006): the first hello declares nothing, the second something, and the
+/// log is refused all the while, so it is said twice.
+///
+/// Perturbation: leave the answer out of `Ceiling`, and the second is missing.
+#[tokio::test]
+async fn an_unread_log_is_said_again_after_the_hello_that_first_grants() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let service = super::fake_service::FakeService::start(&["show"], "idle");
+    service.refuse(
+        Some(super::admin_service::Purpose::Log),
+        super::admin_service::word::LOG_UNREAD,
+    );
+    let mut cfg = prompt_config(&server, &trace);
+    cfg.admin_socket = Some(service.socket.clone());
+    let con = Running::start(
+        cfg,
+        Faltering::new(&[Grant::Lists(&[]), Grant::Lists(&["show"])]),
+    );
+    let mut said = std::collections::BTreeSet::new();
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert!(declared(hello).is_empty());
+    said_unread(&mut reader, &mut said, 1).await;
+    drop((reader, write));
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert_eq!(declared(hello), ["show"]);
+    said_unread(&mut reader, &mut said, 2).await;
+    drop((reader, write));
+    con.stop().await;
+}
+
+/// Reads entries until `said` holds `n` of the kind `service_log_unread`, by
+/// their sequence, since an entry nobody acknowledged is sent again.
+async fn said_unread<R: tokio::io::AsyncRead + Unpin>(
+    reader: &mut super::frames::LineReader<R>,
+    said: &mut std::collections::BTreeSet<u64>,
+    n: usize,
+) {
+    while said.len() < n {
+        let Ok(Line::Frame(line)) = tokio::time::timeout(SOON, reader.next()).await else {
+            panic!("the log was said unread {} times, not {n}", said.len());
+        };
+        if let Ok(FromClient::Entry { seq, entry, .. }) = serde_json::from_str(&line)
+            && entry["kind"] == "service_log_unread"
+        {
+            said.insert(seq);
+        }
+    }
+}
+
 /// **A shutdown ends a connector that has no answer to `grants`** (Spec
 /// 8), at once, whether it waits out a backoff or the ask itself.
 ///

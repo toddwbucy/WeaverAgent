@@ -2066,12 +2066,14 @@ pub async fn run<I: Invoker>(
     // **No agent laid, no admin log read** (Spec 7.2): the log does not
     // exist yet, and its absence is no failure.
     let laid = cfg.laid();
+    let ceiling_known = Arc::new(admin_log::Ceiling::default());
     let _log = laid.map(|laid| {
         admin_log::follow(
             laid.admin_socket.to_owned(),
             cfg.link.agent.clone(),
             entries.clone(),
             admin_log::BACKOFF,
+            ceiling_known.clone(),
             shutdown.clone(),
         )
     });
@@ -2130,6 +2132,7 @@ pub async fn run<I: Invoker>(
             let socket = socket.clone();
             let entries = hello_entries.clone();
             let failing = grants_failing.clone();
+            let ceiling_known = ceiling_known.clone();
             // **The transfer is offered where the models place stands as
             // admin-con's own** (Spec 8.3), read at each hello, so a place
             // the kit hands over later is offered at the next.
@@ -2153,6 +2156,7 @@ pub async fn run<I: Invoker>(
                 let ceiling: BTreeSet<String> = match answered {
                     Ok(verbs) => {
                         failing.store(false, Ordering::Relaxed);
+                        ceiling_known.answered(!verbs.is_empty());
                         verbs.into_iter().collect()
                     }
                     Err(why) => {
