@@ -2252,9 +2252,16 @@ limits.** A tool call and its result: Qwen's rows write the call's two members i
 another order than the form does. Granite's row and Nemotron's are compared with calls
 too. And an earlier answer that holds a thought: the forms of Qwen 3, Granite and
 Nemotron drop the thought when the user speaks again, while the live cache keeps what
-the model drew and a rebuilt turn repeats the cache. The rows of Granite and Nemotron
-open with an empty thought, so a model of them seldom meets this. Qwen 3's row leaves
-the thought to the model, so its talks do.
+the model drew and a rebuilt turn repeats the cache. All three open with an empty
+thought, so a model of them seldom meets this.
+
+**Qwen 3 runs with thinking off** (#1068, the operator's approval of 2027-01-01). The
+opener is the registry row's, and where the chat form is one of Qwen 3's four,
+`family::opener` opens the turn with the empty thought that the form writes for
+`enable_thinking=false`. It goes by the form and not by the kind, since `qwen3moe`
+carries Qwen3-Coder's form too, which has no thoughts and opens bare. **A named limit
+stays:** these forms drop the empty thought from an earlier answer, as a rebuilt turn
+does, while the live cache keeps it. Nothing was run on a card.
 
 **The weights hash judges the chat form in the very bytes that it hashes**: a GGUF's
 header, and the two files beside a safetensors export, must say what the header read

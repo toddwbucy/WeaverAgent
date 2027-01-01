@@ -10,28 +10,28 @@
   "system_user": "<|system|>Use STE.<|end|><|user|>Read the file.<|end|><|assistant|>"
  },
  "57f1fd00f0013a2be96aa79b857391f27e23df5b5f847072b524c897e24d0361": {
-  "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n",
-  "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n"
+  "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+  "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
  },
  "5a38bfa05833266240066aedc497decc9b00cc0d3e3b8cceea98cf530196ab06": {
   "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n",
   "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n"
  },
  "5da44855ab7e0641774d5ed0ff0b4f89671d01df7d316e54d06557a962211cb4": {
-  "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n",
-  "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n"
+  "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+  "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
  },
  "872be49dbb638044ad01b60388f48d469ff2980e5f0dccdc22ec907db54d0788": {
   "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n",
   "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n"
  },
  "87a2728cb8dc9fe424d624542f6060ec05a1d285ebbec578bb078900e33396b5": {
-  "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n",
-  "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n"
+  "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+  "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
  },
  "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8": {
-  "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n",
-  "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n"
+  "longer_talk": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\nIt has\n\nthree lines.<|im_end|>\n<|im_start|>user\nRead it again.<|im_end|>\n<|im_start|>assistant\nIt has four.<|im_end|>\n<|im_start|>user\nThank you.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+  "system_user": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nRead the file.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
  },
  "ab7813c3abdd9cb655905a410728b26c7884eca45ddfab8d9f931553485a7862": {
   "call_and_result": "<|im_start|>system\nUse STE.<|im_end|>\n<|im_start|>user\nList the files.<|im_end|>\n<|im_start|>assistant\n<think></think>\n<tool_call>\n<function=sh>\n<parameter=command>\nls -la\n</parameter>\n</function>\n</tool_call>\n<|im_end|>\n<|im_start|>user\n<tool_response>\na\nb\n</tool_response>\n<|im_end|>\n<|im_start|>assistant\n<think></think>",

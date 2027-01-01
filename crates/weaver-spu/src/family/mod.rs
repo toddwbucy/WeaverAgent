@@ -941,11 +941,9 @@ pub const REGISTRY: &[Declaration] = &[
         // produce.
         //
         // Their full templates are not identical. Qwen3's is longer and adds
-        // `<think>` reasoning blocks and an `enable_thinking` switch. That is
-        // outbound, so it reaches the parse rather than the render: a reasoning
-        // block arrives as ordinary assistant text today. Named here so the day
-        // it needs separating is a change with a stated starting point rather
-        // than a surprise in a trace.
+        // `<think>` reasoning blocks and an `enable_thinking` switch. A model
+        // of it is served with thinking off: [`opener`] opens its turn with the
+        // empty thought that its form writes for that.
         family: "qwen3",
         shard_widths: &[1, 2],
         template: qwen2::TEMPLATE,
@@ -1612,6 +1610,17 @@ pub fn select(
             family: name.clone(),
             digest,
         })
+}
+
+/// **How a model of this form opens its turn**: the entry's opener, and the one
+/// with an empty thought where the form is one of Qwen 3's (#1068). The form is
+/// the one the entry was selected by.
+pub fn opener(declaration: &Declaration, template: &str) -> &'static str {
+    if qwen2::EMPTY_THOUGHT_FORMS.contains(&template_digest(template).as_str()) {
+        qwen2::EMPTY_THOUGHT_OPENER
+    } else {
+        declaration.generation_opener
+    }
 }
 
 /// Judge a requested shard width against what the selected entry declares.
