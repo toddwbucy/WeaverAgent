@@ -1059,8 +1059,11 @@ took, from the call to its return, whatever the call returned, a late or malform
 answer's wait included, so the queries and changes of one pass share its 10 seconds, and
 a pass whose calls took the sum past them breaks at its next read or send, as a slow
 loop does. The member's time bound holds each query far inside them (section 2.2), and a
-change waits at most two seconds on each of its two asks. A loop that stops reading in
-the middle of a segmented `return`, or a slice that never comes, meets the bound like
+change waits at most two seconds on each of its two asks. **A `recall`, a `shape` and a
+`read` count in the same way where no answer came**, and only there, on the operator's
+approval of 2027-01-01 (#1120): one that is answered costs the pass nothing, and a state
+member that hangs costs it no more than its 10 seconds. A loop that stops reading in the
+middle of a segmented `return`, or a slice that never comes, meets the bound like
 silence does.
 
 **The `hello` has its own 10 seconds**, from the moment the relay's making begins.
