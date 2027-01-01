@@ -171,18 +171,61 @@ fn the_kind_set_is_forty_four() {
     );
 }
 
-/// The additive serving registry must preserve every legacy wire spelling until
-/// cutover merges the two vocabularies. Both serialize paths are exercised, so a
-/// changed legacy rename or a missing serving registration fails this test.
+/// **Every kind keeps its wire name.** A record is read by these words for as
+/// long as it is kept, so a changed spelling is a changed record. The list is
+/// written out, and `ALL`'s order is its own.
+///
+/// Perturbation: change one kind's `rename`, and its row fails.
 #[test]
-fn every_legacy_kind_wire_name_resolves_in_the_serving_registry() {
-    for legacy in ALL {
-        let encoded = serde_json::to_string(&legacy).unwrap();
-        let wire: String = serde_json::from_str(&encoded).unwrap();
-        let serving = weaver_trace::serving::Kind::from_name(&wire)
-            .unwrap_or_else(|| panic!("legacy kind {legacy:?} has no serving name: {wire}"));
-        assert_eq!(serde_json::to_string(&serving).unwrap(), encoded);
-        assert_eq!(serving.as_str(), wire);
+fn every_kind_keeps_its_wire_name() {
+    const NAMES: [&str; ALL.len()] = [
+        "load",
+        "unload",
+        "session.closed",
+        "turn.started",
+        "turn.closed",
+        "message.system",
+        "message.user",
+        "message.assistant",
+        "message.tool_result",
+        "tool.call.started",
+        "tool.call.completed",
+        "fault",
+        "elision",
+        "refusal",
+        "flush",
+        "model.request",
+        "model.output",
+        "model.measurement",
+        "model.field",
+        "classify.request",
+        "classify.output",
+        "recall",
+        "message.restored",
+        "score",
+        "save_point",
+        "model.unrecovered_call",
+        "loop.ask",
+        "state.write",
+        "admin.act",
+        "model.context",
+        "turn.path",
+        "match",
+        "state.clear",
+        "state.append",
+        "conversation.set",
+        "state.filtered",
+        "state.change",
+        "state.remove",
+        "reply.ended",
+        "replay.fed",
+        "replay.changed",
+        "tool.files",
+        "consult.request",
+        "consult.output",
+    ];
+    for (kind, name) in ALL.into_iter().zip(NAMES) {
+        assert_eq!(serde_json::to_value(kind).unwrap(), name, "{kind:?}");
     }
 }
 

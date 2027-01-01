@@ -1,9 +1,8 @@
 //! Actual diagnostic submissions, with conversion and writer custody checked separately.
 use super::*;
-use s::payloads as p;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
-use weaver_trace::{self as t, serving as s};
+use weaver_trace as t;
 
 const RAW: &str = r#"{ "held":"line\n\u00e9", "number":1.00 }"#;
 fn raw() -> Box<serde_json::value::RawValue> {
@@ -32,28 +31,15 @@ impl Diagnostic {
         self.sink.read_exact_at(&mut bytes, 0).unwrap();
         String::from_utf8(bytes).unwrap()
     }
-    fn assert_refused(&mut self, event: s::Event) {
+    fn assert_refused(&mut self, event: Event) {
         let before = self.bytes();
-        let refused = self.record.submit_shared_diagnostic(event);
+        let refused = self.record.submit(event);
         assert!(
             matches!(refused, Err(RecordFailure::OutsideDiagnosticVocabulary)),
             "{refused:?}"
         );
         assert!(self.record.failed(), "the refusal must remain latched");
         assert_eq!(self.bytes(), before, "conversion refusal wrote to the sink");
-    }
-    fn assert_malformed(&mut self, event: s::Event) {
-        let before = self.bytes();
-        assert!(matches!(
-            self.record.submit_shared_diagnostic(event),
-            Err(RecordFailure::Diagnostic(
-                weaver_diagnostic::Failure::SubmitRefused {
-                    refusal: weaver_diagnostic::SubmitRefusal::PayloadKindMismatch
-                }
-            ))
-        ));
-        assert!(self.record.failed());
-        assert_eq!(self.bytes(), before);
     }
     fn assert_writer_sound_without_clearing_the_record_latch(&mut self) {
         assert!(self.record.failed());
@@ -93,52 +79,22 @@ fn legacy(kind: Kind, payload: Option<t::Payload>) -> Event {
         payload,
     }
 }
-fn shared(kind: s::Kind, payload: Option<s::Payload>) -> s::Event {
-    s::Event {
-        envelope: s::Envelope {
-            session: t::SessionRef("source-session".into()),
-            run: t::RunRef("source-run".into()),
-            turn: Some(t::TurnRef("source-turn".into())),
-            sequence: Sequence(71),
-            kind,
-            channel: s::Channel::Measurement,
-            origin: s::Origin::Runtime,
-            subsystem: Subsystem::Coordinator,
-            causal_parent: Some(Sequence(17)),
-            wall_ms: 12345,
-            monotonic_ns: t::MonotonicNs(67890),
-        },
-        payload,
-    }
-}
-
-fn compatible() -> Vec<(Event, s::Event)> {
-    let mut cases = vec![(
-        legacy(Kind::TurnStarted, None),
-        shared(s::Kind::TurnStarted, None),
-    )];
+fn compatible() -> Vec<Event> {
+    let mut cases = vec![legacy(Kind::TurnStarted, None)];
     macro_rules! case {
         ($kind:ident, $payload:ident, $value:expr) => {{
-            let value = $value;
-            cases.push((
-                legacy(Kind::$kind, Some(t::Payload::$payload(value.clone()))),
-                shared(s::Kind::$kind, Some(s::Payload::$payload(value))),
-            ));
+            cases.push(legacy(Kind::$kind, Some(t::Payload::$payload($value))));
         }};
     }
-    // The legacy close carries the exchange beside it, which a replay has none
-    // of, and the serving vocabulary's does not yet.
-    let close = t::TurnClose::Clean {
-        reply: None,
-        reply_text: None,
-    };
-    cases.push((
-        legacy(
-            Kind::TurnClosed,
-            Some(t::Payload::TurnClosed(close.clone().into())),
-        ),
-        shared(s::Kind::TurnClosed, Some(s::Payload::TurnClosed(close))),
-    ));
+    case!(
+        TurnClosed,
+        TurnClosed,
+        t::TurnClose::Clean {
+            reply: None,
+            reply_text: None,
+        }
+        .into()
+    );
     case!(MessageSystem, Message, raw());
     case!(MessageUser, Message, raw());
     case!(MessageAssistant, Message, raw());
@@ -192,47 +148,35 @@ fn compatible() -> Vec<(Event, s::Event)> {
         }
     );
     case!(ModelUnrecoveredCall, UnrecoveredCall, raw());
-    for (old, new) in &mut cases {
-        if matches!(old.envelope.kind, Kind::Flush | Kind::Elision) {
-            old.envelope.turn = None;
-            new.envelope.turn = None;
+    for event in &mut cases {
+        if matches!(event.envelope.kind, Kind::Flush | Kind::Elision) {
+            event.envelope.turn = None;
         }
     }
     cases
 }
 
 #[test]
-fn diagnostic_shared_conversion_preserves_every_legacy_member_and_canonical_payload() {
+fn diagnostic_conversion_preserves_every_member_and_canonical_payload() {
     let cases = compatible();
     assert_eq!(cases.len(), 15);
-    for (old, new) in cases {
+    for event in cases {
         // Conversion preserves input identities/sequence. The real diagnostic
         // writer then binds its own run/session and allocates its own sequence.
-        let mut expected = serde_json::to_value(&old).unwrap();
+        let mut expected = serde_json::to_value(&event).unwrap();
         diagnostic_spelling(&mut expected);
         assert_eq!(
-            serde_json::to_value(convert(old.clone()).unwrap()).unwrap(),
+            serde_json::to_value(convert(event.clone()).unwrap()).unwrap(),
             expected
         );
-        assert_eq!(
-            serde_json::to_value(convert_shared(new.clone()).unwrap()).unwrap(),
-            expected
-        );
-        let mut old_sink = Diagnostic::new();
-        let mut new_sink = Diagnostic::new();
-        assert_eq!(old_sink.record.submit(old).unwrap(), Sequence(0));
-        assert_eq!(
-            new_sink.record.submit_shared_diagnostic(new).unwrap(),
-            Sequence(0)
-        );
-        assert_eq!(old_sink.bytes(), new_sink.bytes());
-        assert!(!old_sink.record.failed());
-        assert!(!new_sink.record.failed());
+        let mut sink = Diagnostic::new();
+        assert_eq!(sink.record.submit(event).unwrap(), Sequence(0));
+        assert!(!sink.record.failed());
         expected["session"] = "diagnostic-session".into();
         expected["run"] = "diagnostic-run".into();
         expected["sequence"] = "0".into();
         assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&new_sink.bytes()).unwrap(),
+            serde_json::from_str::<serde_json::Value>(&sink.bytes()).unwrap(),
             expected
         );
     }
@@ -357,15 +301,10 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
 }
 
 #[test]
-fn diagnostic_mapping_omits_only_channel_origin_and_keeps_raw_spelling() {
+fn diagnostic_mapping_keeps_the_envelope_and_the_raw_spelling() {
     let mut fixture = Diagnostic::new();
-    let mut event = shared(s::Kind::MessageUser, Some(s::Payload::Message(raw())));
-    event.envelope.channel = s::Channel::Input;
-    event.envelope.origin = s::Origin::Operator;
-    fixture
-        .record
-        .submit_shared_diagnostic(event.clone())
-        .unwrap();
+    let mut event = legacy(Kind::MessageUser, Some(t::Payload::Message(raw())));
+    fixture.record.submit(event.clone()).unwrap();
     assert_eq!(
         fixture.bytes(),
         concat!(
@@ -375,15 +314,12 @@ fn diagnostic_mapping_omits_only_channel_origin_and_keeps_raw_spelling() {
             "\"payload\":{ \"held\":\"line\\n\\u00e9\", \"number\":1.00 }}\n"
         )
     );
-    event.envelope.origin = s::Origin::External;
     event.envelope.causal_parent = None;
     event.envelope.turn = None;
-    event.envelope.kind = s::Kind::MessageSystem;
-    fixture.record.submit_shared_diagnostic(event).unwrap();
+    event.envelope.kind = Kind::MessageSystem;
+    fixture.record.submit(event).unwrap();
     let lines = fixture.bytes();
     let line: serde_json::Value = serde_json::from_str(lines.lines().nth(1).unwrap()).unwrap();
-    assert!(line.get("channel").is_none());
-    assert!(line.get("origin").is_none());
     assert!(line.get("causal_parent").is_none());
     assert!(line.get("turn").is_none());
     assert_eq!(line["sequence"], "1");
@@ -423,96 +359,64 @@ fn diagnostic_legacy_recall_keeps_its_own_payload_and_spelling() {
     assert!(!fixture.record.failed());
 }
 
-#[test]
-fn diagnostic_rejects_mismatched_legacy_and_shared_payloads_before_writing() {
-    for (mut old, mut new) in compatible() {
-        old.payload = Some(t::Payload::Deferred(raw()));
-        let mut fixture = Diagnostic::new();
-        assert!(matches!(
-            fixture.record.submit(old),
-            Err(RecordFailure::Diagnostic(
-                weaver_diagnostic::Failure::SubmitRefused {
-                    refusal: weaver_diagnostic::SubmitRefusal::PayloadKindMismatch
-                }
-            ))
-        ));
-        assert!(fixture.record.failed());
-        assert!(fixture.bytes().is_empty());
-        fixture.assert_writer_sound_without_clearing_the_record_latch();
-        new.payload = Some(if new.envelope.kind == s::Kind::Fault {
-            s::Payload::Message(raw())
-        } else {
-            s::Payload::Fault(raw())
-        });
-        let mut fixture = Diagnostic::new();
-        fixture.assert_malformed(new);
-        fixture.assert_writer_sound_without_clearing_the_record_latch();
-    }
-}
-
-#[test]
-fn diagnostic_turn_started_rejects_a_licensed_other_payload_before_the_writer() {
-    let mismatch = |result| {
-        assert!(matches!(
+/// Conversion's own judgment of a payload, apart from the diagnostic writer's,
+/// which would mask it.
+fn mismatch<T: std::fmt::Debug>(result: Result<T, RecordFailure>) {
+    assert!(
+        matches!(
             result,
             Err(RecordFailure::Diagnostic(
                 weaver_diagnostic::Failure::SubmitRefused {
                     refusal: weaver_diagnostic::SubmitRefusal::PayloadKindMismatch
                 }
             ))
-        ));
-    };
-    let mut old = legacy(Kind::Fault, Some(t::Payload::Fault(raw())));
-    let mut new = shared(s::Kind::Fault, Some(s::Payload::Fault(raw())));
-    new.envelope.channel = s::Channel::Internal;
-    assert!(convert(old.clone()).is_ok());
-    assert!(convert_shared(new.clone()).is_ok());
-    old.envelope.kind = Kind::TurnStarted;
-    new.envelope.kind = s::Kind::TurnStarted;
+        ),
+        "{result:?}"
+    );
+}
 
-    // Test conversion itself: the diagnostic writer's separate pairing check
-    // must not mask an overbroad shared trace predicate.
-    mismatch(convert(old.clone()).map(|_| ()));
-    mismatch(convert_shared(new.clone()).map(|_| ()));
-    for shared_door in [false, true] {
+#[test]
+fn diagnostic_rejects_a_mismatched_payload_before_writing() {
+    for mut event in compatible() {
+        event.payload = Some(t::Payload::Deferred(raw()));
+        mismatch(convert(event.clone()));
         let mut fixture = Diagnostic::new();
-        let refused = if shared_door {
-            fixture.record.submit_shared_diagnostic(new.clone())
-        } else {
-            fixture.record.submit(old.clone())
-        };
-        mismatch(refused.map(|_| ()));
+        mismatch(fixture.record.submit(event));
         assert!(fixture.record.failed());
         assert!(fixture.bytes().is_empty());
-
-        // A mechanism probe keeps the failed-run latch. Correcting only the
-        // payload admits the same bracket without a sequence gap.
-        let accepted = if shared_door {
-            let mut event = new.clone();
-            event.payload = None;
-            fixture.record.submit_shared_diagnostic(event)
-        } else {
-            let mut event = old.clone();
-            event.payload = None;
-            fixture.record.submit(event)
-        };
-        assert_eq!(accepted.unwrap(), Sequence(0));
-        assert!(fixture.record.failed());
-        let bytes = fixture.bytes();
-        assert_eq!(bytes.lines().count(), 1);
-        let written: serde_json::Value = serde_json::from_str(&bytes).unwrap();
-        assert_eq!(written["kind"], "turn.started");
-        assert_eq!(written["sequence"], "0");
-        assert!(written.get("payload").is_none());
+        fixture.assert_writer_sound_without_clearing_the_record_latch();
     }
 }
 
 #[test]
-fn diagnostic_shared_payload_required_refuses_before_the_writer() {
-    let cases = compatible();
+fn diagnostic_turn_started_rejects_a_licensed_other_payload_before_the_writer() {
+    let mut event = legacy(Kind::Fault, Some(t::Payload::Fault(raw())));
+    assert!(convert(event.clone()).is_ok());
+    event.envelope.kind = Kind::TurnStarted;
+    mismatch(convert(event.clone()));
+    let mut fixture = Diagnostic::new();
+    mismatch(fixture.record.submit(event.clone()));
+    assert!(fixture.record.failed());
+    assert!(fixture.bytes().is_empty());
+
+    // A mechanism probe keeps the failed-run latch. Correcting only the
+    // payload admits the same bracket without a sequence gap.
+    event.payload = None;
+    assert_eq!(fixture.record.submit(event).unwrap(), Sequence(0));
+    assert!(fixture.record.failed());
+    let bytes = fixture.bytes();
+    assert_eq!(bytes.lines().count(), 1);
+    let written: serde_json::Value = serde_json::from_str(&bytes).unwrap();
+    assert_eq!(written["kind"], "turn.started");
+    assert_eq!(written["sequence"], "0");
+    assert!(written.get("payload").is_none());
+}
+
+#[test]
+fn diagnostic_payload_required_refuses_before_the_writer() {
     let mut checked = 0;
-    for (_, mut event) in cases {
-        if event.envelope.kind == s::Kind::TurnStarted {
+    for mut event in compatible() {
+        if event.envelope.kind == Kind::TurnStarted {
             continue;
         }
         event.payload = None;
@@ -524,9 +428,9 @@ fn diagnostic_shared_payload_required_refuses_before_the_writer() {
         };
         // This assertion pins conversion's own boundary, even though the
         // diagnostic writer independently refuses a missing required payload.
-        missing_payload(convert_shared(event.clone()).map(|_| ()));
+        missing_payload(convert(event.clone()).map(|_| ()));
         let mut fixture = Diagnostic::new();
-        missing_payload(fixture.record.submit_shared_diagnostic(event).map(|_| ()));
+        missing_payload(fixture.record.submit(event).map(|_| ()));
         assert!(fixture.record.failed());
         assert!(fixture.bytes().is_empty());
         fixture.assert_writer_sound_without_clearing_the_record_latch();
@@ -539,15 +443,15 @@ fn diagnostic_shared_payload_required_refuses_before_the_writer() {
 fn diagnostic_writer_replaces_converted_source_identity_and_sequence_on_each_submit() {
     let mut fixture = Diagnostic::new();
     for (written, source) in [71, 5].into_iter().enumerate() {
-        let mut event = shared(s::Kind::Fault, Some(s::Payload::Fault(raw())));
+        let mut event = legacy(Kind::Fault, Some(t::Payload::Fault(raw())));
         event.envelope.sequence = Sequence(source);
-        let converted = convert_shared(event.clone()).unwrap();
+        let converted = convert(event.clone()).unwrap();
         assert_eq!(converted.envelope.session.0, "source-session");
         assert_eq!(converted.envelope.run.0, "source-run");
         assert_eq!(converted.envelope.sequence.0, source);
         assert_eq!(converted.envelope.causal_parent.unwrap().0, 17);
         assert_eq!(
-            fixture.record.submit_shared_diagnostic(event).unwrap(),
+            fixture.record.submit(event).unwrap(),
             Sequence(written as u64)
         );
     }
@@ -565,184 +469,54 @@ fn diagnostic_writer_replaces_converted_source_identity_and_sequence_on_each_sub
         assert_eq!(event["turn"], "source-turn");
         assert_eq!(event["wall_ms"], 12345);
         assert_eq!(event["monotonic_ns"], "67890");
-        assert!(event.get("channel").is_none());
-        assert!(event.get("origin").is_none());
     }
     assert!(!fixture.record.failed());
 }
 
+/// **Every kind outside the diagnostic vocabulary refuses before the writer**,
+/// whatever its payload: a payload that a shared kind would carry does not
+/// carry it across.
+///
+/// Perturbation: map one of these kinds in `convert`, and its case crosses or
+/// refuses for another reason.
 #[test]
-fn diagnostic_rejects_every_unshared_registry_kind_before_a_splice() {
-    let compatible: Vec<_> = compatible()
-        .into_iter()
-        .map(|(_, event)| event.envelope.kind)
-        .collect();
-    let mut refused = 0;
-    for kind in s::Kind::ALL {
-        if compatible.contains(kind) {
-            continue;
-        }
-        // These names cannot be diagnostic regardless of a payload's shape.
-        // The typed recall/save/unload families are exercised separately.
-        let mut fixture = Diagnostic::new();
-        fixture.assert_refused(shared(*kind, Some(s::Payload::Message(raw()))));
-        fixture.assert_writer_sound_without_clearing_the_record_latch();
-        refused += 1;
-    }
-    assert_eq!(refused + compatible.len(), s::Kind::ALL.len());
-    assert!(refused >= 15);
-}
-
-fn new_payloads() -> Vec<(s::Kind, s::Payload)> {
-    let span = p::SpanRef {
-        seed_id: "0123456789abcdef0123456789abcdef".into(),
-        local_id: 0.into(),
-        revision: 1.into(),
-    };
-    let source = p::ContentRef::Seed {
-        seed_id: span.seed_id.clone(),
-        ordinal: 0.into(),
-    };
-    let window = p::SaveWindow {
-        began_ns: 10.into(),
-        deadline_ns: 20.into(),
-    };
-    let dump = "a".repeat(64);
-    let config = "b".repeat(64);
-    let mut result = vec![
-        (
-            s::Kind::Recall,
-            s::Payload::RecallRecord(Box::new(p::RecallRecord::Read {
-                selector: p::ReadSelector::History {
-                    noun: "file".into(),
-                    verb: None,
-                    condition: None,
-                },
-                snapshot_id: 1.into(),
-                sources: vec![],
-                spans: vec![],
-            })),
-        ),
-        (
-            s::Kind::Recall,
-            s::Payload::RecallRecord(Box::new(p::RecallRecord::Boot {
-                selector: p::ReadSelector::SystemPrompt {},
-                snapshot_id: 1.into(),
-                sources: vec![p::RecallSource {
-                    source: source.clone(),
-                    binding_ordinals: vec![0.into()],
-                }],
-                spans: vec![p::RecallSpan {
-                    source,
-                    selected_span: p::RecallSelection {
-                        span_ref: span.clone(),
-                        start: 0.into(),
-                        end: 10.into(),
-                    },
-                }],
-                message: serde_json::value::RawValue::from_string(
-                    r#"{"role":"system","content":[{"type":"text","text":"Read file."}]}"#.into(),
-                )
-                .unwrap(),
-                end_mark: p::RecallEndMark {
-                    span,
-                    end: 10.into(),
-                },
-            })),
-        ),
-        (
-            s::Kind::SavePoint,
-            s::Payload::SavePointRecord(Box::new(p::SavePointRecord::Requested {
-                capture_id: 1.into(),
-                window,
-                tail_window: None,
-                cause: p::PersistenceCause::Requested,
-            })),
-        ),
-        (
-            s::Kind::SavePoint,
-            s::Payload::SavePointRecord(Box::new(p::SavePointRecord::Confirmed {
-                capture_id: 1.into(),
-                window,
-                tail_window: None,
-                cause: p::PersistenceCause::Requested,
-                artifact_id: "artifact".into(),
-                dump_sha256: dump.clone(),
-                config_sha256: config.clone(),
-                location: "save.ndjson".into(),
-                position: None,
-            })),
-        ),
-        (
-            s::Kind::SavePoint,
-            s::Payload::SavePointRecord(Box::new(p::SavePointRecord::Published {
-                capture_id: 1.into(),
-                window,
-                tail_window: None,
-                cause: p::PersistenceCause::Requested,
-                artifact_id: "artifact".into(),
-                dump_sha256: dump,
-                config_sha256: config,
-                location: "save.ndjson".into(),
-                position: None,
-            })),
-        ),
-        (
-            s::Kind::SavePoint,
-            s::Payload::SavePointRecord(Box::new(p::SavePointRecord::Refused {
-                capture_id: 1.into(),
-                window,
-                tail_window: None,
-                cause: p::PersistenceCause::Requested,
-                refusal_code: "snapshot_timeout".into(),
-            })),
-        ),
-        (
-            s::Kind::LoopInstruction,
-            s::Payload::LoopInstruction(Box::new(p::LoopInstructionRecord {
-                template_id: "wind_down".into(),
-                message: serde_json::value::RawValue::from_string(
-                    r#"{"role":"user","content":[{"type":"text","text":"Close the step."}]}"#
-                        .into(),
-                )
-                .unwrap(),
-                instruction: p::LoopInstructionMeta::WindDown {},
-            })),
-        ),
+fn diagnostic_rejects_every_kind_outside_its_vocabulary_before_a_splice() {
+    let outside = [
+        Kind::Load,
+        Kind::Unload,
+        Kind::SessionClosed,
+        Kind::ToolCallStarted,
+        Kind::ToolCallCompleted,
+        Kind::ClassifyRequest,
+        Kind::ClassifyOutput,
+        Kind::MessageRestored,
+        Kind::Score,
+        Kind::SavePoint,
+        Kind::LoopAsk,
+        Kind::StateWrite,
+        Kind::AdminAct,
+        Kind::ModelContext,
+        Kind::TurnPath,
+        Kind::Match,
+        Kind::StateClear,
+        Kind::StateAppend,
+        Kind::ConversationSet,
+        Kind::StateFiltered,
+        Kind::StateChange,
+        Kind::StateRemove,
+        Kind::ReplyEnded,
+        Kind::ReplayFed,
+        Kind::ReplayChanged,
+        Kind::ToolFiles,
+        Kind::ConsultRequest,
+        Kind::ConsultOutput,
     ];
-    for (reason, failure) in [(false, false), (true, false), (false, true), (true, true)] {
-        result.push((
-            s::Kind::Unload,
-            s::Payload::Unload(Box::new(p::UnloadClose {
-                grant_surface: None,
-                cause: None,
-                forced: true,
-                forced_by: None,
-                release: p::Release {
-                    spu: None,
-                    member: None,
-                },
-                end_reason: reason.then_some(p::EndReason::ComponentFailure),
-                state_flow_failure: failure.then(|| p::StateFlowFailure {
-                    fault_sequence: Some(9.into()),
-                    account: raw(),
-                }),
-            })),
-        ));
-    }
-    result
-}
-
-#[test]
-fn diagnostic_new_recall_save_and_halt_payloads_refuse_even_under_a_legacy_kind() {
-    let cases = new_payloads();
-    assert_eq!(cases.len(), 11);
-    for (kind, payload) in cases {
-        for kind in [kind, s::Kind::Fault] {
-            let mut fixture = Diagnostic::new();
-            fixture.assert_refused(shared(kind, Some(payload.clone())));
-            fixture.assert_writer_sound_without_clearing_the_record_latch();
-        }
+    // The recall crosses too, and its own case stands above.
+    assert_eq!(outside.len() + compatible().len() + 1, 44);
+    for kind in outside {
+        let mut fixture = Diagnostic::new();
+        fixture.assert_refused(legacy(kind, Some(t::Payload::Message(raw()))));
+        fixture.assert_writer_sound_without_clearing_the_record_latch();
     }
 }
 
@@ -754,52 +528,44 @@ fn diagnostic_conversion_keeps_supported_subsystems_and_refuses_foreign_ones() {
         Subsystem::SpuDecoder,
     ] {
         let mut fixture = Diagnostic::new();
-        let mut event = shared(s::Kind::Fault, Some(s::Payload::Fault(raw())));
+        let mut event = legacy(Kind::Fault, Some(t::Payload::Fault(raw())));
         event.envelope.subsystem = subsystem;
-        fixture.record.submit_shared_diagnostic(event).unwrap();
+        fixture.record.submit(event).unwrap();
         let line: serde_json::Value = serde_json::from_str(&fixture.bytes()).unwrap();
         assert_eq!(line["subsystem"], serde_json::to_value(subsystem).unwrap());
     }
     let mut fixture = Diagnostic::new();
-    let mut event = shared(s::Kind::Fault, Some(s::Payload::Fault(raw())));
+    let mut event = legacy(Kind::Fault, Some(t::Payload::Fault(raw())));
     event.envelope.subsystem = Subsystem::Gate;
     fixture.assert_refused(event);
     fixture.assert_writer_sound_without_clearing_the_record_latch();
 }
 
 #[test]
-fn diagnostic_shared_door_cannot_submit_to_the_legacy_serving_arm() {
-    for native in [false, true] {
-        let mut record = Record::from(
-            t::Recorder::receive(
-                scratch_sink("new-diagnostic-door"),
-                t::RunRef("r-1".into()),
-                t::SessionRef("s-1".into()),
-                t::TurnlessWrites::Refused,
-            )
-            .unwrap(),
-        );
-        let event = shared(s::Kind::Fault, Some(s::Payload::Fault(raw())));
-        let refused = if native {
-            record
-                .submit_diagnostic(convert_shared(event).unwrap())
-                .map(|_| ())
-        } else {
-            record.submit_shared_diagnostic(event).map(|_| ())
-        };
-        assert!(matches!(
-            refused,
-            Err(RecordFailure::DiagnosticDoorOnServingRecord)
-        ));
-        assert!(record.failed());
-        assert_eq!(record.structure().unwrap().by_kind(Kind::Fault).count(), 0);
-        // The existing serving path still uses its own recorder. This checks
-        // the unchanged mechanism while retaining the run's failed latch.
-        assert_eq!(fault(&author(), &mut record).unwrap(), Sequence(0));
-        record.drain().unwrap();
-        assert_eq!(record.structure().unwrap().by_kind(Kind::Fault).count(), 1);
-        assert!(record.failed());
-    }
+fn the_diagnostic_door_cannot_submit_to_the_serving_arm() {
+    let mut record = Record::from(
+        t::Recorder::receive(
+            scratch_sink("new-diagnostic-door"),
+            t::RunRef("r-1".into()),
+            t::SessionRef("s-1".into()),
+            t::TurnlessWrites::Refused,
+        )
+        .unwrap(),
+    );
+    let event = legacy(Kind::Fault, Some(t::Payload::Fault(raw())));
+    let refused = record.submit_diagnostic(convert(event).unwrap());
+    assert!(matches!(
+        refused,
+        Err(RecordFailure::DiagnosticDoorOnServingRecord)
+    ));
+    assert!(record.failed());
+    assert_eq!(record.structure().unwrap().by_kind(Kind::Fault).count(), 0);
+    // The serving path still uses its own recorder, the run's failed latch
+    // retained.
+    assert_eq!(fault(&author(), &mut record).unwrap(), Sequence(0));
+    record.drain().unwrap();
+    assert_eq!(record.structure().unwrap().by_kind(Kind::Fault).count(), 1);
+    assert!(record.failed());
 }
 
 /// **A cut crosses into the diagnostic record in its own shape, the scale

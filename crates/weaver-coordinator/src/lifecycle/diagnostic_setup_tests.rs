@@ -411,12 +411,27 @@ fn diagnostic_setup_unsent_admit_under_pressure_hears_rollback_without_sending()
         }),
     })
     .unwrap();
-    let source = weaver_types::state_flow::enter::EnterEnvelope::decode(include_bytes!(
-        "../../../weaver-types/tests/fixtures/state-enter.json"
-    ))
-    .unwrap();
+    let instruction = weaver_types::SpuInstruction {
+        classify: None,
+        decoder: weaver_types::DecoderInstruction {
+            model_binding: weaver_types::ModelBinding {
+                artifact: weaver_types::ArtifactRef("stand-in".into()),
+                devices: vec![weaver_types::DeviceOrdinal(0)],
+                sha256: None,
+                file_type: None,
+                adapter: None,
+            },
+            residual_readout_election: false,
+            field_election: None,
+            surprisal_election: false,
+            refeed_permission: false,
+            column_permission: false,
+            tunable_values: crate::lifecycle::test_tunable_values(),
+        },
+        consults: Default::default(),
+    };
     assert_eq!(
-        setup.admit(&spu, 1, source.enter().spu_instruction.clone()),
+        setup.admit(&spu, 1, instruction),
         Err(LifecycleRefusal::NoResidency)
     );
     assert!(matches!(setup.admission, Admission::Unsent));
