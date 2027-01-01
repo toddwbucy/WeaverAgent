@@ -1073,6 +1073,35 @@ for d in opt/weaver opt/weaver-web etc/weaver; do
         && ok "check-parts I13: labels under /$d that cannot be read whole are unread, never right" \
         || { bad "check-parts I13: labels under /$d not read whole: exit $rc"; grep -E '^I13 ' "$S/out/$c.txt" | sed 's/^/      | /'; }
 done
+# A look at a label that fails leaves I13 unread, and what awk said stands in the output. The
+# stand-in awk fails at the Nth call whose words hold the text, both named in the world.
+mkdir -p "$S/awk-fails"
+cat >"$S/awk-fails/awk" <<'X'
+#!/bin/bash
+if [ -s "$MAKE_WORLD/awk-fails" ]; then
+    read -r nth text <"$MAKE_WORLD/awk-fails"
+    if [[ "$*" == *"$text"* ]]; then
+        echo call >>"$MAKE_WORLD/awk-calls"
+        [ "$(wc -l <"$MAKE_WORLD/awk-calls")" != "$nth" ] || { echo "awk: no memory is left" >&2; exit 2; }
+    fi
+fi
+exec /usr/bin/awk "$@"
+X
+chmod 0755 "$S/awk-fails/awk"
+while IFS='|' read -r c nth text words; do
+    complete "$c"; echo "$nth $text" >"$S/w/$c/awk-fails"
+    rc=$(DROP_PATH=$S/awk-fails:$P_ROOT run_cp "$c" "$c" root)
+    [ "$rc" = 3 ] && grep -qxE "I13 +unread +Not read: $words, a look that ended with exit status 2\\." "$S/out/$c.txt" \
+        && grep -qx 'awk: no memory is left' "$S/out/$c.txt" \
+        && ok "check-parts I13: a look that failed is unread, never an answer: $words" \
+        || { bad "check-parts I13: a look that failed: $words: exit $rc"; grep -E '^I13 |^awk' "$S/out/$c.txt" | sed 's/^/      | /'; }
+done <<'X'
+look-list|1|print f[3], p|the labels of the loaded policy
+look-has|1|p=/opt/weaver/bin/weaver-admin |the label of /opt/weaver/bin/weaver-admin
+look-wants|2|p=/opt/weaver/bin/weaver-admin |the label for /opt/weaver/bin/weaver-admin in the loaded policy
+look-place|1|no-label$|a label under /opt/weaver and /opt/weaver-web that is not of its place
+look-conf|1|NF && $1 != "weaver_conf_t"|a label under /etc/weaver that is not weaver_conf_t
+X
 complete no-selinux; sed -i s/enforcing/disabled/ "$S/w/no-selinux/root/etc/selinux/config"
 rm -r "$S/w/no-selinux/root/var/lib/selinux"
 rc=$(run_cp no-selinux no-selinux root)
@@ -1410,6 +1439,29 @@ running f7; sh_seal f7
 rc=$(FINISH_KIT=$S/kit-nocheck run_finish f7 finish-nocheck root)
 [ "$rc" = 1 ] && grep -q '^Not finished\. check-parts did not run to its end: check-parts: line 9: stat: command not found$' "$S/out/finish-nocheck.txt" && ! grep -q '^systemctl poweroff$' "$S/w/f7/calls" \
     && ok "finish: a check-parts that does not run to its end refuses, with what it said" || bad "finish: check-parts did not finish: exit $rc"
+# What check-parts said beside its parts is not dropped where a part holds the run.
+mkdir -p "$S/kit-beside"; cp "$MAKE/finish" "$MAKE/seal" "$MAKE/finish-copy" "$S/kit-beside/"
+cat >"$S/kit-beside/check-parts" <<'X'
+#!/bin/bash
+echo "Reading the machine under /."
+echo "  check-parts: line 9: cannot make a temporary file" >&2
+echo "I13   $(cat "$MAKE_WORLD/beside")  a label"
+echo "2.1   $(cat "$MAKE_WORLD/beside")  the machine identity"
+echo "2 missing, 0 not run, 0 unread, 0 last."
+exit 1
+X
+# says_beside SCRIPT OUT RC: the line stands once under its own head, and no part's line there
+says_beside() {
+    [ "$3" = 1 ] && [ "$(grep -A9 '^check-parts also said:$' "$S/out/$2.txt" | grep '^  ')" = "  check-parts: line 9: cannot make a temporary file" ] \
+        && ok "$1: what check-parts said beside a part that is $(cat "$S/w/fx/beside") stands in the refusal" \
+        || { bad "$1: what check-parts said beside a part: exit $3"; sed 's/^/      | /' "$S/out/$2.txt"; }
+}
+running fx; sh_seal fx
+for is in missing unread; do
+    echo "$is" >"$S/w/fx/beside"
+    rc=$(FINISH_KIT=$S/kit-beside run_finish fx "finish-beside-$is" root); says_beside finish "finish-beside-$is" "$rc"
+    rc=$(SEAL_KIT=$S/kit-beside run_seal fx "seal-beside-$is" root "$V" "$WA" "$WW"); says_beside seal "seal-beside-$is" "$rc"
+done
 running fa; sh_seal fa; touch "$S/w/fa/auditctl-fails"
 finish_refuses fa finish-audit root 1 '^Not finished\. auditctl did not stop auditd: Error sending stop signal to auditd: Permission denied$' "an auditd that does not stop refuses, with auditctl's words"
 grep -q '^journalctl ' "$S/w/fa/calls" && bad "  finish: the journal was touched after auditd did not stop" || ok "  before any log is emptied"
@@ -1443,13 +1495,13 @@ finish_refuses f8 finish-stands root 1 '^Not powered off\. These still stand:$' 
 chmod 0755 "$S/w/f8/root/var/tmp/systemd-private-x"
 running f9; sh_seal f9
 DROP_PATH=$(path_without root rpm) finish_refuses f9 finish-unread root 1 \
-    '^Not finished\. check-parts could not read these parts, since a program each needs is not on this machine:$' \
+    '^Not finished\. check-parts could not read these parts:$' \
     "with no rpm it refuses, naming what check-parts could not read, and powers nothing off"
 grep -q '^  2\.6 *unread ' "$S/out/finish-unread.txt" && ok "finish: the refusal names each unread line" || bad "finish: the unread lines are not named"
 running f10; listing "$S/w/f10/root" >"$S/f10-before"
 rc=$(DROP_PATH=$(path_without root rpm) run_seal f10 seal-unread root "$V" "$WA" "$WW")
 listing "$S/w/f10/root" >"$S/f10-after"
-[ "$rc" = 1 ] && grep -q '^Not sealed\. check-parts could not read these items of list 2, since a program each needs is not on this machine:$' "$S/out/seal-unread.txt" \
+[ "$rc" = 1 ] && grep -q '^Not sealed\. check-parts could not read these items of list 2:$' "$S/out/seal-unread.txt" \
     && grep -q '^  2\.6 *unread ' "$S/out/seal-unread.txt" && grep -q '^  2\.7 *unread ' "$S/out/seal-unread.txt" \
     && cmp -s "$S/f10-before" "$S/f10-after" \
     && ok "seal: with no rpm, 2.6 and 2.7 read unread and hold it in their own words, and the root is unchanged" \
@@ -1624,11 +1676,15 @@ copy c7; rc=$(FC_KIT=$S/kit-fc-nocheck run_fc c7 fc-nocheck root plan "${FC_ARGS
 copy cu; listing "$S/w/cu/root" >"$S/cu-before"
 rc=$(DROP_PATH=$(path_without root rpm) run_fc cu fc-unread root plan "${FC_ARGS[@]}")
 listing "$S/w/cu/root" >"$S/cu-after"
-[ "$rc" = 1 ] && grep -q '^Not finished\. check-parts could not read these parts, since a program each needs is not on this machine:$' "$S/out/fc-unread.txt" \
-    && grep -q '^  A1 *unread ' "$S/out/fc-unread.txt" && grep -q '^Install each program it names, then run finish-copy again\.$' "$S/out/fc-unread.txt" \
+[ "$rc" = 1 ] && grep -q '^Not finished\. check-parts could not read these parts:$' "$S/out/fc-unread.txt" \
+    && grep -q '^  A1 *unread ' "$S/out/fc-unread.txt" && grep -q '^Install each program that a line names as not on this machine, then run finish-copy again\.$' "$S/out/fc-unread.txt" \
     && ! grep -q '^Ready\.' "$S/out/fc-unread.txt" && cmp -s "$S/cu-before" "$S/cu-after" \
     && ok "finish-copy plan: with no rpm it refuses, naming what check-parts could not read, and changes nothing" \
     || { bad "finish-copy plan: with no rpm: exit $rc"; sed 's/^/      | /' "$S/out/fc-unread.txt"; }
+for is in missing unread; do
+    copy cb; echo "$is" >"$S/w/cb/beside"; echo "$is" >"$S/w/fx/beside"
+    rc=$(FC_KIT=$S/kit-beside run_fc cb "fc-beside-$is" root plan "${FC_ARGS[@]}"); says_beside "finish-copy plan" "fc-beside-$is" "$rc"
+done
 printf '#!/bin/bash\necho "A1    ok"\nexit 0\n' >"$S/kit-fc-nocheck/check-parts"
 rc=$(FC_KIT=$S/kit-fc-nocheck run_fc c7 fc-nolist root plan "${FC_ARGS[@]}")
 [ "$rc" = 1 ] && grep -q '^Not finished\. check-parts gave no line for list 2, read in the unit weaver-finish-read\. It said: A1    ok$' "$S/out/fc-nolist.txt" \

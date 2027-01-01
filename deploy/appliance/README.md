@@ -1092,7 +1092,9 @@ data:
 - `unread`, the check needs a program the machine reading lacks (`rpm`, `systemctl`,
   `systemd-analyze`, `sshd`, `ssh-keygen`, `python3`, `visudo`, and `ss` on the running
   machine),
-  so nothing it names was read, and the line names the program. A line with something
+  so nothing it names was read, and the line names the program. In I13 it also stands for
+  a label that was looked for and not read, with the look's exit status, so a look that
+  failed never reads as a label that is not there. A line with something
   missing beside says `missing`, naming what it could not read. The five package lines
   (A1, A5, 2.6, 2.7 and 2.25, which reads root's skeleton against rootfiles' record) are `unread` too on a root that holds no rpm database, "since the
   root holds no rpm database", and rpm is not run there;
@@ -1119,6 +1121,8 @@ when none does and one says `unread`, and 2 when it cannot run. The last line co
 state but `ok` and `waits`. It
 changes nothing: the tests set every file's type, mode, owner, size, link target and
 digest under the root before and after a run, as root and not, and find them equal.
+Where a part holds `seal`, `finish` or `finish-copy`, each also prints what `check-parts`
+said beside its parts' lines, such as a program's own error.
 
 - **It reads under `MAKE_ROOT`**, `/` where it is empty. Files are read under it, and
   `rpm`, `systemctl` and `systemd-analyze` are given it with `--root`. So it can read a

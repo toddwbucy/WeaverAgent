@@ -69,8 +69,8 @@ if [ \"\$RUNNING\" = 1 ]; then@@if [ \"\$RUNNING\" = 1 ]; then@@check-parts last
  "finish runs without the MANIFEST@@$F_@@[ -f \"\$R/etc/weaver-appliance/MANIFEST\" ] || refuse@@true || refuse@@finish: without the MANIFEST"
  "finish runs with a part missing@@$F_@@if [ -n \"\$held\" ]; then@@if false; then@@finish: a part check-parts reads missing"
  "finish runs when check-parts did not finish@@$F_@@if [ \"\$rc\" != 0 ]; then
-    l=\$(awk@@if false; then
-    l=\$(awk@@finish: check-parts did not finish"
+    l=\$(beside@@if false; then
+    l=\$(beside@@finish: check-parts did not finish"
  "finish powers off with something standing@@$F_@@if [ \"\${#stands[@]}\" -gt 0 ]; then@@if false; then@@finish: a removal that did not take"
  "the random seed is not removed@@$F_@@rm -f -- \"\$R/var/lib/systemd/random-seed\"@@:@@finish: a sealed running machine"
  "the random seed's service is not stopped@@$F_@@out=\$(systemctl stop systemd-random-seed.service 2>&1); rc=\$?@@out=; rc=0@@finish: after the power-off"
@@ -327,7 +327,7 @@ if@@finish-copy job: nm-stop failing refuses"
  "fc's chronyd refusal says no words@@$FC_@@its drift would be written again: \$(said \"\$out\" \"\$?\")\"@@its drift would be written again.\"@@finish-copy job: chronyd-stop failing refuses"
  "fc's hosts refusal says no words@@$FC_@@\"/etc/hosts could not be written: \$(said \"\$out\" \"\$?\")\"@@\"/etc/hosts could not be written.\"@@finish-copy job: hosts refusing"
  "fc's record refusal says no words@@$FC_@@could not be written in \$RECORD: \$(said \"\$out\" \"\$?\")\"@@could not be written in \$RECORD.\"@@finish-copy job: record refusing"
- "fc's stopped check-parts says no words@@$FC_@@did not run to its end: \$(said \"\$(not_a_part \"\$parts\")\" \"\$rc\")\"@@did not run to its end: \$(said \"\" \"\$rc\")\"@@finish-copy: check-parts did not finish"
+ "fc's stopped check-parts says no words@@$FC_@@did not run to its end: \$(said \"\$(beside \"\$parts\")\" \"\$rc\")\"@@did not run to its end: \$(said \"\" \"\$rc\")\"@@finish-copy: check-parts did not finish"
  "fc's missing list 2 says no words@@$FC_@@. It said: \$(said \"\$parts\" \"\$rc\")\"@@.\"@@finish-copy: no list 2 lines"
  "finish's stopped check-parts says no words@@$F_@@did not run to its end: \${l:-it exited \$rc and said nothing}\"@@did not run to its end\"@@finish: check-parts did not finish"
  "an earlier making's first-login drop-in passes@@$C_@@    absent /etc/ssh/sshd_config.d/90-weaver-first-login.conf
@@ -428,6 +428,10 @@ for u in gate-con@@for u in gate-con@@check-parts F1 I6: no record of the connec
  "I13 does not say that the programs' labels are unread@@$C_@@(labelled /opt/weaver) || U+=@@(labelled /opt/weaver) || :; true || U+=@@check-parts I13: labels under /opt/weaver not read whole"
  "I13 does not say that the connectors' labels are unread@@$C_@@(labelled /opt/weaver-web) || U+=@@(labelled /opt/weaver-web) || :; true || U+=@@check-parts I13: labels under /opt/weaver-web not read whole"
  "I13 does not say that the settings' labels are unread@@$C_@@(labelled /etc/weaver) || U+=@@(labelled /etc/weaver) || :; true || U+=@@check-parts I13: labels under /etc/weaver not read whole"
+ "a look that failed is an empty answer@@$C_@@U+=(\"\$what, a look that ended with exit status \$rc\")@@:@@check-parts I13: a look that failed: the label of"
+ "the policy's list that is not read names no label@@$C_@@exit status \$?\"); listed=0; }@@exit status \$?\"); U=(); listed=1; }@@check-parts I13: a look that failed: the labels of"
+ "finish drops what check-parts said beside a part@@$F_@@    sed 's/^/  /' <<<\"\$held\"
+    also_said \"\$parts\"@@    sed 's/^/  /' <<<\"\$held\"@@finish: what check-parts said beside a part"
  "I11 reads no unit file@@$C_@@for u in weaver-admin.socket weaver-admin.service; do
     owned \"/etc/systemd/system/\$u\" root 644 file@@for u in weaver-admin.socket weaver-admin.service; do
     :@@check-parts I11: no socket unit for the weaver-admin service is missing"
