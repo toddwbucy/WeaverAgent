@@ -174,7 +174,6 @@ fn the_words_before_an_answer_take_what_the_gate_leaves_them() {
         weaver_types::KillCause::Clock,
         weaver_types::KillCause::Cancel,
         weaver_types::KillCause::Unload,
-        weaver_types::KillCause::FlowFailure,
         weaver_types::KillCause::Fault,
         weaver_types::KillCause::Memory,
     ] {

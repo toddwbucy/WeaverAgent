@@ -27,9 +27,10 @@ pub const HANDED_ACTS_MAX: u64 = 256;
 pub const HANDED_ACTS_BYTES: u64 = HANDED_ACTS_MAX * (ADMIN_ACT_BOUND as u64 + 1);
 
 /// **Admin's verbs**, as its command line names them (`weaver-admin-Spec`
-/// section 2). A record naming another verb is refused, so a record carries
-/// only an act admin can run.
-pub const ADMIN_VERBS: [&str; 25] = [
+/// section 2). A record naming a verb that is neither here nor in
+/// [`RETIRED_VERBS`] is refused, so a record carries only an act admin runs
+/// or ran.
+pub const ADMIN_VERBS: [&str; 24] = [
     "load",
     "unload",
     "validate",
@@ -41,7 +42,6 @@ pub const ADMIN_VERBS: [&str; 25] = [
     "install-loop",
     "read-loop",
     "remove-loop",
-    "seed",
     "read-prompt",
     "list-save-points",
     "gate-request",
@@ -56,6 +56,11 @@ pub const ADMIN_VERBS: [&str; 25] = [
     "replay",
     "keep-save-points",
 ];
+
+/// **The verbs admin ran once and runs no more**: `seed`, the word
+/// `install-state` had. A record queued before the update that took the verb
+/// out is of an act that ran, so [`judge`] still takes it.
+pub const RETIRED_VERBS: [&str; 1] = ["seed"];
 
 /// **The four reads**, which write no act record (`weaver-admin-Spec` section
 /// 8): they change nothing, and the service asks them as often as Weaver Web
@@ -109,7 +114,7 @@ pub enum ActBreak {
     Shape,
     /// `act` is not 16 lowercase hexadecimal characters.
     Act,
-    /// `verb` is not one of [`ADMIN_VERBS`].
+    /// `verb` is neither one of [`ADMIN_VERBS`] nor of [`RETIRED_VERBS`].
     Verb,
     /// Not exactly one of `answer` and `refused` present.
     Outcome,
@@ -155,7 +160,8 @@ pub fn judge(line: &[u8]) -> Result<AdminActRecord, ActBreak> {
     if !is_lower_hex(&record.act, 16) {
         return Err(ActBreak::Act);
     }
-    if !ADMIN_VERBS.contains(&record.verb.as_str()) {
+    let verb = record.verb.as_str();
+    if !ADMIN_VERBS.contains(&verb) && !RETIRED_VERBS.contains(&verb) {
         return Err(ActBreak::Verb);
     }
     if record.answer.is_some() == record.refused.is_some() {

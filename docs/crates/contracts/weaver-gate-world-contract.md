@@ -154,9 +154,9 @@ ruling of 2026-10-06 (#1), and it enters state through admin, never through this
 boundary, on the operator's ruling of 2026-12-02: "The only thing that... goes in and
 out of GateCon is anything that's coming from the outside world." The prompt arrives over
 `weaver-admin-operator-contract`'s `install_prompt` ask, or from a root shell, as
-admin's `seed` verb, which stands a run under the `Seeding` binding with no gate raised
-(`weaver-admin-Spec`, `weaver-coordinator-Spec` section 6.1). **A request that carries
-`role`** is a refused turn from every dialer, by section 3's path, the refusal naming the
+admin's `install-state` verb, which stands a run under the `Seeding` binding with no
+gate raised (`weaver-admin-Spec`, `weaver-coordinator-Spec` section 6.1). **A request
+that carries `role`** is a refused turn from every dialer, by section 3's path, the refusal naming the
 role in its JSON rendering, quoted to at most 256 octets and marked where cut, and the
 connection stands.
 

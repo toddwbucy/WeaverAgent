@@ -257,8 +257,8 @@ amendment's section 6 rule).
 stands, and `loop-runner/library/context-keeping.py` holds it. No loop is compiled into
 the worker (`weaver-coordinator-Spec` section 2.5).
 
-**ADP-4.** The system prompt is state (the ruling of 2026-10-06): admin's `seed`
-verb enters it (the ruling of 2026-12-02, `weaver-admin-Spec`), and every later
+**ADP-4.** The system prompt is state (the ruling of 2026-10-06): admin's
+`install-state` verb enters it (the ruling of 2026-12-02, `weaver-admin-Spec`), and every later
 load seats what the state member holds as the open's identity prefix. The
 dev_loop still carries a compiled prompt
 (`dev_loop/mod.rs:44-46`, `SYSTEM_PROMPT`) and pushes it as a `Role::System`
@@ -393,7 +393,7 @@ the declaration the only difference, read from the trace.
   ruling of 2026-12-17 that bounds `group` routes at 16 (`weaver-gate-Spec`
   section 4, with the gate-world contract). The prompt does not cross the
   gate: on the operator's ruling of 2026-12-02 it enters state through
-  admin's `seed` verb (`weaver-admin-Spec`), and every `system` line is
+  admin's `install-state` verb (`weaver-admin-Spec`), and every `system` line is
   refused at the gate.
 - **The trace floor** (#473 item 1).
 - **A save point's record of the adapter.** The published bound declaration

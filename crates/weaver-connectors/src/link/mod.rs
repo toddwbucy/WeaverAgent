@@ -13,7 +13,6 @@ pub mod feed_door;
 pub mod gate_con;
 pub mod key_config;
 pub mod pair_client;
-pub mod relay;
 pub mod replay_parts;
 pub mod schema_lay;
 pub mod service_invoker;
@@ -41,8 +40,6 @@ mod client_tests;
 mod dir_at_tests;
 #[cfg(any(test, feature = "stand-ins"))]
 pub mod fake_feed;
-#[cfg(any(test, feature = "stand-ins"))]
-pub mod fake_relay;
 #[cfg(any(test, feature = "stand-ins"))]
 pub mod fake_server;
 #[cfg(any(test, feature = "stand-ins"))]

@@ -1,10 +1,9 @@
 //! **A held turn's answer and the tables' install through admin-con's
 //! invoker** (`weaver-admin-operator-contract` sections 8.17 and 8.18, as
 //! WeaverAgent's #809 merged them, main `f459becb`): `held_turn` and
-//! `install_tables` against the fake service at version 9, each a verb ask
-//! by its line, carried as sent and answered as the root program wrote it;
-//! each checked before a byte is sent; and a version 8 service, which is
-//! sent neither.
+//! `install_tables` against the fake service, each a verb ask by its line,
+//! carried as sent and answered as the root program wrote it, and each
+//! checked before a byte is sent.
 
 use super::admin_con::Invoker;
 use super::admin_service::{self, HeldAnswer, Purpose, sha256_hex, word};
@@ -76,23 +75,22 @@ async fn tables(
 }
 
 /// **A held turn's answer is carried as sent and answered as the root
-/// program wrote it** (the contract's section 8.17): at version 9 the
-/// invoker states `hold` and the grants name the twenty-one; a release is a
-/// verb ask by `release-turn` and a refusal by `refuse-turn`, each naming
-/// the run and turn sent, answered by `ran` with `turn_released` or
-/// `turn_refused` naming them. A second answer for the same turn, which
-/// admin answers `not_held` at exit 1, is carried as it came. The
-/// principal reaches the service, and nothing raises an entry.
+/// program wrote it** (the contract's section 8.17): the invoker states
+/// `hold` and the grants name every line; a release is a verb ask by
+/// `release-turn` and a refusal by `refuse-turn`, each naming the run and
+/// turn sent, answered by `ran` with `turn_released` or `turn_refused`
+/// naming them. A second answer for the same turn, which admin answers
+/// `not_held` at exit 1, is carried as it came. The principal reaches the
+/// service, and nothing raises an entry.
 ///
 /// Perturbation (measured 2026-12-16): run a release on `refuse-turn`'s
 /// line, and the fake records and answers the refusal.
 #[tokio::test]
 async fn a_held_turns_answer_is_carried_as_sent_and_answered_as_admin_wrote_it() {
-    let lines = admin_service::lines(9);
+    let lines = admin_service::lines();
     let fake = FakeService::start(&lines, "loaded");
     let (invoker, entries) = invoker(&fake);
     assert_eq!(invoker.grants().await.unwrap(), lines);
-    assert_eq!(invoker.version(), Some(10));
     assert!(Invoker::speaks_hold(&invoker));
     assert!(Invoker::speaks_move(&invoker));
 
@@ -169,7 +167,7 @@ async fn a_held_turns_answer_is_carried_as_sent_and_answered_as_admin_wrote_it()
 /// reports as a refusal of the ask, not as one it never sent.
 #[tokio::test]
 async fn a_held_turn_is_checked_before_a_byte_is_sent() {
-    let lines = admin_service::lines(9);
+    let lines = admin_service::lines();
     let fake = FakeService::start(&lines, "loaded");
     let (invoker, entries) = invoker(&fake);
     invoker.grants().await.unwrap();
@@ -191,7 +189,7 @@ async fn a_held_turn_is_checked_before_a_byte_is_sent() {
 /// answer other than `release` or `refuse`; a well-formed one is taken.
 #[tokio::test]
 async fn the_fake_refuses_a_held_turn_of_another_shape() {
-    let fake = FakeService::start(&admin_service::lines(9), "loaded");
+    let fake = FakeService::start(&admin_service::lines(), "loaded");
     let ask = |answer: &str, turn: serde_json::Value| {
         let mut line = serde_json::to_vec(&json!({"held_turn": {
             "answer": answer,
@@ -208,14 +206,7 @@ async fn the_fake_refuses_a_held_turn_of_another_shape() {
         (ask("hold", json!(TURN)), true),
         (ask("refuse", json!(TURN)), false),
     ] {
-        let opened = admin_service::open(
-            &fake.socket,
-            Purpose::Control,
-            AGENT,
-            fake.with(|s| s.speaks),
-            SOON,
-        )
-        .await;
+        let opened = admin_service::open(&fake.socket, Purpose::Control, AGENT, SOON).await;
         let Ok(admin_service::Opened::Open(connection)) = opened else {
             panic!("the opening was not answered open: {opened:?}");
         };
@@ -242,7 +233,7 @@ async fn the_fake_refuses_a_held_turn_of_another_shape() {
 /// answer not `install-tables`' at exit 0.
 #[tokio::test]
 async fn the_tables_are_carried_as_sent_and_answered_as_admin_wrote_it() {
-    let lines = admin_service::lines(9);
+    let lines = admin_service::lines();
     let fake = FakeService::start(&lines, "unloaded");
     let (invoker, entries) = invoker(&fake);
     invoker.grants().await.unwrap();
@@ -282,7 +273,7 @@ async fn the_tables_are_carried_as_sent_and_answered_as_admin_wrote_it() {
 /// `install_tables`, and the frame of two members reaches the service.
 #[tokio::test]
 async fn the_tables_are_checked_before_a_byte_is_sent() {
-    let lines = admin_service::lines(9);
+    let lines = admin_service::lines();
     let fake = FakeService::start(&lines, "unloaded");
     let (invoker, entries) = invoker(&fake);
     invoker.grants().await.unwrap();
@@ -299,43 +290,6 @@ async fn the_tables_are_checked_before_a_byte_is_sent() {
         assert!(fault.message.contains("frame is refused"), "{fault:?}");
     }
     assert!(fake.with(|s| s.tables.is_empty()), "nothing reached it");
-    assert!(fake.with(|s| s.ran.is_empty()), "nothing ran");
-    assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
-}
-
-/// **A version 8 service is sent neither** (the contract's sections 8.17
-/// and 8.18): the invoker opens at 9, is refused, and opens at 8; a held
-/// turn's answer and the tables' install are then each `not_started`
-/// naming the version, nothing of either reaches the service, and the
-/// invoker states no `hold`, its `move` standing.
-///
-/// Perturbation (measured 2026-12-16): drop `Sent::needs`'s arm for the
-/// held turn, and its line reaches the version 8 service, which refuses it
-/// `ask_unknown`.
-#[tokio::test]
-async fn a_version_8_service_is_sent_neither() {
-    let fake = FakeService::start(&admin_service::lines(8), "loaded");
-    fake.with(|s| s.speaks = 8);
-    let (invoker, entries) = invoker(&fake);
-    assert_eq!(invoker.grants().await.unwrap(), admin_service::lines(8));
-    assert_eq!(invoker.version(), Some(8));
-    assert!(!Invoker::speaks_hold(&invoker));
-    assert!(Invoker::speaks_move(&invoker));
-    let fault = held(&invoker, HeldAnswer::Release, RUN, TURN)
-        .await
-        .unwrap_err();
-    assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-    assert!(fault.message.contains("speaks version 8"), "{fault:?}");
-    let fault = tables(&invoker, &sha256_hex(TABLES.as_bytes()), TABLES.as_bytes())
-        .await
-        .unwrap_err();
-    assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-    assert!(fault.message.contains("speaks version 8"), "{fault:?}");
-    assert_eq!(
-        fake.with(|s| s.asked.clone())[..2],
-        [admin_service::VERSION, 8]
-    );
-    assert!(fake.with(|s| s.holds.is_empty() && s.tables.is_empty()));
     assert!(fake.with(|s| s.ran.is_empty()), "nothing ran");
     assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
 }

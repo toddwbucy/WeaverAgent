@@ -702,7 +702,6 @@ fn every_exclusive_verb_records_its_name() {
         HolderVerb::RemoveLoop,
         HolderVerb::GateRequest,
         HolderVerb::GateAdopt,
-        HolderVerb::Seed,
         HolderVerb::CheckModel,
         HolderVerb::InstallState,
         HolderVerb::LaySchema,
@@ -724,7 +723,6 @@ fn every_exclusive_verb_records_its_name() {
             | HolderVerb::RemoveLoop
             | HolderVerb::GateRequest
             | HolderVerb::GateAdopt
-            | HolderVerb::Seed
             | HolderVerb::CheckModel
             | HolderVerb::InstallState
             | HolderVerb::LaySchema

@@ -1314,7 +1314,7 @@ fn the_forwarded_instruction_holds_no_sampling_name() {
 }
 
 /// **`seeding` is no kind a declaration states** (`weaver-types-Spec` section
-/// 4): the `Seeding` binding is the run admin's `seed` stands, so
+/// 4): the `Seeding` binding is the run admin's `install-state` stands, so
 /// `binding-kind = "seeding"` refuses `BadValue`, as any kind outside the
 /// two does, while `diagnostic` parses.
 ///

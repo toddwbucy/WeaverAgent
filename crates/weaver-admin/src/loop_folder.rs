@@ -9,11 +9,11 @@
 //!
 //! **`install-loop` lays one loop and `read-loop` reads one back or lists
 //! them**, per the same section: the install reads the operator contract's
-//! frame (section 8.9, version 10) from its standard input, its line naming
-//! the loop and its cap, judges it, replaces that name's two files
-//! atomically, the cap first, and judges the loop again with this module's
-//! own judge; the read is that judge, returning the bytes it read and the
-//! file's modification time, and the list is the judge of every laid loop.
+//! frame (section 8.9) from its standard input, its line naming the loop
+//! and its cap, judges it, replaces that name's two files atomically, the
+//! cap first, and judges the loop again with this module's own judge; the
+//! read is that judge, returning the bytes it read and the file's
+//! modification time, and the list is the judge of every laid loop.
 //! `loop/wires.py`, the one wire file of the retired layout, is refused by
 //! name, since no old layout is carried forward.
 
@@ -241,7 +241,7 @@ fn frame_line(line: &[u8], bound: u64) -> Option<(u64, String)> {
 }
 
 /// [`frame_line`] with what follows the digest named: `"}` for the one form,
-/// `","form":"state"}` for `seed`'s state form.
+/// `","form":"state"}` for `install-state`'s state form.
 pub(crate) fn frame_line_ending(line: &[u8], bound: u64, ending: &[u8]) -> Option<(u64, String)> {
     let (length, sha256, rest) = frame_head(line, bound)?;
     (rest == ending).then_some((length, sha256))
@@ -337,8 +337,8 @@ pub(crate) fn read_frame_within(
     .map(|(frame, ())| frame)
 }
 
-/// **Which of `seed`'s two forms a frame's line took** (`weaver-admin-Spec`
-/// section 4).
+/// **Which of `install-state`'s two forms a frame's line took**
+/// (`weaver-admin-Spec` section 4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SeedForm {
     /// `{"length":N,"sha256":"<hex>"}`, `N` from 1 to `prompt_bound`: the
@@ -350,7 +350,7 @@ pub(crate) enum SeedForm {
     State,
 }
 
-/// **`seed`'s frame**, read as [`read_frame_within`] reads one, its line
+/// **`install-state`'s frame**, read as [`read_frame_within`] reads one, its line
 /// either form, each at its own bound (`weaver-admin-Spec` section 4).
 pub(crate) fn read_seed_frame(
     input: impl std::io::Read,
@@ -395,7 +395,7 @@ pub(crate) fn read_tables_frame(input: impl std::io::Read) -> Result<Frame, Fram
 /// leading zero under `[state-schema]`'s `version` rule, and `<string>` a JSON
 /// string under its `origin` rule, spelled as the service spells it, its one
 /// escape for each `"` and `\`, so the one form the service writes is the one
-/// form admitted. A frame the service writes on a version 9 connection ends
+/// form admitted. A frame the service writes ends
 /// `,"routes":"required"}` instead (`weaver-admin-operator-contract` section
 /// 8.16, the planning seat's answer of 2026-12-17), which the third member
 /// of what is said answers; an origin's own `"` is escaped, so no origin's

@@ -265,15 +265,16 @@ service account, and what replaces it is the process boundary the operating
 system already draws around an executed program.
 
 **The verb and its agent arrive as arguments.** One verb per invocation, `load`,
-`unload`, `validate`, `stop`, `show`, and, since A3.2 on the operator's rulings of 2026-10-06 on #1 (the A3.0 items), `save-point`,
-`restore` and `force-unload`, and, since the Python loop's act on the operator's words of
-2026-11-29, `install-loop` and `read-loop`, which carry the agent's loop wire file in and
-out (section 4, the loop folder), and, since the gate-con act on the operator's rulings of
-2026-11-25, `gate-request` and `gate-adopt`, which enroll the box's gate-con for the agent
-(section 4, gate-con's enrollment), and, since the administrative path's act on the
-operator's ruling of 2026-12-02, `seed`, `read-prompt` and `list-save-points`, which
-carry the system prompt in and out and list the save points (section 4, the prompt and
-the save points), and, since the precision act on the operator's ruling of 2026-12-09,
+`unload`, `validate`, `stop`, `show`, and, since A3.2 on the operator's rulings of
+2026-10-06 on #1 (the A3.0 items), `save-point`, `restore` and `force-unload`, and,
+since the Python loop's act on the operator's words of 2026-11-29, `install-loop` and
+`read-loop`, which carry the agent's loop wire file in and out (section 4, the loop
+folder), and, since the gate-con act on the operator's rulings of 2026-11-25,
+`gate-request` and `gate-adopt`, which enroll the box's gate-con for the agent (section
+4, gate-con's enrollment), and, since the administrative path's act on the operator's
+ruling of 2026-12-02, `install-state`, `read-prompt` and `list-save-points`, which carry
+the system prompt in and out and list the save points (section 4, the prompt and the
+save points), and, since the precision act on the operator's ruling of 2026-12-09,
 `check-model`, which confirms the declared base against its file at pairing (section 4,
 the model's check at pairing), and, since the declared schema's act on the operator's
 rulings of 2026-12-11, `lay-schema`, which lays the agent's schema file once and writes
@@ -286,36 +287,35 @@ on the operator's approval of 2026-12-17, `remove-loop`, which removes one laid 
 (section 4, `remove-loop`), and, on the operator's word of 2026-12-30, `replay`, which
 generates a finished run again from a stream it reads (section 4.2), and, on the
 operator's approval of 2026-12-29, `keep-save-points`, which sets how many save points
-the agent keeps and which are marked to stay (section 4, the save points kept), with
-the agent name as the one further argument, which every verb takes. `seed` is renamed
-`install-state` on the operator's ruling of 2026-12-11, the old word kept as its alias
-while the service speaks version 8 or later (section 4, the prompt
-and the save points).
-**The verbs are the application layer's primitives,
-and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
-each verb keeps one promise and does inside the agent only what that promise needs, and
-a choice between outcomes that its caller should make is left to the caller, admin-con,
-which reads `show` and asks the next verb through the service. **Three verbs joined with A3.2**, on the operator's rulings of 2026-10-06 on #1 (the A3.0 items): `save-point`, asking the running
-worker for a save point on demand over section 7's channel and publishing it at once,
-per section 6; `restore`, naming the save point the next load restores, which is the one
-its standard input names since the operator's answer of 2026-12-02 retired the
-declaration's `[restore]`, judged loadable now and, where no line names it, entered in
-the manifest as named at a restore, per section 4, so a file that arrived by no
-publication becomes loadable only by this verb and `RestoreNamed` means named and judged
-loadable now; and `force-unload`, the unload that stops the work and keeps the state, its save
-point taken as at any unload, per section 3. Each is one fixed command line with no argument: the save point `restore`
+the agent keeps and which are marked to stay (section 4, the save points kept), with the
+agent name as the one further argument, which every verb takes. **The verbs are the
+application layer's primitives, and their orchestration is interior**, on the operator's
+ruling of 2026-10-03 on #72: each verb keeps one promise and does inside the agent only
+what that promise needs, and a choice between outcomes that its caller should make is
+left to the caller, admin-con, which reads `show` and asks the next verb through the
+service. **Three verbs joined with A3.2**, on the operator's rulings of 2026-10-06 on #1
+(the A3.0 items): `save-point`, asking the running worker for a save point on demand
+over section 7's channel and publishing it at once, per section 6; `restore`, naming the
+save point the next load restores, which is the one its standard input names since the
+operator's answer of 2026-12-02 retired the declaration's `[restore]`, judged loadable
+now and, where no line names it, entered in the manifest as named at a restore, per
+section 4, so a file that arrived by no publication becomes loadable only by this verb
+and `RestoreNamed` means named and judged loadable now; and `force-unload`, the unload
+that stops the work and keeps the state, its save point taken as at any unload, per
+section 3. Each is one fixed command line with no argument: the save point `restore`
 names arrives on its standard input as one line, exactly `{"save_point":"<value>"}`, a
 published name or a 64-hex digest of at most 255 bytes, read within 30 seconds, and an
 input that is empty or out of that shape refuses `RestoreUnnamed`, so the line stays
 fixed and the name is judged as data. The operator's rule grants all three, the
-observer's none. **The live restore of a
-running agent waits on the decode seam's `Reopen`**, the loop act's (A5): a restore is a
-reload of the agent's state at a turn boundary, the decode cache flushed and the prefix
-re-presented from the restored holdings, on the operator's ruling of 2026-10-06 on #1,
-and until A5 lands a restore is `restore` while the agent is down, then `load`, which restores what was named. Arguments rather than a parsed request line, because the kernel
-already delivered them as a vector and re-encoding them into a wire format would be
-inventing a wire where no seam crosses. The base the agent's root stands under is the
-one environment variable read, per section 9.
+observer's none. **The live restore of a running agent waits on the decode seam's
+`Reopen`**, the loop act's (A5): a restore is a reload of the agent's state at a turn
+boundary, the decode cache flushed and the prefix re-presented from the restored
+holdings, on the operator's ruling of 2026-10-06 on #1, and until A5 lands a restore is
+`restore` while the agent is down, then `load`, which restores what was named. Arguments
+rather than a parsed request line, because the kernel already delivered them as a vector
+and re-encoding them into a wire format would be inventing a wire where no seam crosses.
+The base the agent's root stands under is the one environment variable read, per section
+9.
 
 **A new interior verb has one recipe, so the state-management acts can add them
 cheaply**, on the operator's direction of 2026-10-03 on #50. Start and stop need no
@@ -343,49 +343,46 @@ refuses, watched to fail when the check is removed.
 rule, and the rule is strict**, on the operator's rulings of 2026-10-03 on #50, which
 revise the ruling of 2026-10-02 that WeaverWeb carries no sudo. The operator is assumed
 to hold sudo and starts the agent as root so that its permissions can be established:
-its user, its runtime directory, its sink. Where admin-con asks the
-lifecycle for the operator, the service runs it through a rule the operator installs as
-the box's own boundary, which names the weaver-admin account, names the exact
-`weaver-admin <verb> <agent>` command lines for this agent, and allows no caller-chosen
-argument.
-**The role split of #50 is which command lines a role's rule grants**: an observer's
-grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operator's adds
-`validate`, `load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`,
-`install-loop`, `gate-request`, `gate-adopt`, `install-state`, its alias `seed`,
-`check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables`,
-`set-conversation`, `remove-loop`, `replay` and `keep-save-points`, the operator's sudo
-rule granting the two answers of a held turn apart where it chooses
-(`weaver-admin-operator-contract` section 8.17).
+its user, its runtime directory, its sink. Where admin-con asks the lifecycle for the
+operator, the service runs it through a rule the operator installs as the box's own
+boundary, which names the weaver-admin account, names the exact `weaver-admin <verb>
+<agent>` command lines for this agent, and allows no caller-chosen argument. **The role
+split of #50 is which command lines a role's rule grants**: an observer's grants `show`,
+`read-loop`, `read-prompt` and `list-save-points`, and an operator's adds `validate`,
+`load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
+`gate-request`, `gate-adopt`, `install-state`, `check-model`, `lay-schema`,
+`release-turn`, `refuse-turn`, `install-tables`, `set-conversation`, `remove-loop`,
+`replay` and `keep-save-points`, the operator's sudo rule granting the two answers of a
+held turn apart where it chooses (`weaver-admin-operator-contract` section 8.17).
 `deploy/create-agent.sh --connector-role` names the role, `operator` where it is not
 given. The script refuses a second one before it makes anything, as it refuses any
 option with a value that is given twice: the last of two would widen a rule with no
-word.
-**Nothing is read from the caller**: no argument the caller chose, which the rule
+word. **Nothing is read from the caller**: no argument the caller chose, which the rule
 forbids, and nothing on standard input but `install-loop`'s, `gate-adopt`'s,
 `install-state`'s and `lay-schema`'s, which are the loop's text, the console's answer,
 the prompt's text or the agent's state, and the schema file's bytes in the frames
 section 4 states, `install-state`'s state also in the series section 4.1 states,
-`install-tables`' (the nine tables' rows), `release-turn`'s and
-`refuse-turn`'s (the held turn's run and turn), `set-conversation`'s (the channel and
-its conversation), `read-loop`'s (the loop's name, or the list asked, one line of at
-most 128 bytes, `{"name":"<name>"}` or `{"list":{}}`), `remove-loop`'s (the loop's name,
-the same line, `{"name":"<name>"}` alone), `restore`'s, the save point's name,
-`keep-save-points`' (the number, or one mark, section 4), and `replay`'s, the first line
-and the frames section 4.2 states, each
-judged before a byte is laid or handed on, and never an argument or a path. **The cause
-is the uid sudo reports and nothing else**: where the invocation runs as root under
-sudo, this crate reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a
-malformed value refusing `Malformed` and never falling back, and at a root shell where
-sudo set no `SUDO_UID` it takes uid 0, and it hands that uid to the coordinator loop as
-the `Cause` of a verb that changes the agent, per `weaver-types-Spec` section 3.1. Which
-person asked is WeaverWeb's record and never the agent's. **The rule carries no `SETENV`
-and no `env_keep`**, so sudo's environment reset leaves the invocation only what sudo
-itself sets, and the worker's environment is the start step's own, per section 6, never
-a caller's. **The command never crosses a wire**: WeaverWeb sends admin-con an abstract
-verb, admin-con asks the service for it on the service's socket, and the service runs
-the one fixed command line it names, so the wire between WeaverWeb and admin-con is
-WeaverWeb's, and the interface of the root program is the granted command lines and the
-one answer object each prints. **The ceiling is the rule's lines**: the `grants` verb
+`install-tables`' (the nine tables' rows), `release-turn`'s and `refuse-turn`'s (the
+held turn's run and turn), `set-conversation`'s (the channel and its conversation),
+`read-loop`'s (the loop's name, or the list asked, one line of at most 128 bytes,
+`{"name":"<name>"}` or `{"list":{}}`), `remove-loop`'s (the loop's name, the same line,
+`{"name":"<name>"}` alone), `restore`'s, the save point's name, `keep-save-points`' (the
+number, or one mark, section 4), and `replay`'s, the first line and the frames section
+4.2 states, each judged before a byte is laid or handed on, and never an argument or a
+path. **The cause is the uid sudo reports and nothing else**: where the invocation runs
+as root under sudo, this crate reads sudo's own `SUDO_UID`, parsed strictly as a decimal
+uid, a malformed value refusing `Malformed` and never falling back, and at a root shell
+where sudo set no `SUDO_UID` it takes uid 0, and it hands that uid to the coordinator
+loop as the `Cause` of a verb that changes the agent, per `weaver-types-Spec` section
+3.1. Which person asked is WeaverWeb's record and never the agent's. **The rule carries
+no `SETENV` and no `env_keep`**, so sudo's environment reset leaves the invocation only
+what sudo itself sets, and the worker's environment is the start step's own, per section
+6, never a caller's. **The command never crosses a wire**: WeaverWeb sends admin-con an
+abstract verb, admin-con asks the service for it on the service's socket, and the
+service runs the one fixed command line it names, so the wire between WeaverWeb and
+admin-con is WeaverWeb's, and the interface of the root program is the granted command
+lines and the one answer object each prints. **The ceiling is the rule's lines**: the
+`grants` verb
 #50 once drafted does not return to the root program, admin holding no view of what a
 sudo rule grants, so the service reads the ceiling from the rule itself on the box, with
 `sudo -n -l` on each exact command line, and answers it to admin-con as the grants
@@ -581,7 +578,7 @@ table holds and the text is wrong.
 |---|---|---|
 | Operator, graceful | `weaver-admin unload` (root, or the connector's sudo rule) | the graceful unload |
 | Operator, force | `weaver-admin force-unload` | the forced unload |
-| Operator, other verbs | `load`, `save-point`, `restore`, `show`, `validate`, `stop`, `install-state` (and its alias `seed`), `lay-schema`, `install-tables`, `release-turn`, `refuse-turn`, `set-conversation`, `replay` | as named |
+| Operator, other verbs | `load`, `save-point`, `restore`, `show`, `validate`, `stop`, `install-state`, `lay-schema`, `install-tables`, `release-turn`, `refuse-turn`, `set-conversation`, `replay` | as named |
 | Dialer | a connection to the gate, admitted by uid | a request; a `system` line from any dialer is a refused request |
 | Tool | a return through the gate | a tool result |
 | Coordinator loop (the worker) | the coordination socket, the gate channel, the state seam, the decode seam | turns, the record, answers |
@@ -695,13 +692,12 @@ authors `turn.path` `refused`, cause `fault`, before the turn's close, as the st
 the unload write theirs (`weaver-admin-coordinator-contract` section 3), so no hold ends
 off the record.
 
-**`install-state` is answered only in S0 and S0d**, and its alias `seed` is answered as
-it is: it takes the invocation lock and the run lock as `load` does, so it
-refuses `InvocationInFlight` where an invocation holds the one and `AgentRunning` where a
-run holds the other, and in S0 and S0d it stands its own run under the `Seeding`
-binding, S1, S2, S4, S6, S7, S8a and S0 with no gate raised and no turn served (the
-`Seeding` paragraph above, and section 4), the state left at S0 with the new save point
-the latest.
+**`install-state` is answered only in S0 and S0d**: it takes the invocation lock and the
+run lock as `load` does, so it refuses `InvocationInFlight` where an invocation holds
+the one and `AgentRunning` where a run holds the other, and in S0 and S0d it stands its
+own run under the `Seeding` binding, S1, S2, S4, S6, S7, S8a and S0 with no gate raised
+and no turn served (the `Seeding` paragraph above, and section 4), the state left at S0
+with the new save point the latest.
 
 **`replay` is answered only in S0 and S0d**, and refuses `InvocationInFlight` and
 `AgentRunning` where `install-state` does (section 4.2). It stands one diagnostic run
@@ -2427,30 +2423,30 @@ laid (`weaver-types-Spec` section 2).
 operator contract's `lay_schema` (section 8.16), and an operator at the box runs the
 same line from a root shell. **`deploy/create-agent.sh` lays a schema at creation,
 template 1 where the operator names none** (the operator's word of 2026-12-12): its
-`--schema`, `--schema-version` and `--schema-origin`, given together, name the file,
-the version and the origin, and without them it lays `deploy/schema-template-1.toml`
-at version 1 with origin `weaveragent-template-1`. It runs `weaver-admin lay-schema
+`--schema`, `--schema-version` and `--schema-origin`, given together, name the file, the
+version and the origin, and without them it lays `deploy/schema-template-1.toml` at
+version 1 with origin `weaveragent-template-1`. It runs `weaver-admin lay-schema
 <agent>` itself with that frame as its last step, after the connector's probe, the
 weaver-admin service and gate-con's path unit, so this crate stays the one writer of the
 file and the key, and a lay refused there leaves the agent whole with no schema, the run
-saying it stands made. A lay answered `InvocationInFlight`, another verb holding the agent
-once the service stands, is asked again at most 3 times, 2 seconds apart, and then
+saying it stands made. A lay answered `InvocationInFlight`, another verb holding the
+agent once the service stands, is asked again at most 3 times, 2 seconds apart, and then
 refuses naming the verb in flight (the planning seat's note of 2026-12-12). A lay
-answered `SchemaLaid` with the frame's digest is laid, `again` true included. **`--no-schema` lays none** (the planning seat's note of 2026-12-12): given
-alone, with none of the three, it makes the agent with no schema and asks admin
-nothing, for the move that puts an agent, its state and its loop on an appliance
-together, which lays the producer's staged schema through `lay_schema`, since a laid
-schema is never replaced. Its standard input is the operator contract's frame, as
-`install-loop`'s: one line of at most 4096 bytes with its newline, exactly
+answered `SchemaLaid` with the frame's digest is laid, `again` true included.
+**`--no-schema` lays none** (the planning seat's note of 2026-12-12): given alone, with
+none of the three, it makes the agent with no schema and asks admin nothing, for the
+move that puts an agent, its state and its loop on an appliance together, which lays the
+producer's staged schema through `lay_schema`, since a laid schema is never replaced.
+Its standard input is the operator contract's frame, as `install-loop`'s: one line of at
+most 4096 bytes with its newline, exactly
 `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}` and no
-other member, or that line ending `,"routes":"required"}` after `origin`, the frame
-the service writes on a connection of version 9 (below, what `lay-schema` refuses
-beside the file's grammar), `N` an integer from 1 to 65536, `<hex>` 64 lowercase hex
-characters, `V` an integer from 1 to 2^63 - 1 and `<string>` a string of 1 to 255
-bytes, each a printable ASCII byte (0x20 to 0x7E), the rules of `[state-schema]`'s
-`version` and `origin` (`weaver-types-Spec` section 2.1). Then exactly `N` bytes and
-the end of input, read as `install-loop` reads it, within 30 seconds of its start.
-Then, in order:
+other member, or that line ending `,"routes":"required"}` after `origin`, the frame the
+service writes (below, what `lay-schema` refuses beside the file's grammar), `N` an
+integer from 1 to 65536, `<hex>` 64 lowercase hex characters, `V` an integer from 1 to
+2^63 - 1 and `<string>` a string of 1 to 255 bytes, each a printable ASCII byte (0x20 to
+0x7E), the rules of `[state-schema]`'s `version` and `origin` (`weaver-types-Spec`
+section 2.1). Then exactly `N` bytes and the end of input, read as `install-loop` reads
+it, within 30 seconds of its start. Then, in order:
 
 1. **The input is judged**, each refusing `SchemaRefused` naming its cause before any
    lock is taken, and nothing is written: `frame`, `digest` and `encoding`, as
@@ -2495,10 +2491,10 @@ Then, in order:
      file is left as it stood. Step 3's judgments come first, so where they now refuse
      those bytes the lay asked again refuses there and writes nothing, the file standing
      with no key: a frame asking for `routes` the file lacks, or a named query the
-     reading refuses. A frame without the member, a root shell's or one on a connection
-     of version 8, completes the first. Otherwise no lay completes the file and none
-     replaces it, so the operator takes the agent down and creates it again
-     (`deploy/HowToDeployANewAgent.md` section 7) with a corrected schema.
+     reading refuses. A frame without the member, a root shell's, completes the first.
+     Otherwise no lay completes the file and none replaces it, so the operator takes the
+     agent down and creates it again (`deploy/HowToDeployANewAgent.md` section 7) with a
+     corrected schema.
    - **Any other case** refuses `SchemaRefused` naming `laid` and writes nothing: other
      bytes laid, a declaration naming another schema or other members, or one naming a
      schema where no file stands. A changed schema is a new agent, so nothing is ever
@@ -2662,17 +2658,15 @@ the save point and the entries' digest and count.
 `state-management-spec-15`:
 - **`lay-schema` refuses a schema that declares no `routes` where its frame asks for
   them**, `SchemaRefused` naming `routes`, by the floor's `declares_routes`
-  (`weaver-types-Spec` section 2.1). The refusal is version 9's, on the operator's
-  ruling of 2026-12-17: the service asks by ending the frame's line
-  `,"routes":"required"}` on a connection of version 9 alone
-  (`weaver-admin-operator-contract` section 8.16), and a frame without it lays as
-  version 8 does, the service's on a connection of version 8 and a root shell's
-  alike, so template 1 and `deploy/create-agent.sh`'s laying stand as they were. A
-  serving inventory's refusal of such a schema, `ConfigInvalid` naming `routes`, lands
-  with D1 and the runbooks (below), so no child before it changes a serving turn. A
-  `Seeding` inventory of `install-state` never refuses it, so the old agent's state
-  can be read out, but `install-tables` refuses it at both its judgments (above), so
-  no tables-form run stands on a schema whose clear would name no table.
+  (`weaver-types-Spec` section 2.1). On the operator's ruling of 2026-12-17 the service
+  asks by ending the frame's line `,"routes":"required"}`
+  (`weaver-admin-operator-contract` section 8.16), and a root shell's frame may leave it
+  out, so template 1 and `deploy/create-agent.sh`'s laying stand as they were. A serving
+  inventory's refusal of such a schema, `ConfigInvalid` naming `routes`, lands with D1
+  and the runbooks (below), so no child before it changes a serving turn. A `Seeding`
+  inventory of `install-state` never refuses it, so the old agent's state can be read
+  out, but `install-tables` refuses it at both its judgments (above), so no tables-form
+  run stands on a schema whose clear would name no table.
 - **`lay-schema` refuses a named query that reads a table a named append or a
   `[[rule]]` names and selects no `origin` column**, `SchemaRefused` naming
   `grammar` with `field` `query.<n>`, the query's place, on the planning seat's answer
@@ -2743,14 +2737,12 @@ row the operator's first Install state carries (gate-con's uid and the agent's l
 `deploy/verify-lifecycle.sh` and `deploy/turn.py` where they read or write
 `allowed-uids`, follow it, with `deploy/test_plans.py`'s cases.
 
-**`install-state` is `seed` renamed**, on the operator's ruling of 2026-12-11, "Seed is
-renamed Install state". The old word `seed` stays an alias of `install-state` while the
-service speaks version 8 or later: the same verb, the same input and the same answers,
-reached by its own fixed line, which an operator's rule grants beside
-`install-state`'s. Its removal moves to a later version, not yet named
-(`weaver-admin-operator-contract` section 8.16). The
-binding `Seeding` and the answers `PromptSeeded` and `StateSeeded` keep their names in
-this act.
+**The verb was named `seed` before**, and the word is gone from the command line and
+from the rule (the operator's approval of 2027-01-01). A line of `admin.log` or a record
+written under it stays, and the readers of both take it. The reader of the invocation
+lock does not: a live holder named `seed` is an admin of before, and an ask beside it is
+refused `InvocationInFlight`, as beside any holder whose verb is not known (section 3).
+The binding is named `Seeding`, and the answers `PromptSeeded` and `StateSeeded`.
 
 **`install-state` enters the system prompt into state**, on the operator's ruling of
 2026-12-02 that every administrative task goes through admin-con, the prompt included,
@@ -2768,17 +2760,17 @@ entry as a write event in its one run and publishes the save point" (hub choice
 c-mxhwirb2-2). **An entry whose key names a table of the laid schema carries that
 table's rows**, on the operator's ruling of 2026-12-11 that Install state sends each
 table as one entry, and of 2026-12-14 that a table too large for one crosses as parts
-that land together in the one run (step 2, below). Admin-con reaches it through the operator contract's
-`install_state` (section 8.16), on the same root line, through its `seed_state`
-(section 8.14) on the alias's, and, for an install too large for one frame, through its
-`install_series` (section 8.20), a series of frames on the same root line (section
-4.1), which is written ahead of its code. **An install replaces all of state**: its
-`Seeding` run restores no save point, so the next load holds the install's prompt and
-entries alone, and whatever a loop wrote since the last install is gone from the next load, though it stays in the trace, and a
-rebuild from the trace honours the install in the event and field rows it rebuilds,
-following the lineage the record names, where the install's `load` names none, and
-rebuilds no declared table's rows in this act (`weaver-state-Spec` section 3). An entry
-is removed by an install without it.
+that land together in the one run (step 2, below). Admin-con reaches it through the
+operator contract's `install_state` (section 8.16), on the same root line, and, for an
+install too large for one frame, through its `install_series` (section 8.20), a series
+of frames on the same root line (section 4.1), which is written ahead of its code. **An
+install replaces all of state**: its `Seeding` run restores no save point, so the next
+load holds the install's prompt and entries alone, and whatever a loop wrote since the
+last install is gone from the next load, though it stays in the trace, and a rebuild
+from the trace honours the install in the event and field rows it rebuilds, following
+the lineage the record names, where the install's `load` names none, and rebuilds no
+declared table's rows in this act (`weaver-state-Spec` section 3). An entry is removed
+by an install without it.
 
 **Its standard input is the operator contract's frame**, as `install-loop`'s: one line
 of at most 4096 bytes with its newline, then exactly `N` bytes and the end of input, read
@@ -3003,7 +2995,7 @@ nothing, as `read-loop`. It reads the manifest's latest line (this section) and 
 `prompt` member. Where the member names a digest whose copy stands in `prompts/` and
 digests to its name, it answers `PromptHeld` on one line, naming `sha256`, `bytes` and
 `save_point`, then exactly the bytes, at exit 0. A copy is read within 262144 bytes, the
-frame `seed` admitted before #743, so a copy an earlier build kept still reads back,
+frame the verb admitted before #743, so a copy an earlier build kept still reads back,
 though `install-state` lays none past 32768 now. Where the line holds no prompt, or no
 manifest stands, it answers `NoPrompt`, and where the copy is not kept, `PromptUnkept`
 naming `sha256` and `save_point`. Where the line carries no member, written before the
@@ -3899,13 +3891,13 @@ where the leave was answered, and of a leave refused or unanswered says that not
 is published. The code act finds the file by the run its stamp names, by section 6's
 scan of the room, and says it there too.
 
-**What does not change.** The prompt's own bounds. That `install-state` is answered
-only in S0 and S0d (section 3.0), and replaces all of state. The `Seeding` binding: no
-gate, no SPU, no loop, no turn, and the agent's containment as section 6 stands it.
-Who may ask: the root line, its alias `seed`, and the grant an operator's rule holds.
-The prompt form and the state form, each in its one frame, and `StateSeeded` for the
-state form. The entries' canonical form and its digest. `install-tables`, which
-carries the nine tables alone in one frame.
+**What does not change.** The prompt's own bounds. That `install-state` is answered only
+in S0 and S0d (section 3.0), and replaces all of state. The `Seeding` binding: no gate,
+no SPU, no loop, no turn, and the agent's containment as section 6 stands it. Who may
+ask: the root line, and the grant an operator's rule holds. The prompt form and the
+state form, each in its one frame, and `StateSeeded` for the state form. The entries'
+canonical form and its digest. `install-tables`, which carries the nine tables alone in
+one frame.
 
 **What the code act owes**, each a behaviour with a test that fails when the property
 is removed (`weaver-agent-PRD` section 11):
@@ -4125,23 +4117,22 @@ lock, before it forks the worker:
    (`weaver-admin-operator-contract` section 8.1). A connection refused, or no socket
    standing, refuses the load `DescriptorsUnusable`, naming the service: no run starts
    without its custodian.
-2. It sends the opening line, `{"weaver_admin":{"version":11,"purpose":"intake",
+2. It sends the opening line, `{"weaver_admin":{"version":14,"purpose":"intake",
    "agent":"<agent>"}}`, and reads the service's answer within 10 seconds. The answer is
-   `{"open":{"version":11,"instance":"<16 hex>"}}`, or a `refused` line, which refuses
+   `{"open":{"version":14,"instance":"<16 hex>"}}`, or a `refused` line, which refuses
    the load `DescriptorsUnusable` naming the service's word, in the answer's member
-   `word`. **A series' run alone opens
-   at version 12 and names the series**,
-   `{"weaver_admin":{"version":12,"purpose":"intake","agent":"<agent>",
-   "series":{"bytes":B,"entries":N}}}`, `B` and `N` its first line's (section 4.1), and
-   the answer names version 12. Every other run sends the line above, unchanged, and
-   meets none of what follows for a series. The service answers `refused` `busy` where
-   an intake of the agent already stands, since one run of an agent stands at a time,
-   after waiting up to 5 seconds for one whose worker has closed to end, as an unload's
-   has, `stopping` where the service is stopping, and `buffer_full` where the agent's
-   buffer has no room for the run's own lines (`weaver-admin-operator-contract` section
-   8.5.2). To an opening that names a series it answers `buffer_short` after those
-   three, where the setting is `hold` and the room is less than the series needs (the
-   same contract's section 8.20), judged in the step that fixes the run's size. Any
+   `word`. **A series' run alone names the series**,
+   `{"weaver_admin":{"version":14,"purpose":"intake","agent":"<agent>",
+   "series":{"bytes":B,"entries":N}}}`, `B` and `N` its first line's (section 4.1),
+   ahead of its code as section 4.1 is. Every other run sends the line above, unchanged,
+   and meets none of what follows for a series. The service answers `refused` `busy`
+   where an intake of the agent already stands, since one run of an agent stands at a
+   time, after waiting up to 5 seconds for one whose worker has closed to end, as an
+   unload's has, `stopping` where the service is stopping, and `buffer_full` where the
+   agent's buffer has no room for the run's own lines (`weaver-admin-operator-contract`
+   section 8.5.2). To an opening that names a series it answers `buffer_short` after
+   those three, where the setting is `hold` and the room is less than the series needs
+   (the same contract's section 8.20), judged in the step that fixes the run's size. Any
    refused intake comes before the marker is written, before the channels' conversations
    are emptied and before anything forks, so the agent is down as it was, and what the
    room held has been published as at any load. The refusal's standard error names the
