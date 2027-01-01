@@ -35,14 +35,12 @@ including this crate's. Declaring it again here would be the duplicate that
 format forbids, and dropping it silently would leave part of this crate's
 assertion set with nothing recording where it went.
 
-**What this Spec can settle is bounded by what is chartered, and the bound is not
-a gap.** Two of the three definitions are fully specifiable: the coordinator loop and
-the trace pair demanded the message model from the start, and `tool-trait`
-joined it with the tool workflow's opening of 2026-08-17, chartered at section 5
-against its consumers. The third stays named, placed, and deliberately unshaped:
-`provider-trait` would carry a decode request, its response and its error, and no
-crate implements or injects it. Specifying it would be the anticipatory contract
-charter section 4 forbids, written in Rust rather than in prose.
+**What this Spec can settle is bounded by what is chartered, and the bound is not a
+gap.** One of the two definitions is fully specifiable: the coordinator loop and the
+trace pair demanded the message model from the start. The other stays named, placed, and
+deliberately unshaped: `provider-trait` would carry a decode request, its response and
+its error, and no crate implements or injects it. Specifying it would be the
+anticipatory contract charter section 4 forbids, written in Rust rather than in prose.
 
 ## 1. The crate
 
@@ -52,7 +50,6 @@ the author's convenience.
 
     src/lib.rs          module roots, re-exports and the compile pins of section 7
     src/message.rs      the message model, section 3
-    src/tool.rs         the tool contract, section 5
     src/provider.rs     the provider contract, section 6, deferred
 
 **Edition and toolchain.** Edition 2024 on the workspace's pinned nightly, per the
@@ -70,17 +67,15 @@ from: weaver-traits
 to: traits-compiles-on-stable
 ```
 
-
-**The dependency set is one crate and it is argued.** `serde` with the `derive`
-feature, because the message model crosses the trace seam as payload content and
-something must render it. `serde` alone, with no format crate: the recorder
-renders an admitted event to canonical bytes once, per `weaver-trace-PRD` section
-4.2, and the payloads carrying this model are opaque octets to that recorder, per
-that charter's section 3, so the format is decided where the rendering happens
-rather than where the shape is defined. A format crate here would move that
-decision onto the floor. Nothing else is admitted, and specifically **no async
-runtime, no `async-trait`, no `futures`**, per section 5's boxing election and the
-charter's prohibition on anything that does work.
+**The dependency set is one crate and it is argued.** `serde` with the `derive` feature,
+because the message model crosses the trace seam as payload content and something must
+render it. `serde` alone, with no format crate: the recorder renders an admitted event
+to canonical bytes once, per `weaver-trace-PRD` section 4.2, and the payloads carrying
+this model are opaque octets to that recorder, per that charter's section 3, so the
+format is decided where the rendering happens rather than where the shape is defined. A
+format crate here would move that decision onto the floor. Nothing else is admitted, and
+specifically **no async runtime, no `async-trait`, no `futures`**, per section 6's
+constraints and the charter's prohibition on anything that does work.
 
 ```graph
 node: traits-no-format-crate
@@ -279,22 +274,20 @@ from: weaver-traits
 to: traits-content-is-block-sequence
 ```
 
-**`ToolCall` and `ToolResultBlock` are shaped as of the tool workflow's
-opening, 2026-08-17.** They are the conversation's view of a tool
-interaction, and their field lists follow the protocol section 5 now
-charters: `ToolCall` carries the name and the arguments exactly as the
-family parse recovered them from the emission, `{ name: String,
-arguments: String }`, the name a primitive for section 5's own cycle
-reason - this crate is the floor-link `weaver-types` names, so no type of
-that crate can appear here - and the record holds what the model spoke; and
-`ToolResultBlock` carries the content a family renders into the tool-result
-turn, `{ content: String }`. **Both are records and neither is a grant**:
-the block deserializes wherever the conversation crosses a seam, the decode
-seam above all, and what it grants is nothing - the capability to author a
-tool-result message is `weaver-coordinator-Spec` section 6's granted value,
-constructed at the gate exchange's completion alone. The record and the
-grant are two types on purpose, which is how the loop closes at the type
-level while the conversation still round-trips.
+**`ToolCall` and `ToolResultBlock` are shaped as of the tool workflow's opening,
+2026-08-17.** They are the conversation's view of a tool interaction, and their field
+lists follow the execution exchange (`weaver-coordinator-gate-contract` section 2):
+`ToolCall` carries the name and the arguments exactly as the family parse recovered them
+from the emission, `{ name: String, arguments: String }`, the name a primitive, since
+this crate is the floor-link `weaver-types` names and no type of that crate can appear
+here, and the record holds what the model spoke; and `ToolResultBlock` carries the
+content a family renders into the tool-result turn, `{ content: String }`. **Both are
+records and neither is a grant**: the block deserializes wherever the conversation
+crosses a seam, the decode seam above all, and what it grants is nothing - the
+capability to author a tool-result message is `weaver-coordinator-Spec` section 6's
+granted value, constructed at the gate exchange's completion alone. The record and the
+grant are two types on purpose, which is how the loop closes at the type level while the
+conversation still round-trips.
 
 **`UnrecoveredCall` is a call the model attempted and the family parse could not
 recover, kept as the model wrote it**, on the operator's ruling of 2026-10-13 on #31.
@@ -385,130 +378,14 @@ declaration's `permission-mode` field left with them, so a declaration carrying 
 refuses as an unknown field. A policy vocabulary that returns is a charter act before
 it is a type.
 
-## 5. The tool contract, chartered with the tool workflow
+## 5. The tool contract, removed
 
-`tool-trait` opened on 2026-08-17, per `weaver-traits-PRD` section 3.1: the
-ratified loop boundary put every tool outside the reasoning loop, and dispatch
-crosses the gate seam. `src/tool.rs` holds it. The opening act read the trait as
-the gate's executor surface over a table of held tools, and the tool boundary
-ruling of 2026-08-18 retired that reading the day after it landed: the gate
-holds exactly one tool, the shell, its own outbound verb dispatched directly,
-and the inward callables of `weaver-internal` are reached by their own surface
-and never through a dyn table. What stands is the constituency this section's
-foot stated from the start - the trait serves the elected outward corner alone,
-the registered service the egress seam awaits - so the trait today has a
-chartered shape and no dispatching consumer, which is a definition waiting on
-its corner rather than a reserved slot: the shape was demanded and shaped by an
-act, the corner is named, and the draw returns on the day that corner's exchange
-arrives.
-
-The shape, stating the four inherited constraints as the signature they
-always constrained:
-
-```rust
-pub trait Tool {
-    /// The name the model calls, as the dispatching consumer compares it
-    /// against the drawn `tool-name` that crossed the exchange.
-    fn name(&self) -> &str;
-    /// The schema this tool advertises to the model, the charter's own
-    /// vocabulary item carried by the signature.
-    fn schema(&self) -> &str;
-    /// Execute one call. The arguments arrive as the model spoke them,
-    /// uninterpreted by any party between the parse and this method.
-    fn execute(&self, arguments: &str)
-        -> Pin<Box<dyn Future<Output = Result<String, ToolFailure>>
-            + Send + '_>>;
-}
-
-pub struct ToolFailure {
-    /// The tool's own account of its failure, content the conversation
-    /// carries and never a channel fault.
-    pub detail: String,
-}
-```
-
-**The name is the primitive on purpose.** `tool-name` is `weaver-types`
-vocabulary and `weaver-types` already links this crate, the one floor-link
-its manifest names, so a trait naming that type would close a dependency
-cycle - and the floor invariant this Spec grounds four claims in is the
-reason this crate refuses internal dependencies at all. What compares a name
-that crossed against what a tool answers is the dispatching consumer this
-section's opening says the trait does not have, and no crate carries both
-definitions today: `weaver-gate`'s manifest names `weaver-types` as its one
-internal dependency, this crate having left it with the tool boundary ruling
-of 2026-08-18. So the comparison is the elected outward corner's when that
-corner arrives, and a primitive is what lets it sit in a crate this Spec
-does not name in advance. An earlier form of this paragraph said the gate
-depends on both crates and the comparison lives there, which the gate's
-manifest has not carried since that ruling.
-
-`ToolFailure` is a record like the blocks of section 3, serialized as
-content across the exchange. The schema is advertised by the trait, per the
-charter's vocabulary sentence; **how an advertisement reaches the prompt
-assembly that renders it is the schema act's**, deferred rather than absent,
-the assembly's slot for it already chartered in `weaver-coordinator-Spec`
-section 5's ordering.
-
-**The four constraints, inherited and now visible in the signature.** The
-trait is dyn-compatible,
-because the registered services `weaver-traits-PRD` section 3.1 names are tools a
-dispatcher addresses without knowing their identity, and that is object dispatch by
-definition. Its async
-methods return an explicitly boxed future rather than using `async fn` in trait,
-because an `async fn` in a trait is not dyn-compatible and the alternative,
-`async-trait`, is a proc-macro dependency on the floor that the boxing writes out
-by hand in three lines. **The boxed future carries `+ Send`**, because whichever
-dispatcher drives a registered service's calls does so on a runtime this crate does not
-name and a future that cannot
-cross a thread would bound the executor the composition root may choose, which is
-a transport decision leaking onto the floor. And the trait carries **no safety
-classification of any kind**, per charter section 3.1 and apex section 3 step 7,
-which the tool workflow may not weaken.
-
-```graph
-node: traits-tool-dyn-compatible
-kind: assertion
-tag: review
-
-edge: asserts
-from: weaver-traits
-to: traits-tool-dyn-compatible
-
-node: traits-tool-boxed-future-send
-kind: assertion
-tag: review
-
-edge: asserts
-from: weaver-traits
-to: traits-tool-boxed-future-send
-
-edge: grounds
-from: traits-tool-boxed-future-send
-to: axiom-floor-is-vocabulary-behavior-is-socket
-
-node: traits-tool-no-safety-classification
-kind: assertion
-tag: compile-fail
-
-edge: asserts
-from: weaver-traits
-to: traits-tool-no-safety-classification
-```
-
-
-**The tool taxonomy of `weaver-tools-vision` section 6 reaches this trait, and that
-section now cuts on two axes rather than one.** An action
-is elected when the model emits it and autonomic when the loop fires it on a condition
-the loop set, and it is dispatched inward to an organ or outward through the gate.
-**This trait serves the elected and outward corner's registered services alone**: its
-eventual constituency is the registered outward service the agent addresses through
-the gate, as `weaver-traits-PRD` section 3.1 limits `Tool`. **Classification is not
-membership.** Since the operator's ruling of 2026-10-15 (#172) every outward tool is
-external,
-the gate being the agent's boundary, and the shell the gate runs per call is external
-with them. It is still outside this trait, being the gate's own verb dispatched directly
-with no table, and `weaver-gate` links no `weaver-traits`. The inward corners are function loops the
-coordinator loop runs beside its control loops and reach no trait here.
+The trait `Tool` and its `ToolFailure` left this crate on the operator's approval of
+2027-01-01 (#15, #3). The trait waited for a registered service that the agent would
+reach through the gate. That service came as shell-con, and the gate reaches it by a
+contract of its own (`weaver-gate-shell-con-contract`), with no trait. So no crate ever
+implemented or dispatched it. A trait for tools that returns is a charter act before it
+is a type, and it carries no safety classification (`weaver-traits-PRD` section 3.1).
 
 ## 6. The provider contract, deferred
 
@@ -518,17 +395,18 @@ the error. No crate implements or injects it: the coordinator loop asks the SPU 
 decode seam, whose shapes are `weaver-types`' (`weaver-types-Spec` section 4.4). So
 this Spec fixes the trait's role and defers its signature.
 
-**Three constraints the signature inherits.** The trait is dyn-compatible for
-the same reason the tool trait is: the concrete transport is constructed at the
-worker composition root and injected, per charter section 3.2, and injection
-against a trait object is what lets the composition root be the only place a wire
-format is named. Its futures carry `+ Send`, for the reason section 5 gives. And
-the streamed response is expressed without a `futures` dependency on the floor,
-the candidate being a boxed future yielding a receiver the caller drains, which
-keeps the floor free of an async ecosystem crate that everything above would then
-carry. If that shape is measured to cost latency on the decode path, the
-dependency is a decision the act that shapes the trait makes with the measurement
-in hand, which is the only ground on which the floor takes a second dependency.
+**Three constraints the signature inherits.** The trait is dyn-compatible: the concrete
+transport is constructed at the worker composition root and injected, per charter
+section 3.2, and injection against a trait object is what lets the composition root be
+the only place a wire format is named. Its futures carry `+ Send`, since a future that
+cannot cross a thread would bound the executor the composition root may choose, which is
+a transport decision leaking onto the floor. And the streamed response is expressed
+without a `futures` dependency on the floor, the candidate being a boxed future yielding
+a receiver the caller drains, which keeps the floor free of an async ecosystem crate
+that everything above would then carry. If that shape is measured to cost latency on the
+decode path, the dependency is a decision the act that shapes the trait makes with the
+measurement in hand, which is the only ground on which the floor takes a second
+dependency.
 
 ```graph
 node: traits-provider-dyn-compatible
@@ -578,7 +456,6 @@ how an absence becomes mechanical rather than remembered.
 - No `Default` on any type here: a doctest requiring `Message: Default` fails to
   compile. The day someone adds the derive that code starts compiling and the
   `compile_fail` test starts failing, which is the instrument firing.
-- No safety classification on the tool trait.
 - The non-exhaustive elections of section 2, pinned from the outside: doctests
   matching `Role` and `ContentBlock` without a wildcard arm fail to compile,
   which is `#[non_exhaustive]` doing its work where a consumer would feel it.
@@ -596,39 +473,31 @@ takes a build-time assertion over the resolved external tree, a `cargo tree` che
 in the workspace's own automation, and naming it here is what keeps it from being
 a claim nothing runs.
 
-**Which invariant each claim serves, and why most serve none.** Four of the
-twenty-one carry a `grounds` edge and all four run to
-`axiom-floor-is-vocabulary-behavior-is-socket`. The other three axioms take
-nothing from this crate: it makes no claim about a turn key, it is not an organ,
-and the contracts that draw it draw the message model
-rather than anything this Spec settles about representing it. **The test
-applied is whether the axiom
-is the reason the claim exists.** Remove the floor invariant and this crate has no
-reason to refuse an internal dependency, no reason to keep an async runtime out of
-its manifest, no reason to bound a boxed future with `Send` or to hold `futures`
-off the floor.
-Remove it and the derive set is still the data derives, the tagging test still
-yields the same two shapes, the role set is still four, and the enums are still
-non-exhaustive where the charter says the set grows, so those ground in nothing.
-**Seventeen claims grounding in no invariant is the expected result and not a gap**,
-per Document Format section 4: section 2 of this Spec is named for representation,
-a floor crate is mostly that, and representation is what the invariants are not
-about.
+**Which invariant each claim serves, and why most serve none.** Three of the eighteen
+carry a `grounds` edge and all three run to
+`axiom-floor-is-vocabulary-behavior-is-socket`. The other three axioms take nothing from
+this crate: it makes no claim about a turn key, it is not an organ, and the contracts
+that draw it draw the message model rather than anything this Spec settles about
+representing it. **The test applied is whether the axiom is the reason the claim
+exists.** Remove the floor invariant and this crate has no reason to refuse an internal
+dependency, no reason to keep an async runtime out of its manifest, and no reason to
+hold `futures` off the floor. Remove it and the derive set is still the data derives,
+the tagging test still yields the same two shapes, the role set is still four, and the
+enums are still non-exhaustive where the charter says the set grows, so those ground in
+nothing. **Fifteen claims grounding in no invariant is the expected result and not a
+gap**, per Document Format section 4: section 2 of this Spec is named for
+representation, a floor crate is mostly that, and representation is what the invariants
+are not about.
 
-**The two edges a reader would otherwise have to reconstruct.** The `Send` bound
-and the refusal of a `futures` dependency read as async-ecosystem preference and
-are not. An executor bound written into a floor signature is a transport decision
-taken on the floor, and an async crate the floor carries is one everything above
-carries, which is behavior arriving by linkage rather than from behind a socket.
+**The one edge a reader would otherwise have to reconstruct.** The refusal of a
+`futures` dependency reads as async-ecosystem preference and is not. An async crate the
+floor carries is one everything above carries, which is behavior arriving by linkage
+rather than from behind a socket.
 
-**Two neighbours that look like they belong and do not.** The absence of a safety
-classification sits in the same clause as the boxed future's bound and grounds in
-nothing, because its reason is apex section 3 step 7, where what a tool reaches is
-bounded by the kernel rather than by a judgment, and that reason stands whether or
-not the floor holds only vocabulary. The bar on a format crate sits beside the bar
-on an async runtime and grounds in nothing for a like reason: a format crate does
-no work, and the argument against it is that rendering is decided where the
-rendering happens, per `weaver-trace-PRD` section 4.2.
+**A neighbour that looks like it belongs and does not.** The bar on a format crate sits
+beside the bar on an async runtime and grounds in nothing: a format crate does no work,
+and the argument against it is that rendering is decided where the rendering happens,
+per `weaver-trace-PRD` section 4.2.
 
 **Where the records sit, and the one claim another crate declares.** The
 assertion records are at the clauses that argue the claims, across sections 1

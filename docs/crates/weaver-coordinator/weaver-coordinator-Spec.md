@@ -49,20 +49,18 @@ to, declared at the clauses that argue them rather than gathered in one place, p
 that format's section 6, and `asserts` runs from the crate rather than from this
 document, which is why the document needs no node of its own.
 
-**A claim this Spec leans on and another Spec argues carries no record here,** and
-there are ten of them. Four are `weaver-types-Spec`'s: the `SOCK_SEQPACKET`
-election of its section 4, the 64 kibibyte envelope bound that election carries,
-the three exhaustive wire enums of its section 4.2, and loop 0's JSON encoding of
-its section 4.3. Two are `weaver-traits-Spec`'s: the tool trait's absent safety
-classification of its section 5, leaned on in section 6, and the provider trait's
-dyn-compatibility of its section 6, leaned on in section 5. Three are
-`weaver-trace-Spec`'s: the identity newtypes whose conversion that Spec's section
-1 places at this crate's submit call, the envelope index its section 4 holds for
-the assembly read, and the recorder reporting pressure rather than authoring it,
-its section 6. One is `weaver-gate-Spec`'s, the parent-death signal's
-thread-scoped guarantee of its section 2, leaned on in section 1. A node declared
-twice is the one-name-two-nodes defect that format forbids, and a reliance stays
-prose because a citation is what it is.
+**A claim this Spec leans on and another Spec argues carries no record here,** and there
+are nine of them. Four are `weaver-types-Spec`'s: the `SOCK_SEQPACKET` election of its
+section 4, the 64 kibibyte envelope bound that election carries, the three exhaustive
+wire enums of its section 4.2, and loop 0's JSON encoding of its section 4.3. One is
+`weaver-traits-Spec`'s: the provider trait's dyn-compatibility of its section 6, leaned
+on in section 5. Three are `weaver-trace-Spec`'s: the identity newtypes whose conversion
+that Spec's section 1 places at this crate's submit call, the envelope index its section
+4 holds for the assembly read, and the recorder reporting pressure rather than authoring
+it, its section 6. One is `weaver-gate-Spec`'s, the parent-death signal's thread-scoped
+guarantee of its section 2, leaned on in section 1. A node declared twice is the
+one-name-two-nodes defect that format forbids, and a reliance stays prose because a
+citation is what it is.
 
 **It is written from the merged corpus alone,** per the ruling of 2026-08-01 that
 keeps the old tree's Specs out of the Spec pass. Where a question of fact about
@@ -2349,28 +2347,23 @@ to: harness-provider-injected-no-wire-format
 
 ## 6. The tool system, blocked, and loop 1's seat
 
-**Tool dispatch is chartered as of the tool workflow's opening, 2026-08-17,
-and it is the exchange and never the trait.** `tool-trait` opened with
-`weaver-traits-PRD` section 3.1's revision and belongs to the registered services
-reached across the gate's agent-opened seam, the gate's own shell drawing nothing
-from it (#172): this crate resolves nothing against it and holds no tool, opening
-the execution exchange of `weaver-coordinator-gate-contract` section 2 per call
-the family parse recovers, which keeps every tool on the far side of the
-loop's membrane where the ratified boundary filed it. What the charter fixed
-before the workflow still holds, the permission mode now retired (#29): the
-elected tool set and the shell's compiled command list are the permission, the
-kernel bounds what a tool reaches (`weaver-gate-Spec` section 8.1, Landlock the
-wall), and no safety classification exists here, per `weaver-coordinator-PRD` section 3.
-**The risky-words tripwire is not one** (`state-management-spec-15` VB-TRIPWIRE, on
-the operator's rulings of 2026-12-14): it runs only where a loop's `tripwire` ask runs
-it, reads the text that ask hands it, beside its STE where the ask names a translation,
-"a tripwire, not a guard", and it classifies nothing beyond holding a turn for a
-person. The tool subprocess inherits no descriptor this program
-holds,
-which section 2 delivers by construction rather than by a per-tool argument and
-asserts there rather than again here. The absent safety classification is
-`weaver-traits-Spec` section 5's record, that trait being where the absence is
-pinned, and this clause obeys it rather than restating it.
+**Tool dispatch is chartered as of the tool workflow's opening, 2026-08-17, and it is
+the exchange and no trait.** This crate holds no tool, opening the execution exchange of
+`weaver-coordinator-gate-contract` section 2 per call the family parse recovers, which
+keeps every tool on the far side of the loop's membrane where the ratified boundary
+filed it. What the charter fixed before the workflow still holds, the permission mode
+now retired (#29): the elected tool set and the shell's compiled command list are the
+permission, the kernel bounds what a tool reaches (`weaver-gate-Spec` section 8.1,
+Landlock the wall), and no safety classification exists here, per
+`weaver-coordinator-PRD` section 3. **The risky-words tripwire is not one**
+(`state-management-spec-15` VB-TRIPWIRE, on the operator's rulings of 2026-12-14): it
+runs only where a loop's `tripwire` ask runs it, reads the text that ask hands it,
+beside its STE where the ask names a translation, "a tripwire, not a guard", and it
+classifies nothing beyond holding a turn for a person. The tool subprocess inherits no
+descriptor this program holds, which section 2 delivers by construction rather than by a
+per-tool argument and asserts there rather than again here. The absent safety
+classification is `weaver-traits-PRD` section 3.1's rule, and this clause obeys it
+rather than restating it.
 
 **The subprocess language above describes execution on the coordinator loop's side, and
 the ratified loop boundary of 2026-08-11 retires that as the settled model**, per
@@ -5357,10 +5350,10 @@ Each names what settles it, and none is this Spec's to settle alone.
   descriptor is a connection admin's start step opens to the weaver-admin service's
   intake, and it crosses the coordination socket with `SCM_RIGHTS` (`weaver-admin-Spec`
   section 5).
-- **Registered-service dispatch.** Blocked with `tool-trait`, per `weaver-traits-PRD`
-  section 3.1. The shell's dispatch is chartered (section 6) and its election and
+- **Tool dispatch.** The shell's dispatch is chartered (section 6) and its election and
   confinement are #29's, and the permission-mode enforcement point is retired with the
-  mode.
+  mode. shell-con's tools are reached by the gate's dial
+  (`weaver-gate-shell-con-contract`).
 - **The satellite types.** `AdoptionFault`'s case set, `OrganChannel`'s
   exchange-surface spelling, `SpuChannels`' name, the licensing error's shape,
   `DecodeChannel`'s token send and receive surface, now chartered in section

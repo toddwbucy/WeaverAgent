@@ -24,10 +24,8 @@ path = "src/main.rs"
 # boundary ruling of 2026-08-18. weaver-types is taken WITHOUT its `config`
 # feature: this crate reads no configuration file, the gate instruction
 # arriving over the seam instead, so no parser enters a process whose whole
-# argument is that it holds little. weaver-traits joined with the tool
-# workflow's opening act as the trait's executor and left with the ruling:
-# the shell is this crate's own verb, dispatched with no table, and the
-# contract's tool-trait draw retired with the table.
+# argument is that it holds little. The shell is this crate's own verb,
+# dispatched with no table.
 # serde_json encodes the seam's envelopes and touches no client byte; its
 # `raw_value` carries shell-con's answer object as the bytes it sent
 # (weaver-gate-Spec section 8.2), never re-serialized where it fits its
