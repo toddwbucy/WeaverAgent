@@ -1885,7 +1885,8 @@ way, which is what `basic-inference-loop` section 7 already records.
 `weaver-coordinator-state-contract` section 2 as it answers and awaits it inside two
 seconds, so a frame that comes meanwhile waits that long at most. While a turn runs it
 asks nothing, and the answer has no `changes`. A miss leaves `changes` out and retires
-nothing: a late answer is dropped by its number, and at every other ask by its kind.
+nothing: a late answer is dropped by its number, and at every other ask by its kind, as
+after every ask of the state seam (section 6).
 
 **Observe answers from any position and authors nothing**, per
 `weaver-admin-coordinator-contract` section 3 as of 2026-09-04. During pending Diagnostic
@@ -1954,20 +1955,21 @@ condition that persists is one condition.
 
 **A state that stopped is said once a run**, on the operator's approval of 2026-12-28.
 Two things stop it: the tee is lost, so nothing later reaches the state member, or the
-state seam died on an ask that was not sent, not answered in time or answered outside
-its form, so nothing more is asked. An ask whose answer does not fit is none of these:
-the member answers its size, the seam stands, and the `fault` is
-`state_answer_past_bound`. The run serves on either way, and every later save
-point refuses (section 6). So this crate authors one turnless `fault` naming
-`StateLost`, its account as `weaver-types-Spec` section 4 spells it: after the first
-serving turn's close that finds it so, the `state.filtered` record coming first where a
-rule is laid, or in the leave, before its save point's refusal. A turn that holds a
-leave says it at its own close too, before the wind-down turn, and leaves only the
-`state.filtered` record to the leave. Under a leave the fault is written where the queue
-has room. A rollback, whose run never served, says nothing. It
-follows the dialer's answer and costs the turn nothing. A run that stood no member
-authors none, and so does a recorder that latched. A cut ask that leaves the tee
-standing on a live member is not seen (#730).
+state seam died on an ask that was not sent or was answered outside its form, or on a
+closed channel, so nothing more is asked. Two misses are none of these, and the seam
+stands at each: an answer that does not fit, whose size the member answers, the `fault`
+being `state_answer_past_bound`, and an ask that nobody answers inside its bound, the
+`fault` being `state_unanswered`, one for each such ask of a turn. The run serves on
+either way, and every later save point refuses (section 6). So this crate authors one
+turnless `fault` naming `StateLost`, its account as `weaver-types-Spec` section 4 spells
+it: after the first serving turn's close that finds it so, the `state.filtered` record
+coming first where a rule is laid, or in the leave, before its save point's refusal. A
+turn that holds a leave says it at its own close too, before the wind-down turn, and
+leaves only the `state.filtered` record to the leave. Under a leave the fault is written
+where the queue has room. A rollback, whose run never served, says nothing. It follows
+the dialer's answer and costs the turn nothing. A run that stood no member authors none,
+and so does a recorder that latched. A cut ask that leaves the tee standing on a live
+member is not seen (#730).
 
 **A fault the worker survives is authored, not signalled.** The pressure and
 failure reports the recorder surfaces, and the organ deaths observed through
@@ -2218,8 +2220,8 @@ earlier ask. From an answer it authors one turnless `state.filtered`
 number it named, the gap's included, once the recorder accepts that record. An answer
 with nothing new authors nothing. Where no answer comes, or the state seam is dead, it
 authors `state.filtered` with `unanswered` true and keeps `acknowledged`, so nothing the
-member holds is lost. **A missed `filtered` answer retires nothing**, unlike a missed
-`query` or `append`, since its number tells a late one from the next: the seam settles
+member holds is lost. **A missed `filtered` answer retires nothing**, as no missed answer
+of the state seam does, since its number tells a late one from the next: the seam settles
 before its next ask as it does after a missed save-point leg (section 6), and a
 `filtered` answer that arrives while any other ask is awaited is dropped and said, and
 the wait goes on inside that ask's own bound. A send that fails, or a line that is
@@ -2978,7 +2980,7 @@ rollback ends the child, and writes none where a leave or a lost peer ended the 
 retired.** The coordinator loop holds a classify answer to 30,000 milliseconds, generous
 against a forward of tens of milliseconds and the turn thread's protection. A bound that
 expires, or a channel that faults on the send or the receive, retires the arm
-one-strike, the state seam's economics on the label seam: the loss is authored as a
+one-strike: its answers carry no number, so a late one could not be told. The loss is authored as a
 `fault`, a death and not a refusal per `weaver-coordinator-spu-classify-contract` section 5,
 and every later ask of the run answers as the missing leg with no request authored. The
 bound is one deadline per ask, taken before the first receive, and a late readiness
@@ -3537,42 +3539,41 @@ that bound, and a coordinator loop that does not answer within them is escalated
 admin (I3).
 
 This crate sends the leave's `snapshot` ask after the last turn, the wind-down's
-included, and before it authors `unload`, so the save point
-holds every elected event of the run but the `unload` event's own distillate, which is
-lifecycle provenance the record keeps and no holding needs, and the next load replays no
-tail; the holdings restored at a load therefore never carry the prior run's `unload`
-event, and a rebuild through the preload door to the stamp stops before it too, so the
-member's restore-equals-rebuild instrument, `a_reloaded_store_equals_a_full_replay`,
-stays equal by construction, a `state.write` under an election that does not carry
-both its `key` and its `value` excepted until the preload door's contract draws its
-floor (`weaver-state-Spec` section 4). **A save point has four legs**, per
-`weaver-coordinator-state-contract` section 2:
-the ask, carrying its ordinal, counted per residency from 1 (Codex on #94, round 10),
-the answer echoing it and naming the finished name and the digest, this crate's
-`acknowledge` of that ordinal and that digest, and the member's `finished` answer
-echoing the ordinal, on which this crate authors the
-`save_point` event, per `weaver-trace-Spec` section 3, the save point by digest and the
-position it covers, an event the tee never sends to state under any election, so the
-save point and a rebuild to its position hold the same; a save point is never
-overwritten, so each answer names a new one. **The answer leg has its own bound**, on
-the operator's ruling of 2026-10-08: 120 seconds (`SNAPSHOT_ANSWER_BOUND_MS`), enough for
-the member to write a 1 GiB image before it answers. **The `finished` leg has what is left
-of the same 120 seconds**, and never less than two, since the member syncs its room and
-reads the image back before that answer, which a slow drive makes seconds. The ask and
-the small asks keep the two seconds of `ANSWER_BOUND_MS`, `restored` having its own
-120 seconds (section 6.1) and a parked ask (`replay`, or `identity` under a diagnostic
-binding) the parked bound of 600 seconds. **Where any leg misses, a leave that stayed
-graceful does not complete** (S6 x member misses a save-point leg): this crate authors no
-`unload`, answers admin `SavePointNotTaken` naming which leg, the answer (a member's
-failed write among its causes), the acknowledgement's answer, or the member being dead,
-and stays entered at rest with the gate lowered and the run open (S9), so the operator
-retries with `save-point` and `unload` or, where the member is dead, forces the unload;
-nothing is silent and the dead-peer conversion does not apply to this ask at the leave.
-A leave forced at the miss, by `weaver-admin-Spec` section 3's definition (directed forced, joined, a declared bound passing, or a dead gate or SPU), comes down
-without the save point, as the forced leave
-above states. **The seam
-stays alive across the miss**: a missed answer or finished leg retires nothing, and before
-its next ask the seam drains, without blocking, whatever lines or part of one the member
+included, and before it authors `unload`, so the save point holds every elected event of
+the run but the `unload` event's own distillate, which is lifecycle provenance the
+record keeps and no holding needs, and the next load replays no tail; the holdings
+restored at a load therefore never carry the prior run's `unload` event, and a rebuild
+through the preload door to the stamp stops before it too, so the member's
+restore-equals-rebuild instrument, `a_reloaded_store_equals_a_full_replay`, stays equal
+by construction, a `state.write` under an election that does not carry both its `key`
+and its `value` excepted until the preload door's contract draws its floor
+(`weaver-state-Spec` section 4). **A save point has four legs**, per
+`weaver-coordinator-state-contract` section 2: the ask, carrying its ordinal, counted
+per residency from 1 (Codex on #94, round 10), the answer echoing it and naming the
+finished name and the digest, this crate's `acknowledge` of that ordinal and that
+digest, and the member's `finished` answer echoing the ordinal, on which this crate
+authors the `save_point` event, per `weaver-trace-Spec` section 3, the save point by
+digest and the position it covers, an event the tee never sends to state under any
+election, so the save point and a rebuild to its position hold the same; a save point is
+never overwritten, so each answer names a new one. **The answer leg has its own bound**,
+on the operator's ruling of 2026-10-08: 120 seconds (`SNAPSHOT_ANSWER_BOUND_MS`), enough
+for the member to write a 1 GiB image before it answers. **The `finished` leg has what
+is left of the same 120 seconds**, and never less than two, since the member syncs its
+room and reads the image back before that answer, which a slow drive makes seconds. The
+ask and the small asks keep the two seconds of `ANSWER_BOUND_MS`, `restored` having its
+own 120 seconds (section 6.1) and a parked ask (`replay`, or `identity` under a
+diagnostic binding) the parked bound of 600 seconds. **Where any leg misses, a leave
+that stayed graceful does not complete** (S6 x member misses a save-point leg): this
+crate authors no `unload`, answers admin `SavePointNotTaken` naming which leg, the
+answer (a member's failed write among its causes), the acknowledgement's answer, or the
+member being dead, and stays entered at rest with the gate lowered and the run open
+(S9), so the operator retries with `save-point` and `unload` or, where the member is
+dead, forces the unload; nothing is silent and the dead-peer conversion does not apply
+to this ask at the leave. A leave forced at the miss, by `weaver-admin-Spec` section 3's
+definition (directed forced, joined, a declared bound passing, or a dead gate or SPU),
+comes down without the save point, as the forced leave above states. **The seam stays
+alive across the miss**: a missed answer or finished leg retires nothing, and before its
+next ask the seam drains, without blocking, whatever lines or part of one the member
 sent late, discarding them and saying so in one diagnostic line with the count, the
 resync for every ask; a part of a line read inside the missed wait is held for that
 drain, and a drain that ends inside a line discards the rest of it through its newline
@@ -3581,45 +3582,48 @@ is one JSON object on one line, and a proper suffix of an object's text ends ins
 string or on a closer it never opened, so a line that parses is no remainder and a part
 never finished costs no answer. A line that parsed here anyway is judged as any line, a
 snapshot-protocol frame of another ask dropped by its number or kind and anything else
-missing the ask it lands in (#140); **and a late answer is dropped by its number**: the retry's ask
-carries the next ordinal, and an answer of either kind, the `snapshot` answer or the
-`finished` answer, that arrives past the drain carrying the ordinal of an ask before is
-dropped and said while the wait goes on inside the bound, so a
-member whose every snapshot outruns the bound never leaves the retry one answer behind,
-which a longer bound would not close, the race being one of order and not of time.
-**A snapshot-protocol frame is never another ask's answer**: one that lands past the
-drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`,
+missing the ask it lands in (#140); **and a late answer is dropped by its number**: the
+retry's ask carries the next ordinal, and an answer of either kind, the `snapshot`
+answer or the `finished` answer, that arrives past the drain carrying the ordinal of an
+ask before is dropped and said while the wait goes on inside the bound, so a member
+whose every snapshot outruns the bound never leaves the retry one answer behind, which a
+longer bound would not close, the race being one of order and not of time. **A
+snapshot-protocol frame is never another ask's answer**: one that lands past the drain
+while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`,
 `restored`, `read`, `query`, `filtered` or `behind`, is dropped and said and the wait
-goes on
-inside that ask's own bound, so a late save-point frame never misses the next ask and
-never retires the seam. A late `filtered` answer is dropped the same way (section 4).
-Only a line that is neither the awaited answer nor such a frame misses it. A
-late finished answer's file stands in the room unrecorded and is published as recovered
-at the next publication, the leave's at the latest. A missed write, the ask itself unsent, is the dead peer as every send failure is.
-**A save point on demand
-is the `SavePoint` directive's**, admin's `save-point` verb over the coordination
-channel: at rest, the same four legs, the same event, and the answer `SavePointTaken`
-naming the digest, the finished name, the position covered and the trace position of
-the event, its own run and sequence, since after a restore the covered position is the
-prior run's until a distillate lands and the event is this run's, which admin's
-manifest records; while a turn runs it refuses
-`ActivityNotAtRest`, as `Stop` would not, because a save point of a turn in flight would
-hold half of it. **No save point is taken after the tee was lost** (the operator's
-ruling of 2026-10-08 on #99): the tee detaches silently on a stalled or broken seam, and
-the recorder marks it lost; the seam, a clone of the same socket, may still answer, but
-the holdings stopped growing at the detach, so the save point refuses
-`SavePointNotTaken` naming the member dead, the clean unload with it, and a force ends
-the run with the reset recorded. **A run that takes no save point refuses the demand `OutOfOrder`**: a
-diagnostic binding, or a serving run with no member seam, has no member to ask, and
-`SavePointNotTaken` naming the member dead would report a healthy member dead. The `Left` answer names the leave's save point the same way, so admin
-publishes it at once with its trace position. **The live
-`restore` ask is retired** (the operator's ruling of 2026-10-08 on #99): a restore is a
-reload of state, made only at a load through the save point admin hands the member at
-spawn, and this crate sends no `restore` ask. The live restore belongs to A5, with the
-decode seam's `Reopen`: the decode seam has no close or reopen today, its directives
-being `Open`, `AppendAndGenerate`, `ReFeed`, `Cancel`, `Flush` and `Elide`, and the flush, the
-reopen on a differing prefix and the rebuild of the prefix alone (the operator's
-clarification of 2026-10-06, #1) are that act's to charter.
+goes on inside that ask's own bound, so a late save-point frame never misses the next
+ask and never retires the seam. A late `filtered` answer is dropped the same way
+(section 4). **So is a late answer of every other ask**, on the operator's approval of
+2027-01-01 (#1120): each carries its ask's number, `ordinal`
+(`weaver-coordinator-state-contract` section 2). An ask whose bound passes has no
+answer, the trace says so where a turn asked (section 4), and the seam stands for the
+next ask. Only a line that is none of these retires it, as a closed channel and a write
+that does not go whole do. A late finished answer's file stands in the room unrecorded
+and is published as recovered at the next publication, the leave's at the latest. A
+missed write, the ask itself unsent, is the dead peer as every send failure is. **A save
+point on demand is the `SavePoint` directive's**, admin's `save-point` verb over the
+coordination channel: at rest, the same four legs, the same event, and the answer
+`SavePointTaken` naming the digest, the finished name, the position covered and the
+trace position of the event, its own run and sequence, since after a restore the covered
+position is the prior run's until a distillate lands and the event is this run's, which
+admin's manifest records; while a turn runs it refuses `ActivityNotAtRest`, as `Stop`
+would not, because a save point of a turn in flight would hold half of it. **No save
+point is taken after the tee was lost** (the operator's ruling of 2026-10-08 on #99):
+the tee detaches silently on a stalled or broken seam, and the recorder marks it lost;
+the seam, a clone of the same socket, may still answer, but the holdings stopped growing
+at the detach, so the save point refuses `SavePointNotTaken` naming the member dead, the
+clean unload with it, and a force ends the run with the reset recorded. **A run that
+takes no save point refuses the demand `OutOfOrder`**: a diagnostic binding, or a
+serving run with no member seam, has no member to ask, and `SavePointNotTaken` naming
+the member dead would report a healthy member dead. The `Left` answer names the leave's
+save point the same way, so admin publishes it at once with its trace position. **The
+live `restore` ask is retired** (the operator's ruling of 2026-10-08 on #99): a restore
+is a reload of state, made only at a load through the save point admin hands the member
+at spawn, and this crate sends no `restore` ask. The live restore belongs to A5, with
+the decode seam's `Reopen`: the decode seam has no close or reopen today, its directives
+being `Open`, `AppendAndGenerate`, `ReFeed`, `Cancel`, `Flush` and `Elide`, and the
+flush, the reopen on a differing prefix and the rebuild of the prefix alone (the
+operator's clarification of 2026-10-06, #1) are that act's to charter.
 
 ### 6.1 The decode surface, chartered
 

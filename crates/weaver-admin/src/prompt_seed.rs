@@ -23,7 +23,7 @@ use crate::{ServiceConfig, Standing, inventory};
 /// frame's own text and 128 for each entry's envelope. Admin links no harness
 /// crate, so the numbers are written here and a test pins them.
 const ANSWER_BOUND_BYTES: usize = 1024 * 1024;
-const ANSWER_FRAME_BYTES: usize = 64;
+const ANSWER_FRAME_BYTES: usize = 96;
 const ENVELOPE_BYTES: usize = 128;
 
 /// **The one `system` message the `Seeding` run enters, rendered as the

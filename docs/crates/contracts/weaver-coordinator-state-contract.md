@@ -236,6 +236,34 @@ because the holdings they are for arrive after them, so every distillate
 received through the seal is in their answer's view. The
 shape and recall asks keep the pre-ask view without exception.
 
+**Every ask carries a number, and its answer carries it back**, on the operator's
+approval of 2027-01-01 (#1120). An answer that comes late is so told from the answer to
+the next ask. Three asks say their number in their own body, as their paragraphs state:
+`snapshot` with its `acknowledge`, `filtered` and `behind`. **Every other ask carries
+`ordinal`**, an integer that counts such asks on this channel from 1. It stands beside
+`ask` as the frame's last member, and beside `answer` as the last member of the answer's
+frame, one that names a size in place of the answer among them, and it is spelled with
+no space, as here:
+`{"ask":{"shape":{}},"ordinal":7}` and `{"answer":{"shape":{...}},"ordinal":7}`. The
+frames of those asks are written below without it, and the octets that their paragraphs
+give are without it too: it adds at most 31. Such an ask without `ordinal` is malformed
+and answers nothing. An answer without it is malformed.
+
+| State (one ask, at the coordinator loop) | Event | Next | What holds |
+| --- | --- | --- | --- |
+| Asked | An answer with this ask's number, inside its bound | Answered | The answer is this ask's |
+| Asked | An answer with another number | Asked | It is late. It is dropped and said in the worker's log, and the wait goes on inside the same bound |
+| Asked | The bound passes | Missed | The ask has no answer. Where a turn asked, the trace says so: one `fault` `state_unanswered` in that turn for each such ask, with the ask's name and how long it was waited for. The seam stands |
+| Missed | The next ask is sent | Asked | The bytes that wait are read and dropped first, and the worker's log counts them |
+| Missed | The coordinator loop observes the channel's close, or the tee is lost because the member reads nothing | Lost | One `fault` `state_lost` a run |
+| Missed | The agent is unloaded | none | The leave's save point has no answer either, so a graceful `unload` refuses `SavePointNotTaken`, and a `force-unload` ends the member |
+| Asked | The channel closes or fails, a frame does not go out whole, or a line is no answer of this section | Lost | The dead peer of section 5. No ask follows on this channel |
+
+**The member is asked again after a miss.** A member that only was slow so loses one
+answer and no more. One that hangs for good costs each ask its bound, and each says so
+on the trace. Three things end that: an answer inside its bound, the seam's loss, and
+the unload.
+
 **State carries across sessions, and each ask's definition says which sessions its
 answer reaches**, per the operator's ruling of 2026-10-02 on issue #1, which revises the
 session bound of 2026-08-20. The custodian holds one database for the agent across its
@@ -322,9 +350,9 @@ answered in its own arrival order, against the holdings the stream carried befor
 except the enter's `identity` ask under a diagnostic load, which parks on the seal
 itself per the clause above and steps out of the order the same way, and the replay's
 answer follows the seal whenever that is, its view the seal's position, every distillate
-received through the seal in it. What keeps the pairing unambiguous without a
-correlation member is that every answer names the ask it answers, per the answer's own
-shape, and at most one replay ask parks per channel: **a second replay ask arriving
+received through the seal in it. What keeps the pairing unambiguous is that every answer
+names the ask it answers, by the answer's own
+shape and by its number, and at most one replay ask parks per channel: **a second replay ask arriving
 while one parks replaces it**, the first cleared unanswered, the seal answering the
 newest alone. Replacement is the retry's whole mechanism, because the asker's bound is
 the asker's own and its expiry crosses this seam as nothing at all: the custodian cannot
@@ -545,7 +573,7 @@ drawing the turnless-system exception alone (`weaver-analysis-state-contract` se
 3). It answers against the holdings the stream carried before it, like `shape`, so a
 write the coordinator loop recorded before the ask, whose feed the tee took and whose
 landing it held, is in its view, parks never, and is awaited inside the coordinator
-loop's two seconds. A missed answer is the dead peer of section 5, which the coordinator
+loop's two seconds. A missed answer is the missing answer of section 5, which the coordinator
 loop converts into an absence. **`written`'s run is a run id, bounded as a save point
 stamp's run is** (`weaver-state-Spec` section 3, on the operator's ruling of 2026-10-08
 on #1): at most 128 bytes, each printable ASCII. A found answer whose `written` names a
@@ -585,7 +613,7 @@ no write. It answers against the holdings the stream carried before it, like `sh
 parks never, and is awaited inside the coordinator loop's two seconds, the member's time
 bound of 500 milliseconds from its read of the ask's frame interrupting a query that
 would run on (`weaver-state-Spec` section 4, and `weaver-coordinator-loop-contract`
-section 2.2 for what that bound does not cover). A missed answer is the dead peer of
+section 2.2 for what that bound does not cover). A missed answer is the missing answer of
 section 5, which the coordinator loop converts into an absence, and so is an answer
 outside the two forms. Its answer frame is bounded by `QUERY_ANSWER_BOUND`: the value's
 spelling, its column names included, is at most 65280 bytes, so the frame is at most
@@ -611,7 +639,7 @@ which makes the action Failed, `append_refused` (`weaver-trace-Spec` section 3).
 record of an append always stands before its row, as VB-APPEND requires, and the row
 never lands without the record. **A loop's `change_state` takes the same path** (below).
 The coordinator loop awaits the answer inside two seconds, as it awaits `query`; a
-missed answer is the dead peer of section 5, and the action is Failed,
+missed answer is the missing answer of section 5, and the action is Failed,
 `append_unanswered`. **The coordinator loop asks each outcome before it authors its next
 `state.append`, `state.change` or `state.remove`**, so the member holds at most one
 outcome unread. **A missed answer does not say the row is absent**: the row may have
@@ -781,7 +809,7 @@ section 7 and does not exist until it merges there.
 - **Asks from the enumerated vocabulary only, and a bounded wait.** The
   coordinator loop sends no ask this contract does not name, and it does not wait
   unboundedly for an answer: an answer that has not arrived inside the
-  coordinator loop's own bound is a missing answer, treated as the dead peer of
+  coordinator loop's own bound is a missing answer, as section 2's table and
   section 5, and the turn proceeds without the fact.
 - **One answer frame, but the `replay` answer, is bounded at one mebibyte, 1048576
   octets, at both ends.** The custodian sends no answer frame past it. **In its place it
@@ -887,12 +915,13 @@ for what was elected. The seam does not fault the worker for a bad row.
 **A dead or silent peer costs the answer and never the turn.** The serve direction fails
 the way the ingest does: where state is gone, or an answer does not arrive inside the
 coordinator loop's bound, the coordinator loop proceeds as if nothing were held, the
-loop composes its turn without the fact, and no retry follows on this standing of the
-channel. A malformed ask is dropped by the custodian without an answer, which the
+loop composes its turn without the fact, and that ask is not sent again. **An answer that
+is only late leaves the seam standing** (section 2's table), and the next ask is sent and
+answered. A malformed ask is dropped by the custodian without an answer, which the
 coordinator loop's bound converts into the same missing-answer outcome, and a malformed
-answer is dropped by the coordinator loop to the same effect. In every one of these the
-record remains whole and the next load's channel asks again against holdings that never
-moved. The `filtered` ask is retried on the same standing (section 2), its answer
+answer is dropped by the coordinator loop to the same effect, and retires the seam, as a
+closed channel does. In every one of these the record remains whole and the next load's
+channel asks again against holdings that never moved. The `filtered` ask is retried on the same standing (section 2), its answer
 carrying the ordinal that tells a late one, and so is the `behind` ask. The `identity`
 ask of section 2 at a
 diagnostic load is the stated exception, ruled 2026-09-04 and narrowed 2026-10-02: its

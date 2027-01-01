@@ -1362,10 +1362,11 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
+        let recalled = self.state.as_mut()?.ask_recall(last_turns);
         let crate::state::RecallAnswer {
             events: mut answered,
             omitted,
-        } = self.state.as_mut()?.ask_recall(last_turns)?;
+        } = self.answered(recalled)?;
         // **Inside a pass the recall carries the pass's turn**
         // (`weaver-trace-Spec` section 3), the recorder taking a turned
         // recall from this port's verb alone.
@@ -1516,12 +1517,18 @@ impl<'a> Ports<'a> {
             return None;
         }
         let answered = self.state.as_mut()?.ask_shape();
-        if answered.is_none() {
+        self.answered(answered)
+    }
+
+    /// What an ask of the state member came to, its miss on the record where
+    /// it got no answer and the seam stands.
+    fn answered<T>(&mut self, answer: Option<T>) -> Option<T> {
+        if answer.is_none() {
             let turn = self.pass.as_ref().map(|pass| pass.turn.clone());
             self.author
-                .author_past_bound(self.recorder, self.state.as_deref_mut(), turn.as_ref());
+                .author_missed_ask(self.recorder, self.state.as_deref_mut(), turn.as_ref());
         }
-        answered
+        answer
     }
 
     /// **The write port**, per `weaver-coordinator-Spec` section 6 and
@@ -1588,7 +1595,8 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
-        self.state.as_mut()?.ask_read(key)
+        let answered = self.state.as_mut()?.ask_read(key);
+        self.answered(answered)
     }
 
     /// **The query port**, per `weaver-coordinator-Spec` section 6 and
@@ -1612,7 +1620,8 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
-        self.state.as_mut()?.ask_query(name, params)
+        let answered = self.state.as_mut()?.ask_query(name, params);
+        self.answered(answered)
     }
 
     /// The turn's line crossed the gate under this exchange.
@@ -1688,7 +1697,8 @@ impl<'a> Ports<'a> {
         let Ok(spelled) = written(&Strict::Object(values.to_vec())) else {
             return Some(StateChanged::Refused("values").into());
         };
-        let prepared = match state.ask_prepare(name, &spelled) {
+        let prepared = state.ask_prepare(name, &spelled);
+        let prepared = match self.answered(prepared) {
             None => return Some(StateChanged::Unanswered.into()),
             Some(PrepareAnswer::Refused(reason)) => {
                 return Some(StateChanged::Refused(reason).into());
@@ -1772,9 +1782,11 @@ impl<'a> Ports<'a> {
         // A tee lost at this record leaves the member to run nothing or all of
         // it, so nothing is asked.
         let landed = if self.recorder.tee_standing() {
-            self.state
+            let landed = self
+                .state
                 .as_mut()
-                .and_then(|state| state.ask_append(&run, sequence.0))
+                .and_then(|state| state.ask_append(&run, sequence.0));
+            self.answered(landed)
         } else {
             None
         };

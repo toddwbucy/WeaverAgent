@@ -89,10 +89,10 @@ pub enum ReplayAnswer {
 /// members exact; the kind and the sequence are fixed ASCII and ride in
 /// `ENVELOPE_BYTES` with the envelope's own text, a sequence of up to twenty
 /// digits inside it, and `ANSWER_FRAME_BYTES` covers
-/// `{"answer":{"identity":{"messages":[]}}}` and the delimiter, each allowed
+/// `{"answer":{"identity":{"messages":[]}}}`, its number and the delimiter, each allowed
 /// for above so the bound refuses before the seam would and never after
 /// (#93 holds the exact measure as a cost with no correctness bearing).
-pub(crate) const ANSWER_FRAME_BYTES: usize = 64;
+pub(crate) const ANSWER_FRAME_BYTES: usize = 96;
 pub(crate) const ENVELOPE_BYTES: usize = 128;
 
 pub(crate) fn identity_entry_cost(rendered_message: usize, session: &str, run: &str) -> usize {
@@ -288,7 +288,9 @@ pub fn parse_behind_answer(line: &str) -> Option<(u64, Option<weaver_types::Chan
 /// journal: such a line is never another ask's answer, so one that comes late
 /// is dropped and said. `None` where the line carries no such number.
 fn numbered_answer(line: &str) -> Option<String> {
-    if let Some(carried) = protocol_ordinal(line) {
+    if let Some((carried, _)) = weaver_types::ask_ordinal::split_ordinal(line) {
+        Some(format!("the answer to ask {carried}"))
+    } else if let Some(carried) = protocol_ordinal(line) {
         Some(format!("a snapshot-protocol answer carrying ask {carried}"))
     } else if let Some(answer) = FilteredAnswer::parse(line) {
         Some(format!("a filtered answer carrying ask {}", answer.ordinal))
@@ -513,24 +515,25 @@ impl HandedLines {
 /// the parse. Held on the run, granted to the seat, mintable nowhere else.
 pub struct StateSeam {
     channel: UnixStream,
-    /// The serve direction retires on its first failure: a late answer
-    /// after a timed-out ask would be read as the next ask's answer,
-    /// mis-attributing its position in the stream, so a seam that failed
-    /// one ask answers no later one. The ingest direction is the tee's
-    /// and is unaffected. **The snapshot's answer and finished legs and the
-    /// `filtered` answer are the exceptions**, per `weaver-coordinator-Spec`
-    /// sections 6 and 4: a miss there leaves the run entered, for the
-    /// operator's retry or the next turn's ask, and each answer carries a
-    /// number a late one is told by, so the seam stays alive and settles
-    /// instead, below.
+    /// The serve direction retires where the member is gone, a write did not
+    /// go whole, or a line is no answer of the seam's. The ingest direction
+    /// is the tee's and is unaffected. **An answer that is late retires
+    /// nothing** (#1120): every answer carries the number of its ask, which a
+    /// late one is told by, so the seam stays alive and settles instead,
+    /// below.
     dead: bool,
-    /// A snapshot leg or a `filtered` ask missed its bound with the member
-    /// alive: whatever the member sends late, a whole line or part of one,
+    /// An ask missed its bound with the member alive: whatever the member sends late, a whole line or part of one,
     /// is owed to no ask, so the next ask drains it before it is sent, per
     /// `weaver-coordinator-Spec` section 6, and the retry's answer is read as
     /// the retry's. A frame landing after the drain is dropped by the wait:
-    /// by its number at an ask of its own kind, by its kind at every other.
+    /// by its number, or by its kind where its number counts asks of another.
     unsettled: bool,
+    /// The last ask missed its bound, and nothing else was wrong.
+    late: bool,
+    /// The channel closed or failed, or a line passed the bound.
+    broken: bool,
+    /// The number of the last ask that carries it as the frame's last member.
+    asks: u64,
     /// **The drain ended inside a line** (#140): the rest of that late frame
     /// is still owed to no ask, so the next line read is discarded where it
     /// is that rest, and the retry's answer is never read behind a suffix
@@ -575,6 +578,8 @@ pub struct StateSeam {
     pub(crate) landed: Option<weaver_trace::LandedChanges>,
     /// The last answer that did not fit, until [`Self::take_past_bound`].
     past_bound: Option<PastBound>,
+    /// The last ask whose bound passed, until [`Self::take_unanswered`].
+    unanswered: Option<Unanswered>,
     /// The name of the last ask sent, which its answer carries.
     asked: String,
 }
@@ -588,6 +593,14 @@ pub(crate) struct PastBound {
     pub(crate) bound: u64,
 }
 
+/// An ask whose bound passed with the channel whole, and how long it was waited
+/// for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Unanswered {
+    pub(crate) ask: String,
+    pub(crate) waited_ms: u64,
+}
+
 /// A recall's answer: the events, and what was left out for its size.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RecallAnswer {
@@ -597,14 +610,19 @@ pub(crate) struct RecallAnswer {
 
 impl StateSeam {
     /// An ask that got no answer. **The seam retires unless the member said
-    /// that the answer does not fit**: that member lives.
+    /// that the answer does not fit, or is only late**: that member lives.
     fn missed(&mut self) {
-        self.dead = self.past_bound.is_none();
+        self.dead = self.past_bound.is_none() && !self.late;
     }
 
     /// The answer that did not fit, once, for the record.
     pub(crate) fn take_past_bound(&mut self) -> Option<PastBound> {
         self.past_bound.take()
+    }
+
+    /// The ask that nobody answered in time, once, for the record.
+    pub(crate) fn take_unanswered(&mut self) -> Option<Unanswered> {
+        self.unanswered.take()
     }
 
     /// Enter gives this owner the serving tee's channel clone or the whole
@@ -618,6 +636,9 @@ impl StateSeam {
             channel,
             dead,
             unsettled: false,
+            late: false,
+            broken: false,
+            asks: 0,
             discarding: false,
             snapshot_ordinal: 1,
             residual: Vec::new(),
@@ -628,6 +649,7 @@ impl StateSeam {
             behind_asked: 0,
             landed: None,
             past_bound: None,
+            unanswered: None,
             asked: String::new(),
         }
     }
@@ -642,7 +664,7 @@ impl StateSeam {
         Some(seam)
     }
 
-    /// Whether the member's end is closed, which a late answer's is not.
+    /// Whether the member's end is closed.
     pub(crate) fn hung_up(&self) -> bool {
         use std::os::fd::AsFd;
         crate::lifecycle::hung_up(self.channel.as_fd())
@@ -656,9 +678,9 @@ impl StateSeam {
     /// The shape ask: write the frame, await the answer inside the bound,
     /// parse. `None` is the contract's dead peer at the seat, whether the
     /// leg is down, the write refused, the bound expired, or the answer
-    /// malformed, converted into the same absence a missing leg serves,
-    /// and the serve direction retires on it. An answer past the bound is
-    /// `None` too, here and at every ask, and retires nothing ([`Self::missed`]).
+    /// malformed, converted into the same absence a missing leg serves.
+    /// The serve direction retires on it, here and at every ask, but where the
+    /// answer is only late or too large ([`Self::missed`]).
     pub(crate) fn ask_shape(&mut self) -> Option<SessionShape> {
         if self.dead {
             return None;
@@ -671,7 +693,7 @@ impl StateSeam {
     }
 
     fn exchange(&mut self) -> Option<SessionShape> {
-        if !self.send(b"{\"ask\":{\"shape\":{}}}\n") {
+        if !self.send_numbered("{\"ask\":{\"shape\":{}}}") {
             return None;
         }
         self.await_answer(ANSWER_BOUND_MS, parse_shape_answer)
@@ -693,7 +715,7 @@ impl StateSeam {
     }
 
     fn grants_exchange(&mut self) -> Option<Vec<String>> {
-        if !self.send(b"{\"ask\":{\"grants\":{}}}\n") {
+        if !self.send_numbered("{\"ask\":{\"grants\":{}}}") {
             return None;
         }
         self.await_answer(ANSWER_BOUND_MS, parse_grants_answer)
@@ -719,7 +741,7 @@ impl StateSeam {
         if self.dead {
             return None;
         }
-        let answered = if self.send(b"{\"ask\":{\"identity\":{}}}\n") {
+        let answered = if self.send_numbered("{\"ask\":{\"identity\":{}}}") {
             self.await_answer_managed(bound_ms, ANSWER_BOUND_BYTES, parse_identity_answer, wait)
         } else {
             None
@@ -758,9 +780,8 @@ impl StateSeam {
     }
 
     fn read_exchange(&mut self, key: &str) -> Option<ReadAnswer> {
-        let mut frame = serde_json::json!({"ask": {"read": {"key": key}}}).to_string();
-        frame.push('\n');
-        if !self.send(frame.as_bytes()) {
+        let frame = serde_json::json!({"ask": {"read": {"key": key}}}).to_string();
+        if !self.send_numbered(&frame) {
             return None;
         }
         self.await_answer(ANSWER_BOUND_MS, parse_read_answer)
@@ -793,11 +814,11 @@ impl StateSeam {
         params: &serde_json::value::RawValue,
     ) -> Option<QueryAnswer> {
         let frame = format!(
-            "{{\"ask\":\"query\",\"name\":{},\"params\":{}}}\n",
+            "{{\"ask\":\"query\",\"name\":{},\"params\":{}}}",
             weaver_types::write_grammar::quoted(name),
             params.get()
         );
-        if !self.send(frame.as_bytes()) {
+        if !self.send_numbered(&frame) {
             return None;
         }
         self.await_answer(ANSWER_BOUND_MS, parse_query_answer)
@@ -813,7 +834,7 @@ impl StateSeam {
         values: &str,
     ) -> Option<crate::state_change::PrepareAnswer> {
         let frame = format!(
-            "{{\"ask\":\"prepare\",\"name\":{},\"values\":{values}}}\n",
+            "{{\"ask\":\"prepare\",\"name\":{},\"values\":{values}}}",
             weaver_types::write_grammar::quoted(name),
         );
         self.small_ask(&frame, crate::state_change::parse_prepare_answer)
@@ -824,7 +845,7 @@ impl StateSeam {
     /// so the row may stand.
     pub(crate) fn ask_append(&mut self, run: &str, sequence: u64) -> Option<bool> {
         let frame = format!(
-            "{{\"ask\":\"append\",\"run\":{},\"sequence\":{sequence}}}\n",
+            "{{\"ask\":\"append\",\"run\":{},\"sequence\":{sequence}}}",
             weaver_types::write_grammar::quoted(run),
         );
         self.small_ask(&frame, crate::state_change::parse_append_answer)
@@ -836,7 +857,7 @@ impl StateSeam {
         if self.dead {
             return None;
         }
-        let answered = if self.send(frame.as_bytes()) {
+        let answered = if self.send_numbered(frame) {
             self.await_answer(ANSWER_BOUND_MS, parse)
         } else {
             None
@@ -972,7 +993,7 @@ impl StateSeam {
     }
 
     fn restored_exchange(&mut self) -> Option<Restored> {
-        if !self.send(b"{\"ask\":{\"restored\":{}}}\n") {
+        if !self.send_numbered("{\"ask\":{\"restored\":{}}}") {
             return None;
         }
         self.await_answer(self.restored_answer_bound_ms, parse_restored_answer)
@@ -1100,7 +1121,7 @@ impl StateSeam {
         if self.dead {
             return None;
         }
-        let answered = if self.send(b"{\"ask\":{\"replay\":{}}}\n") {
+        let answered = if self.send_numbered("{\"ask\":{\"replay\":{}}}") {
             self.await_answer_managed(
                 bound_ms,
                 REPLAY_ANSWER_BOUND_BYTES,
@@ -1118,10 +1139,10 @@ impl StateSeam {
 
     fn recall_exchange(&mut self, last_turns: Option<u64>, bound_ms: u64) -> Option<RecallAnswer> {
         let ask = match last_turns {
-            Some(bound) => format!("{{\"ask\":{{\"recall\":{{\"last-turns\":{bound}}}}}}}\n"),
-            None => "{\"ask\":{\"recall\":{}}}\n".to_string(),
+            Some(bound) => format!("{{\"ask\":{{\"recall\":{{\"last-turns\":{bound}}}}}}}"),
+            None => "{\"ask\":{\"recall\":{}}}".to_string(),
         };
-        if !self.send(ask.as_bytes()) {
+        if !self.send_numbered(&ask) {
             return None;
         }
         self.await_answer(bound_ms, parse_recall_answer)
@@ -1161,8 +1182,16 @@ impl StateSeam {
         }
     }
 
+    /// Send an ask that carries its number as the frame's last member.
+    fn send_numbered(&mut self, frame: &str) -> bool {
+        self.asks += 1;
+        self.send(weaver_types::ask_ordinal::with_ordinal(frame, self.asks).as_bytes())
+    }
+
     fn send(&mut self, mut bytes: &[u8]) -> bool {
         self.past_bound = None;
+        self.late = false;
+        self.unanswered = None;
         self.asked = ask_name(bytes);
         self.settle();
         while !bytes.is_empty() {
@@ -1183,10 +1212,11 @@ impl StateSeam {
     }
 
     /// **Await a small ask's answer inside the bound**, per
-    /// `weaver-coordinator-Spec` section 6: a snapshot-protocol frame or a
-    /// `filtered` answer is never another ask's answer, so one landing late
-    /// after a missed one, past the drain, is dropped and said and the wait
-    /// goes on inside the same deadline; any other line is the answer or the ask missed.
+    /// `weaver-coordinator-Spec` section 6: the answer carries the ask's
+    /// number. One that carries another, a snapshot-protocol frame, or a
+    /// `filtered` or `behind` answer, is late: it is dropped and said, and the
+    /// wait goes on inside the same deadline. Any other line, one with no
+    /// number among them, is the ask missed and the seam retired.
     /// This owner's constructor sets the nonblocking flag, so the wait is a
     /// poll deadline rather than a read timeout.
     fn await_answer<T>(&mut self, bound_ms: u64, parse: fn(&str) -> Option<T>) -> Option<T> {
@@ -1207,15 +1237,26 @@ impl StateSeam {
     ) -> Option<T> {
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(bound_ms);
         loop {
-            let line = self.await_line_managed(deadline, bound_bytes, wait)?;
-            let Some(late) = numbered_answer(&line) else {
-                // The replay's own parse reads its size as an answer.
-                self.past_bound =
-                    past_bound(&line, &self.asked).filter(|past| past.ask != "replay");
-                return match self.past_bound {
-                    Some(_) => None,
-                    None => parse(&line),
-                };
+            let Some(line) = self.await_line_managed(deadline, bound_bytes, wait) else {
+                self.late = !self.broken;
+                self.unsettled |= self.late;
+                self.unanswered = self.late.then(|| Unanswered {
+                    ask: self.asked.clone(),
+                    waited_ms: bound_ms,
+                });
+                return None;
+            };
+            let late = match weaver_types::ask_ordinal::split_ordinal(&line) {
+                Some((ordinal, answer)) if ordinal == self.asks => {
+                    // The replay's own parse reads its size as an answer.
+                    self.past_bound =
+                        past_bound(&answer, &self.asked).filter(|past| past.ask != "replay");
+                    return match self.past_bound {
+                        Some(_) => None,
+                        None => parse(&answer),
+                    };
+                }
+                _ => numbered_answer(&line)?,
             };
             eprintln!(
                 "weaver-coordinator: the state seam dropped {late} while waiting for another ask's answer, a late answer to a missed one"
@@ -1314,6 +1355,7 @@ impl StateSeam {
             }
             searched = buffer.len();
             if buffer.len() > bound_bytes {
+                self.broken = true;
                 return None;
             }
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
@@ -1330,11 +1372,17 @@ impl StateSeam {
             }
             let mut chunk = [0u8; 65536];
             match self.channel.read(&mut chunk) {
-                Ok(0) => return None,
+                Ok(0) => {
+                    self.broken = true;
+                    return None;
+                }
                 Ok(count) => buffer.extend_from_slice(&chunk[..count]),
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => return None,
+                Err(_) => {
+                    self.broken = true;
+                    return None;
+                }
             }
         }
     }

@@ -562,8 +562,10 @@ SQL (`weaver-types-Spec` section 2.1).
   500 milliseconds and its answer's rendering to that. The handler runs once every 1000
   steps, so the steps between two of its calls, one that sorts or walks a JSON value
   among them, can run past the bound by their time. And
-  a late answer retires the seam for the load, as any ask's does
-  (`weaver-coordinator-state-contract` section 5). So the answer a given store gives may
+  a late answer is no answer: the query answers `null`, a `fault` `state_unanswered` says
+  how long it was waited for, and the next ask is sent
+  (`weaver-coordinator-state-contract` section 2).
+  So the answer a given store gives may
   differ between machines at the bound, and the record holds what was answered.
 - **Row order** is the statement's. A query without `ORDER BY` answers in the engine's
   order, which may differ between engines or builds. The record holds the answer, so a
@@ -1201,8 +1203,7 @@ naming the event, and reports neither.
 
 Every arm must hold none of the four: no pressure fault, no queue peak at its mark in
 the worker's log, no answer the state seam timed out, and no query answered
-`interrupted`. A timed-out answer retires the state seam, and the unload records the
-member as `unconfirmed`. An arm that holds one is run again, at most three times, and
+`interrupted`. A timed-out answer is a `fault` `state_unanswered` in its turn. An arm that holds one is run again, at most three times, and
 then the test fails.
 
 A difference outside the three steps and the digest rule is a failure of the test,
