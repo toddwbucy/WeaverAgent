@@ -296,6 +296,25 @@ shape allows, and a source's own exchange IDs are its record's and are not repea
 here. **`replay.fed` and `replay.changed` are absent too**: they are a serving run's that
 plays on, and this record has `replay.closed`.
 
+**The serving kinds that came later are absent too**, each on its ground:
+
+| Kinds | Why no replay authors one |
+|---|---|
+| `save_point` | a diagnostic binding takes no save point (`weaver-coordinator-Spec` section 6) |
+| `loop.ask`, `state.write`, `state.append`, `state.change`, `state.remove`, `turn.path`, `match` | they record what a composed loop asks, writes and decides, and a diagnostic run composes no loop |
+| `state.clear`, `state.filtered` | they record writes to the agent's tables, and a replay writes no state |
+| `admin.act`, `conversation.set` | they record an act of admin's on a serving or a seeding run, and a diagnostic enter is handed none |
+| `tool.files` | it stands within a tool call, and a replay calls no tool |
+| `consult.request`, `consult.output` | an agent with a further model is not replayed |
+
+**`model.context` is absent, and its ground is open.** A replay does open a context, so
+the grounds above do not reach this kind. The coordinator loop authors none in a
+diagnostic run until this section names the kind.
+
+**The recorder's door is one exhaustive match**, `convert` in
+`crates/weaver-coordinator/src/record.rs`: a kind added to the serving set does not compile
+until it is carried or refused there.
+
 **`residual.column` is carried because the diagnostic binding may ask past the fold**,
 per the operator's ruling of 2026-08-30, `weaver-spu-PRD` section 13.7 as amended, and
 the decode contract's third intermediate. One event per sampled position - each decode

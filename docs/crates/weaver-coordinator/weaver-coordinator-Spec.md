@@ -1412,17 +1412,26 @@ pub struct Coordinator { /* private */ }
 pub struct OrganBinaries {
     pub spu: PathBuf,
     pub gate: PathBuf,
+    /// The classify arm's binary (`weaver-spu-Spec` section 11), where it stands.
+    pub classify: Option<PathBuf>,
+    /// The loop's launcher and its grant file, per section 2.5.
+    pub loop_launch: Option<LoopLaunch>,
 }
 
 impl Coordinator {
     /// The crate's one constructor. Takes the coordination listener this
-    /// crate bound and performs the hygiene of section 2.3.
-    pub fn listen(coordination: OwnedFd, organs: OrganBinaries)
-        -> Result<Self, AdoptionFault>
+    /// crate bound, the organs and their construction parameters (section
+    /// 2.2), and performs the hygiene of section 2.3.
+    pub fn listen(
+        coordination: CoordinationListener,
+        organs: OrganBinaries,
+        parameters: OrganParameters,
+    ) -> Result<Self, AdoptionFault>
 
     /// Accepts connections and serves the directives on each until leave is
-    /// answered, or fails on a fault below the exchange layer.
-    pub fn serve(self) -> Result<Outcome, ChannelFault>
+    /// answered, or fails on a fault below the exchange layer. `composer`
+    /// names the loop that composes this worker's prompts, on every load.
+    pub fn serve(self, composer: LoopIdentity) -> Result<Outcome, ChannelFault>
 }
 ```
 
