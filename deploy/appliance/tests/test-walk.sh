@@ -201,12 +201,19 @@ cat >"$B/ip" <<'EOF'
 # temporary, deprecated, tentative, dadfailed, dynamic or scope=link. It also answers
 # `ip -j route get ADDRESS from SOURCE` as the real one did on the build machine
 # (2026-11-25): the card whose network holds the address, else the default route's, else
-# "Network is unreachable" (2); this machine's own address is local, on lo.
+# "Network is unreachable" (2); this machine's own address is local, on lo. The world's
+# net-at N makes its file net-next the cards from the Nth `ip -j addr show` on, as a lease
+# that changes between two readings.
 import ipaddress, json, os, sys
 w = os.environ["WALK_WORLD"]
 def rd(f):
     p = os.path.join(w, f)
     return open(p).read() if os.path.exists(p) else ""
+if sys.argv[1:3] == ["-j", "addr"] and rd("net-at"):
+    n = int(rd("addr-count") or 0) + 1
+    open(os.path.join(w, "addr-count"), "w").write("%d\n" % n)
+    if n == int(rd("net-at")):
+        os.replace(os.path.join(w, "net-next"), os.path.join(w, "net"))
 cards = [{"ifindex": 1, "ifname": "lo", "operstate": "UNKNOWN", "link_type": "loopback", "address": "00:00:00:00:00:00",
           "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host", "label": "lo"}]}]
 for ln in rd("net").splitlines():
@@ -389,8 +396,11 @@ print("Error: the stand-in nmcli does not know this call", file=sys.stderr); sys
 NMEOF
 cat >"$B/sleep" <<'SLEEPEOF'
 #!/bin/bash
-# stand-in sleep: logged, and over at once
+# stand-in sleep: logged, and over at once. The world's uptime goes on by the time asked.
 echo "sleep $*" >>"$WALK_WORLD/calls"
+u=$WALK_WORLD/root/proc/uptime
+# The walk's own short sleeps may run beside each other, so each writes a file of its own.
+[ ! -f "$u" ] || { awk -v s="$1" '{ printf "%.2f 0.00\n", $1 + s }' "$u" >"$u.$$" && mv -f "$u.$$" "$u"; }
 SLEEPEOF
 # The system's own timeout, found before the stand-ins lead the PATH.
 REAL_TIMEOUT=$(command -v timeout) && [[ $REAL_TIMEOUT == /* ]] || { echo "test-walk: no timeout on this machine" >&2; exit 2; }
@@ -398,8 +408,10 @@ cat >"$B/timeout" <<'TOEOF'
 #!/bin/bash
 # stand-in timeout: the system's own. Where the world's file quick-bounds stands, each
 # bound is cut to one second, so a case of a program that outlives its bound takes two
-# seconds and not a minute. The options and the signals are the walk's own.
+# seconds and not a minute. The options and the signals are the walk's own. Each bound on a
+# look for the link's admission is noted in the world's file bounds, after its uptime.
 real=REAL_TIMEOUT
+case $* in *InvocationID* | *_SYSTEMD_INVOCATION_ID=*) read -r u _ <"$WALK_WORLD/root/proc/uptime" && echo "${u%.*} $1" >>"$WALK_WORLD/bounds" ;; esac
 [ -e "$WALK_WORLD/quick-bounds" ] || exec "$real" "$@"
 args=()
 while [ $# -gt 0 ]; do
@@ -422,6 +434,8 @@ cat >"$B/systemctl" <<'SCEOF'
 # link: outcome (admitted, the default; silent; late N, the admission written at the Nth
 # read of the run's lines), enable-refuses and start-refuses. A start reads what the unit
 # would: the template laid, and admin-con's config at the path %i names, the instance as written.
+# The file slow is the seconds the world's uptime goes on at each read of the run standing and
+# of its lines.
 import hashlib, os, sys
 w = os.environ["WALK_WORLD"]; r = os.environ.get("WALK_ROOT", "")
 args = sys.argv[1:]
@@ -432,6 +446,11 @@ os.makedirs(units, exist_ok=True); os.makedirs(journal, exist_ok=True)
 def world(n, d=None):
     p = os.path.join(link, n)
     return open(p).read().strip() if os.path.exists(p) else d
+def slow():
+    up = os.path.join(w, "root", "proc", "uptime")
+    if world("slow"):
+        now = float(open(up).read().split()[0]) + int(world("slow"))
+        open(up, "w").write("%.2f 0.00\n" % now)
 TEMPLATE = "weaver-web-admin-con@.service"
 verb = next((a for a in args if not a.startswith("-")), "")
 unit = args[-1]
@@ -493,7 +512,7 @@ if verb == "is-active":
         print("active" if a else "inactive")
     sys.exit(0 if a else 3)
 if verb == "show" and args[:4] == ["show", "-p", "InvocationID", "--value"]:
-    print(runs()[-1] if runs() and os.path.exists(f("active")) else ""); sys.exit(0)
+    slow(); print(runs()[-1] if runs() and os.path.exists(f("active")) else ""); sys.exit(0)
 if verb == "stop":
     if os.path.exists(os.path.join(link, "stop-refuses")):
         print("Failed to stop %s: Access denied" % unit, file=sys.stderr); sys.exit(1)
@@ -570,7 +589,8 @@ cat >"$B/journalctl" <<'JCEOF'
 # lines of one invocation, or of every run of the unit, from the world's folder journal.
 # A line holding an escape is printed as blob data unless -a is given, as journalctl does.
 # A run whose admission comes late (the stand-in systemctl's outcome late N) is given it
-# at the Nth read of its lines.
+# at the Nth read of its lines. The world's link/slow is the systemctl stand-in's. With
+# link/restarts the unit is started anew, its new run silent, after the first read of a run.
 import os, sys
 w = os.environ["WALK_WORLD"]
 args = sys.argv[1:]
@@ -592,6 +612,16 @@ for i in ids:
             open(p, "a").write(admit + "\n"); os.remove(p + ".late")
     if os.path.exists(p):
         lines += open(p).read().splitlines()
+link = os.path.join(w, "link")
+if ids and "-u" not in args and os.path.exists(os.path.join(link, "slow")):
+    up = os.path.join(w, "root", "proc", "uptime")
+    now = float(open(up).read().split()[0]) + int(open(os.path.join(link, "slow")).read())
+    open(up, "w").write("%.2f 0.00\n" % now)
+if ids and "-u" not in args and os.path.exists(os.path.join(link, "restarts")):
+    os.remove(os.path.join(link, "restarts"))
+    for n in os.listdir(units):
+        if n.endswith(".runs") and ids[0] in open(os.path.join(units, n)).read().split():
+            open(os.path.join(units, n), "a").write("f" * 32 + "\n")
 if "-n" in args:
     lines = lines[-int(args[args.index("-n") + 1]):]
 for l in lines:
@@ -729,7 +759,8 @@ cat >"$B/ldd" <<'LDDEOF'
 # as glibc's ldd prints them (2026-11-26). A file it names nothing for is not dynamic (1).
 # "PROGRAM broken LIBRARY" is a library the loader refuses: the line glibc 2.44's ldd
 # printed on the build machine for a library of 200 bytes that are no ELF file, on
-# standard output, and exit 1. "PROGRAM via LIBRARY" is a library in a folder no loader
+# standard output, and exit 1. "PROGRAM raw TEXT" is a line printed as written, after a
+# tab, @R@ in it the world's root. "PROGRAM via LIBRARY" is a library in a folder no loader
 # entry names: found only where LD_LIBRARY_PATH names its folder, under the world's root,
 # and printed "NAME => not found" otherwise, as the loader prints it.
 # The walk's reader gives ldd no environment of its own (read-lines.py, libraries), so the
@@ -745,6 +776,7 @@ while read -r prog lib name; do
     n=$((n + 1))
     if [ "$lib" = broken ]; then
         printf '%s: error while loading shared libraries: %s: invalid ELF header\n' "$f" "$R$name"; exit 1
+    elif [ "$lib" = raw ]; then printf '\t%s\n' "${name//@R@/$R}"
     elif [ "$lib" = not-found ]; then printf '\t%s => not found\n' "$name"
     elif [ "$lib" = via ]; then
         # A folder named with a slash at its end is the same folder, as the loader reads it.
@@ -1132,6 +1164,7 @@ disk() {
 world() {
     local w=$S/w/$1; rm -rf "$w"; mkdir -p "$w/root/etc" "$w/root/sys/module/nvidia" "$w/root/sys/bus/pci/devices/0000:01:00.0"
     mkdir -p "$w/root/proc/sys/kernel/random"; echo 6f1c2a3e-0000-4000-8000-000000000001 >"$w/root/proc/sys/kernel/random/boot_id"
+    echo "100.00 0.00" >"$w/root/proc/uptime"
     echo 0x10de >"$w/root/sys/bus/pci/devices/0000:01:00.0/vendor"; echo 0x030000 >"$w/root/sys/bus/pci/devices/0000:01:00.0/class"
     printf '# the system\nUUID=1111 / xfs defaults 0 0\n' >"$w/root/etc/fstab"
     mkdir -p "$w/root/etc/weaver-setup"; printf '8.6\n8.9\n12.0\n12.1\n' >"$w/root/etc/weaver-setup/card-capabilities"
@@ -1239,6 +1272,11 @@ prompt() {
     local w=$S/w/$1
     env -i HOME="$S" PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" bash --norc --noprofile -i -c ". '$ROOT/walk/setup-prompt.sh'" 2>/dev/null
 }
+# installed WORLD LINE...: the installed walk's settings, which the prompt reads
+installed() {
+    local d=$S/w/$1/root/opt/weaver-appliance/libexec/weaver-setup; shift
+    mkdir -p "$d"; printf '%s\n' "$@" >"$d/settings"
+}
 # want DESC CASE RC REGEX...: the case's exit status, and each regex in its transcript
 want() {
     local d=$1 c=$2 rc=$3 got=$4 miss=; shift 4
@@ -1278,6 +1316,7 @@ FP_ADMIN_ROWS=('      a001 b102 c203 d304' '      e405 f506 0607 1708' '      28
 printk() { mkdir -p "$S/w/$1/root/proc/sys/kernel"; printf '7\t4\t1\t7\n' >"$S/w/$1/root/proc/sys/kernel/printk"; }
 # ---------------------------------------------------------------- the clean pass, W0 to W5
 world clean; tool_parts clean; echo /dev/tty1 >"$S/w/clean/tty"; echo 1000 >"$S/w/clean/uid"; printk clean
+installed clean WALK_RUNNER=sudo
 { printf '## clean-pass\n## A new machine: the prompt at login, then the walk from start to end.\n\n'
   printf '## (W0: the login at the console, as the account the machine came with)\n'; prompt clean; printf '## (the person types sudo weaver-setup)\n'; } >"$T/clean-pass.w0"
 rm -f "$S/w/clean/uid"
@@ -1450,13 +1489,27 @@ kill -TERM "$(pgrep -P "$kq3")" 2>/dev/null; exec 7>&-; wait "$kq3"
     || bad "the console's level after a termination: level while waiting $lv, exit $(cat "$S/kq3.rc"), now $(tr '\t' ' ' <"$S/w/kq3/root/proc/sys/kernel/printk")"
 
 # ---------------------------------------------------------------- W0: the prompt
-world w0
+world w0; installed w0 WALK_RUNNER=root
 out=$(prompt w0); grep -q 'This machine is not set up yet' <<<"$out" && grep -q 'Type weaver-setup' <<<"$out" && ok "W0: the prompt shows at the console while not paired" || bad "W0: no prompt"
-echo 1000 >"$S/w/w0/uid"; out=$(prompt w0); grep -q 'Type sudo weaver-setup' <<<"$out" && ok "W0: an account's login is told to type sudo weaver-setup" || bad "W0: the account's prompt"
+echo 1000 >"$S/w/w0/uid"; out=$(prompt w0); grep -q 'Type weaver-setup' <<<"$out" && ok "W0: under WALK_RUNNER=root an account's login is told no sudo" || bad "W0: WALK_RUNNER=root names: $out"
+installed w0 WALK_RUNNER=sudo SECOND_RUN=stop
+out=$(prompt w0); grep -q 'Type sudo weaver-setup' <<<"$out" && ok "W0: an account's login is told to type sudo weaver-setup" || bad "W0: the account's prompt"
 echo /dev/pts/0 >"$S/w/w0/tty"; out=$(prompt w0); grep -q 'Type sudo weaver-setup' <<<"$out" && ok "W0: the prompt shows over SSH" || bad "W0: the prompt shows over SSH"
 rm -f "$S/w/w0/uid"; echo none >"$S/w/w0/tty"; out=$(prompt w0); [ -z "$out" ] && ok "W0: no prompt without a terminal" || bad "W0: a prompt without a terminal"
 rm -f "$S/w/w0/tty"; mkdir -p "$S/w/w0/root/var/lib/weaver-setup"; echo console=x >"$S/w/w0/root/var/lib/weaver-setup/paired"
 out=$(prompt w0); [ -z "$out" ] && ok "W0: no prompt once paired" || bad "W0: a prompt on a paired machine"
+# The command is named from the setting, read as data, and none where it cannot be read.
+rm -f "$S/w/w0/root/var/lib/weaver-setup/paired"
+unnamed() { out=$(prompt w0); grep -q 'This machine is not set up yet' <<<"$out" && ! grep -q 'Type ' <<<"$out"; }
+rm -rf "$S/w/w0/root/opt/weaver-appliance/libexec"
+unnamed && ok "W0: with no settings file the prompt names no command" || bad "W0: no settings file: $out"
+installed w0 WALK_RUNNER= SECOND_RUN=stop
+unnamed && ok "W0: with the setting empty the prompt names no command" || bad "W0: an empty setting: $out"
+installed w0 "touch $S/w/w0/sourced" 'WALK_RUNNER=$(touch '"$S/w/w0/sourced"')'
+unnamed && [ ! -e "$S/w/w0/sourced" ] && ok "W0: the settings are read as data and never run" || bad "W0: the settings were run, or a command was named: $out"
+installed w0 WALK_RUNNER=sudo
+out=$(env -i PATH="$P" WALK_ROOT="$S/w/w0/root" WALK_WORLD="$S/w/w0" bash --posix --norc --noprofile -i -c "set -eu; . '$ROOT/walk/setup-prompt.sh'; echo after" 2>/dev/null)
+grep -q 'Type sudo weaver-setup' <<<"$out" && grep -qx after <<<"$out" && ok "W0: a POSIX shell under set -eu goes on after the prompt" || bad "W0: a POSIX shell: $out"
 
 # ---------------------------------------------------------------- W1: the start
 world w1
@@ -1884,6 +1937,32 @@ rc=$(rc_of walk root nam refused-plane-moved "The data plane's address changes w
 want "W6: a plane's address gone from its card before the survey is refused" refused-plane-moved 1 "$rc" \
     '^An address chosen for a plane is no longer on its card, or the card is down\.$' '^Type weaver-setup to go through the network again\. The disks stay as they are\.$'
 lacks "  and the survey does not run" refused-plane-moved '== The survey =='
+
+# The record holds the address the person confirmed. moved WORLD N LINE...: the world's
+# cards are LINE... from the Nth reading on.
+moved() { local w=$S/w/$1; echo "$2" >"$w/net-at"; shift 2; printf '%s\n' "$@" >"$w/net-next"; }
+planes_rec() { grep -E '^(management|data)=' "$S/w/$1/root/var/lib/weaver-setup/planes" 2>/dev/null | tr '\n' ' '; }
+AGAIN='^A card chosen for a plane no longer holds the address you confirmed, or is down\.$'
+world rn1; moved rn1 3 "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 198.51.100.77/24'
+rc=$(rc_of walk root rn1 net-lease-moved "The data plane's lease changes while its card is answered for." < <(printf %s "$NETY$NETY"))
+want "W2: an address changed after its confirmation is asked again" net-lease-moved 1 "$rc" "$AGAIN" \
+    '^Is this address correct for enp2s0\? .*: yes$' '^Weaver Web reaches this machine at 192\.0\.2\.10, on enp1s0\.$' '== The disks =='
+[ "$(grep -c '^Is this address correct for enp2s0?' "$T/net-lease-moved.txt")" = 2 ] \
+    && [ "$(planes_rec rn1)" = "management=192.0.2.10/24 data=198.51.100.77/24 " ] \
+    && ok "  and the record holds the address confirmed the second time" || bad "a moved lease's record: $(planes_rec rn1)"
+world rn2; net rn2 "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 192.0.2.20/24'
+moved rn2 4 "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 192.0.2.77/24'
+rc=$(rc_of walk root rn2 net-lease-moved-shared "A lease changes while the word on one network is asked." < <(printf %s "$NETY"$'shared\n'"$NETY"$'shared\n'))
+want "W2: an address changed while one network is asked about is asked again" net-lease-moved-shared 1 "$rc" "$AGAIN" '== The disks =='
+[ "$(planes_rec rn2)" = "management=192.0.2.10/24 data=192.0.2.77/24 " ] \
+    && ok "  and the record holds the new address once confirmed" || bad "a lease moved at the shared word: $(planes_rec rn2)"
+world rn3; moved rn3 3 "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 198.51.100.77/24' 'addr 198.51.100.10/24'
+rc=$(rc_of walk root rn3 net-address-added "The data plane's card gains an address and keeps the confirmed one." < <(printf %s "$NETY"))
+want "W2: a card that keeps its confirmed address is not asked again" net-address-added 1 "$rc" \
+    '^The agent reaches the world outside at 198\.51\.100\.10, on enp2s0\.$' '== The disks =='
+lacks "  and nothing says it changed" net-address-added "$AGAIN"
+[ "$(planes_rec rn3)" = "management=192.0.2.10/24 data=198.51.100.10/24 " ] \
+    && ok "  and the record holds the confirmed address, not the card's first" || bad "an added address: $(planes_rec rn3)"
 
 # A card whose state reads UNKNOWN is not up: the survey and the console's lines keep an
 # address only on a card that is UP, so the walk's reader does too.
@@ -2722,7 +2801,7 @@ after() { awk -v rx="$2" '{ l[NR] = $0 } $0 ~ rx { k = NR } END { for (i = k + 1
 # the short waits of the ask's own start (as), which are no look at the link.
 link_step() { awk -v rx="^systemctl restart -- $U1\$" '/^admin-con setup describe / { exit } f { print } $0 ~ rx { f = 1 }' "$S/w/$1/calls"; }
 lc=$(before_agent clean | grep -nE "^admin-con adopt |^systemctl |^journalctl " | cut -d' ' -f1-2 | cut -d: -f2 | uniq | tr '\n' '|')
-[ "$lc" = "admin-con adopt|systemctl is-enabled|systemctl is-active|systemctl is-enabled|systemctl is-active|systemctl enable|systemctl restart|systemctl show|journalctl -a|" ] \
+[ "$lc" = "admin-con adopt|systemctl is-enabled|systemctl is-active|systemctl is-enabled|systemctl is-active|systemctl enable|systemctl restart|systemctl show|journalctl -a|systemctl show|" ] \
     && grep -qx "systemctl enable --quiet -- $U1" "$C/calls" && grep -qx "systemctl restart -- $U1" "$C/calls" \
     && grep -qx "systemctl is-active --quiet -- weaver-admin.service" <(before_agent clean) \
     && ok "W7: after the adopt, the weaver-admin service's units are read, then admin-con's instance for the agent is enabled, started again, and its admission read" || bad "W7: the link's calls: $lc"
@@ -2745,7 +2824,7 @@ grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my-agent.service' "$S
 world lk2; mkdir -p "$S/w/lk2/link"; echo "late 3" >"$S/w/lk2/link/outcome"
 rc=$(rc_of walk root lk2 link-late "Weaver Web admits the link at the third look." < <(printf %s "$DISKS$PAIR"))
 want "W7: an admission that comes later in the bound is waited for" link-late 0 "$rc" '^The management link to Weaver Web is up: Weaver Web admitted it\.$' '== Done =='
-[ "$(link_step lk2 | grep -c '^sleep 1$')" = 2 ] && [ "$(link_step lk2 | grep -c '^systemctl show -p InvocationID --value')" = 3 ] \
+[ "$(link_step lk2 | grep -c '^sleep 1$')" = 2 ] && [ "$(link_step lk2 | grep -c '^systemctl show -p InvocationID --value')" = 4 ] \
     && ok "  and it looks once a second, reading the run standing at each look" || bad "the waits: $(link_step lk2 | tr '\n' '|')"
 world lk3; mkdir -p "$S/w/lk3/link"; echo silent >"$S/w/lk3/link/outcome"
 rc=$(rc_of walk root lk3 link-silent "Weaver Web never admits the link." < <(printf %s "$DISKS$PAIR"))
@@ -2773,6 +2852,18 @@ echo 0123456789abcdef0123456789abcdef >"$S/w/lk4/units/$U1.runs"
 printf '\033[2m2027-01-05T08:00:00.000000Z\033[0m \033[32m INFO\033[0m first (admin): admitted by weaver-web.example:7443, cadence 15s\n' >"$S/w/lk4/journal/0123456789abcdef0123456789abcdef"
 rc=$(rc_of walk root lk4 link-earlier-run "An earlier run of the service was admitted, and the one started now is not." < <(printf %s "$DISKS$PAIR"))
 want "W7: an admission in an earlier run of the service is not read as this one's" link-earlier-run 1 "$rc" '^Weaver Web did not admit the management link within 30 seconds\.$'
+# The bound is a time, not a count of looks. within WORLD: each look's bound ends inside the
+# 30 seconds that began at its first look.
+within() { awk 'NR == 1 { end = $1 + 30 } $1 + $2 > end { bad = 1 } END { exit bad || !NR }' "$S/w/$1/bounds"; }
+world lk8; mkdir -p "$S/w/lk8/link"; echo silent >"$S/w/lk8/link/outcome"; echo 8 >"$S/w/lk8/link/slow"
+rc=$(rc_of walk root lk8 link-slow "Weaver Web never admits the link, and each look takes eight seconds." < <(printf %s "$DISKS$PAIR"))
+want "W7: slow looks do not stretch the bound" link-slow 1 "$rc" '^Weaver Web did not admit the management link within 30 seconds\.$'
+[ "$(after lk8 "^systemctl restart -- $U1\$" | grep -c '^sleep 1$')" -le 2 ] && within lk8 \
+    && ok "  and each look is bounded by the time left" || bad "slow looks: $(tr '\n' '|' <"$S/w/lk8/bounds")"
+world lk9; mkdir -p "$S/w/lk9/link"; : >"$S/w/lk9/link/restarts"
+rc=$(rc_of walk root lk9 link-restarted "The service is started anew between the read of its run and of its lines." < <(printf %s "$DISKS$PAIR"))
+want "W7: an admission of a run no longer standing is not taken" link-restarted 1 "$rc" \
+    '^Weaver Web did not admit the management link within 30 seconds\.$'
 world lk5; mkdir -p "$S/w/lk5/link"; echo yes >"$S/w/lk5/link/enable-refuses"
 rc=$(rc_of walk root lk5 link-enable-refused "systemd refuses to enable admin-con's instance." < <(printf %s "$DISKS$PAIR"))
 want "W7: an instance that cannot be enabled is refused, saying where its reason is" link-enable-refused 1 "$rc" \
@@ -3575,6 +3666,25 @@ want "W3: a program whose libraries do not load is refused, by its name" refused
 lacks "  and no disk is touched" refused-library-unloadable '== The disks =='
 grep -q 'read-lines: ldd exited 1 on .*weaver-spu: .*invalid ELF header' "$S/w/d10/root/var/lib/weaver-setup/files.log" \
     && ok "  and what ldd printed is in the log" || bad "an unloadable program: ldd's words not in the log"
+# every row ldd prints is read, and a row of no shape it prints is never passed over
+SPU=/opt/weaver/bin/weaver-spu AT='(0x00007f0000001000)'
+world r1; mkdir -p "$S/w/r1/root/usr/lib64/a b"; echo "a library" >"$S/w/r1/root/usr/lib64/a b/libodd.so.1"
+echo "$SPU raw libodd.so.1 => @R@/usr/lib64/a b/libodd.so.1 $AT" >>"$S/w/r1/libs"
+mf r1; echo changed >>"$S/w/r1/root/usr/lib64/a b/libodd.so.1"
+rc=$(rc_of walk root r1 refused-library-path-space "A library whose path holds a space differs from the appliance's record." </dev/null)
+want "W3: a library whose path holds a space is compared, and refused where it differs" refused-library-path-space 2 "$rc" \
+    '^These files are not as this appliance was made:$' '^  and 1 more, listed in /var/lib/weaver-setup/files\.log$'
+world r2; echo "$SPU raw libodd.so.1 => @R@/usr/lib64/libweaver-model.so.1" >>"$S/w/r2/libs"
+rc=$(rc_of walk root r2 refused-library-row "ldd prints a row for the model's program that is of no shape it prints." </dev/null)
+want "W3: a program with a row of no shape ldd prints is refused, by its name" refused-library-row 2 "$rc" \
+    '^  /opt/weaver/bin/weaver-spu  \(a program whose libraries do not load\)$'
+grep -q 'read-lines: ldd printed a row of no known shape for .*weaver-spu: .*libodd' "$S/w/r2/root/var/lib/weaver-setup/files.log" \
+    && ok "  and the row is in the log" || bad "an unread row of ldd: not in the log"
+world r3; for row in "linux-vdso.so.1 $AT" "@R@/usr/lib64/libweaver-model.so.1 $AT" "statically linked"; do echo "$SPU raw $row"; done >>"$S/w/r3/libs"
+rc=$(rc_of walk root r3 files-checked-rows "ldd prints its vdso, its loader by its path and a static program's line." </dev/null)
+want "W3: the vdso's row, the loader's and a static program's are read" files-checked-rows 1 "$rc" \
+    '^Setup.s files and the programs it calls are as this appliance was made\.$'
+
 # the list of cards, and the three programs beside the worker
 world d11; mf d11; echo 8.6 >"$S/w/d11/root/etc/weaver-setup/card-capabilities"
 rc=$(rc_of walk root d11 refused-cards-differ "The list of cards differs from the appliance's record." </dev/null)

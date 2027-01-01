@@ -279,8 +279,8 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
  "a plane not named is taken@@$F@@        *) again \"That is not management, data or both.\" \"Type management, data or both.\" ;;@@        *) P_MAN=\$c; return ;;@@W2: each wrong answer of the step is said and asked again"
  "no management card passes@@$F@@        [ -n \"\$P_MAN\" ] || refuse \"No card serves the management plane@@        true || refuse \"No card serves the management plane@@W2: no card for the management plane is refused"
  "no data card passes@@$F@@        [ -n \"\$P_DATA\" ] || refuse \"No card serves the data plane@@        true || refuse \"No card serves the data plane@@W2: Enter at the word asks the plane again, and no card for the data plane is refused"
- "two cards on one network go on without the word@@$F@@        if apart \"\${A_ADDR[\$m]}\" \"\${A_ADDR[\$d]}\"; then say \"The two planes are on separate@@        if true; then say \"The two planes are on separate@@W2: two cards on one network go on only on the word, and the shared network is said"
- "Enter at one network's word goes on@@$F@@        [ \"\$REPLY\" = shared ] && { say \"The two planes share one network, as you chose.\"; layout=shared; break; }@@        { say \"The two planes share one network, as you chose.\"; layout=shared; break; }@@two cards on one network"
+ "two cards on one network go on without the word@@$F@@        elif apart \"\${A_ADDR[\$m]}\" \"\${A_ADDR[\$d]}\"; then say \"The two planes are on separate@@        elif true; then say \"The two planes are on separate@@W2: two cards on one network go on only on the word, and the shared network is said"
+ "Enter at one network's word goes on@@$F@@            [ \"\$REPLY\" = shared ] && { say \"The two planes share one network, as you chose.\"; layout=shared; }@@            { say \"The two planes share one network, as you chose.\"; layout=shared; }@@two cards on one network"
  "no network card passes@@$F@@        [ \"\${#N_NAME[@]}\" -gt 0 ] || refuse \"This machine has no network card.\"@@        true || refuse \"This machine has no network card.\"@@W2: a machine with no network card is refused"
  "a plane's address is not read again before the survey@@$F@@    planes_hold && return 0
     refuse@@    return 0
@@ -321,10 +321,12 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
  "the link's instance is named escaped@@$F@@link_unit() { printf '%s' \"\${LINK_TEMPLATE/@/@\$1}\"; }@@link_unit() { systemd-escape --template=\"\$LINK_TEMPLATE\" -- \"\$1\"; }@@W7: an agent name with a - names its instance as written"
  "the admission is read in every run of the unit@@$F@@\"_SYSTEMD_INVOCATION_ID=\$id\"@@-u \"\$unit\"@@W7: an admission in an earlier run of the service is not read as this one's"
  "the journal is read without -a@@$F@@journalctl -a -o cat --no-pager -n 200@@journalctl -o cat --no-pager -n 200@@the clean pass runs from start to end"
- "the admission is looked for once@@$F@@        [ \"\$n\" -lt \"\$LINK_WAIT\" ] || break@@        break@@W7: an admission that comes later in the bound is waited for"
+ "the admission is looked for once@@$F@@        [ \"\$(uptime_now)\" -ge \"\$end\" ] || sleep 1@@        break@@W7: an admission that comes later in the bound is waited for"
  "the bound is 10 seconds@@$F@@LINK_WAIT=30@@LINK_WAIT=10@@the bound: "
- "the run standing is read once@@$F@@        id=\$(timeout 10 systemctl show -p InvocationID --value -- \"\$unit\" 2>/dev/null)@@        [ -n \"\${id:-}\" ] || id=\$(timeout 10 systemctl show -p InvocationID --value -- \"\$unit\" 2>/dev/null)@@the waits: "
- "the link is said up unread@@$F@@            if [[ \$out == *\"\$agent (admin): admitted by \"* ]]; then@@            if :; then@@W7: no admission within the bound is a refusal that says where its reason is"
+ "the run standing is read once@@$F@@        id=\$(run_of \"\$end\" \"\$unit\")@@        [ -n \"\${id:-}\" ] || id=\$(run_of \"\$end\" \"\$unit\")@@the waits: "
+ "the link is said up unread@@$F@@            if [[ \$out == *\"\$agent (admin): admitted by \"* ]] &&@@            if true &&@@W7: no admission within the bound is a refusal that says where its reason is"
+ "a look's bound runs past the wait@@$F@@    timeout \$((left < 10 ? left : 10)) \"\$@\"@@    timeout 10 \"\$@\"@@slow looks: "
+ "the run is not read again after its lines@@$F@@ && [ \"\$(run_of \"\$end\" \"\$unit\")\" = \"\$id\" ]; then@@; then@@an admission of a run no longer standing is not taken"
  "link.log keeps nothing@@$F@@      timeout 10 journalctl -a -o cat --no-pager -n 40 -u \"\$unit\" 2>&1; } >>\"\$LOGS/link.log\"@@      :; } >/dev/null@@link.log: "
  "no admission goes on to paired@@$F@@    refuse \"Weaver Web did not admit the management link within \$LINK_WAIT seconds.\"@@    say \"Weaver Web did not admit the management link within \$LINK_WAIT seconds.\"@@a link never admitted was recorded as paired"
  "no admission says nowhere@@$F@@\"Its reason is in /var/lib/weaver-setup/link.log, and in the journal: journalctl -u '\$unit'. Type \$START to try again.\"@@\"Type \$START to try again.\"@@W7: no admission within the bound is a refusal that says where its reason is"
@@ -756,6 +758,12 @@ finish@@the steps' order"
  "a machine with no tool's part is asked@@$F@@    if [ -n \"\$shell\" ] && [ -n \"\$python\" ]; then
 @@    if false; then
 @@a machine with no part of any tool asks nothing"
+ "an ldd row of no known shape is passed over@@walk/read-lines.py@@        elif line and not LDD_NO_FILE.fullmatch(line):@@        elif False:@@a program with a row of no shape ldd prints is refused"
+ "a library path with a space is not read@@walk/read-lines.py@@LDD_FOUND = re.compile(r\"\\t(.+?) => (/.+) @@LDD_FOUND = re.compile(r\"\\t(\\S+) => (/\\S+) @@a library whose path holds a space is compared"
+ "a lease moved at the shared word is recorded as it was@@$F@@        seen_hold && break@@        break@@an address changed while one network is asked about is asked again"
+ "the record takes an address nobody confirmed@@$F@@\"data=\${SEEN[\$P_DATA]}\"@@\"data=\${A_ADDR[\$(plane_addr \"\$P_DATA\")]}\"@@an added address: "
+ "the prompt does not read who runs the walk@@walk/setup-prompt.sh@@            WALK_RUNNER=root) cmd=\"weaver-setup\" ;;@@            WALK_RUNNER=root) cmd=\"sudo weaver-setup\" ;;@@W0: WALK_RUNNER=root names"
+ "the prompt names a command it could not read@@walk/setup-prompt.sh@@    local cmd= line@@    local cmd=weaver-setup line@@W0: no settings file"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file
 # it perturbs, before any row runs: a row that matches nothing, or two places or more, is

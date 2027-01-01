@@ -27,7 +27,7 @@ act, which the walk's text asks them not to take.
 | File | What it is |
 |---|---|
 | `walk/weaver-setup` | The walk: W1 the start, W9 the second run, W3 this machine, W2 the network, W4 the disks, W5 where each disk is mounted, W6 the survey, W7 the pairing, the model step and the agent's step. `weaver-setup --check` makes W3's readings and changes nothing |
-| `walk/setup-prompt.sh` | W0: a profile snippet that prints the prompt at a login with a terminal, at the console or over SSH, while the machine is not paired |
+| `walk/setup-prompt.sh` | W0: a profile snippet that prints the prompt at a login with a terminal, at the console or over SSH, while the machine is not paired. It names the command that the installed walk's `WALK_RUNNER` allows, and none where it cannot read it |
 | `walk/address-issue` | NetworkManager's dispatcher script, installed as `/etc/NetworkManager/dispatcher.d/50-weaver-address`: the console's lines above its login prompt, each card that is up with its addresses, or that `sudo weaver-setup` sets them (the appliance's part I8) |
 | `walk/read-disks.py` | lsblk's JSON read into one line per disk (Python, because it parses JSON) |
 | `walk/read-net.py` | `ip -j addr show` and `ip -j route show default` read into one line per card, per address and for the default. Two more modes read `getent ahostsv4` and `ahostsv6` and `ip -j route get` for the check before the pairing's call |
@@ -201,7 +201,9 @@ as expected".
     that are no ELF file printed "PROGRAM: error while loading shared libraries: LIBRARY:
     invalid ELF header" on standard output, and a library cut short printed nothing. Both
     are named "(a program whose libraries do not load)", and `ldd`'s words go to
-    `files.log`.
+    `files.log`. So is a program for which `ldd` prints a row of no shape it is known to
+    print: a library by its path, which may hold a space, one not found, the loader by its
+    path, `linux-vdso.so.1`, and "statically linked".
   - **What is refused, by name:** a file that differs, one the MANIFEST does not list, one
     missing or not readable, a library not found, a program whose libraries do not load,
     and a link in the agent's libraries' folder to a file outside it. Ten at most are on the screen and every one in `files.log`: "These files are not
@@ -289,6 +291,10 @@ walk says so once.
   shared to keep both planes on one network, or press Enter to go through the cards
   again:". The planes are shown, with "The two planes are on separate cards and networks,
   as recommended." where they are.
+- **The record holds the addresses confirmed.** The cards are read again after the
+  answers, and again before the record is written. Where a plane's card no longer holds
+  the address confirmed for it, or is down: "A card chosen for a plane no longer holds
+  the address you confirmed, or is down." / "Setup asks about each card again."
 - **A second run** shows each card the first run set with "Setup gave enp1s0 its address
   before, as typed then." and asks to confirm it, as for any address that is present. A
   plane's Enter is then the plane recorded before.
@@ -515,10 +521,11 @@ operator's step 4, and the first page's own order.
   `local_address`, the walk enables admin-con's instance for the agent, named by the agent's
   name as written, so it starts at every boot,
   and starts it again, so it reads the config just adopted. Then it looks once a second,
-  for up to 30 seconds, for Weaver Web's admission in admin-con's own line in the journal,
+  for up to 30 seconds by the machine's uptime, each look bounded by the time left, for Weaver Web's admission in admin-con's own line in the journal,
   "`<agent> (admin): admitted by <server>, cadence <n>s`" (WeaverWeb `src/link/client.rs`,
   unchanged on `main`). It reads only the lines of the service's run now standing,
-  by its invocation, read again at each look, and with `-a`, since admin-con's lines carry
+  by its invocation, read again at each look and once more after the lines, so an admission
+  counts only where the run did not change, and with `-a`, since admin-con's lines carry
   colour escapes. It then says "The management link to Weaver Web is up: Weaver Web
   admitted it." With no admission it keeps the service's last 40 lines in `link.log`,
   refuses, names `link.log` and the unit's journal, and does not record the machine as
