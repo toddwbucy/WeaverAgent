@@ -2523,16 +2523,11 @@ most the tool's declared maximum by construction, and at least one second, since
 grant whose maximum is outside 1 to 3600 does not parse (`weaver-types-Spec` section 2),
 so shell-con's `timeout_refused` is not met. **The rule stands until
 `state-management-spec-05`'s TOOL-CLOCK lands**, which gives each tool a declared clock
-and retires this one. Until that Spec's cutover no declared clock reaches this crate:
-the `clock-ms` its tables carry is read by the foundation's serving parse alone, and the
-declaration a running agent loads cannot name those tables (`weaver-types-Spec` section
-2). Admin's serving publication does write them out again: it renders the foundation's
-validated declaration back to text, each `state-management.tools.<tool>.clock-ms` among
-its lines, into the artifact it publishes. That text records what was declared and
-clocks no call. One value holds a run's elected tools, their clocks, the turn's tool
-time and the bounds their schemas state, the floor's `GrantedTools` (`weaver-types-Spec`
-section 2.2), and the election, the clock sent and the schema's text are each read from
-it.
+and retires this one. Until then no declared clock reaches this crate: a declaration
+cannot name those tables (`weaver-types-Spec` section 2). One value holds a run's
+elected tools, their clocks, the turn's tool time and the bounds their schemas state,
+the floor's `GrantedTools` (`weaver-types-Spec` section 2.2), and the election, the
+clock sent and the schema's text are each read from it.
 
 **A turn's tool calls share one total, the declaration's `turn-tool-seconds`** (the
 operator's approval of 2026-12-25, `weaver-types-Spec` section 2), 180 seconds by

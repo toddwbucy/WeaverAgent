@@ -145,18 +145,20 @@ runs as root for one purpose, parsing a declaration, and the shipped-dependency 
 pull request #725 measured it at six crates compiled for every binary that links this
 crate under the deploy's unified build. The `toml` crate, Cargo's own format, is safe
 Rust, and five crates compiled where the YAML parser was six. **Declarations are written
-in the TOML 1.0 grammar**, the subset every reader in the suite shares: admin's `toml`
-crate reads TOML 1.1, the deploy script and the experiment harness read with Python's
-`tomllib`, which reads 1.0, and a declaration only one of them can read is one the
-others refuse. Admin's parser is the authority on what a declaration says, and syntax
-only 1.1 has, a multiline inline table or a `\e` escape among it, is outside what the
-program guarantees. **A path in a declaration carries no control character**, on the
-operator's ruling of 2026-09-28: a path is refused by name where one does, because
-admin's parser, the deploy script and the coordinator loop must agree on what a path is.
-`loop-file` is retired on the operator's ruling of 2026-10-20 (#180), and a
-configuration carrying it refuses as an unknown field, naming the key. JSON stays
-rejected on the criterion's comments clause: it has none, and a trailing-comma error at
-three in the morning on a file that gates a load is a bad way to learn about JSON.
+in the TOML 1.0 grammar**, which every reader in the suite reads on every Python:
+admin's `toml` crate reads TOML 1.1, and the deploy script and the experiment harness
+read with Python's `tomllib`, which reads 1.1 from Python 3.15 and 1.0 before it.
+Neither holds a narrower rule of its own, so a declaration in syntax that only 1.1 has
+is read on one machine and refused on another. Admin's parser is the authority on what a
+declaration says, and syntax only 1.1 has, a multiline inline table or a `\e` escape
+among it, is outside what the program guarantees. **A path in a declaration carries no
+control character**, on the operator's ruling of 2026-09-28: a path is refused by name
+where one does, because admin's parser, the deploy script and the coordinator loop must
+agree on what a path is. `loop-file` is retired on the operator's ruling of 2026-10-20
+(#180), and a configuration carrying it refuses as an unknown field, naming the key.
+JSON stays rejected on the criterion's comments clause: it has none, and a
+trailing-comma error at three in the morning on a file that gates a load is a bad way to
+learn about JSON.
 
 ```graph
 node: types-config-format-toml
@@ -509,9 +511,9 @@ seed = 7
 not for the decoder. Without either, that model's SPU refuses its admission and the load
 is refused `ConsultRefused`.
 
-The parse judges the table, and the serving grammar by the same judgments. In the
-refusals below `<c>` is `spu-instruction.consults.<name>`, and each is `BadValue` but
-where the row says otherwise.
+The parse judges the table. In the refusals below `<c>` is
+`spu-instruction.consults.<name>`, and each is `BadValue` but where the row says
+otherwise.
 
 | The declaration | Field named |
 | --- | --- |
@@ -2092,12 +2094,10 @@ member. A peer the coordination seam judges carries its groups too, and its rule
 no gid, so nothing there changes. **The declaration's rule names at most 16 gids**, on
 the operator's ruling of 2026-12-17 that a frame's `dialer_groups` holds at most 16
 (`GROUP_ROUTES_BOUND`) whatever the rule's source: `allowed-gids` past it refuses
-`BadValue` naming `gate-instruction.access-rule.allowed-gids` at the parse, the
-declaration's and the serving draft's alike, since the seed's preparation and the
-serving load read the rule through the second. The gate refuses to raise under a wider
-rule whatever built it (`weaver-gate-Spec` section 3). Whether the
-line stays when the rule is derived from `routes` is the code act's that swaps the
-source.
+`BadValue` naming `gate-instruction.access-rule.allowed-gids` at the parse. The gate
+refuses to raise under a wider rule whatever built it (`weaver-gate-Spec` section 3).
+Whether the line stays when the rule is derived from `routes` is the code act's that
+swaps the source.
 
 **Denial wins over permission, and the ordering is the security property.**
 `authorized` returns false if the peer's uid is in `denied_uids`, whatever the
@@ -4915,11 +4915,11 @@ already discharged.
 - In this crate: `tool-answer-bytes` parses absent, at both ends of its range and
   between, with `sh` alone and with either shell-con tool alone, and refuses one past
   either end, a negative number, a string and any value with no tool elected, each
-  naming the key, at the serving parse as well. Each grant refuses the number out of
-  range and refuses its absence. Each is watched to fail when its check is dropped.
+  naming the key. Each grant refuses the number out of range and refuses its absence.
+  Each is watched to fail when its check is dropped.
 - In this crate: `turn-tool-seconds` parses and refuses as `tool-answer-bytes` does, at
-  its own range, at both parses. The enter's serving binding refuses the number out of
-  range and refuses its absence. Each is watched to fail when its check is dropped.
+  its own range. The enter's serving binding refuses the number out of range and refuses
+  its absence. Each is watched to fail when its check is dropped.
 - In this crate: the declaration `deploy/create-agent.sh` writes parses with every set
   of the registered tools, over a fixture that `deploy/test_plans.py` holds the script's
   written text to.

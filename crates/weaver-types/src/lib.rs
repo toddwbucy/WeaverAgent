@@ -190,10 +190,7 @@ pub use config::{
     TablesUnderCheck, check_tables, row_queries,
 };
 #[cfg(feature = "config")]
-pub use config::{
-    DraftStateManagement, ServingDeclaration, ServingDraft, check_identity_roles,
-    fixed_tables_refusal, parse, parse_schema, parse_serving_declaration, parse_serving_draft,
-};
+pub use config::{check_identity_roles, fixed_tables_refusal, parse, parse_schema};
 pub use identity::{
     AccessRule, Cause, GROUP_ROUTES_BOUND, PeerIdentity, authorized, dialer_groups,
 };
