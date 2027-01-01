@@ -1187,10 +1187,9 @@ struct Plan {
 /// A GGUF artifact divides by its layer count, and the load places every
 /// architecture by that division. Its devices are charged their own shares,
 /// unless its architecture is recurrent or hybrid ([`Layout::deferred`]):
-/// then the room judgment keeps the even fraction of the file until the
-/// second child act, while the load already places the layers by the
-/// division, so the last device, which takes the output layer, can be asked
-/// for less than it holds. A native artifact keeps the even fraction: its
+/// then no cache is charged until the second child act, and a device is asked
+/// for the even fraction of the file or for the tensors the division puts on
+/// it, whichever is more (#490). A native artifact keeps the even fraction: its
 /// tensor-parallel pair shards every layer across both devices, so no device
 /// holds whole layers. The even fraction charges each device the whole
 /// adapter, the preflight bound LORA-2 set before placement was declared.
@@ -1224,16 +1223,25 @@ fn plan(
     }
     // The width was judged before this, so the divisor is known non-zero.
     // **This path charges no KV cache, for either context** (SCL-3): the
-    // file over the width and the whole adapter, as before the amendment,
-    // until PAIR-4's second child act classifies the recurrent and hybrid
-    // layouts. An adapted load still takes the second headroom.
+    // file over the width and the whole adapter, until PAIR-4's second child
+    // act classifies the recurrent and hybrid layouts. An adapted load still
+    // takes the second headroom. Where the layers are divided, a device that
+    // holds more than the fraction is asked for what it holds.
     let shard = file_bytes()? / devices.len() as u64;
     let adapter_bytes = adapter.map_or(0, |a| a.tensor_bytes);
-    let shard = shard.checked_add(adapter_bytes).ok_or_else(overflow)?;
+    let held = match (layout, division.as_ref()) {
+        (Some(layout), Some(even)) => layout.held(even).ok_or_else(overflow)?,
+        _ => vec![Share::default(); devices.len()],
+    };
+    let needs = held
+        .iter()
+        .map(|held| held.total()?.max(shard).checked_add(adapter_bytes))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(overflow)?;
     Ok(Plan {
         division,
         shares: None,
-        needs: vec![shard; devices.len()],
+        needs,
         adapted: adapter.is_some(),
     })
 }

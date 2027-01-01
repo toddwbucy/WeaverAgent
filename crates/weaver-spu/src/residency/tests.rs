@@ -478,6 +478,54 @@ fn native_and_hybrid_artifacts_keep_the_even_fraction() {
     assert_eq!(hybrid.needs, [500, 500]);
 }
 
+/// **No card of a hybrid pair is asked for less than the tensors the division
+/// puts on it** (#490, #773). The even fraction of the file says nothing of
+/// where the layers and the output go, so the last device held more than it
+/// was asked for. A device that holds less than the fraction keeps it, so no
+/// load is asked for less than before. The adapter is charged whole on top.
+///
+/// Perturbation: charge the even fraction alone, the tensors alone, or leave
+/// the output out, and this test fails.
+#[test]
+fn a_hybrid_pair_is_asked_for_the_tensors_each_card_holds() {
+    use crate::room::tests::{Meta, gguf};
+    let devices = [DeviceOrdinal(0), DeviceOrdinal(1)];
+    let meta = [
+        ("general.architecture", Meta::Text("qwen35")),
+        ("qwen35.block_count", Meta::U32(2)),
+        ("qwen35.embedding_length", Meta::U32(64)),
+        ("qwen35.attention.head_count", Meta::U32(2)),
+    ];
+    let tensors: &[(&str, &[u64], u32)] = &[
+        ("blk.0.ffn_up.weight", &[64, 64], 1),
+        ("blk.1.ffn_up.weight", &[64, 256], 1),
+        ("output.weight", &[64, 32], 1),
+    ];
+    let fixture = written("hybrid-room", &gguf(&meta, tensors));
+    let layout = Layout::read(&[&fixture.path]).expect("the layout reads");
+    let (first, last) = (64 * 64 * 2, 64 * 256 * 2 + 64 * 32 * 2);
+    let file = first + last;
+    let asked = plan(Some(&layout), &devices, 4096, None, || Ok(file)).expect("a plan");
+    assert!(first < file / 2, "the first card holds less than the half");
+    assert_eq!(asked.needs, [file / 2, last]);
+    assert_eq!(asked.shares, None, "the shares wait for the caches' table");
+
+    let adapter = crate::lora::Identity {
+        sha256: "a".repeat(64),
+        base_weights_hash: "b".repeat(64),
+        scale: 1.0,
+        alpha: None,
+        targets: Default::default(),
+        target_bytes: Default::default(),
+        tensor_bytes: 1000,
+    };
+    let adapted = plan(Some(&layout), &devices, 4096, Some(&adapter), || Ok(file));
+    assert_eq!(
+        adapted.expect("a plan").needs,
+        [file / 2 + 1000, last + 1000]
+    );
+}
+
 /// **A tensor directory that does not parse keeps its account**: the
 /// refusal carries no detail, so the typed standard-error line names the
 /// shard and the reader's own words.
