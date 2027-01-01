@@ -171,7 +171,7 @@ each sudo rule is first moved to `.weaver-<agent>.decommissioning`, a name sudo 
 reads, and every agent is asked again, a run found restoring the rules and refusing. The
 rules stay disabled until the purge removes them, and moving one back serves its agent
 again without a purge. **An archive that dies or is stopped before it is whole puts the
-rules back itself.** A rule an `update-stack.sh --install` held as
+rules back itself.** A rule a `create-agent.sh` or an `update-stack.sh --install` held as
 `.weaver-<agent>.updating` and never put back, the run killed inside its window, is
 found, archived and purged the same way. **A territory is archived and purged only where it stands as
 `create-agent.sh` lays it**: each root's territory is looked at as root, and one that is

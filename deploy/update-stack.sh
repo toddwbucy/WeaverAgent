@@ -2038,7 +2038,7 @@ restore_rules() {
 for agent in $AGENTS; do
   held="$SUDOERS_D/.weaver-$agent.updating"
   if sudo test -e "$held" || sudo test -L "$held"; then
-    die "$held already stands: an earlier run of this script held $SUDOERS_D/weaver-$agent there and ended without putting it back (a SIGKILL or a host stop). Judge it against $SUDOERS_D/weaver-$agent, put the right one back by hand, then rerun"
+    die "$held already stands: an earlier run of this script or of create-agent.sh held $SUDOERS_D/weaver-$agent there and ended without putting it back (a SIGKILL or a host stop). Judge it against $SUDOERS_D/weaver-$agent, put the right one back by hand, then rerun"
   fi
 done
 for agent in $AGENTS; do

@@ -3203,7 +3203,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             # admission asks for the take-down.
             script = (self.repo / "deploy" / "create-agent.sh").read_text()
             note = script[script.index("STANDING=() LAYING=''"):script.index("trap 'rc=$?")]
-            traps = script[script.index("trap 'rc=$?"):script.index("\ndone\n", script.index("trap 'rc=$?")) + len("\ndone\n")]
+            traps = script[script.index("trap 'rc=$?"):script.index("\nhear_signals\n") + len("\nhear_signals\n")]
             admit = script.index('root mv -T -- "$STAGE" "$AGENT_ROOT"\n')
             rename = script[script.index("\n", admit) + 1:script.index("\ndone\n", admit) + len("\ndone\n")]
             self.assertTrue(rename.startswith('ADMITTED=1 LAYING=\'\'\nfor i in "${!STANDING[@]}"; do\n'), rename)
@@ -7209,6 +7209,58 @@ esac
         self.assertFalse([c for c in self.calls() if c[:3] == ["sudo", "systemctl", "try-restart"]], self.calls())
         self.assertNotIn("Take m1 down", result.stderr)
         self.assertEqual((self.root / "show-calls").read_text().split().count("other"), 2, "asked twice")
+
+    def test_create_agent_holds_the_connectors_rules_across_the_restart(self):
+        """**No load through a connector begins between the last ask and the
+        service's restart** (#860): the sudo rule of every agent under the base,
+        the new one's too, is moved to a name that sudo does not read before
+        the agents are asked again, and is back once the service has settled,
+        or once a step of it refused. A rule held by an earlier run that ended
+        in between refuses before anything is made. Perturbations: hold after
+        the ask, hold the new agent's rule alone, put back before the settle,
+        drop the put-back from a refusal, or the first look for a held rule,
+        and an order or a file below is wrong."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        self.install_units(self.root / "installed" / "bin")
+        other = self.config / "other"
+        other.mkdir(mode=self.config.stat().st_mode & 0o7777)
+        rules = self.root / "etc" / "sudoers.d"
+        theirs, ours = rules / "weaver-other", rules / "weaver-m1"
+
+        def moves(agent):
+            rule, held = f"/etc/sudoers.d/weaver-{agent}", f"/etc/sudoers.d/.weaver-{agent}.updating"
+            return ["sudo", "mv", "-T", "--", rule, held], ["sudo", "mv", "-T", "--", held, rule]
+
+        for env, code in (({}, 0), ({"READ_FAIL": "start"}, 1), ({"UNIT_STATE": "weaver-admin.service=failed"}, 1),
+                          ({"LOADED_LATER": "other"}, 1)):
+            with self.subTest(**env):
+                self.reset_made()
+                (self.root / "show-calls").unlink(missing_ok=True)
+                theirs.write_text("the other's rule\n")
+                self.env.update(env)
+                result = self.create("--apply")
+                for name in env:
+                    self.env.pop(name)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                calls = self.calls()
+                shown = [i for i, c in enumerate(calls) if c[0] == "sudo" and c[-2:] == ["show", "other"]]
+                self.assertEqual(len(shown), 2, calls)
+                settled = [i for i, c in enumerate(calls) if c[:3] == ["sudo", "systemctl", "is-active"]]
+                for agent in ("other", "m1"):
+                    hold, back = (calls.index(move) for move in moves(agent))
+                    self.assertTrue(shown[0] < hold < shown[1] < back, calls)
+                    self.assertFalse([i for i in settled if i > back], calls)
+                self.assertEqual(theirs.read_text(), "the other's rule\n")
+                self.assertTrue(ours.exists())
+                self.assertEqual(sorted(p.name for p in rules.iterdir()), ["weaver-m1", "weaver-other"])
+        self.reset_made()
+        held = rules / ".weaver-other.updating"
+        held.write_text("held by a run that was killed\n")
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("/etc/sudoers.d/.weaver-other.updating already stands", result.stderr)
+        self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "useradd"]], self.calls())
+        self.assertEqual(held.read_text(), "held by a run that was killed\n")
 
     def test_create_agent_starts_the_admin_units_once_its_accounts_stand(self):
         """**create-agent.sh starts the units the stack laid**, after the
