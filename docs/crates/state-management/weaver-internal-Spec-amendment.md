@@ -18,11 +18,10 @@ set is as weaver-internal's own Spec leaves it. The corresponding charter change
 INTERNAL-RECALL in the [charter amendments][charters], retires with it. [READ-3,
 SEAM-3]
 
-**INTERNAL-QUERY.** Retired. The code's `recall` module in weaver-internal and its
-tests go in the code act that `state-management-spec-15` section 11 names.
+**INTERNAL-QUERY.** Retired, and the code's `recall` module in weaver-internal is gone.
 
-**HARNESS-RECALL.** Retired. The coordinator loop's normal dependency on weaver-internal
-and its manifest test's allowed set go in the same code act. This is the internal
+**HARNESS-RECALL.** Retired, and the coordinator loop depends on weaver-internal no more.
+This is the internal
 amendment's HARNESS-RECALL. The coordinator loop amendment's clause of the same name,
 which converts a checked read into the trace's recall record, stands.
 

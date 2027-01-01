@@ -685,7 +685,6 @@ pub(super) fn intake(
     service: &Arc<Service>,
     mut stream: UnixStream,
     agent: &str,
-    version: u64,
     pending: Vec<u8>,
 ) {
     let bound = service.timing.send;
@@ -788,7 +787,7 @@ pub(super) fn intake(
             return refuse_within(stream, refusal, bound);
         }
     };
-    let sent = send_within(&mut stream, &service.open_line(version), bound).is_ok();
+    let sent = send_within(&mut stream, &service.open_line(), bound).is_ok();
     let mut agents = service.lock_agents();
     let trace = &mut agents.entry(agent.to_string()).or_default().trace;
     trace.opening = false;
@@ -1028,15 +1027,14 @@ fn judge_trace_line(line: &[u8]) -> Option<Line> {
     }
 }
 
-/// **The trace exchange** (section 8.5.3), at version 11 or later: `open` at
-/// once, the newest connection replacing the older, `from` within its bound,
-/// then the feed from the number named while the connector's `from` and
-/// `taken` lines are read.
+/// **The trace exchange** (section 8.5.3): `open` at once, the newest
+/// connection replacing the older, `from` within its bound, then the feed
+/// from the number named while the connector's `from` and `taken` lines are
+/// read.
 pub(super) fn trace(
     service: &Arc<Service>,
     mut stream: UnixStream,
     agent: &str,
-    version: u64,
     mut pending: Vec<u8>,
 ) {
     let bound = service.timing.send;
@@ -1069,7 +1067,7 @@ pub(super) fn trace(
         generation,
     };
     service.changed.notify_all();
-    if send_within(&mut stream, &service.open_line(version), bound).is_err() {
+    if send_within(&mut stream, &service.open_line(), bound).is_err() {
         return;
     }
     let opened = Instant::now();

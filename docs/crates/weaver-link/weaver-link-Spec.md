@@ -54,12 +54,12 @@ member may hold and what admin answers are section 8.21 of
 
 ### 5.1 The word in the hello
 
-**admin-con states the capability `replay`** only where its service opened at the
-contract's version 13. The server offers a replay where the hello has both this word and
-the line `replay` in its ceiling. The word says that admin-con and the service know the
-ask, and the line says that the operator's rule grants it. Where the word is absent,
-the server sends no frame of this section, and the page says that the appliance does not
-take a replay yet.
+**admin-con states the capability `replay`.** Its service opens at the contract's
+version 14 alone, which knows the ask. The server offers a replay where the hello has
+both this word and the line `replay` in its ceiling. The word says that admin-con and
+the service know the ask, and the line says that the operator's rule grants it. Where
+the word is absent, the server sends no frame of this section, and the page says that
+the appliance does not take a replay yet.
 
 **Playing on has a word of its own, `play_on`** (section 5.7). admin-con states it with
 `replay`. Where it is absent, the server sends `go_on` as `null` alone.
@@ -98,8 +98,8 @@ nor names that number.
    and range as the contract's table has them, and that it holds no other replay. It
    answers `replay_held` with `n` 0, or the `verb` frame, and then no part is owed.
 3. **The server sends part 1, and each later part only after the `replay_held` before
-   it.** Between two parts the link carries every other frame both ways, so a `show`, an
-   `ack` or a line of the feed waits behind one part at most.
+   it.** Between two parts the link carries every other frame both ways, so a `show` or a
+   line of the feed waits behind one part at most.
 4. **With the last part admin-con judges the whole**: the count of bytes and the digest.
    The ask then takes its place among the waiting verb asks, and the last `replay_held`
    says so. Where the stream is wrong, or no place is free, the `verb` frame comes
@@ -205,14 +205,14 @@ finds no gate. The server lets a person write once `show` has the `outcome` `cer
 
 ### 5.8 What the tests hold
 
-The tests prove each: the capability stated at version 13 and not below;
-an ask refused before any part, for the ceiling, for a member out of its range and for a
-second replay; a stream of one part and one of three, handed to the service byte for
-byte in the contract's frames; a part out of order, one of the wrong size, one that is
-no base64 and one late, each answered `not_started` with nothing sent to the service; a
-wrong digest the same; a `go_on` that is an object carried to the service as it was
-sent; a link cut between two parts and one cut while the ask runs; a `show` answered
-between two parts; and admin's `replaying` and one `replay_refused` carried untouched.
+The tests prove each: the capability stated; an ask refused before any part, for the
+ceiling, for a member out of its range and for a second replay; a stream of one part and
+one of three, handed to the service byte for byte in the contract's frames; a part out
+of order, one of the wrong size, one that is no base64 and one late, each answered
+`not_started` with nothing sent to the service; a wrong digest the same; a `go_on` that
+is an object carried to the service as it was sent; a link cut between two parts and one
+cut while the ask runs; a `show` answered between two parts; and admin's `replaying` and
+one `replay_refused` carried untouched.
 
 ## 6. The save points kept, from a page
 
@@ -221,9 +221,8 @@ Weaver Web asks admin-con to say how many save points an agent keeps, and which 
 marked to stay. What each value may hold and what admin answers are section 8.22 of the
 contract.
 
-**admin-con states the capability `keep`** only where its service opened at the
-contract's version 14. The server sends the frame where the hello has both this word and
-the line `keep-save-points` in its ceiling.
+**admin-con states the capability `keep`**, on the same ground. The server sends the
+frame where the hello has both this word and the line `keep-save-points` in its ceiling.
 
 **The frame is `keep_save_points`.** It holds `id`, `principal` and exactly one of
 `keep`, `mark` and `unmark`. `keep` is the number to keep, 1 to 1000. `mark` and
@@ -244,9 +243,8 @@ stands. A frame whose member is of another type, or whose mark holds a member mo
 less than the two, does not parse, and the link takes it as it takes any other frame
 that does not.
 
-The tests prove each: the capability stated at version 14 and not below; each of the
-three forms carried to the service and answered; none, two and a value out of shape
-answered with nothing sent; and a service of version 13 opened at 13 and sent no ask.
+The tests prove each: the capability stated; each of the three forms carried to the
+service and answered; none, two and a value out of shape answered with nothing sent.
 
 ## 7. The names on a line at the gate
 
@@ -289,3 +287,29 @@ The tests prove that gate-con states the word and nothing of the admin plane's; 
 hello above parses; that all three names go from the frame to the line at the gate, and
 that a frame without them makes the line that holds the text alone; and that the bound
 is judged with the names in the line.
+
+## 8. The trace's door in the hello
+
+This section is new text. It replaces, in section 7.2 of `weaver-web-Spec`, that a hello
+or a `door` frame carries a `tail`, that the hello's answer carries `acknowledged`, and
+that `event`, `ack` and `caught_up` carry the trace.
+
+**An admin hello says `"door":false`, always.** admin-con opens the trace only after the
+hello's answer, when the server has named the next line. Then the `door` frame says that
+it stands open, with its time. Neither carries a `tail`.
+
+**No frame `event`, `ack` or `caught_up` exists, and no position of the trace's file.**
+They were the old trace relay's. An admin-con sent its two, and was sent `ack`, only where
+its own service spoke a version of the operator contract below 11. The service and
+admin-con come in one install, so from version 11 on that never happens.
+
+**The member stays although it never changes.** A server of before this act takes a hello
+with no `tail` only where the hello says that the door is closed. It refuses one that says
+open, and one that names no door, and the appliance would lose its connection. The member
+may leave once no such server stands.
+
+An admin-con of before may still send a `tail`, and a server of before may answer a
+hello with `acknowledged`. A side that does not know a member reads past it.
+
+The tests prove that the hello says so with an agent laid and with none, that none
+of the three frames parses, and that an answer with `acknowledged` does.

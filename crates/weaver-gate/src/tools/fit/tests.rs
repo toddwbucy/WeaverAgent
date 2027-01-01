@@ -40,7 +40,6 @@ fn causes() -> Vec<KillCause> {
         KillCause::Clock,
         KillCause::Cancel,
         KillCause::Unload,
-        KillCause::FlowFailure,
         KillCause::Fault,
         KillCause::Memory,
     ];
@@ -49,7 +48,6 @@ fn causes() -> Vec<KillCause> {
             KillCause::Clock
             | KillCause::Cancel
             | KillCause::Unload
-            | KillCause::FlowFailure
             | KillCause::Fault
             | KillCause::Memory => {}
         }

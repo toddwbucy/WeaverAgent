@@ -254,8 +254,8 @@ the turn's loop from the two, by the first route that matches
 (`state-management-spec-15` VB-ROUTE, `weaver-coordinator-loop-contract` section 2.5),
 and the gate stays opaque to the line. Every `system` line is refused, from every
 dialer, on the operator's ruling of 2026-12-02, because the system prompt enters state
-through admin's `seed` verb (`weaver-admin-Spec`) and only the outside world's turns
-cross this seam. The exchange's identity, the opening party and its ordinal per the
+through admin's `install-state` verb (`weaver-admin-Spec`) and only the outside world's
+turns cross this seam. The exchange's identity, the opening party and its ordinal per the
 channel's own mechanics, is the correlation the response returns on. The coordinator
 loop interprets the line, runs the turn, and answers with the response frame, which the
 gate relays to the client by the path the request took. The gate carries no `turn_key`

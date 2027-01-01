@@ -7,10 +7,7 @@
 //! beside the agent as its own unprivileged service user, a client of the
 //! server's listener over the link with the admin credential the register
 //! verb minted. It reads the agent's trace through the weaver-admin
-//! service's socket: at the operator contract's version 11 as the feed
-//! (`link::feed_door`), and below it through the relay (`link::relay`),
-//! relaying every event with its position, replaying from the acknowledged
-//! position at every opening of the door and marking every discontinuity.
+//! service's socket, as the feed (`link::feed_door`).
 //! It declares its ceiling in the hello, exactly what
 //! its invoker's `grants` answers, and says no hello until it has that
 //! answer; and it answers verb asks through that
@@ -29,7 +26,7 @@
 //! **One task owns the door and the connection's outbound stream**, so
 //! everything admin-con sends, trace events and verb answers alike, is one
 //! ordered stream (Spec 7.2): an answer is emitted after a drain (to the
-//! feed's `idle`, or the relay's heartbeat) and before anything read after
+//! feed's `idle`) and before anything read after
 //! the invocation, and only one verb runs at a time.
 
 use crate::link::admin_log;
@@ -40,54 +37,27 @@ use crate::link::client::{
 use crate::link::entries::Entries;
 use crate::link::feed_door::{FeedDoor, FeedSource};
 use crate::link::frames::{
-    FromClient, KeptPrompt, LINE_BOUND, LaidLoop, Plane, Position, Principal, ToClient,
-    TraceFullRefused, UnkeptPrompt, UnknownPrompt, VerbFault, VerbOutcome, WireBytes, capability,
+    FromClient, KeptPrompt, LaidLoop, Plane, Principal, ToClient, TraceFullRefused, UnkeptPrompt,
+    UnknownPrompt, VerbFault, VerbOutcome, WireBytes, capability,
 };
 pub use crate::link::frames::{TRACE_FULL_BOUND, VERB_QUEUE};
-use crate::link::relay::{self, Dial, Read};
 use crate::link::replay;
 use crate::link::replay_parts::{Collecting, Held, Taken};
 use crate::link::schema_lay::SchemaLay;
 use crate::link::service_invoker;
-use crate::traceview::{TraceEvent, parse_line};
 use futures::StreamExt;
 use serde::Deserialize;
 use std::collections::{BTreeSet, VecDeque};
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
 
-/// The tail relayed after a server restart, when the config names none
-/// (Spec 7.2).
-pub const DEFAULT_BACKFILL_BYTES: u64 = 1024 * 1024;
-/// The most a config may name, so a backfill stays bounded.
-pub const MAX_BACKFILL_BYTES: u64 = 256 * 1024 * 1024;
-pub use crate::link::relay::RECORD_BOUND;
-/// **The floor under an opening's boundary** (Spec 7.2), covering the
-/// opening whole, its dials and its verification included, the last
-/// `VERIFY_RESERVE` of it kept for the verification: where the read has
-/// not reached its measure this long, less that reserve, after the
-/// opening's start, the boundary is taken at the position read so far, and
-/// a dial that reaches no header by then leaves the door closed, retried on
-/// the backoff. The measure is the header's length where the header names
-/// one and the relay's heartbeat where it does not; this floor stands under
-/// both, for a relay that stalls mid-read and for a header naming no length
-/// under a writer that never idles.
-pub const BOUNDARY_BOUND: Duration = Duration::from_secs(30);
-/// **The last part of an opening's bound, kept for verifying the server's
-/// position** past the boundary: the opening's read takes its fallback
-/// boundary this much before the bound, so the verification always has
-/// time. A quarter of the bound where the bound is shorter than four of
-/// these. The server's position is unknown when the read starts, so the
-/// reserve is always kept.
-pub const VERIFY_RESERVE: Duration = Duration::from_secs(5);
-/// **The floor under the drain before a verb** (Spec 7.2): where no
-/// heartbeat dated at or after the drain's start comes this long after it,
-/// the verb is invoked anyway, so a writer that never idles cannot hold an
-/// `unload` back.
+/// **The bound on the drain before a verb** (Spec 7.2): where the feed's
+/// `idle` has not come this long after the drain's start, the verb is invoked
+/// anyway, so a writer that never idles cannot hold an `unload` back.
 pub const DRAIN_BOUND: Duration = Duration::from_secs(10);
 /// The bound on one invocation when the config names none (Spec 7.2): it
 /// must exceed the longest load, so that one that answers in time is never
@@ -218,9 +188,9 @@ pub trait Invoker: Send + Sync + 'static {
         principal: &Principal,
     ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send;
     /// **Whether the hello states `loop`** (Spec 7.4, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 2. An invoker that
-    /// carries no loop says no, and is never sent either loop frame.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries no loop says no, and is never sent
+    /// either loop frame.
     fn speaks_loop(&self) -> bool {
         false
     }
@@ -253,9 +223,9 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `gate`** (Spec 7.4, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 3. An invoker that
-    /// carries no enrollment says no, and is never sent either gate frame.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries no enrollment says no, and is never
+    /// sent either gate frame.
     fn speaks_gate(&self) -> bool {
         false
     }
@@ -289,29 +259,26 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `prompt`** (Spec 7.4, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 4. An invoker that
-    /// carries no prompt says no, and is never sent any of its frames.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries no prompt says no, and is never sent
+    /// any of its frames.
     fn speaks_prompt(&self) -> bool {
         false
     }
     /// **Install the agent's system prompt** (Spec 7.4, 7.9), a verb ask by
-    /// `seed`, or by `install-state` at version 8, its bytes already checked
-    /// against `sha256` by admin-con. `moves` is whether the hello stated
-    /// `move`, so that its ceiling judged `install-state`: where it did not,
-    /// a connection that opens at 8 runs nothing. An invoker that carries no
-    /// prompt answers `not_started`.
+    /// `install-state` in everything, its bytes already checked against
+    /// `sha256` by admin-con. An invoker that carries no prompt answers
+    /// `not_started`.
     fn install_prompt(
         &self,
         _agent: &str,
         _sha256: &str,
         _bytes: &[u8],
-        _moves: bool,
         _principal: &Principal,
     ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
         std::future::ready(Err(VerbFault {
             kind: VerbFault::NOT_STARTED.into(),
-            message: "this invoker carries no prompt; seed did not run".into(),
+            message: "this invoker carries no prompt; install-state did not run".into(),
         }))
     }
     /// **Read the prompt the next load seats** (Spec 7.4), a read as
@@ -355,9 +322,8 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `check`** (Spec 7.4, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 5. An invoker that
-    /// carries no model's check says no.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries no model's check says no.
     fn speaks_check(&self) -> bool {
         false
     }
@@ -374,34 +340,10 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no model's check; check-model did not run".into(),
         }))
     }
-    /// **Whether the hello states `seed`** (Spec 7.5, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 6. An invoker that
-    /// carries no state seed says no, and is never sent its frame.
-    fn speaks_seed(&self) -> bool {
-        false
-    }
-    /// **Seed the agent's state** (Spec 7.5; the contract's section 8.14),
-    /// a verb ask by `seed` in everything, its frame already checked by
-    /// admin-con against `sha256` and the frame's rules. An invoker that
-    /// carries no state seed answers `not_started`.
-    fn seed_state(
-        &self,
-        _agent: &str,
-        _sha256: &str,
-        _bytes: &[u8],
-        _principal: &Principal,
-    ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
-        std::future::ready(Err(VerbFault {
-            kind: VerbFault::NOT_STARTED.into(),
-            message: "this invoker carries no state seed; seed did not run".into(),
-        }))
-    }
     /// **Whether the hello states `move`** (Spec 7.5, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 8. An invoker that
-    /// carries neither the schema's lay nor the state's install says no, and
-    /// is never sent their frames; its `install_prompt` runs on `seed`.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries neither the schema's lay nor the
+    /// state's install says no, and is never sent their frames.
     fn speaks_move(&self) -> bool {
         false
     }
@@ -436,10 +378,9 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `hold`** (Spec 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 9. An invoker that
-    /// carries neither a held turn's answer nor the tables' install says
-    /// no, and is never sent their frames.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries neither a held turn's answer nor the
+    /// tables' install says no, and is never sent their frames.
     fn speaks_hold(&self) -> bool {
         false
     }
@@ -479,9 +420,8 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `replay`** (`weaver-link-Spec` section 5.1):
-    /// read after [`Invoker::grants`], true only where the service the grants
-    /// were read from speaks the operator contract's version 13 and the
-    /// invoker carries a replay. One that says no is never sent the frames.
+    /// read after [`Invoker::grants`], true where the invoker asks a service,
+    /// which carries it. One that says no is never sent the frames.
     fn speaks_replay(&self) -> bool {
         false
     }
@@ -500,10 +440,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no replay; replay did not run".into(),
         }))
     }
-    /// **Whether the hello states `keep`** (`weaver-link-Spec` section 6):
-    /// read after [`Invoker::grants`], true only where the service the grants
-    /// were read from speaks the operator contract's version 14 and the
-    /// invoker carries the ask. One that says no is never sent the frame.
+    /// **Whether the hello states `keep`** (`weaver-link-Spec` section 6): read
+    /// after [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. One that says no is never sent the frame.
     fn speaks_keep(&self) -> bool {
         false
     }
@@ -522,10 +461,8 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `conversation`** (Spec 7.12): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 9 and the invoker
-    /// carries a channel's conversation. One that says no is never sent
-    /// the frame.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. One that says no is never sent the frame.
     fn speaks_conversation(&self) -> bool {
         false
     }
@@ -545,24 +482,23 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `named`** (Spec 7.12): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 10. One that says
-    /// no is never sent a loop by name, the list or a removal.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. One that says no is never sent a loop by name, the list or a
+    /// removal.
     fn speaks_named(&self) -> bool {
         false
     }
     /// **Whether the trace rides the feed** (Spec 7.11): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 11, whose trace
-    /// connection is the feed and refuses the relay's.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it.
     fn speaks_feed(&self) -> bool {
         false
     }
     /// **The full-buffer setting and the buffer's size, set or read** (the
-    /// contract's section 8.5.4, version 11), on a control connection of
-    /// the invoker's own, outside the invocation slot: the service's answer
-    /// or its refusal, or a fault where neither came. An invoker that
-    /// carries no feed answers `not_started`.
+    /// contract's section 8.5.4), on a control connection of the invoker's own,
+    /// outside the invocation slot: the service's answer or its refusal, or a
+    /// fault where neither came. An invoker that carries no feed answers
+    /// `not_started`.
     fn trace_full(
         &self,
         _on_full: Option<OnFull>,
@@ -573,9 +509,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no feed; trace_full was not asked".into(),
         }))
     }
-    /// **Install a loop by name, with its cap** (the contract's section
-    /// 8.9, version 10), as [`Invoker::install_loop`] does `default`'s. An
-    /// invoker that carries no names answers `not_started`.
+    /// **Install a loop by name, with its cap** (the contract's section 8.9),
+    /// as [`Invoker::install_loop`] does `default`'s. An invoker that carries
+    /// no names answers `not_started`.
     fn install_named_loop(
         &self,
         _agent: &str,
@@ -603,9 +539,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no loop by name; read-loop did not run".into(),
         }))
     }
-    /// **List the laid loops** (the contract's section 8.9, version 10), a
-    /// read under `read-loop`'s grant. An invoker that carries no names
-    /// answers `not_started`.
+    /// **List the laid loops** (the contract's section 8.9), a read under
+    /// `read-loop`'s grant. An invoker that carries no names answers
+    /// `not_started`.
     fn list_loops(
         &self,
         _agent: &str,
@@ -616,9 +552,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no list of loops; read-loop did not run".into(),
         }))
     }
-    /// **Remove one laid loop** (the contract's section 8.9, version 10),
-    /// a verb ask by `remove-loop` in everything. An invoker that carries
-    /// no names answers `not_started`.
+    /// **Remove one laid loop** (the contract's section 8.9), a verb ask by
+    /// `remove-loop` in everything. An invoker that carries no names answers
+    /// `not_started`.
     fn remove_loop(
         &self,
         _agent: &str,
@@ -661,9 +597,8 @@ impl Invoker for NoVerbs {
 
 /// admin-con's config: what `weaver-web register` wrote, plus the box facts
 /// filled at install with no default (the weaver-admin service's socket,
-/// once an agent is laid), the backfill
-/// bound for the first connection after a server restart, and the verb's
-/// bound and the stop's grace (Spec 7.2, 8).
+/// once an agent is laid), the verb's bound and the stop's grace (Spec 7.2,
+/// 8).
 #[derive(Debug, Clone, Deserialize)]
 pub struct AdminConConfig {
     #[serde(flatten)]
@@ -682,11 +617,6 @@ pub struct AdminConConfig {
     /// transfer is offered; admin-con never refuses to start over it.
     #[serde(default)]
     pub models_dir: Option<PathBuf>,
-    /// How much of the file's tail is relayed after a server restart, and
-    /// how much of what an opening read it holds to replay without reading
-    /// again.
-    #[serde(default = "default_backfill")]
-    pub backfill_bytes: u64,
     /// The bound on one invocation, `verb_bound_secs` in the file
     /// (`VERB_BOUND` by default): it must exceed the box's load bound, so
     /// the install sets it above that (Spec 7.2). Past it admin-con answers
@@ -722,10 +652,6 @@ pub struct AdminConConfig {
     /// test can reach it.
     #[serde(skip, default = "default_grants_bound")]
     pub grants_bound: Duration,
-    /// `BOUNDARY_BOUND`. Not a config member: settable in code so a test
-    /// can reach it.
-    #[serde(skip, default = "default_boundary_bound")]
-    pub boundary_bound: Duration,
     /// `DRAIN_BOUND`. Not a config member: settable in code so a test can
     /// reach it.
     #[serde(skip, default = "default_drain_bound")]
@@ -738,10 +664,6 @@ pub struct AdminConConfig {
     /// 5.4). Not a config member: settable in code so a test can reach it.
     #[serde(skip)]
     pub replay_waits: replay::Waits,
-}
-
-fn default_backfill() -> u64 {
-    DEFAULT_BACKFILL_BYTES
 }
 
 fn default_verb_bound() -> Duration {
@@ -782,10 +704,6 @@ fn default_grants_bound() -> Duration {
     Duration::from_secs(client::HELLO_SECS)
 }
 
-fn default_boundary_bound() -> Duration {
-    BOUNDARY_BOUND
-}
-
 fn default_drain_bound() -> Duration {
     DRAIN_BOUND
 }
@@ -822,7 +740,6 @@ const MEMBERS: &[&str] = &[
     "local_address",
     "admin_socket",
     "models_dir",
-    "backfill_bytes",
     "verb_bound_secs",
     "check_bound_secs",
     "stop_grace_secs",
@@ -846,10 +763,9 @@ impl AdminConConfig {
 
     /// **The config alone, its key not read**: under `trust`, refusing one
     /// naming a retired member, one minted for the gate plane, one missing
-    /// a member, a backfill past `MAX_BACKFILL_BYTES`, or a box fact that is
-    /// not absolute: a box fact is never resolved against admin-con's
-    /// working directory. The staging tool checks a composed config by it,
-    /// whose key is not yet laid at `key_file`.
+    /// a member, or a box fact that is not absolute: a box fact is never
+    /// resolved against admin-con's working directory. The staging tool checks
+    /// a composed config by it, whose key is not yet laid at `key_file`.
     pub fn load_unkeyed(path: &Path, trust: &client::Trust) -> anyhow::Result<Self> {
         let content = client::read_trusted(path, client::Held::Config, trust)?;
         if let Ok(table) = content.parse::<toml::Table>()
@@ -863,13 +779,6 @@ impl AdminConConfig {
         cfg.link
             .expect_plane(Plane::Admin)
             .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
-        if cfg.backfill_bytes > MAX_BACKFILL_BYTES {
-            anyhow::bail!(
-                "{}: backfill_bytes is {}, over the {MAX_BACKFILL_BYTES} a backfill may relay",
-                path.display(),
-                cfg.backfill_bytes
-            );
-        }
         // **One box fact, `admin_socket`** (Spec 7.2): absent, no agent is
         // laid; present, it is absolute, never resolved against admin-con's
         // working directory.
@@ -895,8 +804,8 @@ pub struct Laid<'a> {
 
 impl AdminConConfig {
     /// The laid agent's box facts, or `None` with no agent laid: the one
-    /// fact the invoker's choice, the relay, the tail and the start line
-    /// each read (Spec 7.2).
+    /// fact the invoker's choice, the feed's door and the start line each
+    /// read (Spec 7.2).
     pub fn laid(&self) -> Option<Laid<'_>> {
         Some(Laid {
             admin_socket: self.admin_socket.as_deref()?,
@@ -948,1078 +857,17 @@ pub async fn run_as_configured(
 /// **Why the door reads closed with no agent laid** (Spec 7.2).
 pub const NO_AGENT_LAID: &str = "no agent is laid: the config names no admin_socket";
 
-/// **A close before the header is confirmed only where this much of the
-/// deadline remains** (Spec 7.2; the brief's decision 5), and the second
-/// opening stops `CONFIRM_MARGIN` short of the deadline, so the caller's
-/// own deadline never cuts it; with less, the close is the refusal.
-const CONFIRM_ROOM: Duration = Duration::from_secs(2);
-const CONFIRM_MARGIN: Duration = Duration::from_secs(1);
-
-/// **Where the trace is opened** (Spec 7.2): the weaver-admin service's
-/// socket, the empty path with no agent laid, and the agent the opening
-/// names. A refusal of the opening by a word that says admin-con or its
-/// config is at fault raises a connector failure entry once per change of
-/// word, not at every retry on the backoff.
-#[derive(Clone)]
-pub struct Reach {
-    path: PathBuf,
-    agent: String,
-    entries: Option<Entries>,
-    /// The last word the service refused the trace opening with, cleared
-    /// at every opening the relay answered with a header (`Dial::Open`).
-    last: Arc<Mutex<Option<String>>>,
-}
-
-impl Reach {
-    pub fn new(path: PathBuf, agent: &str, entries: Option<Entries>) -> Self {
-        Self {
-            path,
-            agent: agent.to_owned(),
-            entries,
-            last: Arc::new(Mutex::new(None)),
-        }
-    }
-
-    async fn dial(&self, from: &Position) -> relay::Dial {
-        let dialed = relay::dial(&self.path, &self.agent, from).await;
-        match &dialed {
-            Dial::Open(_) => *self.last.lock().unwrap() = None,
-            Dial::Shut { word, why } => {
-                let changed =
-                    self.last.lock().unwrap().replace(word.clone()).as_ref() != Some(word);
-                if changed && service_invoker::is_defect(word) {
-                    tracing::error!("{why}");
-                    if let Some(entries) = &self.entries {
-                        let (kind, why) = service_invoker::service_failure(word, why.clone());
-                        entries.failure(&kind, why);
-                    }
-                }
-            }
-            _ => {}
-        }
-        dialed
-    }
-}
-
-/// **The trace's opening, or the door closed with no agent laid** (Spec
-/// 7.2): the empty path stands for a config naming no `admin_socket`, and
-/// is never dialed. **A close before the header is confirmed once** by a
-/// second opening at the same position, where `until` leaves
-/// `CONFIRM_ROOM` (always, with none): a relay whose window passed admits
-/// the second, a relay that died refuses it `relay_unreachable`, and a
-/// second close is read as the refusal of the position, which is not proof
-/// (`weaver-admin-operator-contract` section 8.5). **A second opening with
-/// no header by `CONFIRM_MARGIN` short of the deadline is a closed door**,
-/// as a first opening past its deadline is: a timeout is not a close, and
-/// it comes just when a late request is the likely cause, so no mark is
-/// placed and the position is kept.
-pub async fn dial_relay(
-    reach: &Reach,
-    from: &Position,
-    until: Option<tokio::time::Instant>,
-) -> relay::Dial {
-    if reach.path.as_os_str().is_empty() {
-        return relay::Dial::Closed(NO_AGENT_LAID.to_owned());
-    }
-    let first = reach.dial(from).await;
-    if !matches!(first, Dial::Refused) {
-        return first;
-    }
-    let second = match until {
-        None => reach.dial(from).await,
-        Some(until)
-            if until.saturating_duration_since(tokio::time::Instant::now()) >= CONFIRM_ROOM =>
-        {
-            tokio::time::timeout_at(until - CONFIRM_MARGIN, reach.dial(from))
-                .await
-                .unwrap_or_else(|_| {
-                    Dial::Closed(format!(
-                        "the trace closed before its header at offset {}, and a second opening had no header within the deadline: the door is closed and the position kept",
-                        from.offset
-                    ))
-                })
-        }
-        Some(_) => return Dial::Refused,
-    };
-    if matches!(second, Dial::Open(_)) {
-        tracing::info!(
-            "the trace closed before its header at offset {}, and a second opening was admitted: the request had reached the relay after its window",
-            from.offset
-        );
-    }
-    second
-}
-
-/// What the door hands the connection.
-enum Item {
-    Record { position: Position, line: Vec<u8> },
-    Mark { position: Position, reason: String },
-}
-
-impl Item {
-    fn position(&self) -> &Position {
-        match self {
-            Item::Record { position, .. } | Item::Mark { position, .. } => position,
-        }
-    }
-}
-
-/// The mark for a record past `RECORD_BOUND`, at the position after it.
-fn oversized(position: Position, len: u64) -> Item {
-    let start = position.offset - len;
-    Item::Mark {
-        reason: format!(
-            "a record at offset {start} of {len} bytes passed the {RECORD_BOUND} byte bound and was not relayed"
-        ),
-        position,
-    }
-}
-
-/// The mark at the front of a backfill that starts past offset zero.
-fn backfill_mark(position: Position) -> Item {
-    Item::Mark {
-        reason: format!(
-            "the server holds no acknowledged position (a first connection, or a server restart): backfill starts {} bytes into the file, and the bytes before it were not relayed",
-            position.offset
-        ),
-        position,
-    }
-}
-
-/// Milliseconds since the epoch on this box's clock, which is the relay's.
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
-
-/// **What an opening read behind its boundary, the last `cap` bytes of
-/// it**, so a replay whose span it holds is sent without reading the
-/// file through the relay a second time. Bounded by the backfill bound,
-/// so a long outage costs a second read and never memory.
-struct Ring {
-    /// The position the first kept item starts at.
-    start: Position,
-    /// Whether anything before `start` was read and let go.
-    dropped: bool,
-    items: VecDeque<(Item, u64)>,
-    bytes: u64,
-    cap: u64,
-}
-
-impl Ring {
-    fn new(start: Position, cap: u64) -> Self {
-        Self {
-            start,
-            dropped: false,
-            items: VecDeque::new(),
-            bytes: 0,
-            cap,
-        }
-    }
-
-    /// Keep one item of `len` file bytes, letting the oldest go past `cap`.
-    /// **What is kept is exactly the records from the first record boundary
-    /// within `cap` bytes of the end**: an item is let go only while the
-    /// span from its start to the end passes `cap`, so the first kept
-    /// item starts at the boundary a backfill of `cap` bytes starts at.
-    fn push(&mut self, item: Item, len: u64) {
-        self.items.push_back((item, len));
-        self.bytes += len;
-        while self.bytes > self.cap
-            && let Some((item, len)) = self.items.pop_front()
-        {
-            self.bytes -= len;
-            self.start = item.position().clone();
-            self.dropped = true;
-        }
-    }
-
-    /// The items after `from`, where the ring holds everything after it.
-    fn after(self, from: &Position) -> Option<Vec<Item>> {
-        if *from == self.start {
-            return Some(self.items.into_iter().map(|(item, _)| item).collect());
-        }
-        let at = self
-            .items
-            .iter()
-            .position(|(item, _)| item.position() == from)?;
-        Some(
-            self.items
-                .into_iter()
-                .skip(at + 1)
-                .map(|(item, _)| item)
-                .collect(),
-        )
-    }
-}
-
-/// An opening's read through the relay to its boundary.
-struct Opened {
-    /// The stream, standing at the boundary.
-    stream: relay::Stream,
-    boundary: Position,
-    ring: Ring,
-    /// **What the read met on its way**, in order: a position the relay
-    /// refused, a file other than the one admin-con last read, a truncation
-    /// it read through, one mark for each. Sent at the front of the replay
-    /// in every case, so the window tells what the file did and nothing is
-    /// smoothed.
-    marks: Vec<Item>,
-    /// **The stream `verify` opened at the server's position past the
-    /// boundary**, handed to the door, so the position the door resumes
-    /// from and the stream it reads came from one dial.
-    resumed: Option<relay::Stream>,
-    /// The opening's one deadline, taken before its first dial: its
-    /// verification gets only what remains of it.
-    until: tokio::time::Instant,
-    /// Whether `stream` carried anything after its header during the read.
-    /// A stream an opening at the header's length kept unread has not, and
-    /// the door takes it as it takes a redialed one (`Door::fresh`).
-    carried: bool,
-}
-
-/// **An opening's boundary is everything the file held when the relay
-/// read its size for the request** (Spec 7.2), measured two ways:
-///
-/// - **Where the header names a length**, the boundary is the position the
-///   read reaches when its offset is at or past it, and the dialed position
-///   itself where that is already there, nothing read. The length is a
-///   record boundary and a lower bound (`weaver-types-Spec` section 3.1):
-///   a record completed after the size read lies past it and is live.
-///   A heartbeat before the length is the relay's word that the file ended
-///   first; the boundary is taken there, logged.
-/// - **Where it names none**, as an older relay's does, the boundary is the
-///   position at the first heartbeat: the relay heartbeats only while idle,
-///   once everything the file held has been sent.
-///
-/// A redial after a truncation reads under the new header's length. The
-/// read starts at `from`, admin-con's last relayed position, or at offset
-/// zero where the relay refuses it or serves another file, and keeps the
-/// last `cap` bytes of what it read, so the backfill's start is the first
-/// record boundary within `cap` of the boundary. **One deadline, `bound`
-/// from the opening's start, covers the opening whole**, its dials and
-/// reads alike: a dial that reaches no header by then is a closed door,
-/// retried on the backoff, and where the read has not reached its measure
-/// by then, as under a relay that stalls mid-read, or a header naming no
-/// length under a writer that never idles or over a file that ends inside
-/// a record, the boundary is taken at the position read so far: an earlier
-/// boundary only makes more of the backlog live, the agent's own record in
-/// order, so the row converges to the trace's tail and the opening's `show`
-/// re-establishes it.
-async fn measure(
-    socket: &Reach,
-    from: &Position,
-    cap: u64,
-    bound: Duration,
-) -> Result<Opened, String> {
-    // The opening's one deadline, and the read's: the read stops short of
-    // the deadline by the reserve, so verifying the server's position after
-    // it always has time.
-    let deadline = tokio::time::Instant::now() + bound;
-    let until = deadline - VERIFY_RESERVE.min(bound / 4);
-    let mut marks = Vec::new();
-    let dial = async |from: &Position, marks: &mut Vec<Item>| match tokio::time::timeout_at(
-        until,
-        connect(socket, from, until, marks),
-    )
-    .await
-    {
-        Ok(connected) => connected,
-        Err(_) => Err(format!(
-            "the trace relay gave no header within {bound:?} of the opening's start"
-        )),
-    };
-    // The read standing at its boundary, `carried` whether the stream
-    // carried anything after its header.
-    let finish = |stream, boundary, ring, marks, carried| Opened {
-        stream,
-        boundary,
-        ring,
-        marks,
-        resumed: None,
-        until: deadline,
-        carried,
-    };
-    let (mut stream, mut at) = dial(from, &mut marks).await?;
-    let mut ring = Ring::new(at.clone(), cap);
-    let mut carried = false;
-    loop {
-        // **At or past the header's length, everything the file held at the
-        // size read is behind the position**: checked after every dial and
-        // every record, so a dial already there reads nothing. Past is a
-        // well-formed relay's lower bound met by a record that completed
-        // later, never refused.
-        if stream.length.is_some_and(|length| at.offset >= length) {
-            return Ok(finish(stream, at, ring, marks, carried));
-        }
-        // The stream's read is cancel-safe, so the bound drops nothing.
-        let Ok(read) = tokio::time::timeout_at(until, stream.next()).await else {
-            let measure = match stream.length {
-                Some(length) => format!("the header's length {length}"),
-                None => "a heartbeat".to_owned(),
-            };
-            tracing::warn!(
-                "the trace relay's stream did not reach {measure} within {bound:?} of the opening's start; the boundary is taken at {}:{}, read so far",
-                at.generation,
-                at.offset
-            );
-            return Ok(finish(stream, at, ring, marks, carried));
-        };
-        match read {
-            Read::Record { line, digest } => {
-                carried = true;
-                let len = line.len() as u64;
-                at.offset += len;
-                at.digest = digest;
-                ring.push(
-                    Item::Record {
-                        position: at.clone(),
-                        line,
-                    },
-                    len,
-                );
-            }
-            Read::Oversized { len, digest } => {
-                carried = true;
-                at.offset += len;
-                at.digest = digest;
-                ring.push(oversized(at.clone(), len), len);
-            }
-            Read::Heartbeat { .. } => {
-                if let Some(length) = stream.length {
-                    tracing::warn!(
-                        "the trace relay heartbeat at offset {} of {}, short of the header's length {length}; the boundary is taken there",
-                        at.offset,
-                        at.generation
-                    );
-                }
-                return Ok(finish(stream, at, ring, marks, true));
-            }
-            Read::Truncated { size } => {
-                let reason = format!(
-                    "the file was truncated to {size} bytes, below offset {}, while an opening read it; relayed from its start",
-                    at.offset
-                );
-                tracing::info!("{reason}");
-                marks.push(Item::Mark {
-                    position: relay::zero(&at.generation),
-                    reason,
-                });
-                (stream, at) = dial(&relay::zero(&at.generation), &mut marks).await?;
-                ring = Ring::new(at.clone(), cap);
-                // The redial's stream has carried nothing yet.
-                carried = false;
-            }
-            Read::Ended(why) => return Err(why),
-        }
-    }
-}
-
-/// Dial from `from`, or from offset zero where the relay refuses it or
-/// serves another file than `from` names, **each marked** at offset zero of
-/// the file now served: the stream and its start.
-async fn connect(
-    socket: &Reach,
-    from: &Position,
-    until: tokio::time::Instant,
-    marks: &mut Vec<Item>,
-) -> Result<(relay::Stream, Position), String> {
-    let mut at = from.clone();
-    loop {
-        match dial_relay(socket, &at, Some(until)).await {
-            // **Another file than the position names is a replacement at
-            // any offset**, zero included: only the empty generation, the
-            // position before any header was read, names no file. A request
-            // from zero already reads the new file from its start, so its
-            // stream is kept; one past zero is dialed again from zero.
-            Dial::Open(stream) if !at.generation.is_empty() && stream.identity != at.generation => {
-                let reason = format!(
-                    "the relay serves {}, not {} where admin-con last read; the new file is relayed from its start",
-                    stream.identity, at.generation
-                );
-                tracing::info!("{reason}");
-                let from_zero = at.offset == 0;
-                at = relay::zero(&stream.identity);
-                marks.push(Item::Mark {
-                    position: at.clone(),
-                    reason,
-                });
-                if from_zero {
-                    return Ok((*stream, at));
-                }
-            }
-            Dial::Open(stream) => {
-                at.generation = stream.identity.clone();
-                return Ok((*stream, at));
-            }
-            Dial::Refused if at.offset > 0 => {
-                let reason = format!(
-                    "the relay refused offset {} of {}: truncated or rewritten below it while admin-con was not reading; relayed from its start",
-                    at.offset, at.generation
-                );
-                tracing::info!("{reason}");
-                at = relay::zero(&at.generation);
-                marks.push(Item::Mark {
-                    position: at.clone(),
-                    reason,
-                });
-            }
-            Dial::Refused => {
-                return Err("the trace relay refused a request from offset zero".into());
-            }
-            Dial::Closed(why) | Dial::Shut { why, .. } => return Err(why),
-        }
-    }
-}
-
-/// Where an opening's replay starts, by the server's word.
-#[derive(Debug, Clone)]
-enum Resume {
-    /// The position the server holds: what it acknowledged, or what this
-    /// connection sent since, which it will.
-    Ack(Position),
-    /// The server holds none: a first connection, or a server restart.
-    Backfill,
-}
-
-/// **A failed verification still moves the next opening forward**: the
-/// cursor, where the next opening's read starts, becomes the boundary this
-/// one measured, so each attempt reads onward toward the server's position
-/// instead of again from the same start, and once a boundary passes it no
-/// verification is needed. The cursor is then a measured position and not
-/// a relayed one, which is safe because the relay verifies it at the next
-/// dial, refusing it where the file changed below it.
-fn progress(shared: &mut Shared, opened: &Opened) {
-    shared.cursor = opened.boundary.clone();
-}
-
-/// **A position the server holds past the boundary is verified inside the
-/// opening, before anything is sent** (Spec 7.2): the relay is dialed at
-/// it. Where it answers in the boundary's file, the opening is caught up
-/// and the door reads that very stream. Where it refuses, the position names
-/// nothing the file still holds: a mark goes at the replay's front and the
-/// replay is a backfill to the boundary, so the file's history stays behind
-/// the boundary and the opening's `show` re-establishes the row. Anything
-/// else fails the opening, the door left closed on the backoff. Every other
-/// position is planned as it stands.
-async fn verify(socket: &Reach, opened: &mut Opened, resume: &Resume) -> Result<Resume, String> {
-    let acked = match resume {
-        // An opening whose read already marked a discontinuity replays from
-        // zero of its file, per `begin`, and verifies nothing here.
-        Resume::Ack(acked)
-            if opened.marks.is_empty()
-                && acked.generation == opened.boundary.generation
-                && acked.offset > opened.boundary.offset =>
-        {
-            acked
-        }
-        other => return Ok(other.clone()),
-    };
-    // **The verification dial gets only what remains of the opening's one
-    // deadline**: where nothing remains it fails at once, a closed door on
-    // the backoff, as a dial past the deadline does.
-    match tokio::time::timeout_at(opened.until, dial_relay(socket, acked, Some(opened.until))).await {
-        Ok(Dial::Open(stream)) if stream.identity == opened.boundary.generation => {
-            opened.resumed = Some(*stream);
-            Ok(resume.clone())
-        }
-        Ok(Dial::Open(stream)) => Err(format!(
-            "the trace relay serves {}, not {}, at the acknowledged position",
-            stream.identity, opened.boundary.generation
-        )),
-        Ok(Dial::Refused) => {
-            opened.marks.push(Item::Mark {
-                position: relay::zero(&opened.boundary.generation),
-                reason: format!(
-                    "the relay refused the acknowledged offset {}: truncated or rewritten below it; the file is relayed from its start, replayed to the boundary",
-                    acked.offset
-                ),
-            });
-            Ok(Resume::Backfill)
-        }
-        Ok(Dial::Closed(why) | Dial::Shut { why, .. }) => Err(why),
-        Err(_) => Err(
-            "the trace relay gave no header at the acknowledged position within the opening's bound"
-                .to_owned(),
-        ),
-    }
-}
-
-/// An opening's replay behind its boundary.
-struct Replay {
-    /// Sent first, as replayed.
-    front: Vec<Item>,
-    /// Where the ring does not hold the whole span, the second read: from
-    /// where, keeping only records that start at or after the offset.
-    again: Option<(Position, u64)>,
-    /// Where the server already holds a position past the boundary, the
-    /// replay is empty and the stream resumes live from that position.
-    live_from: Option<Position>,
-}
-
-/// **The replay an opening relays behind its boundary** (Spec 7.2): from
-/// the server's acknowledged position, or after a server restart a
-/// bounded tail from the first record boundary within `backfill` bytes of
-/// the boundary, marked at its front. **An acknowledged file the relay no
-/// longer serves is a discontinuity**, marked, and the current file is
-/// relayed from its start: the relay holds only the run's file. Taken from
-/// what the opening read where that holds the span, else read again.
-fn plan(ring: Ring, boundary: &Position, resume: &Resume, backfill: u64) -> Replay {
-    match resume {
-        Resume::Backfill if ring.dropped || ring.start.offset == 0 => {
-            let mut front = Vec::new();
-            if ring.start.offset > 0 {
-                front.push(backfill_mark(ring.start.clone()));
-            }
-            front.extend(ring.items.into_iter().map(|(item, _)| item));
-            Replay {
-                front,
-                again: None,
-                live_from: None,
-            }
-        }
-        Resume::Backfill => Replay {
-            front: Vec::new(),
-            again: Some((
-                relay::zero(&boundary.generation),
-                boundary.offset.saturating_sub(backfill),
-            )),
-            live_from: None,
-        },
-        // **A position the server holds past the boundary is caught up
-        // already**: a boundary taken at its bound can stand short of what
-        // a previous connection relayed, and so can one taken at the
-        // header's length, a lower bound past which a record may have
-        // completed before the header arrived. Nothing is behind it, `caught_up`
-        // goes at once, and the stream resumes live from the server's
-        // position, which the relay verifies as any resumption.
-        Resume::Ack(acked)
-            if acked.generation == boundary.generation && acked.offset > boundary.offset =>
-        {
-            Replay {
-                front: Vec::new(),
-                again: None,
-                live_from: Some(acked.clone()),
-            }
-        }
-        Resume::Ack(acked) if acked.generation == boundary.generation => match ring.after(acked) {
-            Some(front) => Replay {
-                front,
-                again: None,
-                live_from: None,
-            },
-            None => Replay {
-                front: Vec::new(),
-                again: Some((acked.clone(), 0)),
-                live_from: None,
-            },
-        },
-        Resume::Ack(acked) => {
-            let zero = relay::zero(&boundary.generation);
-            let mark = Item::Mark {
-                position: zero.clone(),
-                reason: format!(
-                    "the acknowledged file ({}) was replaced, and its tail past {} is not readable through the relay, which serves only the current file; the new file is relayed from its start",
-                    acked.generation, acked.offset
-                ),
-            };
-            match ring.after(&zero) {
-                Some(items) => Replay {
-                    front: std::iter::once(mark).chain(items).collect(),
-                    again: None,
-                    live_from: None,
-                },
-                None => Replay {
-                    front: vec![mark],
-                    again: Some((zero, 0)),
-                    live_from: None,
-                },
-            }
-        }
-    }
-}
-
-/// An opening's second read: its boundary, and where a backfill keeps from.
-struct Target {
-    boundary: Position,
-    keep_from: u64,
-    /// No record kept yet, so a backfill's mark is still owed.
-    first: bool,
-}
-
-/// What one read of the door came to, in the order it is sent.
-#[derive(Default)]
-struct Step {
-    /// Behind the opening's boundary, sent as replayed.
-    replayed: Vec<Item>,
-    /// The replay reached its boundary or ended: `caught_up` follows.
-    caught_up: bool,
-    /// After any `caught_up`, sent live.
-    live: Vec<Item>,
-    /// The door closed; a closing frame follows.
-    closed: bool,
-}
-
-/// **The trace door as one connection holds it** (Spec 7.2): open while
-/// admin-con holds the relay's stream, closed while no relay answers, which
-/// is the normal state while the agent is unloaded. A stream that ends with
-/// the door open is redialed from its position at the next read, so a
-/// relay that dropped admin-con while it was not reading, during a verb,
-/// costs nothing: the position is verified and the stream resumes.
-struct Door {
-    socket: Reach,
-    backoff: Backoff,
-    open: bool,
-    /// The stream, while the door is open; none with the door open is a
-    /// redial owed from `at`.
-    stream: Option<relay::Stream>,
-    /// The stream's position: after the last record read from it.
-    at: Position,
-    /// During an opening's second read, its boundary.
-    target: Option<Target>,
-    /// The newest heartbeat's time, for the drain.
-    heartbeat: Option<u64>,
-    /// **A stream that has carried nothing yet**, a redialed one or the one
-    /// an opening at the header's length kept unread: one that ends so is a
-    /// relay that admits and drops at once, taken as a closed door on the
-    /// backoff, which grows with each, rather than redialed without pause.
-    /// The verification's stream is not fresh: the opening's read before
-    /// it already proved the relay. **A relay that accepts and drops before
-    /// carrying anything opens and closes the door on the backoff**, each
-    /// opening asking `show`: the flap is the relay's own doing, and the
-    /// backoff bounds its rate.
-    fresh: bool,
-    /// Openings failed, and fresh streams ended, since a stream last
-    /// carried something, for the backoff.
-    failures: u32,
-    next_try: tokio::time::Instant,
-    /// The connector's entries, for the relay's refusal of admin-con.
-    entries: Entries,
-}
-
-impl Door {
-    fn closed(socket: Reach, backoff: Backoff, at: Position, entries: Entries) -> Self {
-        Self {
-            entries,
-            socket,
-            backoff,
-            open: false,
-            stream: None,
-            at,
-            target: None,
-            heartbeat: None,
-            fresh: false,
-            failures: 0,
-            next_try: tokio::time::Instant::now(),
-        }
-    }
-
-    /// The door closed: the next opening is tried at once where a new
-    /// file stands behind the relay, else on the backoff.
-    fn close(&mut self, at_once: bool) {
-        self.open = false;
-        self.stream = None;
-        self.target = None;
-        self.heartbeat = None;
-        self.failures = if at_once { 0 } else { self.failures.max(1) };
-        self.next_try = tokio::time::Instant::now()
-            + if at_once {
-                Duration::ZERO
-            } else {
-                self.backoff.delay(self.failures)
-            };
-    }
-
-    /// **Hold an opening**: its replay's front, sent as replayed, the marks
-    /// of what the opening's read met first, and the frames that follow. Where the ring holds the span the stream stands
-    /// at the boundary and `caught_up` follows the front; else the second
-    /// read reaches it.
-    fn begin(&mut self, opened: Opened, resume: &Resume, backfill: u64) -> Vec<Item> {
-        let Opened {
-            stream,
-            boundary,
-            ring,
-            marks,
-            resumed,
-            carried,
-            ..
-        } = opened;
-        // **One mark per discontinuity**: where the opening's read already
-        // marked one and started the file again from zero, the server's
-        // position stands before that same discontinuity, so the replay
-        // starts at zero of the file now served with no second mark.
-        let resume = match resume {
-            Resume::Ack(_) if !marks.is_empty() => Resume::Ack(relay::zero(&boundary.generation)),
-            other => other.clone(),
-        };
-        let replay = plan(ring, &boundary, &resume, backfill);
-        self.open = true;
-        self.heartbeat = None;
-        // Whether the door keeps the opening's stream, carrying nothing.
-        let mut unread = false;
-        match (replay.again, replay.live_from) {
-            // The server's position, verified by the opening: the door
-            // reads the stream that verified it, so position and stream
-            // came from one dial. Without one, a redial owed from the
-            // position; only an opening that skipped `verify` reaches that,
-            // which nothing in service does.
-            (None, Some(from)) => {
-                drop(stream);
-                self.stream = resumed;
-                self.at = from;
-                self.target = None;
-            }
-            (None, None) => {
-                unread = !carried;
-                self.stream = Some(stream);
-                self.at = boundary;
-                self.target = None;
-            }
-            (Some((from, keep_from)), _) => {
-                drop(stream);
-                self.stream = None;
-                self.at = from;
-                self.target = Some(Target {
-                    boundary,
-                    keep_from,
-                    first: true,
-                });
-            }
-        }
-        // **An unread stream proves nothing of the relay** until it carries
-        // something: the backoff stands, so a relay that sends a header at
-        // the length and drops is not reopened without pause.
-        self.fresh = unread;
-        if !unread {
-            self.failures = 0;
-        }
-        // The read's own marks lead, ahead of the plan's and of any
-        // second read.
-        marks.into_iter().chain(replay.front).collect()
-    }
-
-    /// **One read of the door**, cancel-safe: the stream's read keeps a
-    /// partial record for the next call, and a redial dropped mid-way
-    /// leaves the redial owed, nothing having moved.
-    async fn read(&mut self) -> Step {
-        let mut step = Step::default();
-        let Some(stream) = &mut self.stream else {
-            self.redial(&mut step).await;
-            return step;
-        };
-        let before = self.at.clone();
-        let read = stream.next().await;
-        let fresh = std::mem::take(&mut self.fresh);
-        if fresh && !matches!(read, Read::Ended(_)) {
-            self.failures = 0;
-        }
-        match read {
-            Read::Record { line, digest } => {
-                let len = line.len() as u64;
-                self.at.offset += len;
-                self.at.digest = digest;
-                let item = Item::Record {
-                    position: self.at.clone(),
-                    line,
-                };
-                self.place(item, before, &mut step);
-            }
-            Read::Oversized { len, digest } => {
-                self.at.offset += len;
-                self.at.digest = digest;
-                let item = oversized(self.at.clone(), len);
-                self.place(item, before, &mut step);
-            }
-            Read::Heartbeat { wall_ms } => {
-                self.heartbeat = Some(wall_ms);
-                if let Some(target) = &self.target
-                    && self.at.offset < target.boundary.offset
-                {
-                    let reason = format!(
-                        "the file ends at {} short of the replay's boundary at {}: it was truncated or rewritten since the boundary was taken; relayed live from its start",
-                        self.at.offset, target.boundary.offset
-                    );
-                    self.restart(reason, &mut step);
-                }
-            }
-            Read::Truncated { size } => {
-                let reason = if self.target.is_some() {
-                    format!(
-                        "the file shrank to {size} bytes, below offset {}, during the replay; relayed live from its start",
-                        self.at.offset
-                    )
-                } else {
-                    format!(
-                        "the file was truncated to {size} bytes, below offset {}; relayed from its start",
-                        self.at.offset
-                    )
-                };
-                self.restart(reason, &mut step);
-            }
-            Read::Ended(why) if fresh => {
-                tracing::info!(
-                    "the trace relay ended a stream before it carried anything ({why}); the door is taken as closed"
-                );
-                self.failures = self.failures.saturating_add(1);
-                self.close(false);
-                step.closed = true;
-            }
-            Read::Ended(why) => {
-                tracing::info!(
-                    "the trace relay's stream ended ({why}); redialing from {}",
-                    self.at.offset
-                );
-                self.stream = None;
-            }
-        }
-        step
-    }
-
-    /// **Truncation and rewrite are marked, and nothing is smoothed** (Spec
-    /// 7.2): the file is relayed from its start, live, any replay ended.
-    fn restart(&mut self, reason: String, step: &mut Step) {
-        let zero = relay::zero(&self.at.generation);
-        if self.target.take().is_some() {
-            step.caught_up = true;
-        }
-        step.live.push(Item::Mark {
-            position: zero.clone(),
-            reason,
-        });
-        self.at = zero;
-        self.stream = None;
-    }
-
-    /// One item read: behind the opening's boundary as replayed, else live.
-    fn place(&mut self, item: Item, before: Position, step: &mut Step) {
-        let Some(target) = &mut self.target else {
-            step.live.push(item);
-            return;
-        };
-        let end = self.at.offset;
-        if end > target.boundary.offset {
-            // **The boundary no longer ends a record**: the file was
-            // rewritten since it was taken, so what follows is live.
-            step.replayed.push(Item::Mark {
-                reason: format!(
-                    "the bytes from {} to the replay's boundary at {} no longer end a record: the file was rewritten since the boundary was taken; relayed live from here",
-                    before.offset, target.boundary.offset
-                ),
-                position: before,
-            });
-            self.target = None;
-            step.caught_up = true;
-            step.live.push(item);
-            return;
-        }
-        if before.offset >= target.keep_from {
-            if std::mem::take(&mut target.first) && target.keep_from > 0 {
-                step.replayed.push(backfill_mark(before));
-            }
-            step.replayed.push(item);
-        }
-        if end < target.boundary.offset {
-            return;
-        }
-        // **The boundary is checked by its digest before `caught_up`**: a
-        // file rewritten in place and regrown past the boundary keeps its
-        // identity and hides in its length, and what was replayed of it is
-        // not what the boundary named.
-        if self.at.digest != target.boundary.digest {
-            let reason = format!(
-                "the record before the replay's boundary at {end} no longer matches its digest: the file was truncated or rewritten since the boundary was taken, so what was replayed to it is not what the boundary named; relayed live from its start"
-            );
-            self.restart(reason, step);
-            return;
-        }
-        if target.first && target.keep_from > 0 {
-            step.replayed.push(backfill_mark(self.at.clone()));
-        }
-        self.target = None;
-        step.caught_up = true;
-    }
-
-    /// **The redial owed by an ended stream**, from the position: the same
-    /// file resumes; a refused position, the file truncated or rewritten
-    /// below it while admin-con was not reading, is marked and read from
-    /// its start; and a relay that serves another file, or none, closed
-    /// the door, so the next opening is an admission of the trace.
-    async fn redial(&mut self, step: &mut Step) {
-        match dial_relay(&self.socket, &self.at, None).await {
-            Dial::Open(stream) if stream.identity == self.at.generation => {
-                self.stream = Some(*stream);
-                self.fresh = true;
-            }
-            Dial::Open(stream) => {
-                tracing::info!(
-                    "the trace relay now serves {}, not {}: a new run; the door is taken as closed and opened again",
-                    stream.identity,
-                    self.at.generation
-                );
-                self.close(true);
-                step.closed = true;
-            }
-            Dial::Refused if self.at.offset > 0 => {
-                let mark = Item::Mark {
-                    position: relay::zero(&self.at.generation),
-                    reason: format!(
-                        "the relay refused offset {}: the file was truncated or rewritten below it while admin-con was not reading; relayed from its start",
-                        self.at.offset
-                    ),
-                };
-                if self.target.is_some() {
-                    step.replayed.push(mark);
-                } else {
-                    step.live.push(mark);
-                }
-                self.at = relay::zero(&self.at.generation);
-            }
-            Dial::Refused => {
-                tracing::error!(
-                    "the trace relay refused a request from offset zero; the door is taken as closed"
-                );
-                self.entries.failure(
-                    "trace_relay_refused",
-                    "the trace relay refused admin-con's request from offset zero; the trace door is taken as closed",
-                );
-                self.close(false);
-                step.closed = true;
-            }
-            Dial::Closed(why) | Dial::Shut { why, .. } => {
-                tracing::info!("the trace door closed: {why}");
-                self.close(false);
-                step.closed = true;
-            }
-        }
-    }
-}
-
-// ---------- the connection ----------
-
-fn mark_event(seq: u64, reason: String) -> TraceEvent {
-    TraceEvent {
-        seq,
-        mark: Some(reason),
-        run: None,
-        turn: None,
-        kind: None,
-        raw: serde_json::Value::Null,
-        replayed: false,
-    }
-}
-
-/// **What waits to be sent**: an item read from the door, made a frame only
-/// as it goes, so a replay held in memory costs its records' bytes and
-/// never their parsed events; or a frame of admin-con's own, boxed, since
-/// a frame is many times an item's size.
-enum Out {
-    Item { item: Item, replayed: bool },
-    Frame(Box<FromClient>),
-}
-
-fn outs(items: Vec<Item>, replayed: bool) -> impl Iterator<Item = Out> {
-    items
-        .into_iter()
-        .map(move |item| Out::Item { item, replayed })
-}
-
-/// One item as the frame that carries it, none for a blank record. **A
-/// record is measured as the frame that carries it** and replaced by a mark
-/// where that frame would pass the link's line bound: re-encoding can grow
-/// a record past its raw length (a NUL becomes six bytes, a quote two, an
-/// invalid byte three), so `RECORD_BOUND` on the raw bytes alone does not
-/// keep a frame under `LINE_BOUND`.
-fn frame_of(item: Item, replayed: bool, seq: &mut u64) -> Option<FromClient> {
-    *seq += 1;
-    match item {
-        Item::Record { position, line } => {
-            if line.iter().all(|b| b.is_ascii_whitespace()) {
-                return None;
-            }
-            let event = match std::str::from_utf8(&line) {
-                Ok(text) => parse_line(*seq, text.trim_end()),
-                Err(e) => TraceEvent {
-                    seq: *seq,
-                    mark: Some(format!("record is not UTF-8: {e}")),
-                    run: None,
-                    turn: None,
-                    kind: None,
-                    raw: serde_json::Value::String(
-                        String::from_utf8_lossy(&line).trim_end().to_owned(),
-                    ),
-                    replayed: false,
-                },
-            };
-            let frame = FromClient::Event {
-                position,
-                replayed,
-                event,
-            };
-            let encoded = serde_json::to_vec(&frame).map_or(usize::MAX, |v| v.len());
-            if encoded <= LINE_BOUND {
-                return Some(frame);
-            }
-            let FromClient::Event { position, .. } = frame else {
-                unreachable!("built as an event above")
-            };
-            let at = position.offset - line.len() as u64;
-            Some(FromClient::Event {
-                position,
-                replayed,
-                event: mark_event(
-                    *seq,
-                    format!(
-                        "a record at offset {at} of {} bytes encodes to a frame of {encoded} bytes, past the {LINE_BOUND} byte line bound, and was not relayed",
-                        line.len()
-                    ),
-                ),
-            })
-        }
-        Item::Mark { position, reason } => Some(FromClient::Event {
-            position,
-            replayed,
-            event: mark_event(*seq, reason),
-        }),
-    }
-}
-
-/// An out as its frame, none for a blank record.
-fn frame_out(out: Out, seq: &mut u64) -> Option<FromClient> {
-    match out {
-        Out::Item { item, replayed } => frame_of(item, replayed, seq),
-        Out::Frame(frame) => Some(*frame),
-    }
-}
-
-/// What one attempt prepared before its hello: the ceiling it declares,
-/// and the opening of the door it reports, none where the door is closed.
+/// What one attempt prepared before its hello: the ceiling it declares.
 struct Prepared {
     ceiling: BTreeSet<String>,
-    /// Whether the hello stated `move`: the line an `install_prompt` is
-    /// admitted under follows it ([`admin_service::prompt_line`]).
-    moves: bool,
-    /// Whether the hello stated `feed`: the trace rides the feed's door.
+    /// Whether the hello stated `feed`: an agent is laid, and the trace
+    /// rides the feed's door.
     feed: bool,
-    opened: Option<Opened>,
-    /// When the hello left for the server: the server connection's time
-    /// from here is not the opening's.
-    measured: tokio::time::Instant,
 }
 
 /// State shared between the hellos and the serves of the process.
 struct Shared {
     prepared: Option<Prepared>,
-    /// The next event's sequence number for the server's window.
-    seq: u64,
-    /// **The last position sent**, on any connection: where the next
-    /// opening's read starts, so a living admin-con reads only what is new.
-    /// Offset zero of no file at the process's start.
-    cursor: Position,
-    /// Where this connection's next opening replays from: the server's
-    /// acknowledged position at the hello, then the last position sent.
-    resume: Resume,
 }
 
 /// Run admin-con until `shutdown` is set: the client loop of `client::run`
@@ -2034,16 +882,7 @@ pub async fn run<I: Invoker>(
     status: &watch::Sender<LinkStatus>,
 ) -> anyhow::Result<()> {
     let link = Link::new(cfg.link.clone())?;
-    let shared = Arc::new(tokio::sync::Mutex::new(Shared {
-        prepared: None,
-        seq: std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0)
-            * 1_000_000,
-        cursor: relay::zero(""),
-        resume: Resume::Backfill,
-    }));
+    let shared = Arc::new(tokio::sync::Mutex::new(Shared { prepared: None }));
     let reload = || {
         let source = source.as_ref()?;
         match AdminConConfig::load_by(&source.path, &source.trust) {
@@ -2077,15 +916,6 @@ pub async fn run<I: Invoker>(
             shutdown.clone(),
         )
     });
-    // **No `admin_socket`, no trace opened** (Spec 7.2): the empty path
-    // stands for none, and `dial_relay` answers it closed for the reason
-    // that no agent is laid without dialing.
-    let reach = Reach::new(
-        laid.map(|laid| laid.admin_socket.to_owned())
-            .unwrap_or_default(),
-        &cfg.link.agent,
-        Some(entries.clone()),
-    );
     let hello_entries = entries.clone();
     // Whether the last `grants` ask failed, so that one stretch of failures
     // is one entry, however many attempts it holds.
@@ -2096,12 +926,10 @@ pub async fn run<I: Invoker>(
     ));
     let hello_transfers = transfers.clone();
     let opts = ServeOptions {
-        entries: entries.clone(),
         agent: cfg.link.agent.clone(),
-        socket: reach.clone(),
+        // **No `admin_socket`, no trace opened** (Spec 7.2).
+        socket: laid.map(|laid| laid.admin_socket.to_owned()),
         backoff,
-        backfill: cfg.backfill_bytes,
-        boundary_bound: cfg.boundary_bound,
         drain_bound: cfg.drain_bound,
         verb_bound: cfg.verb_bound,
         check_bound: cfg.check_bound,
@@ -2111,9 +939,6 @@ pub async fn run<I: Invoker>(
         replay_waits: cfg.replay_waits,
     };
     let grants_bound = cfg.grants_bound;
-    let socket = reach;
-    let backfill = cfg.backfill_bytes;
-    let boundary_bound = cfg.boundary_bound;
     // The stop's grace runs from the moment the stop is asked, whatever
     // the link is doing then.
     let stop_asked = {
@@ -2129,7 +954,6 @@ pub async fn run<I: Invoker>(
             let agent = link.agent.clone();
             let shared = hello_shared.clone();
             let invoker = hello_invoker.clone();
-            let socket = socket.clone();
             let entries = hello_entries.clone();
             let failing = grants_failing.clone();
             let ceiling_known = ceiling_known.clone();
@@ -2175,7 +999,6 @@ pub async fn run<I: Invoker>(
                     gates: invoker.speaks_gate(),
                     prompts: invoker.speaks_prompt(),
                     checks: invoker.speaks_check(),
-                    seeds: invoker.speaks_seed(),
                     moves: invoker.speaks_move(),
                     holds: invoker.speaks_hold(),
                     conversations: invoker.speaks_conversation(),
@@ -2184,53 +1007,23 @@ pub async fn run<I: Invoker>(
                     keeps: invoker.speaks_keep(),
                     feed: invoker.speaks_feed(),
                 };
-                // **The hello reports the door, and an open door's boundary**
-                // (Spec 7.2): an opening taken now, before any verb of this
-                // connection, its boundary measured at the header's length
-                // or the relay's first heartbeat (`measure`). A door that
-                // does not open is reported closed, with no boundary, and
-                // redialed on the backoff.
-                let mut shared = shared.lock().await;
-                let from = shared.cursor.clone();
-                // **At version 11 the hello's door is closed** (Spec 7.11):
-                // the feed's connection opens only once the server has named
-                // the instance and the next number, which it does after the
-                // hello's answer, and no relay is measured.
-                let opened = if speaks.feed {
-                    None
-                } else {
-                    match measure(&socket, &from, backfill, boundary_bound).await {
-                        Ok(opened) => Some(opened),
-                        Err(why) => {
-                            tracing::info!("the trace door is closed at the hello: {why}");
-                            None
-                        }
-                    }
-                };
-                let tail = opened.as_ref().map(|o| o.boundary.clone());
-                shared.prepared = Some(Prepared {
+                // **The hello's door is closed** (Spec 7.11): the feed's
+                // connection opens only once the server has named the instance
+                // and the next number, which it does after the hello's answer.
+                shared.lock().await.prepared = Some(Prepared {
                     ceiling: ceiling.clone(),
-                    moves: speaks.moves,
                     feed: speaks.feed,
-                    opened,
-                    measured: tokio::time::Instant::now(),
                 });
                 Ok(FromClient::Hello {
                     agent,
                     plane: Plane::Admin,
-                    door: Some(tail.is_some()),
-                    tail,
+                    door: Some(false),
                     ceiling: Some(ceiling.into_iter().collect()),
                     // **Its hold ends at the landing of any `show` it
                     // served under it** (Spec 7.2), so a close's `show`
-                    // can be asked of it (Spec 8). **`loop` only where the
-                    // service the grants came from speaks version 2**
-                    // (Spec 7.4), read just after the grants, and `gate` where
-                    // it speaks version 3, and `prompt` where it speaks version
-                    // 4, `check` where it speaks 5, `seed` where it speaks
-                    // 6, `move` where it speaks 8 and `hold` where it speaks
-                    // 9; **`transfer` only where the models place stands**
-                    // (Spec 8.3).
+                    // can be asked of it (Spec 8). **A capability only where
+                    // the invoker carries it**, and `transfer` only where the
+                    // models place stands (Spec 8.3).
                     capabilities: Some(capabilities(speaks, offered.is_ok())),
                     no_transfer: offered.err().map(str::to_owned),
                     uid: None,
@@ -2288,14 +1081,11 @@ pub(super) async fn orderly_stop(slot: &Slot, agent: &str, deadline: tokio::time
 
 #[derive(Clone)]
 struct ServeOptions {
-    entries: Entries,
     agent: String,
-    /// The trace relay's socket.
-    socket: Reach,
-    /// The door's redial, the connector's own backoff.
+    /// The weaver-admin service's socket, none with no agent laid.
+    socket: Option<PathBuf>,
+    /// The feed's redial, the connector's own backoff.
     backoff: Backoff,
-    backfill: u64,
-    boundary_bound: Duration,
     drain_bound: Duration,
     verb_bound: Duration,
     /// The model's check's own bound (`CHECK_BOUND`).
@@ -2392,9 +1182,6 @@ enum AskKind {
     InstallPrompt {
         sha256: String,
         bytes: Vec<u8>,
-        /// Whether the hello stated `move`, its ceiling judging
-        /// `install-state`.
-        moves: bool,
     },
     ReadPrompt,
     SavePoints,
@@ -2404,15 +1191,10 @@ enum AskKind {
     /// The model's check, asked in a `verb` frame and sent to the service
     /// as its own ask, `check_model`.
     CheckModel,
-    /// The agent's state seeded: the frame's digest and bytes, decoded and
-    /// checked against each other and the frame's rules when it came.
-    SeedState {
-        sha256: String,
-        bytes: Vec<u8>,
-    },
     /// The agent's schema laid, judged when the frame came.
     LaySchema(SchemaLay),
-    /// The agent's state installed: as a seed's, checked when it came.
+    /// The agent's state installed: the frame's digest and bytes, decoded
+    /// and checked against each other and the frame's rules when it came.
     InstallState {
         sha256: String,
         bytes: Vec<u8>,
@@ -2452,13 +1234,14 @@ const INSTALL_LOOP: &str = "install-loop";
 const GATE_REQUEST: &str = "gate-request";
 /// The line of a `gate_adopt`, which answers in a `verb` frame.
 const GATE_ADOPT: &str = "gate-adopt";
-/// The line of a `seed_state`, and of an `install_prompt` below version 8,
-/// each answered in a `verb` frame.
+/// **The link's word for the prompt's install**, which the server asks by its
+/// own frame and reads back in the `verb` frame that answers it. It is no line
+/// of the service: the install runs on [`INSTALL_STATE`].
 const SEED: &str = "seed";
 /// The line of a `lay_schema`, which answers in a `verb` frame.
 const LAY_SCHEMA: &str = "lay-schema";
-/// The line of an `install_state`, and of an `install_prompt` from version
-/// 8, each answered in a `verb` frame.
+/// The line of an `install_state` and of an `install_prompt`, each answered
+/// in a `verb` frame.
 pub(crate) const INSTALL_STATE: &str = "install-state";
 /// The lines of a `held_turn`, by its answer, each answered in a `verb`
 /// frame (the contract's section 8.17).
@@ -2486,12 +1269,12 @@ const RESTORE: &str = "restore";
 const CHECK_MODEL: &str = "check-model";
 
 impl Ask {
-    /// **A `show` asked by the server principal is served during the
-    /// replay** (Spec 7.2): the server may ask only observation verbs, and
-    /// a re-confirmation acts on nothing, so the live events before its
+    /// **A `show` asked by the server principal is served under the hold**
+    /// (Spec 7.2): the server may ask only observation verbs, and a
+    /// re-confirmation acts on nothing, so the live events before its
     /// snapshot follow its answer in order and the row converges on it.
     /// The admission's `show` is one; the frame says so by its principal.
-    fn served_during_the_replay(&self) -> bool {
+    fn served_under_the_hold(&self) -> bool {
         self.verb == "show" && self.principal == Principal::Server
     }
 }
@@ -2507,10 +1290,6 @@ struct Asks {
     /// **Where a `trace_full` goes** (Spec 7.11): the worker's queue, on a
     /// connection whose hello stated `feed`.
     trace_full: Option<tokio::sync::mpsc::Sender<TraceFullAsk>>,
-    /// **The line an `install_prompt` runs on** on this connection, which
-    /// the ceiling must carry beside `seed`: `install-state` where the hello
-    /// stated `move`, `seed` where not (the contract's section 8.16).
-    prompt_line: &'static str,
     /// **A replay's stream as its parts come** (`weaver-link-Spec` section
     /// 5.3), this connection's alone, so it goes with it.
     collecting: Option<Collecting>,
@@ -2520,13 +1299,12 @@ struct Asks {
 }
 
 impl Asks {
-    fn new(moves: bool, replay_one: Arc<tokio::sync::Semaphore>, waits: replay::Waits) -> Self {
+    fn new(replay_one: Arc<tokio::sync::Semaphore>, waits: replay::Waits) -> Self {
         Self {
             waiting: VecDeque::new(),
             landed: Vec::new(),
             feed: Vec::new(),
             trace_full: None,
-            prompt_line: if moves { INSTALL_STATE } else { SEED },
             collecting: None,
             replay_one,
             replay_waits: waits,
@@ -2544,27 +1322,24 @@ impl Asks {
     fn full(&self) -> bool {
         self.waiting
             .iter()
-            .filter(|ask| !ask.served_during_the_replay())
+            .filter(|ask| !ask.served_under_the_hold())
             .count()
             >= VERB_QUEUE
     }
 
-    /// The next ask to serve: during the replay a `show` the server asked,
-    /// at once, every other waiting for `caught_up`; after it, the oldest.
-    fn next(&mut self, replaying: bool) -> Option<Ask> {
-        if !replaying {
+    /// The next ask to serve: under the hold a `show` the server asked, at
+    /// once, every other waiting for its end; after it, the oldest.
+    fn next(&mut self, held: bool) -> Option<Ask> {
+        if !held {
             return self.waiting.pop_front();
         }
-        let at = self
-            .waiting
-            .iter()
-            .position(Ask::served_during_the_replay)?;
+        let at = self.waiting.iter().position(Ask::served_under_the_hold)?;
         self.waiting.remove(at)
     }
 
-    fn servable(&self, replaying: bool) -> bool {
-        if replaying {
-            self.waiting.iter().any(Ask::served_during_the_replay)
+    fn servable(&self, held: bool) -> bool {
+        if held {
+            self.waiting.iter().any(Ask::served_under_the_hold)
         } else {
             !self.waiting.is_empty()
         }
@@ -2580,23 +1355,23 @@ async fn serve<I: Invoker>(
 ) -> Ended {
     let mut shared = shared.lock().await;
     // **The whole stop is bounded by one grace**, from the moment shutdown
-    // is seen: the relay gets the grace to finish (a verb in flight its
+    // is seen: the exchange gets the grace to finish (a verb in flight its
     // answer, a send to a server that stopped taking bytes no more than
     // what remains), and the close only what is left of it, never a
-    // further cadence. A send inside the relay is bounded by a cadence of
+    // further cadence. A send inside the exchange is bounded by a cadence of
     // its own, so without this a server that stopped reading would hold
     // SIGTERM past the grace it was promised.
     let mut signal = shutdown.clone();
     let mut grace_ends = None;
     let ended = {
-        let relay = relay(&mut conn, &mut shared, invoker, &opts, &mut shutdown);
-        tokio::pin!(relay);
+        let carried = carry(&mut conn, &mut shared, invoker, &opts, &mut shutdown);
+        tokio::pin!(carried);
         tokio::select! {
-            ended = &mut relay => ended,
+            ended = &mut carried => ended,
             () = async { let _ = signal.wait_for(|stop| *stop).await; } => {
                 let ends = tokio::time::Instant::now() + opts.stop_grace;
                 grace_ends = Some(ends);
-                tokio::time::timeout_at(ends, &mut relay)
+                tokio::time::timeout_at(ends, &mut carried)
                     .await
                     .unwrap_or(Ended::Shutdown)
             }
@@ -2617,143 +1392,8 @@ async fn serve<I: Invoker>(
     ended
 }
 
-/// What one read of the door sends, in order: what is behind the boundary
-/// as replayed, `caught_up` where the replay ended, what is live, and the
-/// closing where the door closed.
-fn step_outs(step: Step) -> Vec<Out> {
-    let mut sent: Vec<Out> = outs(step.replayed, true).collect();
-    if step.caught_up {
-        sent.push(Out::Frame(Box::new(FromClient::CaughtUp)));
-    }
-    sent.extend(outs(step.live, false));
-    if step.closed {
-        sent.push(Out::Frame(Box::new(FromClient::Door {
-            open: false,
-            wall_ms: now_ms(),
-            tail: None,
-        })));
-    }
-    sent
-}
-
-/// **What a sent frame moves**: an event's position becomes the last
-/// position sent, where the next opening's read starts and this
-/// connection's next opening replays from, since the server will hold it.
-fn sent(shared: &mut Shared, frame: &FromClient) {
-    if let FromClient::Event { position, .. } = frame {
-        shared.cursor = position.clone();
-        shared.resume = Resume::Ack(position.clone());
-    }
-}
-
-/// Send in order, each frame moving what it moves.
-async fn send_outs(conn: &Connection, shared: &mut Shared, outs: Vec<Out>) -> Result<(), Ended> {
-    for out in outs {
-        let Some(frame) = frame_out(out, &mut shared.seq) else {
-            continue;
-        };
-        conn.send(frame.clone()).await.map_err(Ended::Lost)?;
-        sent(shared, &frame);
-    }
-    Ok(())
-}
-
-/// **An opening of the door on the live connection** (Spec 7.2), taken only
-/// while no invocation is in flight: the read to the boundary, raced
-/// against the connection, whose asks queue meanwhile, and the stop. An
-/// opening that cannot be taken leaves the door closed on the backoff.
-/// Answers the frames that report it and replay behind it, none where the
-/// door stayed closed.
-async fn take_opening(
-    conn: &mut Connection,
-    door: &mut Door,
-    shared: &mut Shared,
-    queue: &mut Asks,
-    ceiling: &BTreeSet<String>,
-    opts: &ServeOptions,
-    shutdown: &mut watch::Receiver<bool>,
-) -> Result<Option<Vec<Out>>, Ended> {
-    let from = shared.cursor.clone();
-    let read = measure(&opts.socket, &from, opts.backfill, opts.boundary_bound);
-    tokio::pin!(read);
-    let measured = loop {
-        tokio::select! {
-            measured = &mut read => break measured,
-            incoming = hear(conn, queue.replay_by()) => {
-                if let Some(end) = handle(incoming, conn, queue, ceiling, &opts.agent, &opts.transfers).await {
-                    return Err(end);
-                }
-            }
-            _ = shutdown.changed() => {
-                decline_waiting(conn, queue).await;
-                return Err(Ended::Shutdown);
-            }
-        }
-    };
-    let opened = match measured {
-        Ok(opened) => opened,
-        Err(why) => {
-            door.failures = door.failures.saturating_add(1);
-            door.next_try = tokio::time::Instant::now() + door.backoff.delay(door.failures);
-            tracing::debug!("{}: the trace door stays closed: {why}", opts.agent);
-            return Ok(None);
-        }
-    };
-    tracing::info!(
-        "{}: the trace door opened at {}:{}",
-        opts.agent,
-        opened.boundary.generation,
-        opened.boundary.offset
-    );
-    let mut opened = opened;
-    // The verification races the connection as the read did: asks queue
-    // meanwhile, and the stop is heard.
-    let verified = {
-        let check = verify(&opts.socket, &mut opened, &shared.resume);
-        tokio::pin!(check);
-        loop {
-            tokio::select! {
-                verified = &mut check => break verified,
-                incoming = hear(conn, queue.replay_by()) => {
-                    if let Some(end) = handle(incoming, conn, queue, ceiling, &opts.agent, &opts.transfers).await {
-                        return Err(end);
-                    }
-                }
-                _ = shutdown.changed() => {
-                    decline_waiting(conn, queue).await;
-                    return Err(Ended::Shutdown);
-                }
-            }
-        }
-    };
-    let resume = match verified {
-        Ok(resume) => resume,
-        Err(why) => {
-            progress(shared, &opened);
-            door.failures = door.failures.saturating_add(1);
-            door.next_try = tokio::time::Instant::now() + door.backoff.delay(door.failures);
-            tracing::info!(
-                "{}: the opening failed at the acknowledged position: {why}",
-                opts.agent
-            );
-            return Ok(None);
-        }
-    };
-    let boundary = opened.boundary.clone();
-    let front = door.begin(opened, &resume, opts.backfill);
-    let mut sent = vec![Out::Frame(Box::new(FromClient::Door {
-        open: true,
-        wall_ms: now_ms(),
-        tail: Some(boundary),
-    }))];
-    sent.extend(outs(front, true));
-    if door.target.is_none() {
-        sent.push(Out::Frame(Box::new(FromClient::CaughtUp)));
-    }
-    Ok(Some(sent))
-}
-
-async fn relay<I: Invoker>(
+/// One admitted connection, carried to its end.
+async fn carry<I: Invoker>(
     conn: &mut Connection,
     shared: &mut Shared,
     invoker: Arc<I>,
@@ -2765,66 +1405,14 @@ async fn relay<I: Invoker>(
     };
     let Prepared {
         ceiling,
-        moves,
         feed: feeds,
-        mut opened,
-        measured,
     } = prepared;
-    // **The feed's door at version 11** (Spec 7.11), in place of the
-    // relay's, which then stays closed and is never dialed.
-    let mut feed =
-        feeds.then(|| FeedDoor::new(opts.socket.path.clone(), &opts.agent, opts.backoff));
-    // **The server connection's time is not the opening's**: the hello's
-    // opening was measured before the handshake and the hello, and its
-    // deadline moves forward by what they took, so the reserve the
-    // verification gets is what the measurement left it. Only this path
-    // needs it: a later opening runs on a live connection, with no
-    // handshake between its measurement and its verification.
-    if let Some(opened) = &mut opened {
-        opened.until += measured.elapsed();
-    }
-    // **Where this connection's openings replay from** (Spec 7.2): the
-    // server's acknowledged position, or a backfill where it holds none.
-    shared.resume = match conn.acknowledged.clone() {
-        Some(acknowledged) => Resume::Ack(acknowledged),
-        None => Resume::Backfill,
+    // **The feed's door** (Spec 7.11), none with no agent laid.
+    let mut feed = match &opts.socket {
+        Some(socket) if feeds => Some(FeedDoor::new(socket.clone(), &opts.agent, opts.backoff)),
+        _ => None,
     };
-    let mut door = Door::closed(
-        opts.socket.clone(),
-        opts.backoff,
-        shared.cursor.clone(),
-        opts.entries.clone(),
-    );
-    // **The replay's frames wait here and go out one at a time**, the
-    // connection read and any ask served between each (Spec 7.2), so an ask
-    // never waits behind a whole step, which on a slow link could outlast
-    // the admission `show`'s deadline. Its answer waits behind at most the
-    // large frame being written and the one more this loop had in hand,
-    // since no ask is read while a send waits (`client::FrameSender`). The
-    // frame that ends the replay is the last one queued.
-    let mut outbox: VecDeque<Out> = VecDeque::new();
-    // **A closed door's hello has no replay**: the server takes `caught_up`
-    // as sent, and the door is redialed on the backoff.
-    let mut replaying = false;
-    // **The hello's verification runs beside the connection**: the server's
-    // admission `show` and its deadline start at admission, so the
-    // connection is read meanwhile and that `show` is served under the
-    // replay's rule, the boundary being measured already; ordinary asks
-    // wait for the replay as ever. The task ends with the connection.
-    let mut verifying: Option<Verifying> = None;
-    match opened {
-        Some(mut opened) => {
-            let socket = opts.socket.clone();
-            let resume = shared.resume.clone();
-            verifying = Some(Verifying(tokio::spawn(async move {
-                let verified = verify(&socket, &mut opened, &resume).await;
-                (opened, verified)
-            })));
-            replaying = true;
-        }
-        None => door.close(false),
-    }
-    let mut queue = Asks::new(moves, opts.slot.replay.clone(), opts.replay_waits);
+    let mut queue = Asks::new(opts.slot.replay.clone(), opts.replay_waits);
     // **`trace_full` goes beside the slot** (Spec 7.11), on a connection
     // whose hello stated `feed`.
     let _trace_full = match (feeds, conn.sender()) {
@@ -2838,29 +1426,24 @@ async fn relay<I: Invoker>(
     let mut in_flight = futures::stream::FuturesUnordered::new();
     // Whether a waiting ask's hold behind a detached process was logged.
     let mut held_logged = false;
-    // **An opening on the live connection serves its own `show` first,
-    // and holds every ordinary ask until that `show` is landed** (Spec
-    // 7.2), **at the hello as at every opening**, since the hello is an
-    // admission and its `show` is owed whatever the door's state: where the
-    // ceiling grants `show`, ordinary asks wait from the hello or the
-    // opening until **the server reports that `show` landed**. A local send
-    // of the answer is not that: the frame is only queued, and the listener
-    // may still fail to land it and close `store_unavailable`, so a release
-    // there would be a clock in disguise. **The hold runs on no clock of
-    // admin-con's**: the server always asks after a door frame where the
-    // ceiling grants `show`, and if it does not, or the `show` faults,
-    // answers anything but a state, or does not land, no `landed` comes and
-    // its own deadline or refusal closes the connection, which ends the
-    // hold.
+    // **An opening serves its own `show` first, and holds every ordinary ask
+    // until that `show` is landed** (Spec 7.2): the admission is one and the
+    // feed's door another (#1168). Where the ceiling grants `show`, ordinary
+    // asks wait from the hello or the door frame until **the server reports
+    // that `show` landed**. A local send of the answer is not that: the frame
+    // is only queued, and the listener may still fail to land it and close
+    // `store_unavailable`, so a release there would be a clock in disguise.
+    // **The hold runs on no clock of admin-con's**: the server always asks at
+    // an opening where the ceiling grants `show`, and if it does not, or the
+    // `show` faults, answers anything but a state, or does not land, no
+    // `landed` comes and its own deadline or refusal closes the connection,
+    // which ends the hold.
     let mut opening_show = owes_show(&ceiling);
     // **Every `show` the server asked and this served under the hold**,
-    // the landing of any of which releases it (Spec 7.2). Each was invoked
-    // after the opening's boundary, so each is the opening's `show` in the
-    // hold's sense: a close's `show` or re-ask met while the opening was
-    // measured is queued, served under the hold ahead of the opening's own,
-    // and the server reports no landing of it (Codex on #113). Kept for
-    // its first alone, the hold would wait on that landing for the
-    // connection's life.
+    // the landing of any of which releases it (Spec 7.2): a re-ask is
+    // served under the hold too, and the server may report no landing of
+    // the first (Codex on #113). Kept for its first alone, the hold would
+    // wait on that landing for the connection's life.
     let mut held_shows: Vec<u64> = Vec::new();
     loop {
         if *shutdown.borrow_and_update() {
@@ -2878,46 +1461,41 @@ async fn relay<I: Invoker>(
         for frame in queue.feed.drain(..) {
             take_feed_word(feed.as_mut(), frame, &opts.agent);
         }
-        // Only a `show` the server asked is served while this holds.
-        let restricted = replaying || opening_show;
         // **A verb, one at a time, its answer placed at the invocation**
-        // (Spec 7.2): drain the door to the relay's heartbeat, invoke with
-        // the door unread, emit the answer, then read on. A second ask
+        // (Spec 7.2): drain the feed to the service's `idle`, invoke with
+        // the feed unread, emit the answer, then read on. A second ask
         // waits its turn in arrival order; `VERBS_IN_FLIGHT` is the rule's
         // one number.
         while in_flight.len() < VERBS_IN_FLIGHT
-            && queue.servable(restricted)
+            && queue.servable(opening_show)
             && let Ok(permit) = opts.slot.permit.clone().try_acquire_owned()
-            && let Some(ask) = queue.next(restricted)
+            && let Some(ask) = queue.next(opening_show)
         {
-            if opening_show && ask.served_during_the_replay() {
+            if opening_show && ask.served_under_the_hold() {
                 held_shows.push(ask.id);
             }
-            // **During the replay only a `show` the server asked is served,
-            // at once and with no drain** (Spec 7.2): the admission's held
-            // behind a long backfill would miss its deadline. Its snapshot
-            // is taken after the boundary and every live event written
-            // before its invocation is relayed after its answer, in order,
-            // so the row may briefly read older than the snapshot but
-            // converges to it.
-            // Every other ask waits for `caught_up` and takes the drain: a
-            // record appended after the boundary is live and merely unread,
-            // and an ordinary verb answered ahead of it would invert around
-            // a person's load or stop.
+            // **Under the hold only a `show` the server asked is served, at
+            // once and with no drain** (Spec 7.2): the opening's held
+            // behind a long drain would miss its deadline. Every live event
+            // written before its invocation is relayed after its answer, in
+            // order, so the row may briefly read older than the snapshot but
+            // converges to it. Every other ask takes the drain: an ordinary
+            // verb answered ahead of a record merely unread would invert
+            // around a person's load or stop.
             //
             // **A verb counts as started only once its invocation begins**
             // (Spec 7.2): one taken from the queue and still draining is
             // answered `not_started` at a stop, so the drain races the stop.
-            // Dropping the drain is safe: the door's read is cancel-safe and
+            // Dropping the drain is safe: the feed's read is cancel-safe and
             // the connection's writer takes a frame whole or not at all.
-            if !restricted {
+            if !opening_show {
                 let stopped = tokio::select! {
                     biased;
                     _ = shutdown.changed() => true,
                     drained = async {
                         match &mut feed {
                             Some(feed) => drain_feed(conn, feed, opts.drain_bound).await,
-                            None => drain(conn, &mut door, shared, opts.drain_bound).await,
+                            None => Ok(()),
                         }
                     } => match drained {
                         Ok(()) => false,
@@ -3041,17 +1619,12 @@ async fn relay<I: Invoker>(
                                 .gate_adopt(&agent, &sha256, &bytes, &principal)
                                 .await
                                 .map(Done::Verb),
-                            // **Named `seed` to the server**, the server's line
-                            // for the prompt, though a service of version 8 runs
-                            // it on `install-state` and its `ran` names that line
-                            // (the contract's section 8.16). The answer's object
-                            // is carried untouched.
-                            AskKind::InstallPrompt {
-                                sha256,
-                                bytes,
-                                moves,
-                            } => invoker
-                                .install_prompt(&agent, &sha256, &bytes, moves, &principal)
+                            // **Named `seed` to the server**, the link's word
+                            // for the prompt's install, though its `ran` names
+                            // `install-state`. The answer's object is carried
+                            // untouched.
+                            AskKind::InstallPrompt { sha256, bytes } => invoker
+                                .install_prompt(&agent, &sha256, &bytes, &principal)
                                 .await
                                 .map(|mut outcome| {
                                     outcome.verb = SEED.to_owned();
@@ -3071,10 +1644,6 @@ async fn relay<I: Invoker>(
                                 .map(Done::Verb),
                             AskKind::CheckModel => invoker
                                 .check_model(&agent, &principal)
-                                .await
-                                .map(Done::Verb),
-                            AskKind::SeedState { sha256, bytes } => invoker
-                                .seed_state(&agent, &sha256, &bytes, &principal)
                                 .await
                                 .map(Done::Verb),
                             AskKind::LaySchema(lay) => invoker
@@ -3120,7 +1689,7 @@ async fn relay<I: Invoker>(
         // is logged once, with that verb's name**: on a fresh connection it
         // can be the admission's `show`, and an operator reading admissions
         // that keep closing `admission_incomplete` reads why here.
-        let held = in_flight.is_empty() && queue.servable(restricted) && !opts.slot.free();
+        let held = in_flight.is_empty() && queue.servable(opening_show) && !opts.slot.free();
         if held && !held_logged {
             let running = opts.slot.running.lock().unwrap().clone();
             tracing::warn!(
@@ -3145,7 +1714,7 @@ async fn relay<I: Invoker>(
                 continue;
             }
             // The connection is still read, so asks queue and a refusal is
-            // seen; the door is not, so nothing written during the
+            // seen; the feed is not, so nothing written during the
             // invocation is emitted ahead of its answer.
             tokio::select! {
                 Some((id, verb, outcome, bound)) = in_flight.next() => {
@@ -3219,125 +1788,8 @@ async fn relay<I: Invoker>(
             }
             continue;
         }
-        // **The replay first**, from the resume point through the boundary,
-        // each event marked replayed; then the frame that ends it.
-        if replaying {
-            // **The connection is read before every frame, the first
-            // included**, so a `show` the server asked is served before the
-            // next frame, and the server's acknowledgements never back up
-            // behind the replay.
-            if let Some(end) =
-                take_incoming(conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await
-            {
-                return end;
-            }
-            if queue.servable(replaying) && opts.slot.free() {
-                continue;
-            }
-            // The hello's verification, its connection read meanwhile.
-            if let Some(pending) = &mut verifying {
-                tokio::select! {
-                    verified = &mut pending.0 => {
-                        verifying = None;
-                        match verified {
-                            Ok((opened, Ok(resume))) => {
-                                let front = door.begin(opened, &resume, opts.backfill);
-                                outbox.extend(outs(front, true));
-                                if door.target.is_none() {
-                                    outbox.push_back(Out::Frame(Box::new(FromClient::CaughtUp)));
-                                }
-                            }
-                            // The hello reported the door open; it closes
-                            // before anything is behind it.
-                            failed => {
-                                let why = match failed {
-                                    Ok((opened, Err(why))) => {
-                                        progress(shared, &opened);
-                                        why
-                                    }
-                                    Err(e) => format!("the verification's task ended: {e}"),
-                                    Ok((_, Ok(_))) => unreachable!("matched above"),
-                                };
-                                tracing::info!(
-                                    "{}: the opening failed at the acknowledged position: {why}",
-                                    opts.agent
-                                );
-                                door.close(false);
-                                outbox.push_back(Out::Frame(Box::new(FromClient::Door {
-                                    open: false,
-                                    wall_ms: now_ms(),
-                                    tail: None,
-                                })));
-                            }
-                        }
-                    }
-                    incoming = hear(conn, queue.replay_by()) => {
-                        if let Some(end) = handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await {
-                            return end;
-                        }
-                    }
-                    _ = shutdown.changed() => {
-                        decline_waiting(conn, &mut queue).await;
-                        return Ended::Shutdown;
-                    }
-                }
-                continue;
-            }
-            if let Some(out) = outbox.pop_front() {
-                let Some(frame) = frame_out(out, &mut shared.seq) else {
-                    continue;
-                };
-                let ends_the_replay = matches!(
-                    frame,
-                    FromClient::CaughtUp | FromClient::Door { open: false, .. }
-                );
-                if let Err(why) = conn.send(frame.clone()).await {
-                    return Ended::Lost(why);
-                }
-                sent(shared, &frame);
-                if ends_the_replay {
-                    replaying = false;
-                }
-                continue;
-            }
-            // **The opening's second read**, where what the opening read
-            // did not hold the span: the door is read toward its boundary,
-            // the connection and the stop still heard.
-            tokio::select! {
-                step = door.read() => outbox.extend(step_outs(step)),
-                incoming = hear(conn, queue.replay_by()) => {
-                    if let Some(end) = handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await {
-                        return end;
-                    }
-                }
-                _ = shutdown.changed() => {
-                    decline_waiting(conn, &mut queue).await;
-                    return Ended::Shutdown;
-                }
-            }
-            continue;
-        }
-        // Anything queued past the replay's end is live and goes out first.
-        if !outbox.is_empty() {
-            let queued: Vec<Out> = outbox.drain(..).collect();
-            if let Err(end) = send_outs(conn, shared, queued).await {
-                return end;
-            }
-            continue;
-        }
-        // **Live**: the door, an ask, the stop, the slot freed by a
-        // timed-out verb's process ending while an ask or an opening waits
-        // for it, or the door's next opening, taken only while nothing is
-        // in flight or waiting to start.
-        // **No new opening while an opening's hold stands**: the hold
-        // resolves first, its `show` answered or the connection ended, so a
-        // `show` from an earlier opening never clears a later one's hold.
-        let opening_due = feed.is_none()
-            && !door.open
-            && !opening_show
-            && opts.slot.free()
-            && !queue.servable(restricted);
-        let next_try = door.next_try;
+        // **Live**: the feed, an ask, the stop, or the slot freed by a
+        // timed-out verb's process ending while an ask waits for it.
         // **The feed's own sends go out between reads** (Spec 7.11): its
         // `feed_ask`, and the `from` and `taken` the server's word owes the
         // connection, never inside a read that a select may drop.
@@ -3357,23 +1809,20 @@ async fn relay<I: Invoker>(
             }
         }
         let feed_open = feed.as_ref().is_some_and(FeedDoor::is_open);
-        // **The feed's opening waits for the hold as the trace's does, and
-        // sets it** (#1168): the server asks a `show` after its door frame too.
+        // **The feed's opening waits for a standing hold, and sets one**
+        // (#1168): the server asks a `show` after its door frame too.
         let feed_due = !opening_show && feed.as_ref().is_some_and(FeedDoor::opening_due);
-        let feed_try = feed.as_ref().map_or(next_try, |f| f.next_try);
+        let feed_try = feed
+            .as_ref()
+            .map_or_else(tokio::time::Instant::now, |f| f.next_try);
         tokio::select! {
             _ = shutdown.changed() => {
                 decline_waiting(conn, &mut queue).await;
                 return Ended::Shutdown;
             }
             // The slot freed by a timed-out verb's process ending wakes an
-            // ask waiting for it, and a closed door's opening owed after it.
-            () = opts.slot.freed(), if !opts.slot.free() && (queue.servable(restricted) || !door.open) => {}
-            step = door.read(), if door.open => {
-                if let Err(end) = send_outs(conn, shared, step_outs(step)).await {
-                    return end;
-                }
-            }
+            // ask waiting for it.
+            () = opts.slot.freed(), if !opts.slot.free() && queue.servable(opening_show) => {}
             frames = async { feed.as_mut().expect("the feed's door").read().await }, if feed_open => {
                 if let Err(end) = send_frames(conn, frames).await {
                     return end;
@@ -3387,17 +1836,6 @@ async fn relay<I: Invoker>(
                     return end;
                 }
             }
-            () = tokio::time::sleep_until(next_try), if opening_due => {
-                match take_opening(conn, &mut door, shared, &mut queue, &ceiling, opts, shutdown).await {
-                    Ok(Some(queued)) => {
-                        outbox.extend(queued);
-                        replaying = true;
-                        opening_show = owes_show(&ceiling);
-                    }
-                    Ok(None) => {}
-                    Err(end) => return end,
-                }
-            }
             incoming = hear(conn, queue.replay_by()) => {
                 if let Some(end) = handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await {
                     return end;
@@ -3407,20 +1845,9 @@ async fn relay<I: Invoker>(
     }
 }
 
-/// The hello's verification, a task the connection's loop waits on beside
-/// its reads; aborted where the connection ends first.
-struct Verifying(tokio::task::JoinHandle<(Opened, Result<Resume, String>)>);
-
-impl Drop for Verifying {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-/// **Whether an admission or an opening owes a `show`, and so holds
-/// ordinary asks until the server reports it landed**: where the ceiling
-/// grants it. The one place the hold is decided, at the hello and at every
-/// opening.
+/// **Whether an opening, the admission or the feed's door, owes a `show`, and
+/// so holds ordinary asks until the server reports it landed**: where the
+/// ceiling grants it. The one place the hold is decided.
 fn owes_show(ceiling: &BTreeSet<String>) -> bool {
     ceiling.contains("show")
 }
@@ -3501,8 +1928,8 @@ fn answer(id: u64, verb: &str, invocation: Invocation, bound: Duration) -> FromC
                         sha256,
                         laid,
                         bytes: WireBytes::of(&bytes),
-                        name,
-                        max_decodes,
+                        name: Some(name),
+                        max_decodes: Some(max_decodes),
                     }),
                     false,
                     None,
@@ -3655,57 +2082,19 @@ fn not_started(id: u64, verb: &str) -> FromClient {
     )
 }
 
-/// **The drain before a verb** (Spec 7.2): every record the file held when
-/// the drain began is emitted ahead of the answer, so an unread older event
-/// cannot follow a newer answer. **The measure is the relay's heartbeat**,
-/// by the contract's rule that a reader bounding an act of its own places
-/// it by the trace's own events, never by the length alone: the header's
-/// length is a lower bound read once per request, and a boundary
-/// mid-stream would need a new request, which replaces the live stream. A
-/// heartbeat dated at or after the drain's start says everything written
-/// before it was sent, so the door is read until one comes. A heartbeat
-/// already in flight, dated before, says nothing of what was written
-/// since. **Where none comes within `bound`**,
-/// as under a writer that never idles, the verb is invoked anyway: what is
-/// unread then is read after the answer and ordered behind it. The
-/// inversion that matters, an unload written before a `show`'s snapshot and
-/// relayed after its answer, cannot pass through this gap, since an unload
-/// holds the box's invocation lock for its whole run and a `show` meeting
-/// it answers `InTransition`, which claims no state; a turn's event ordered
-/// behind the answer is a transient the next event corrects. With the door
-/// closed there is nothing to drain.
-async fn drain(
-    conn: &Connection,
-    door: &mut Door,
-    shared: &mut Shared,
-    bound: Duration,
-) -> Result<(), Ended> {
-    let since = now_ms();
-    let until = tokio::time::Instant::now() + bound;
-    while door.open {
-        // The door's read is cancel-safe, so the bound drops nothing.
-        let Ok(step) = tokio::time::timeout_at(until, door.read()).await else {
-            tracing::warn!(
-                "no heartbeat from the trace relay within {bound:?} of the drain's start; the verb is invoked with what was read"
-            );
-            return Ok(());
-        };
-        send_outs(conn, shared, step_outs(step)).await?;
-        if door.heartbeat.is_some_and(|at| at >= since) {
-            return Ok(());
-        }
-    }
-    Ok(())
-}
-
-/// **The drain before a verb at version 11** (Spec 7.11): the feed is read
-/// until the service's `idle` names the line after the last relayed, within
-/// `bound`; past it the verb is invoked anyway, and what is relayed after is
-/// read after the answer. **An `idle` read before the drain's start says
-/// nothing of what the service wrote since**, as a heartbeat dated before
-/// it says nothing at version 10: what the socket already holds is read
-/// first, without waiting, and only then is the last `idle` trusted, since
-/// a line read clears it.
+/// **The drain before a verb** (Spec 7.11): the feed is read until the
+/// service's `idle` names the line after the last relayed, within `bound`,
+/// so an unread older event cannot follow a newer answer. Past the bound the
+/// verb is invoked anyway, and what is relayed after is read after the
+/// answer. The inversion that matters, an unload written before a `show`'s
+/// snapshot and relayed after its answer, cannot pass through this gap, since
+/// an unload holds the box's invocation lock for its whole run and a `show`
+/// meeting it answers `InTransition`, which claims no state; a turn's event
+/// ordered behind the answer is a transient the next event corrects. **An
+/// `idle` read before the drain's start says nothing of what the service
+/// wrote since**: what the socket already holds is read first, without
+/// waiting, and only then is the last `idle` trusted, since a line read
+/// clears it.
 async fn drain_feed(
     conn: &Connection,
     feed: &mut impl FeedSource,
@@ -3790,26 +2179,6 @@ fn take_feed_word(feed: Option<&mut FeedDoor>, frame: ToClient, agent: &str) {
     }
 }
 
-/// Read whatever the server has sent without waiting, during the replay.
-async fn take_incoming(
-    conn: &mut Connection,
-    queue: &mut Asks,
-    ceiling: &BTreeSet<String>,
-    agent: &str,
-    transfers: &crate::link::transfer_box::TransferSlot,
-) -> Option<Ended> {
-    loop {
-        let incoming = tokio::select! {
-            biased;
-            incoming = hear(conn, queue.replay_by()) => incoming,
-            _ = std::future::ready(()) => return None,
-        };
-        if let Some(end) = handle(incoming, conn, queue, ceiling, agent, transfers).await {
-            return Some(end);
-        }
-    }
-}
-
 /// **An ask queued, or answered at once** (Spec 8): outside the ceiling
 /// it is the server's own defect, answered with a typed error naming the
 /// ceiling, logged, nothing run, the connection kept; past the queue's
@@ -3826,14 +2195,20 @@ async fn admit(
     principal: Principal,
     kind: AskKind,
 ) -> Option<Ended> {
-    let fault = if !ceiling.contains(&verb) {
+    // **A prompt's install runs on `install-state`**, the line the ceiling must
+    // carry (the contract's section 8.16); its answer names the link's word.
+    let line = match kind {
+        AskKind::InstallPrompt { .. } => INSTALL_STATE,
+        _ => verb.as_str(),
+    };
+    let fault = if !ceiling.contains(line) {
         tracing::error!(
-            "{agent}: the server asked {verb}, outside the declared ceiling; answered and not run"
+            "{agent}: the server asked {line}, outside the declared ceiling; answered and not run"
         );
         Some(VerbFault {
             kind: VerbFault::OUTSIDE_CEILING.into(),
             message: format!(
-                "{verb} is outside the ceiling admin-con declared ({})",
+                "{line} is outside the ceiling admin-con declared ({})",
                 if ceiling.is_empty() {
                     "empty".to_owned()
                 } else {
@@ -3871,14 +2246,12 @@ async fn admit(
     }
 }
 
-/// **What the service the grants came from speaks**, read just after them,
-/// each a capability word of the hello.
+/// **What the invoker serves**, each a capability word of the hello.
 struct Speaks {
     loops: bool,
     gates: bool,
     prompts: bool,
     checks: bool,
-    seeds: bool,
     moves: bool,
     holds: bool,
     conversations: bool,
@@ -3889,17 +2262,15 @@ struct Speaks {
 }
 
 /// **The capabilities admin-con's hello states** (Spec 8): `close_show`
-/// always, `transfer` where the models place stands (Spec 8.3), and a word for
-/// each thing [`Speaks`] holds, where the service speaks the version that
-/// brought it (Spec 7.4, 7.5; `weaver-link-Spec` section 5.1 for `replay` and
-/// section 6 for `keep`).
+/// always, `transfer` where the models place stands (Spec 8.3), and a word
+/// for each thing [`Speaks`] holds (Spec 7.4, 7.5; `weaver-link-Spec`
+/// section 5.1 for `replay` and section 6 for `keep`).
 fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     let Speaks {
         loops,
         gates,
         prompts,
         checks,
-        seeds,
         moves,
         holds,
         conversations,
@@ -3923,9 +2294,6 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     }
     if checks {
         names.push(capability::CHECK.to_owned());
-    }
-    if seeds {
-        names.push(capability::SEED.to_owned());
     }
     if moves {
         names.push(capability::MOVE.to_owned());
@@ -4084,7 +2452,7 @@ async fn handle(
         return no_replay(conn, agent, late.id, VerbFault::NOT_STARTED, late.late()).await;
     };
     match incoming {
-        // **A transfer asked** (Spec 8.3): run beside the relay, in a task
+        // **A transfer asked** (Spec 8.3): run beside the exchange, in a task
         // of its own, its frames on this connection's write path.
         Incoming::Frame(ToClient::Transfer {
             transfer,
@@ -4098,7 +2466,6 @@ async fn handle(
             transfers.start(tx, transfer, ticket, *described).await;
             None
         }
-        Incoming::Frame(ToClient::Ack { .. }) => None,
         // **A `trace_full`, to its worker** (Spec 7.11): never queued behind
         // a verb, at most `TRACE_FULL_WAITING` waiting, and on a connection
         // that stated no feed answered and never asked.
@@ -4379,33 +2746,6 @@ async fn handle(
                 }
             });
             match checked {
-                // **From version 8 the service runs it on `install-state`**
-                // and reads that line's grant (the contract's section
-                // 8.16), so the ceiling must carry that line too. The answer
-                // still names `seed`, the server's line for the prompt. Below
-                // 8 the line is `seed`, which `admit` judges with its own
-                // words.
-                Ok(_) if queue.prompt_line != SEED && !ceiling.contains(queue.prompt_line) => {
-                    let line = queue.prompt_line;
-                    tracing::error!(
-                        "{agent}: the server asked install_prompt, whose line {line} is outside the declared ceiling; answered and not run"
-                    );
-                    let fault = VerbFault {
-                        kind: VerbFault::OUTSIDE_CEILING.into(),
-                        message: format!(
-                            "seed, run on {line} at version 8, is outside the ceiling admin-con declared ({})",
-                            if ceiling.is_empty() {
-                                "empty".to_owned()
-                            } else {
-                                ceiling.iter().cloned().collect::<Vec<_>>().join(", ")
-                            }
-                        ),
-                    };
-                    conn.send(fault_frame(id, SEED, fault))
-                        .await
-                        .err()
-                        .map(Ended::Lost)
-                }
                 Ok(bytes) => {
                     admit(
                         conn,
@@ -4415,11 +2755,7 @@ async fn handle(
                         id,
                         SEED.to_owned(),
                         principal,
-                        AskKind::InstallPrompt {
-                            sha256,
-                            bytes,
-                            moves: queue.prompt_line == INSTALL_STATE,
-                        },
+                        AskKind::InstallPrompt { sha256, bytes },
                     )
                     .await
                 }
@@ -4430,57 +2766,7 @@ async fn handle(
                     let fault = VerbFault {
                         kind: VerbFault::NOT_STARTED.into(),
                         message: format!(
-                            "the install_prompt frame was malformed: {why}; seed did not run"
-                        ),
-                    };
-                    conn.send(fault_frame(id, SEED, fault))
-                        .await
-                        .err()
-                        .map(Ended::Lost)
-                }
-            }
-        }
-        Incoming::Frame(ToClient::SeedState {
-            id,
-            principal,
-            sha256,
-            bytes,
-        }) => {
-            // **Checked as the contract has a connector check a seed** (Spec
-            // 7.5; the contract's section 8.14): bytes that do not decode,
-            // do not match the digest, or are not a frame of the seed's
-            // shape and bounds (`admin_service::check_seed`) are the
-            // server's defect, answered `not_started` and never written to
-            // the service.
-            let checked = bytes.decode().map_err(String::from).and_then(|bytes| {
-                if crate::link::admin_service::sha256_hex(&bytes) != sha256 {
-                    Err("its bytes are not the digest it names".to_owned())
-                } else {
-                    crate::link::admin_service::check_seed(&bytes).map(|_| bytes)
-                }
-            });
-            match checked {
-                Ok(bytes) => {
-                    admit(
-                        conn,
-                        queue,
-                        ceiling,
-                        agent,
-                        id,
-                        SEED.to_owned(),
-                        principal,
-                        AskKind::SeedState { sha256, bytes },
-                    )
-                    .await
-                }
-                Err(why) => {
-                    tracing::error!(
-                        "{agent}: the server's seed_state was malformed ({why}); answered and not run"
-                    );
-                    let fault = VerbFault {
-                        kind: VerbFault::NOT_STARTED.into(),
-                        message: format!(
-                            "the seed_state frame was malformed: {why}; seed did not run"
+                            "the install_prompt frame was malformed: {why}; install-state did not run"
                         ),
                     };
                     conn.send(fault_frame(id, SEED, fault))
@@ -4546,8 +2832,8 @@ async fn handle(
             sha256,
             bytes,
         }) => {
-            // **Checked as a seed is** (Spec 7.5; the contract's section
-            // 8.16, `seed_state` renamed): the digest and the frame's shape
+            // **Checked as the contract has a connector check a state** (Spec
+            // 7.5; the contract's section 8.16): the digest and the frame's shape
             // and bounds. A table's rows are judged against the laid schema
             // by the server before it sends and by the root program after.
             let checked = bytes.decode().map_err(String::from).and_then(|bytes| {
@@ -4745,8 +3031,7 @@ async fn handle(
         // **The loops by name, their list and a removal** (Spec 7.12):
         // queued as the server sent them. A name or a cap out of the
         // contract's grammar is the server's defect, answered `not_started`
-        // by the invoker before a connection opens, as is any of them asked
-        // of a service below version 10.
+        // by the invoker before a connection opens.
         Incoming::Frame(ToClient::ListLoops { id, principal }) => {
             admit(
                 conn,

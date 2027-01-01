@@ -34,7 +34,7 @@ ZEROS = "0" * 64
 # rows, and the rows with an agent loaded (CT3).
 SERVICE_ALONE = ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10",
                  "A11", "A13", "A14", "A15", "E06", "E15", "F01", "M05", "N01", "N02",
-                 "N03", "T01", "T02", "T04", "T05", "T12", "T14"]
+                 "N03", "T02", "T04", "T05", "T12", "T14"]
 INJECTOR = ["I%02d" % i for i in range(1, 11)]
 LOADED = (["A12"] + ["F%02d" % i for i in range(2, 12)]
           + ["E%02d" % i for i in (1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 16)]

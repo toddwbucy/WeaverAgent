@@ -23,7 +23,7 @@ const SERVICE_SOCKET: &str = "/run/weaver-admin.sock";
 
 /// The surface version the intake opens at (`weaver-admin-operator-contract`
 /// section 8.5).
-const INTAKE_VERSION: u64 = 11;
+const INTAKE_VERSION: u64 = 14;
 
 /// The bound on the service's answer, section 5 step 2.
 const ANSWER_BOUND: Duration = Duration::from_secs(10);
@@ -202,7 +202,7 @@ fn read_line(stream: &mut UnixStream, deadline: Instant) -> Result<Vec<u8>, Unop
     }
 }
 
-/// The answer judged: `{"open":{"version":11,"instance":"<16 hex>"}}` opens,
+/// The answer judged: `{"open":{"version":14,"instance":"<16 hex>"}}` opens,
 /// `{"refused":{"word":...}}` refuses naming the word, and nothing else is
 /// an answer.
 fn judge(line: &[u8]) -> Result<(), Unopened> {

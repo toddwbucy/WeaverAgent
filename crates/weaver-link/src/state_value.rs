@@ -187,8 +187,8 @@ pub fn written(text: &str) -> Result<Written, &'static str> {
     })
 }
 
-/// **A seed's frame's bound**, 262,144 bytes: the `length` an operator
-/// contract `seed_state` names at most (section 8.14, version 6).
+/// **A seed's frame's bound**, 262,144 bytes: the `length` the operator
+/// contract's `install_state` names at most (section 8.14).
 pub const SEED_FRAME_BOUND: usize = 262_144;
 /// A seed's frame not of its shape.
 pub const NOT_THE_FRAME: &str =

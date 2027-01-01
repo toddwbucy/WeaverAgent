@@ -2,11 +2,10 @@
 //! conforms: web-admin-con-holds-taken-until-the-connection-carries-it
 //! conforms: web-admin-con-drains-the-feed-to-its-idle-before-a-verb
 //!
-//! **admin-con's trace door at version 11** (Spec 7.11): the feed's one
-//! trace connection, opened only once the server has named the instance and
-//! the next number, its lines relayed whole in parts, `taken` sent only for
-//! what the server stored, and the drain before a verb waiting for the
-//! service's `idle`.
+//! **admin-con's trace door** (Spec 7.11): the feed's one trace connection,
+//! opened only once the server has named the instance and the next number,
+//! its lines relayed whole in parts, `taken` sent only for what the server
+//! stored, and the drain before a verb waiting for the service's `idle`.
 //!
 //! admin-con holds one trace connection at a time: a reopening follows the
 //! end of the one before, so an overlap the contract allows (section 8.5.3)
@@ -265,7 +264,6 @@ impl FeedDoor {
             FromClient::Door {
                 open: true,
                 wall_ms: wall_ms(),
-                tail: None,
             },
             FromClient::FeedInstance { instance },
         ]
@@ -297,7 +295,6 @@ impl FeedDoor {
             vec![FromClient::Door {
                 open: false,
                 wall_ms: wall_ms(),
-                tail: None,
             }]
         } else {
             Vec::new()

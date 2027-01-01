@@ -240,28 +240,6 @@ impl Fixture {
         let reader = std::io::BufReader::new(stream.try_clone().unwrap());
         Client { stream, reader }
     }
-    /// A control connection opened at version 2, its `open` read.
-    fn opened_v2(&self) -> Client {
-        let mut client = self.client();
-        client.send(&opening_v2("control"));
-        assert_eq!(
-            client.line(),
-            format!(r#"{{"open":{{"version":2,"instance":"{INSTANCE}"}}}}"#),
-            "a version 2 opening is answered open at version 2"
-        );
-        client
-    }
-    /// A control connection opened at version 3, its `open` read.
-    fn opened_v3(&self) -> Client {
-        let mut client = self.client();
-        client.send(&opening_v3("control"));
-        assert_eq!(
-            client.line(),
-            format!(r#"{{"open":{{"version":3,"instance":"{INSTANCE}"}}}}"#),
-            "a version 3 opening is answered open at version 3"
-        );
-        client
-    }
     /// A connection opened for `purpose`, its `open` read.
     fn opened(&self, purpose: &str) -> Client {
         let mut client = self.client();
@@ -272,19 +250,11 @@ impl Fixture {
 }
 
 fn opening(purpose: &str, agent: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":1,"purpose":"{purpose}","agent":"{agent}"}}}}"#)
+    format!(r#"{{"weaver_admin":{{"version":14,"purpose":"{purpose}","agent":"{agent}"}}}}"#)
 }
 
 fn open_line() -> String {
-    format!(r#"{{"open":{{"version":1,"instance":"{INSTANCE}"}}}}"#)
-}
-
-fn opening_v2(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":2,"purpose":"{purpose}","agent":"a1"}}}}"#)
-}
-
-fn opening_v3(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":3,"purpose":"{purpose}","agent":"a1"}}}}"#)
+    format!(r#"{{"open":{{"version":14,"instance":"{INSTANCE}"}}}}"#)
 }
 
 fn verb_ask(verb: &str) -> String {
@@ -516,13 +486,13 @@ fn the_start_names_the_open_file_limit() {
 fn the_opening_refusals_carry_their_words() {
     let fx = fixture("opening");
     let long = format!(
-        r#"{{"weaver_admin":{{"version":1,"purpose":"control","agent":"{}"}}}}"#,
+        r#"{{"weaver_admin":{{"version":14,"purpose":"control","agent":"{}"}}}}"#,
         "a".repeat(4100)
     );
     let cases: Vec<(String, &str)> = vec![
         ("not json".into(), "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":1,"purpose":"control","agent":"a1"},"x":{}}"#.into(),
+            r#"{"weaver_admin":{"version":14,"purpose":"control","agent":"a1"},"x":{}}"#.into(),
             "opening_malformed",
         ),
         (
@@ -530,20 +500,20 @@ fn the_opening_refusals_carry_their_words() {
             "opening_malformed",
         ),
         (
-            r#"{"weaver_admin":{"version":"1","purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":"14","purpose":"control","agent":"a1"}}"#.into(),
             "opening_malformed",
         ),
         (
-            r#"{"weaver_admin":{"version":1,"purpose":"control"}}"#.into(),
+            r#"{"weaver_admin":{"version":14,"purpose":"control"}}"#.into(),
             "opening_malformed",
         ),
         (long, "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":12,"purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":13,"purpose":"control","agent":"a1"}}"#.into(),
             "version_unknown",
         ),
         (
-            r#"{"weaver_admin":{"version":1,"purpose":"pairing","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":14,"purpose":"pairing","agent":"a1"}}"#.into(),
             "purpose_unknown",
         ),
         (opening("control", "admin"), "name_refused"),
@@ -558,15 +528,12 @@ fn the_opening_refusals_carry_their_words() {
         assert!(client.closed(), "an opening refusal closes: {line:.80}");
         match expected {
             "version_unknown" => {
-                assert_eq!(
-                    value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14])
-                )
+                assert_eq!(value["refused"]["versions"], serde_json::json!([14]))
             }
             "purpose_unknown" => {
                 assert_eq!(
                     value["refused"]["purposes"],
-                    serde_json::json!(["control", "trace", "log"])
+                    serde_json::json!(["control", "trace", "log", "intake"])
                 )
             }
             _ => {}
@@ -580,6 +547,113 @@ fn the_opening_refusals_carry_their_words() {
         .unwrap();
     client.stream.shutdown(std::net::Shutdown::Write).unwrap();
     assert_eq!(word(&client.value()), "opening_malformed");
+}
+
+/// **One version is spoken, and every other is refused** (section 8.2): an
+/// opening at any version but 14, for any purpose, is `version_unknown`
+/// naming 14 alone, and closes, with nothing read. Perturbation: answer the
+/// versions from 1 or from 13 on, and a row opens.
+#[test]
+fn an_opening_at_any_other_version_is_refused() {
+    let fx = fixture("other-versions");
+    for version in (1..=13).chain([15, u64::MAX]) {
+        for purpose in PURPOSES {
+            let mut client = fx.client();
+            client.send(&format!(
+                r#"{{"weaver_admin":{{"version":{version},"purpose":"{purpose}","agent":"a1"}}}}"#
+            ));
+            let refused = client.value();
+            assert_eq!(word(&refused), "version_unknown", "{version} {purpose}");
+            assert_eq!(refused["refused"]["versions"], serde_json::json!([14]));
+            assert!(client.closed(), "{version} {purpose}");
+        }
+    }
+    assert!(fx.argv().is_empty(), "nothing is read or run");
+}
+
+/// Every root line the service asks, in the order a grants answer names them
+/// (section 8.3), written out so a line that leaves the service's own list
+/// shows here.
+const EVERY_LINE: [&str; 24] = [
+    "show",
+    "validate",
+    "load",
+    "unload",
+    "stop",
+    "save-point",
+    "restore",
+    "force-unload",
+    "install-loop",
+    "read-loop",
+    "gate-request",
+    "gate-adopt",
+    "read-prompt",
+    "list-save-points",
+    "check-model",
+    "lay-schema",
+    "install-state",
+    "release-turn",
+    "refuse-turn",
+    "install-tables",
+    "set-conversation",
+    "remove-loop",
+    "replay",
+    "keep-save-points",
+];
+
+/// **A grants answer names the twenty-four root lines in their order**,
+/// section 8.3, each read in turn on its own fixed line, and only what is
+/// granted. `seed` is none of them. Perturbations: leave a line out of the
+/// list, or move one, and the reads differ.
+#[test]
+fn the_grants_name_every_line_in_its_order() {
+    let fx = fixture("grants-all");
+    let mut c = fx.opened("control");
+    fx.put("granted", &(EVERY_LINE.join("\n") + "\nseed\n"));
+    c.send(r#"{"grants":{}}"#);
+    let all: Value = serde_json::json!({"grants": {"verbs": EVERY_LINE}});
+    assert_eq!(c.value(), all);
+    let reads: Vec<String> = EVERY_LINE.iter().map(|v| fx.read_line(v)).collect();
+    assert_eq!(fx.argv(), reads, "twenty-four reads, in the list's order");
+    fx.put("granted", "keep-save-points\nread-loop\nshow\n");
+    c.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        c.line(),
+        r#"{"grants":{"verbs":["show","read-loop","keep-save-points"]}}"#
+    );
+}
+
+/// **No root line beside the eight is a verb of the `verb` ask** (section
+/// 8.4), and neither is `seed`; `seed_state` is no ask, and naming `length`
+/// it closes the connection, as any ask does that frames no bytes. Nothing
+/// is read or run. Perturbations: add a line to the eight, and its `verb`
+/// reads a grant; let `length` pass on a `prompt`, and it is answered.
+#[test]
+fn a_root_line_beside_the_eight_is_no_verb() {
+    let fx = fixture("no-verb");
+    fx.put("granted", &(EVERY_LINE.join("\n") + "\nseed\n"));
+    let mut c = fx.opened("control");
+    for line in EVERY_LINE[8..].iter().chain(&["seed"]) {
+        c.send(&verb_ask(line));
+        assert_eq!(word(&c.value()), "verb_unknown", "{line}");
+    }
+    c.send(r#"{"seed_state":{"principal":{"kind":"server"}}}"#);
+    assert_eq!(word(&c.value()), "ask_unknown");
+    for ask in ["prompt", "loop", "gate_request", "held_turn", "seed_state"] {
+        let mut c = fx.opened("control");
+        c.send(&format!(
+            r#"{{"{ask}":{{"length":1,"principal":{{"kind":"server"}}}}}}"#
+        ));
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{ask}");
+        assert_eq!(
+            refused["refused"]["detail"],
+            "an ask naming length is an install_loop, a gate_adopt, an install_prompt, an install_state, a lay_schema or an install_tables alone",
+            "{ask}"
+        );
+        assert!(c.closed(), "{ask}");
+    }
+    assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
 }
 
 /// **No line within the wait is late**, section 8.2. Perturbation: wait
@@ -638,8 +712,6 @@ fn the_grants_name_the_granted_in_the_lists_order() {
         client.line(),
         r#"{"grants":{"verbs":["show","load","restore"]}}"#
     );
-    let reads: Vec<String> = VERBS.iter().map(|v| fx.read_line(v)).collect();
-    assert_eq!(fx.argv(), reads, "eight reads, one per verb, in order");
     assert!(
         fx.log
             .text()
@@ -756,7 +828,6 @@ fn a_close_the_flag_has_not_seen_starts_nothing() {
         Instant::now(),
         (&closed, watch),
         Input::None,
-        VERSION,
         &tx,
     );
     closer.join().unwrap();
@@ -772,7 +843,6 @@ fn a_close_the_flag_has_not_seen_starts_nothing() {
         Instant::now(),
         (&closed, watch),
         Input::None,
-        VERSION,
         &tx,
     );
     assert!(
@@ -850,7 +920,9 @@ fn a_verb_carries_the_root_programs_object_untouched() {
     assert_eq!(client.line(), r#"{"started":{"run":"0000000000000001"}}"#);
     assert_eq!(
         client.line(),
-        r#"{"ran":{"run":"0000000000000001","verb":"load","exit_code":1,"answer":{"z":1.50,"a":[1,2],"s":"x y"},"stderr":"warn\n","stderr_cut":false}}"#
+        format!(
+            r#"{{"ran":{{"run":"0000000000000001","verb":"load","started_ms":{CLOCK_MS},"elapsed_ms":{ELAPSED_MS},"exit_code":1,"answer":{{"z":1.50,"a":[1,2],"s":"x y"}},"stderr":"warn\n","stderr_cut":false}}}}"#
+        )
     );
     assert!(
         fx.argv().iter().all(|l| !l.contains("pe-")),
@@ -897,7 +969,9 @@ fn a_root_program_that_ends_any_other_way_is_a_fault() {
         assert_eq!(client.line(), format!(r#"{{"started":{{"run":"{id}"}}}}"#));
         assert_eq!(
             client.line(),
-            format!(r#"{{"fault":{{"run":"{id}","verb":"load","detail":"{detail}"}}}}"#),
+            format!(
+                r#"{{"fault":{{"run":"{id}","verb":"load","started_ms":{CLOCK_MS},"elapsed_ms":{ELAPSED_MS},"detail":"{detail}"}}}}"#
+            ),
             "{script}"
         );
     }
@@ -1114,7 +1188,7 @@ fn a_descendant_holding_the_pipes_does_not_hold_the_answer() {
 }
 
 // ---------------------------------------------------------------------------
-// The trace's feed (version 11)
+// The trace's feed
 // ---------------------------------------------------------------------------
 
 /// The test's buffer numbers: the contract's, in kilobytes for mebibytes, so
@@ -1128,14 +1202,6 @@ const TEST_SIZES: feed::Sizes = feed::Sizes {
     own: 8 * 1024,
 };
 
-fn opening_v11(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":11,"purpose":"{purpose}","agent":"a1"}}}}"#)
-}
-
-fn open_v11() -> String {
-    format!(r#"{{"open":{{"version":11,"instance":"{INSTANCE}"}}}}"#)
-}
-
 /// A line's hash as the next line's `prev`: the sha256 of its bytes.
 fn hash(line: &str) -> String {
     sha(line.as_bytes())
@@ -1146,26 +1212,19 @@ impl Fixture {
     /// side of the socket.
     fn intake(&self) -> Client {
         let mut worker = self.client();
-        worker.send(&opening_v11("intake"));
-        assert_eq!(worker.line(), open_v11(), "the intake is answered open");
+        worker.send(&opening("intake", "a1"));
+        assert_eq!(worker.line(), open_line(), "the intake is answered open");
         // `open` is sent outside the lock, and the run's line follows it.
         eventually("the run stands", || self.seen().intake);
         worker
     }
-    /// A trace connection at version 11, its `open` read and `from` sent.
+    /// A trace connection, its `open` read and `from` sent.
     fn feed_from(&self, n: u64) -> Client {
         let mut feed = self.client();
-        feed.send(&opening_v11("trace"));
-        assert_eq!(feed.line(), open_v11(), "the trace is answered open");
+        feed.send(&opening("trace", "a1"));
+        assert_eq!(feed.line(), open_line(), "the trace is answered open");
         feed.send(&format!(r#"{{"from":{{"n":{n}}}}}"#));
         feed
-    }
-    /// A control connection at version 11, its `open` read.
-    fn control_v11(&self) -> Client {
-        let mut control = self.client();
-        control.send(&opening_v11("control"));
-        assert_eq!(control.line(), open_v11());
-        control
     }
     fn seen(&self) -> feed::Seen {
         self.service.seen("a1")
@@ -1443,7 +1502,7 @@ fn hold_at_the_mark_go_at_half_and_no_read_while_full() {
 #[test]
 fn mark_gap_drops_what_does_not_fit_and_marks_the_gap() {
     let fx = fixture("feed-gap");
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     control.send(r#"{"trace_full":{"on_full":"mark_gap"}}"#);
     assert_eq!(
         control.line(),
@@ -1502,7 +1561,7 @@ fn mark_gap_drops_what_does_not_fit_and_marks_the_gap() {
 #[test]
 fn lines_dropped_at_a_runs_close_are_counted_before_its_end() {
     let fx = fixture("feed-gap-end");
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     control.send(r#"{"trace_full":{"on_full":"mark_gap"}}"#);
     let _ = control.line();
     let mut worker = fx.intake();
@@ -1543,12 +1602,12 @@ fn a_worker_that_stops_reading_holds_no_one_else() {
     });
     // Every read of the test's is bounded, so a service that stops
     // answering fails the test rather than holding it.
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     control
         .stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
-    let mut other = fx.control_v11();
+    let mut other = fx.opened("control");
     other
         .stream
         .set_read_timeout(Some(Duration::from_secs(5)))
@@ -1600,7 +1659,7 @@ fn the_services_own_lines_stay_within_their_room() {
         worker.send(&padded(i, 1000));
     }
     eventually("the worker is past the mark", || fx.seen().next == 56);
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     let room = TEST_SIZES.default_ceiling + TEST_SIZES.own;
     let mut full = 0;
     for _ in 0..1000 {
@@ -1624,7 +1683,7 @@ fn the_services_own_lines_stay_within_their_room() {
     eventually("the run's end fits", || fx.seen().next == next + 1);
     assert!(fx.seen().held_bytes <= room);
     let mut again = fx.client();
-    again.send(&opening_v11("intake"));
+    again.send(&opening("intake", "a1"));
     assert_eq!(word(&again.value()), "buffer_full", "no room for a run");
     assert!(again.closed());
 }
@@ -1646,7 +1705,7 @@ fn a_flow_writer_that_is_not_read_gives_up_within_its_bound() {
         worker.send(&padded(i, 1000));
     }
     eventually("the worker is past the mark", || fx.seen().next == 56);
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     for _ in 0..100 {
         for setting in ["mark_gap", "hold"] {
             control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
@@ -1671,7 +1730,7 @@ fn a_flow_writer_that_is_not_read_gives_up_within_its_bound() {
 #[test]
 fn a_gap_is_counted_with_the_line_it_brings() {
     let fx = fixture("feed-gap-need");
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     control.send(r#"{"trace_full":{"on_full":"mark_gap"}}"#);
     let _ = control.line();
     let mut worker = fx.intake();
@@ -1711,7 +1770,7 @@ fn a_gap_is_counted_with_the_line_it_brings() {
 #[test]
 fn a_line_that_fits_with_its_gap_is_kept() {
     let fx = fixture("feed-gap-exact");
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     control.send(r#"{"trace_full":{"on_full":"mark_gap"}}"#);
     let _ = control.line();
     let mut worker = fx.intake();
@@ -1764,7 +1823,7 @@ fn a_flow_line_not_taken_within_its_bound_ends_the_run() {
         worker.send(&padded(i, 1000));
     }
     eventually("the worker is past the mark", || fx.seen().next == 56);
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     for _ in 0..100 {
         for setting in ["mark_gap", "hold"] {
             control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
@@ -1795,7 +1854,7 @@ fn an_intake_closed_by_its_writer_ends_while_a_line_waits() {
         worker.send(&padded(i, 1000));
     }
     eventually("the worker is past the mark", || fx.seen().next == 56);
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     for _ in 0..20 {
         for setting in ["mark_gap", "hold"] {
             control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
@@ -1906,7 +1965,7 @@ fn an_intake_waits_for_a_run_whose_worker_has_closed() {
     });
     drop(worker);
     let mut next = fx.client();
-    next.send(&opening_v11("intake"));
+    next.send(&opening("intake", "a1"));
     eventually("the opening meets the run", || fx.seen().met_standing == 1);
     let held = fx.seen().next - 1;
     let mut feed = fx.feed_from(1);
@@ -1916,7 +1975,7 @@ fn an_intake_waits_for_a_run_whose_worker_has_closed() {
         n = value["n"].as_u64().unwrap();
     }
     feed.send(&format!(r#"{{"taken":{{"n":{held}}}}}"#));
-    assert_eq!(next.line(), open_v11(), "the next intake opens");
+    assert_eq!(next.line(), open_line(), "the next intake opens");
 }
 
 /// **The room counts from the runs whose lines are held** (section 8.5.2):
@@ -1932,7 +1991,7 @@ fn the_room_counts_from_the_runs_whose_lines_are_held() {
     drop(first);
     eventually("the first run ends", || !fx.seen().intake);
     let end = fx.seen().next - 1;
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     control.send(&format!(
         r#"{{"trace_full":{{"buffer":{}}}}}"#,
         TEST_SIZES.floor
@@ -2011,14 +2070,14 @@ fn bytes_before_a_failed_read_are_a_line() {
 #[test]
 fn one_trace_connection_stands_for_a_name_of_no_agent() {
     let fx = fixture("feed-stray");
-    let opening = r#"{"weaver_admin":{"version":11,"purpose":"trace","agent":"a2"}}"#;
+    let opening = r#"{"weaver_admin":{"version":14,"purpose":"trace","agent":"a2"}}"#;
     let mut first = fx.client();
     first.send(opening);
-    assert_eq!(first.line(), open_v11());
+    assert_eq!(first.line(), open_line());
     first.send(r#"{"from":{"n":1}}"#);
     let mut second = fx.client();
     second.send(opening);
-    assert_eq!(second.line(), open_v11());
+    assert_eq!(second.line(), open_line());
     assert!(first.closed(), "the newer closes the older");
     second.send(r#"{"from":{"n":1}}"#);
     assert_eq!(second.line(), r#"{"idle":{"next":1}}"#, "the newer stands");
@@ -2078,16 +2137,16 @@ fn a_replaced_trace_connection_closes_after_the_line_in_hand() {
 fn a_trace_connection_before_the_agents_entry_carries_its_feed() {
     let fx = fixture("feed-no-entry");
     let a2 = |purpose: &str| {
-        format!(r#"{{"weaver_admin":{{"version":11,"purpose":"{purpose}","agent":"a2"}}}}"#)
+        format!(r#"{{"weaver_admin":{{"version":14,"purpose":"{purpose}","agent":"a2"}}}}"#)
     };
     let mut feed = fx.client();
     feed.send(&a2("trace"));
-    assert_eq!(feed.line(), open_v11());
+    assert_eq!(feed.line(), open_line());
     feed.send(r#"{"from":{"n":1}}"#);
     assert_eq!(feed.line(), r#"{"idle":{"next":1}}"#);
     let mut worker = fx.client();
     worker.send(&a2("intake"));
-    assert_eq!(worker.line(), open_v11());
+    assert_eq!(worker.line(), open_line());
     worker.send(r#"{"e":1}"#);
     let mut numbered = Vec::new();
     while numbered.len() < 3 {
@@ -2115,8 +2174,8 @@ fn a_trace_connection_before_the_agents_entry_carries_its_feed() {
 fn a_trace_full_for_a_name_of_no_agent_is_refused_and_the_connection_stands() {
     let fx = fixture("trace-full-no-agent");
     let mut control = fx.client();
-    control.send(&opening_v11("control").replace(r#""a1""#, r#""nobody""#));
-    assert_eq!(control.line(), open_v11(), "a name of no agent opens");
+    control.send(&opening("control", "a1").replace(r#""a1""#, r#""nobody""#));
+    assert_eq!(control.line(), open_line(), "a name of no agent opens");
     for ask in [
         r#"{"trace_full":{"on_full":"mark_gap"}}"#,
         r#"{"trace_full":{"buffer":40000}}"#,
@@ -2143,14 +2202,14 @@ fn a_trace_full_for_a_name_of_no_agent_is_refused_and_the_connection_stands() {
 #[test]
 fn a_made_agents_setting_is_answered_and_kept() {
     let fx = fixture("trace-full-made-agent");
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     control.send(r#"{"trace_full":{"on_full":"mark_gap","buffer":40000}}"#);
     assert_eq!(
         control.line(),
         r#"{"trace_full":{"on_full":"mark_gap","buffer":40000,"ceiling":65536}}"#
     );
     drop(control);
-    let mut again = fx.control_v11();
+    let mut again = fx.opened("control");
     again.send(r#"{"trace_full":{}}"#);
     assert_eq!(
         again.line(),
@@ -2162,14 +2221,14 @@ fn a_made_agents_setting_is_answered_and_kept() {
 /// **`trace_full` reads, sets and refuses** (section 8.5.4): neither member
 /// reads; a `buffer` outside the floor and the ceiling is `buffer_refused`
 /// naming the ceiling and changes nothing, `on_full` included; a size takes
-/// effect at the next run's intake; a change of setting writes one `on_full`
-/// line where a feed stands, and none for no change; below version 11 the
-/// ask is unknown. Perturbation: apply `on_full` before judging `buffer`,
-/// and the refused ask changes the setting.
+/// effect at the next run's intake; a change of setting writes one
+/// `on_full` line where a feed stands, and none for no change.
+/// Perturbation: apply `on_full` before judging `buffer`, and the refused
+/// ask changes the setting.
 #[test]
 fn trace_full_reads_sets_and_refuses() {
     let fx = fixture("trace-full");
-    let mut control = fx.control_v11();
+    let mut control = fx.opened("control");
     let read = |control: &mut Client| {
         control.send(r#"{"trace_full":{}}"#);
         control.line()
@@ -2221,29 +2280,19 @@ fn trace_full_reads_sets_and_refuses() {
     control.send(r#"{"trace_full":{"on_full":"later"}}"#);
     assert_eq!(word(&control.value()), "ask_malformed");
     assert!(control.closed());
-    let mut older = fx.client();
-    older.send(r#"{"weaver_admin":{"version":10,"purpose":"control","agent":"a1"}}"#);
-    let _ = older.line();
-    older.send(r#"{"trace_full":{}}"#);
-    assert_eq!(
-        word(&older.value()),
-        "ask_unknown",
-        "no trace_full below version 11"
-    );
 }
 
 /// **The intake is root's alone, and one at a time** (section 8.1,
 /// `weaver-admin-Spec` section 5): the connector's opening of `intake` and
 /// root's of `control` are each `purpose_unknown`, naming the peer's own
-/// purposes; `intake` is of version 11; a second intake while one stands is
-/// `busy`. Perturbation: admit `intake` from the connector, and its opening
-/// is answered `open`.
+/// purposes; a second intake while one stands is `busy`. Perturbation:
+/// admit `intake` from the connector, and its opening is answered `open`.
 #[test]
 fn the_intake_is_roots_alone_and_one_at_a_time() {
     let other = nix::unistd::getuid().as_raw() + 1;
     let fx = fixture_with("intake-not-root", |s| s.intake_uid = other);
     let mut client = fx.client();
-    client.send(&opening_v11("intake"));
+    client.send(&opening("intake", "a1"));
     let value = client.value();
     assert_eq!(word(&value), "purpose_unknown");
     assert_eq!(
@@ -2252,35 +2301,15 @@ fn the_intake_is_roots_alone_and_one_at_a_time() {
     );
     let fx = fixture_with("intake-root", |s| s.connector_uid = other);
     let mut client = fx.client();
-    client.send(&opening_v11("control"));
+    client.send(&opening("control", "a1"));
     let value = client.value();
     assert_eq!(word(&value), "purpose_unknown");
     assert_eq!(value["refused"]["purposes"], serde_json::json!(["intake"]));
-    let mut client = fx.client();
-    client.send(r#"{"weaver_admin":{"version":10,"purpose":"intake","agent":"a1"}}"#);
-    let value = client.value();
-    assert_eq!(word(&value), "purpose_unknown", "intake is of version 11");
-    assert_eq!(value["refused"]["purposes"], serde_json::json!([]));
     let _worker = fx.intake();
     let mut second = fx.client();
-    second.send(&opening_v11("intake"));
+    second.send(&opening("intake", "a1"));
     assert_eq!(word(&second.value()), "busy");
     assert!(second.closed());
-}
-
-/// **A trace opening below version 11 is `relay_unreachable`** (section
-/// 8.5): the relay is retired, and nothing is dialled.
-#[test]
-fn a_trace_opening_below_version_11_is_relay_unreachable() {
-    let fx = fixture("no-relay");
-    for version in [1, 10] {
-        let mut client = fx.client();
-        client.send(&format!(
-            r#"{{"weaver_admin":{{"version":{version},"purpose":"trace","agent":"a1"}}}}"#
-        ));
-        assert_eq!(word(&client.value()), "relay_unreachable");
-        assert!(client.closed());
-    }
 }
 
 /// **A trace connection's lines are judged** (sections 8.5.3 and 8.7): a
@@ -2300,8 +2329,8 @@ fn a_trace_connections_lines_are_judged() {
     );
     assert!(above.closed());
     let mut late = fx.client();
-    late.send(&opening_v11("trace"));
-    assert_eq!(late.line(), open_v11());
+    late.send(&opening("trace", "a1"));
+    assert_eq!(late.line(), open_line());
     assert_eq!(
         word(&late.value()),
         "ask_malformed",
@@ -2446,7 +2475,7 @@ fn the_stop_ends_every_run_and_waits_for_the_connector() {
         "the worker's write fails once its intake is closed"
     );
     let mut late = fx.client();
-    late.send(&opening_v11("intake"));
+    late.send(&opening("intake", "a1"));
     assert_eq!(
         word(&late.value()),
         "stopping",
@@ -2962,14 +2991,13 @@ fn the_transcript_is_the_services_own() {
     for (case, line) in [
         (
             "opening refused: version",
-            r#"{"weaver_admin":{"version":12,"purpose":"control","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":13,"purpose":"control","agent":"a1"}}"#.to_string(),
         ),
         (
             "opening refused: purpose",
-            r#"{"weaver_admin":{"version":1,"purpose":"pairing","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":14,"purpose":"pairing","agent":"a1"}}"#.to_string(),
         ),
         ("opening refused: name", opening("control", "admin")),
-        ("opening refused: relay", opening("trace", "a1")),
     ] {
         let mut client = fx.client();
         r.ask(case, &mut client, &line);
@@ -3026,55 +3054,23 @@ fn the_transcript_is_the_services_own() {
     r.answer("log", &mut l);
     std::fs::write(fx.log_path(), "").unwrap();
     r.answer("log", &mut l);
-    // Version 2's exchanges that are lines alone, after version 1's, so the
-    // rows and the run ids before them stand as they were.
-    fx.put("granted", "show\nload\nunload\nread-loop\n");
-    fx.put(
-        "run-read-loop",
-        "printf '{\"kind\":\"no_loop\"}\\n'; exit 0\n",
-    );
-    r.ask("loop at version 1", &mut c, LOOP_ASK);
-    r.answer("loop at version 1", &mut c);
-    let mut v = fx.client();
-    r.ask("control at version 2", &mut v, &opening_v2("control"));
-    r.answer("control at version 2", &mut v);
-    r.ask("grants at version 2", &mut v, r#"{"grants":{}}"#);
-    r.answer("grants at version 2", &mut v);
-    r.ask("loop none", &mut v, LOOP_ASK);
-    r.answer("loop none", &mut v);
-    r.answer("loop none", &mut v);
+    // The asks of one root line each, each group on a connection of its own.
+    let mut v = fx.opened("control");
     r.ask("verb names a root line", &mut v, &verb_ask("read-loop"));
     r.answer("verb names a root line", &mut v);
-    r.ask(
-        "length outside install_loop",
-        &mut v,
-        r#"{"loop":{"length":1,"principal":{"kind":"server"}}}"#,
-    );
-    r.answer("length outside install_loop", &mut v);
-    // Version 3's exchanges that are lines alone, after version 2's.
+    drop(v);
     fx.put("granted", "show\ngate-request\n");
     fx.put(
         "run-gate-request",
         "printf '{\"kind\":\"gate_request\",\"request\":\"PEM\"}\\n'; exit 0\n",
     );
-    let mut g = fx.client();
-    r.ask("control at version 3", &mut g, &opening_v3("control"));
-    r.answer("control at version 3", &mut g);
-    r.ask("grants at version 3", &mut g, r#"{"grants":{}}"#);
-    r.answer("grants at version 3", &mut g);
+    let mut g = fx.opened("control");
     r.ask("gate request", &mut g, GATE_REQUEST_ASK);
     r.answer("gate request", &mut g);
     r.answer("gate request", &mut g);
     r.ask("gate adopt not granted", &mut g, &adopt_ask(ANSWER_BYTES));
     let _ = g.stream.write_all(ANSWER_BYTES);
     r.answer("gate adopt not granted", &mut g);
-    r.ask(
-        "length outside install_loop and gate_adopt",
-        &mut g,
-        r#"{"gate_request":{"length":1,"principal":{"kind":"server"}}}"#,
-    );
-    r.answer("length outside install_loop and gate_adopt", &mut g);
-    // Version 4's exchanges that are lines alone, after version 3's.
     fx.put("granted", "show\nrestore\nread-prompt\nlist-save-points\n");
     fx.put(
         "run-read-prompt",
@@ -3088,11 +3084,7 @@ fn the_transcript_is_the_services_own() {
         "run-restore",
         "cat >/dev/null; printf '{\"kind\":\"restore_unnamed\"}\\n'; exit 1\n",
     );
-    let mut p = fx.client();
-    r.ask("control at version 4", &mut p, &opening_v4("control"));
-    r.answer("control at version 4", &mut p);
-    r.ask("grants at version 4", &mut p, r#"{"grants":{}}"#);
-    r.answer("grants at version 4", &mut p);
+    let mut p = fx.opened("control");
     r.ask("prompt none", &mut p, PROMPT_ASK);
     r.answer("prompt none", &mut p);
     r.answer("prompt none", &mut p);
@@ -3109,20 +3101,8 @@ fn the_transcript_is_the_services_own() {
     );
     let _ = p.stream.write_all(PROMPT);
     r.answer("install prompt not granted", &mut p);
-    r.ask(
-        "length outside the three framed asks",
-        &mut p,
-        r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#,
-    );
-    r.answer("length outside the three framed asks", &mut p);
-    // Version 5's one ask, after version 4's: the model's check, its three
-    // answers, and the ask on a version 4 connection.
     fx.put("granted", "check-model\n");
-    let mut m = fx.client();
-    r.ask("control at version 5", &mut m, &opening_v5("control"));
-    r.answer("control at version 5", &mut m);
-    r.ask("grants at version 5", &mut m, r#"{"grants":{}}"#);
-    r.answer("grants at version 5", &mut m);
+    let mut m = fx.opened("control");
     for (case, script) in [
         (
             "model checked",
@@ -3142,92 +3122,18 @@ fn the_transcript_is_the_services_own() {
         r.answer(case, &mut m);
         r.answer(case, &mut m);
     }
-    let mut q = fx.client();
-    r.ask("check model at version 4", &mut q, &opening_v4("control"));
-    r.answer("check model at version 4", &mut q);
-    r.ask("check model at version 4", &mut q, CHECK_MODEL_ASK);
-    r.answer("check model at version 4", &mut q);
-    // Version 6's one ask, after version 5's: the state seeded, refused for
-    // its entries, the ask on a version 5 connection, and `length` outside
-    // the four framed asks.
-    fx.put("granted", "seed\n");
-    let mut z = fx.client();
-    r.ask("control at version 6", &mut z, &opening_v6("control"));
-    r.answer("control at version 6", &mut z);
-    r.ask("grants at version 6", &mut z, r#"{"grants":{}}"#);
-    r.answer("grants at version 6", &mut z);
-    for (case, script) in [
-        (
-            "state seeded",
-            format!(
-                "cat >/dev/null; printf '%s\\n' '{}'; exit 0",
-                state_seeded_answer()
-            ),
-        ),
-        (
-            "state refused: entries",
-            r#"cat >/dev/null; printf '%s\n' '{"kind":"prompt_refused","cause":"entries"}'; exit 1"#
-                .to_string(),
-        ),
-    ] {
-        fx.put("run-seed", &format!("{script}\n"));
-        r.ask(case, &mut z, &seed_state_ask(STATE));
-        let _ = z.stream.write_all(STATE);
-        r.answer(case, &mut z);
-        r.answer(case, &mut z);
-    }
-    r.ask(
-        "length outside the four framed asks",
-        &mut z,
-        r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#,
-    );
-    r.answer("length outside the four framed asks", &mut z);
-    let mut y = fx.client();
-    r.ask("seed state at version 5", &mut y, &opening_v5("control"));
-    r.answer("seed state at version 5", &mut y);
-    r.ask(
-        "seed state at version 5",
-        &mut y,
-        r#"{"seed_state":{"principal":{"kind":"server"}}}"#,
-    );
-    r.answer("seed state at version 5", &mut y);
-    // Version 7's run's time, after version 6's: a `ran` and a `fault`
-    // carrying both members, and `ended` rendered at the asking connection's
-    // version, with both at version 7 and neither at version 6.
     fx.put("granted", "load\nunload\n");
     fx.put(
         "run-load",
         "printf '{\"lifecycle-answer\":{\"agent\":\"a1\",\"state\":\"Serving\"}}\\n'; exit 0\n",
     );
     fx.put("run-unload", "exit 0\n");
-    let mut t = fx.client();
-    r.ask("control at version 7", &mut t, &opening_v7("control"));
-    r.answer("control at version 7", &mut t);
-    r.ask("grants at version 7", &mut t, r#"{"grants":{}}"#);
-    r.answer("grants at version 7", &mut t);
-    r.ask("verb ran with its time", &mut t, &verb_ask("load"));
-    r.answer("verb ran with its time", &mut t);
-    r.answer("verb ran with its time", &mut t);
-    r.ask("verb fault with its time", &mut t, &verb_ask("unload"));
-    r.answer("verb fault with its time", &mut t);
-    r.answer("verb fault with its time", &mut t);
-    r.ask("run ended at version 7", &mut t, RUN_ASK);
-    r.answer("run ended at version 7", &mut t);
-    let mut u = fx.client();
-    r.ask("run ended at version 6", &mut u, &opening_v6("control"));
-    r.answer("run ended at version 6", &mut u);
-    r.ask("run ended at version 6", &mut u, RUN_ASK);
-    r.answer("run ended at version 6", &mut u);
-    // Version 8's schema laid and Install state, after version 7's: the
-    // eighteen grants, a lay laid and a lay refused, an install, the
-    // prompt's ask on `install-state`, `seed_state` on its alias, and a
-    // `lay_schema` at version 7.
-    fx.put("granted", "seed\ncheck-model\nlay-schema\ninstall-state\n");
-    let mut v = fx.client();
-    r.ask("control at version 8", &mut v, &opening_v8("control"));
-    r.answer("control at version 8", &mut v);
-    r.ask("grants at version 8", &mut v, r#"{"grants":{}}"#);
-    r.answer("grants at version 8", &mut v);
+    let mut t = fx.opened("control");
+    r.ask("verb fault", &mut t, &verb_ask("unload"));
+    r.answer("verb fault", &mut t);
+    r.answer("verb fault", &mut t);
+    fx.put("granted", "lay-schema\ninstall-state\n");
+    let mut v = fx.opened("control");
     for (case, script) in [
         (
             "schema laid",
@@ -3245,47 +3151,35 @@ fn the_transcript_is_the_services_own() {
         r.answer(case, &mut v);
         r.answer(case, &mut v);
     }
-    fx.put(
-        "run-install-state",
-        &format!(
-            "cat >/dev/null; printf '%s\\n' '{}'; exit 0\n",
-            state_seeded_answer()
+    for (case, script) in [
+        (
+            "state installed",
+            format!(
+                "cat >/dev/null; printf '%s\\n' '{}'; exit 0",
+                state_seeded_answer()
+            ),
         ),
-    );
-    r.ask("state installed", &mut v, &install_state_ask(STATE));
-    let _ = v.stream.write_all(STATE);
-    r.answer("state installed", &mut v);
-    r.answer("state installed", &mut v);
-    fx.put(
-        "run-seed",
-        &format!(
-            "cat >/dev/null; printf '%s\\n' '{}'; exit 0\n",
-            state_seeded_answer()
+        (
+            "state refused: entries",
+            r#"cat >/dev/null; printf '%s\n' '{"kind":"prompt_refused","cause":"entries"}'; exit 1"#
+                .to_string(),
         ),
-    );
-    r.ask("seed state as the alias", &mut v, &seed_state_ask(STATE));
-    let _ = v.stream.write_all(STATE);
-    r.answer("seed state as the alias", &mut v);
-    r.answer("seed state as the alias", &mut v);
+    ] {
+        fx.put("run-install-state", &format!("{script}\n"));
+        r.ask(case, &mut v, &install_state_ask(STATE));
+        let _ = v.stream.write_all(STATE);
+        r.answer(case, &mut v);
+        r.answer(case, &mut v);
+    }
     r.ask(
         "length outside the six framed asks",
         &mut v,
         r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#,
     );
     r.answer("length outside the six framed asks", &mut v);
-    let mut w = fx.client();
-    r.ask("lay schema at version 7", &mut w, &opening_v7("control"));
-    r.answer("lay schema at version 7", &mut w);
-    r.ask(
-        "lay schema at version 7",
-        &mut w,
-        r#"{"lay_schema":{"principal":{"kind":"server"}}}"#,
-    );
-    r.answer("lay schema at version 7", &mut w);
-    // Version 9's three control asks, after version 8's (sections 8.17 to
-    // 8.19): the opening and the grants, a held turn released and the same
-    // turn then not held, the tables installed and refused for a row, a
-    // conversation kept for the next load, and the two asks of another
+    // The three control asks (sections 8.17 to 8.19): a held turn released and
+    // the same turn then not held, the tables installed and refused for a row,
+    // a conversation kept for the next load, and the two asks of another
     // shape, each closing its own connection.
     fx.put(
         "granted",
@@ -3294,7 +3188,7 @@ fn the_transcript_is_the_services_own() {
     // **The agent's eight control places are freed first** (section 8.7):
     // the connections done with are closed, and the service has seen each
     // close before the next opening.
-    drop((m, q, y, t, u, w));
+    drop((g, p, m, t, v));
     let freed = Instant::now() + Duration::from_secs(10);
     while fx.service.with_agent("a1", |a| a.control) > 2 {
         assert!(
@@ -3303,11 +3197,7 @@ fn the_transcript_is_the_services_own() {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
-    let mut n = fx.client();
-    r.ask("control at version 9", &mut n, &opening_v9("control"));
-    r.answer("control at version 9", &mut n);
-    r.ask("grants at version 9", &mut n, r#"{"grants":{}}"#);
-    r.answer("grants at version 9", &mut n);
+    let mut n = fx.opened("control");
     for (case, script) in [
         (
             "held turn released",
@@ -3354,25 +3244,21 @@ fn the_transcript_is_the_services_own() {
     );
     r.answer("conversation kept", &mut n);
     r.answer("conversation kept", &mut n);
-    let mut o = fx.client();
-    r.ask("held turn malformed", &mut o, &opening_v9("control"));
-    r.answer("held turn malformed", &mut o);
+    let mut o = fx.opened("control");
     r.ask(
         "held turn malformed",
         &mut o,
         &held_turn_ask("release", "r-1", "7").replace(r#""turn":"7""#, r#""turn":7"#),
     );
     r.answer("held turn malformed", &mut o);
-    let mut p9 = fx.client();
-    r.ask("conversation malformed", &mut p9, &opening_v9("control"));
-    r.answer("conversation malformed", &mut p9);
+    let mut p9 = fx.opened("control");
     r.ask(
         "conversation malformed",
         &mut p9,
         &set_conversation_ask(0.into(), "c 1".into()),
     );
     r.answer("conversation malformed", &mut p9);
-    // Version 10 (section 8.9): an install by name and its cap, one of
+    // The loops (section 8.9): an install by name and its cap, one of
     // another shape, a loop read by name, one not laid, and the list.
     let open = fx.service.with_agent("a1", |a| a.control);
     drop((n, o, p9));
@@ -3385,9 +3271,7 @@ fn the_transcript_is_the_services_own() {
         std::thread::sleep(Duration::from_millis(10));
     }
     fx.put("granted", "install-loop\nread-loop\n");
-    let mut x = fx.client();
-    r.ask("control at version 10", &mut x, &opening_v10("control"));
-    r.answer("control at version 10", &mut x);
+    let mut x = fx.opened("control");
     fx.put(
         "run-install-loop",
         &format!(
@@ -3399,7 +3283,7 @@ fn the_transcript_is_the_services_own() {
     r.ask(
         "loop installed by name",
         &mut x,
-        &install_loop_v10_ask(WIRES, "triage", None),
+        &install_named_ask(WIRES, "triage", None),
     );
     let _ = x.stream.write_all(WIRES);
     r.answer("loop installed by name", &mut x);
@@ -3413,7 +3297,7 @@ fn the_transcript_is_the_services_own() {
             std::str::from_utf8(WIRES).unwrap()
         ),
     );
-    r.ask("loop read by name", &mut x, &loop_v10_ask("triage"));
+    r.ask("loop read by name", &mut x, &loop_named_ask("triage"));
     r.answer("loop read by name", &mut x);
     r.answer("loop read by name", &mut x);
     assert_eq!(x.bytes(WIRES.len()), WIRES, "the frame's bytes follow it");
@@ -3421,7 +3305,7 @@ fn the_transcript_is_the_services_own() {
         "run-read-loop",
         "cat >/dev/null; printf '%s\\n' '{\"kind\":\"no_loop\"}'; exit 0\n",
     );
-    r.ask("loop not laid", &mut x, &loop_v10_ask("absent"));
+    r.ask("loop not laid", &mut x, &loop_named_ask("absent"));
     r.answer("loop not laid", &mut x);
     r.answer("loop not laid", &mut x);
     fx.put(
@@ -3459,15 +3343,11 @@ fn the_transcript_is_the_services_own() {
     r.ask(
         "loop installed malformed",
         &mut x,
-        &install_loop_v10_ask(WIRES, "TRIAGE", None),
+        &install_named_ask(WIRES, "TRIAGE", None),
     );
     r.answer("loop installed malformed", &mut x);
-    // **Version 11: the trace's feed** (section 8.5), as a catcher meets it.
-    // Its opening recorded, so the asks below read at version 11 (CodeRabbit
-    // on #844).
-    let mut k = fx.client();
-    r.ask("control at version 11", &mut k, &opening_v11("control"));
-    r.answer("control at version 11", &mut k);
+    // **The trace's feed** (section 8.5), as a catcher meets it.
+    let mut k = fx.opened("control");
     r.ask("trace_full read", &mut k, r#"{"trace_full":{}}"#);
     r.answer("trace_full read", &mut k);
     r.ask(
@@ -3477,7 +3357,7 @@ fn the_transcript_is_the_services_own() {
     );
     r.answer("trace_full refused", &mut k);
     let mut u = fx.client();
-    let line = opening_v11("control").replace(r#""a1""#, r#""nobody""#);
+    let line = opening("control", "nobody");
     r.ask("trace_full of no agent", &mut u, &line);
     r.answer("trace_full of no agent", &mut u);
     r.ask(
@@ -3487,7 +3367,7 @@ fn the_transcript_is_the_services_own() {
     );
     r.answer("trace_full of no agent", &mut u);
     let mut w = fx.client();
-    let line = opening_v11("intake");
+    let line = opening("intake", "a1");
     r.put("intake", "root", &line);
     w.send(&line);
     r.answer("intake", &mut w);
@@ -3495,7 +3375,7 @@ fn the_transcript_is_the_services_own() {
     r.put("intake", "worker", line);
     w.send(line);
     let mut f = fx.client();
-    r.ask("feed", &mut f, &opening_v11("trace"));
+    r.ask("feed", &mut f, &opening("trace", "a1"));
     r.answer("feed", &mut f);
     r.ask("feed", &mut f, r#"{"from":{"n":1}}"#);
     for _ in 0..3 {
@@ -3753,7 +3633,7 @@ fn a_newer_log_connection_closed_before_open_replaces_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// Version 2: the loop in and out (section 8.9)
+// the loop in and out (section 8.9)
 // ---------------------------------------------------------------------------
 
 fn sha(bytes: &[u8]) -> String {
@@ -3765,11 +3645,11 @@ fn sha(bytes: &[u8]) -> String {
 /// frame byte read as a line would show.
 const WIRES: &[u8] = b"{\"grants\":{}}\nRECALL_TURNS = 4\n# the end\n";
 const LAID: &str = "2026-11-29T23:30:00Z";
-const LOOP_ASK: &str = r#"{"loop":{"principal":{"kind":"server"}}}"#;
+const LOOP_ASK: &str = r#"{"loop":{"name":"default","principal":{"kind":"server"}}}"#;
 
 fn install_ask(bytes: &[u8]) -> String {
     format!(
-        r#"{{"install_loop":{{"length":{},"sha256":"{}","principal":{{"kind":"server"}}}}}}"#,
+        r#"{{"install_loop":{{"length":{},"sha256":"{}","name":"default","principal":{{"kind":"server"}}}}}}"#,
         bytes.len(),
         sha(bytes)
     )
@@ -3782,92 +3662,6 @@ fn send_install(client: &mut Client, bytes: &[u8]) {
         .write_all(format!("{}\n", install_ask(bytes)).as_bytes())
         .unwrap();
     client.stream.write_all(bytes).unwrap();
-}
-
-/// **Each version opens as it was written**, section 8.2: a version 1
-/// opening is answered `open` at version 1, a version 2 opening at version
-/// 2, a version 3 opening at version 3, a version 4 opening at version 4
-/// and a version 5 opening at version 5, on a control and a log connection.
-/// Perturbation: answer every opening at the service's own version, and the
-/// version 1 open reads 5.
-#[test]
-fn each_version_opens_as_written() {
-    let fx = fixture("versions");
-    let _ = fx.opened("control");
-    let _ = fx.opened_v2();
-    let _ = fx.opened_v3();
-    let _ = fx.opened_v4();
-    let _ = fx.opened_v5();
-    let mut log = fx.client();
-    log.send(&opening_v2("log"));
-    assert_eq!(
-        log.line(),
-        format!(r#"{{"open":{{"version":2,"instance":"{INSTANCE}"}}}}"#)
-    );
-    let mut log = fx.client();
-    log.send(&opening_v3("log"));
-    assert_eq!(
-        log.line(),
-        format!(r#"{{"open":{{"version":3,"instance":"{INSTANCE}"}}}}"#)
-    );
-}
-
-/// **A version 2 grants answer names the loop's two lines after the
-/// eight**, section 8.3, each read in turn, and a version 1 answer reads the
-/// eight alone. Perturbations: read the two at version 1, and its reads are
-/// ten; leave them out at version 2, and its answer is short.
-#[test]
-fn the_grants_of_version_2_name_the_loops_two_lines_after_the_eight() {
-    let fx = fixture("grants-v2");
-    fx.put("granted", "read-loop\nshow\ninstall-loop\n");
-    let mut two = fx.opened_v2();
-    two.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        two.line(),
-        r#"{"grants":{"verbs":["show","install-loop","read-loop"]}}"#
-    );
-    let reads: Vec<String> = VERBS
-        .iter()
-        .chain(LOOP_LINES.iter())
-        .map(|v| fx.read_line(v))
-        .collect();
-    assert_eq!(fx.argv(), reads, "ten reads, in the list's order");
-    let mut one = fx.opened("control");
-    one.send(r#"{"grants":{}}"#);
-    assert_eq!(one.line(), r#"{"grants":{"verbs":["show"]}}"#);
-    assert_eq!(fx.argv().len(), 18, "version 1 reads the eight alone");
-}
-
-/// **The loop asks are version 2's alone**, sections 8.2 and 8.9: at
-/// version 1 `loop`, and an `install_loop` not naming `length`, is
-/// `ask_unknown` and the connection stands, and an ask naming `length`, an
-/// `install_loop` among them, is `ask_malformed` and closes it.
-/// At version 2 an ask naming `length` other than `install_loop` closes it,
-/// and a `verb` naming either root line is `verb_unknown`. Nothing is read
-/// or run. Perturbations: judge every ask at version 2, and version 1's
-/// `loop` runs; let `length` pass on any version 2 ask, and the `loop`
-/// naming it is answered.
-#[test]
-fn the_loop_asks_are_version_2_s_alone() {
-    let fx = fixture("asks-v2");
-    fx.put("granted", "read-loop\ninstall-loop\n");
-    let mut c = fx.opened("control");
-    c.send(LOOP_ASK);
-    assert_eq!(word(&c.value()), "ask_unknown");
-    c.send(r#"{"install_loop":{"principal":{"kind":"server"}}}"#);
-    assert_eq!(word(&c.value()), "ask_unknown", "without length, unknown");
-    c.send(&install_ask(WIRES));
-    assert_eq!(word(&c.value()), "ask_malformed");
-    assert!(c.closed());
-    let mut c = fx.opened_v2();
-    c.send(&verb_ask("install-loop"));
-    assert_eq!(word(&c.value()), "verb_unknown");
-    c.send(&verb_ask("read-loop"));
-    assert_eq!(word(&c.value()), "verb_unknown");
-    c.send(r#"{"loop":{"length":1,"principal":{"kind":"server"}}}"#);
-    assert_eq!(word(&c.value()), "ask_malformed");
-    assert!(c.closed());
-    assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
 }
 
 /// **An `install_loop` that frames nothing closes the connection**,
@@ -3883,7 +3677,7 @@ fn an_install_loop_that_frames_nothing_closes_the_connection() {
     let server = r#"{"kind":"server"}"#;
     let ask = |length: &str, sha256: &str, principal: &str| {
         format!(
-            r#"{{"install_loop":{{"length":{length},"sha256":{sha256},"principal":{principal}}}}}"#
+            r#"{{"install_loop":{{"length":{length},"sha256":{sha256},"name":"default","principal":{principal}}}}}"#
         )
     };
     let quoted = format!("\"{good}\"");
@@ -3897,10 +3691,12 @@ fn an_install_loop_that_frames_nothing_closes_the_connection() {
         ask("5", &format!("\"{}\"", &good[..63]), server),
         ask("5", "null", server),
         ask("5", &quoted, r#"{"kind":"robot"}"#),
-        format!(r#"{{"install_loop":{{"length":5,"sha256":"{good}"}}}}"#),
-        format!(r#"{{"install_loop":{{"sha256":"{good}","principal":{server}}}}}"#),
+        format!(r#"{{"install_loop":{{"length":5,"sha256":"{good}","name":"default"}}}}"#),
+        format!(
+            r#"{{"install_loop":{{"sha256":"{good}","name":"default","principal":{server}}}}}"#
+        ),
     ] {
-        let mut c = fx.opened_v2();
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{line}");
@@ -3914,7 +3710,7 @@ fn an_install_loop_that_frames_nothing_closes_the_connection() {
     // Both ends of the range frame: their bytes taken, the grant then read.
     for length in [1, FRAME_BOUND] {
         let bytes = vec![b'#'; length];
-        let mut c = fx.opened_v2();
+        let mut c = fx.opened("control");
         send_install(&mut c, &bytes);
         assert_eq!(word(&c.value()), "not_granted", "a frame of {length}");
         c.send(RUN_ASK);
@@ -3939,15 +3735,13 @@ fn an_install_loop_hands_the_root_program_its_frame() {
         "run-install-loop",
         "cat >\"$d/stdin\"\nprintf '{\"kind\":\"loop_installed\",\"sha256\":\"s\",\"bytes\":45}\\n'\nexit 0\n",
     );
-    let mut c = fx.opened_v2();
+    let mut c = fx.opened("control");
     send_install(&mut c, WIRES);
     assert_eq!(c.value()["started"]["run"], "0000000000000001");
     let ran = c.value();
     assert_eq!(ran["ran"]["verb"], "install-loop");
     assert_eq!(ran["ran"]["exit_code"], 0);
     assert_eq!(ran["ran"]["answer"]["kind"], "loop_installed");
-    // **Below version 10 the install is the loop `default`'s** (the
-    // planning seat's answer of 2026-12-17), at the default cap.
     let mut want = format!(
         "{{\"length\":{},\"sha256\":\"{}\",\"name\":\"default\"}}\n",
         WIRES.len(),
@@ -3980,7 +3774,7 @@ fn an_install_loop_hands_the_root_program_its_frame() {
 fn an_install_loop_whose_bytes_run_late_starts_nothing() {
     let fx = fixture("install-late");
     fx.put("granted", "install-loop\n");
-    let mut c = fx.opened_v2();
+    let mut c = fx.opened("control");
     // The wait runs from the line, so the clock starts before it is sent:
     // started after, it would read less than the wait the service kept.
     let asked = Instant::now();
@@ -3991,7 +3785,7 @@ fn an_install_loop_whose_bytes_run_late_starts_nothing() {
     assert_eq!(word(&c.value()), "ask_malformed");
     assert!(asked.elapsed() >= Duration::from_millis(600));
     assert!(c.closed());
-    let mut d = fx.opened_v2();
+    let mut d = fx.opened("control");
     d.stream
         .write_all(format!("{}\n", install_ask(WIRES)).as_bytes())
         .unwrap();
@@ -4011,7 +3805,7 @@ fn an_install_loop_whose_bytes_run_late_starts_nothing() {
 #[test]
 fn an_install_loop_is_a_verb_and_a_loop_read_starts_beside_any_run() {
     let fx = fixture("install-a");
-    let mut c = fx.opened_v2();
+    let mut c = fx.opened("control");
     send_install(&mut c, WIRES);
     let refused = c.value();
     assert_eq!(word(&refused), "not_granted");
@@ -4065,19 +3859,18 @@ fn a_loop_read_sends_the_frame_the_root_program_wrote() {
         "run-read-loop",
         &format!("cat >\"$d/stdin\"; printf '%s\\n' '{header}'; cat \"$d/wires\"; exit 0\n"),
     );
-    let mut c = fx.opened_v2();
+    let mut c = fx.opened("control");
     c.send(LOOP_ASK);
     assert_eq!(c.value()["started"]["run"], "0000000000000001");
     assert_eq!(
         c.line(),
         format!(
-            r#"{{"loop":{{"length":{},"sha256":"{}","laid":"{LAID}"}}}}"#,
+            r#"{{"loop":{{"length":{},"sha256":"{}","laid":"{LAID}","name":"default","max_decodes":8}}}}"#,
             WIRES.len(),
             sha(WIRES)
         )
     );
     assert_eq!(c.bytes(WIRES.len()), WIRES);
-    // **Below version 10 the read asks for the loop `default`.**
     assert_eq!(
         std::fs::read(fx.dir.join("stdin")).unwrap(),
         b"{\"name\":\"default\"}\n"
@@ -4226,7 +4019,7 @@ fn a_loop_read_that_is_no_frame_is_none_ran_or_fault() {
     ];
     for (script, expect) in cases {
         fx.put("run-read-loop", &format!("{script}\n"));
-        let mut c = fx.opened_v2();
+        let mut c = fx.opened("control");
         c.send(LOOP_ASK);
         assert!(c.value().get("started").is_some(), "{script}");
         let answer = c.value();
@@ -4256,7 +4049,7 @@ fn an_install_whose_root_program_reads_nothing_is_answered() {
         "printf '{\"kind\":\"loop_refused\",\"cause\":\"frame\"}\\n'; exit 1\n",
     );
     let big = vec![b'#'; 200 * 1024];
-    let mut c = fx.opened_v2();
+    let mut c = fx.opened("control");
     send_install(&mut c, &big);
     assert!(c.value().get("started").is_some());
     let ran = c.value();
@@ -4297,8 +4090,8 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         exit0,
         &kept(out),
         &none,
-        None,
-        (&default_asked(), 2),
+        (1, 2),
+        &default_asked(),
     )
     .0
     {
@@ -4306,7 +4099,7 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
             assert_eq!(
                 line,
                 format!(
-                    r#"{{"loop":{{"length":{},"sha256":"{}","laid":"{LAID}"}}}}"#,
+                    r#"{{"loop":{{"length":{},"sha256":"{}","laid":"{LAID}","name":"default","max_decodes":8}}}}"#,
                     WIRES.len(),
                     sha(WIRES)
                 )
@@ -4325,8 +4118,8 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         exit0,
         &kept(out),
         &none,
-        None,
-        (&default_asked(), 2),
+        (1, 2),
+        &default_asked(),
     )
     .0
     {
@@ -4341,8 +4134,8 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         exit0,
         &kept(out),
         &none,
-        None,
-        (&default_asked(), 2),
+        (1, 2),
+        &default_asked(),
     )
     .0
     {
@@ -4371,8 +4164,8 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
             exit0,
             &kept(at),
             &none,
-            None,
-            (&default_asked(), 2)
+            (1, 2),
+            &default_asked()
         )
         .0,
         Event::Framed(..)
@@ -4383,8 +4176,8 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         exit0,
         &kept(header(4097)),
         &none,
-        None,
-        (&default_asked(), 2),
+        (1, 2),
+        &default_asked(),
     )
     .0
     {
@@ -4413,7 +4206,7 @@ fn a_control_send_not_written_within_its_bound_closes_the_connection() {
         "run-read-loop",
         &format!("printf '%s\\n' '{header}'; cat \"$d/wires\"; exit 0\n"),
     );
-    let mut c = fx.opened_v2();
+    let mut c = fx.opened("control");
     c.send(LOOP_ASK);
     assert!(c.value().get("started").is_some());
     let control = || fx.service.with_agent("a1", |a| a.control);
@@ -4437,7 +4230,7 @@ fn a_control_send_not_written_within_its_bound_closes_the_connection() {
 fn a_byte_past_the_frame_is_outstanding_before_the_grant_is_read() {
     let fx = fixture("past-frame");
     fx.put("granted", "install-loop\n");
-    let mut c = fx.opened_v2();
+    let mut c = fx.opened("control");
     let mut all = format!("{}\n", install_ask(WIRES)).into_bytes();
     all.extend_from_slice(WIRES);
     all.extend_from_slice(b"{\"run\":{}}\n");
@@ -4462,7 +4255,7 @@ fn a_feed_that_does_not_finish_with_the_run_is_logged() {
     let refusal = "printf '{\"kind\":\"loop_refused\",\"cause\":\"frame\"}\\n'; exit 1\n";
     fx.put("run-install-loop", &format!("exec 0<&-\n{refusal}"));
     let big = vec![b'#'; 200 * 1024];
-    let mut c = fx.opened_v2();
+    let mut c = fx.opened("control");
     send_install(&mut c, &big);
     assert!(c.value().get("started").is_some());
     assert_eq!(c.value()["ran"]["exit_code"], 1);
@@ -4494,7 +4287,7 @@ fn a_feed_that_does_not_finish_with_the_run_is_logged() {
 }
 
 // ---------------------------------------------------------------------------
-// Version 3: gate-con's enrollment (section 8.11)
+// gate-con's enrollment (section 8.11)
 // ---------------------------------------------------------------------------
 
 const GATE_REQUEST_ASK: &str = r#"{"gate_request":{"principal":{"kind":"server"}}}"#;
@@ -4518,69 +4311,6 @@ fn send_adopt(client: &mut Client, bytes: &[u8]) {
         .write_all(format!("{}\n", adopt_ask(bytes)).as_bytes())
         .unwrap();
     client.stream.write_all(bytes).unwrap();
-}
-
-/// **A version 3 grants answer names gate-con's two lines after the ten**,
-/// section 8.3, each read in turn, and a version 2 answer reads the ten
-/// alone. Perturbations: read the two at version 2, and its reads are
-/// twelve; leave them out at version 3, and its answer is short.
-#[test]
-fn the_grants_of_version_3_name_gate_cons_two_lines_after_the_ten() {
-    let fx = fixture("grants-v3");
-    fx.put("granted", "gate-adopt\nshow\ngate-request\nread-loop\n");
-    let mut three = fx.opened_v3();
-    three.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        three.line(),
-        r#"{"grants":{"verbs":["show","read-loop","gate-request","gate-adopt"]}}"#
-    );
-    let reads: Vec<String> = VERBS
-        .iter()
-        .chain(LOOP_LINES.iter())
-        .chain(GATE_LINES.iter())
-        .map(|v| fx.read_line(v))
-        .collect();
-    assert_eq!(fx.argv(), reads, "twelve reads, in the list's order");
-    let mut two = fx.opened_v2();
-    two.send(r#"{"grants":{}}"#);
-    assert_eq!(two.line(), r#"{"grants":{"verbs":["show","read-loop"]}}"#);
-    assert_eq!(fx.argv().len(), 22, "version 2 reads the ten alone");
-}
-
-/// **The gate asks are version 3's alone**, sections 8.2 and 8.11: at
-/// version 2 a `gate_request`, and a `gate_adopt` not naming `length`, is
-/// `ask_unknown` and the connection stands, and a `gate_adopt` naming
-/// `length` is `ask_malformed` and closes it. At version 3 a `verb` naming
-/// either root line is `verb_unknown`, and an ask naming `length` other
-/// than `install_loop` and `gate_adopt` closes it. Nothing is read or run.
-/// Perturbations: judge the gate asks at version 2, and its `gate_request`
-/// runs; let `length` pass on a version 3 `gate_request`, and it is answered.
-#[test]
-fn the_gate_asks_are_version_3_s_alone() {
-    let fx = fixture("asks-v3");
-    fx.put("granted", "gate-request\ngate-adopt\n");
-    let mut c = fx.opened_v2();
-    c.send(GATE_REQUEST_ASK);
-    assert_eq!(word(&c.value()), "ask_unknown");
-    c.send(r#"{"gate_adopt":{"principal":{"kind":"server"}}}"#);
-    assert_eq!(word(&c.value()), "ask_unknown", "without length, unknown");
-    c.send(&adopt_ask(ANSWER_BYTES));
-    assert_eq!(word(&c.value()), "ask_malformed");
-    assert!(c.closed());
-    let mut c = fx.opened_v3();
-    c.send(&verb_ask("gate-request"));
-    assert_eq!(word(&c.value()), "verb_unknown");
-    c.send(&verb_ask("gate-adopt"));
-    assert_eq!(word(&c.value()), "verb_unknown");
-    c.send(r#"{"gate_request":{"length":1,"principal":{"kind":"server"}}}"#);
-    let refused = c.value();
-    assert_eq!(word(&refused), "ask_malformed");
-    assert_eq!(
-        refused["refused"]["detail"],
-        "an ask naming length is an install_loop or a gate_adopt alone"
-    );
-    assert!(c.closed());
-    assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
 }
 
 /// **A `gate_adopt` that frames nothing closes the connection**, section
@@ -4607,7 +4337,7 @@ fn a_gate_adopt_that_frames_nothing_closes_the_connection() {
         ask("5", &format!("\"{}\"", &good[..63]), server),
         ask("5", &quoted, r#"{"kind":"robot"}"#),
     ] {
-        let mut c = fx.opened_v3();
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{line}");
@@ -4618,7 +4348,7 @@ fn a_gate_adopt_that_frames_nothing_closes_the_connection() {
     assert!(fx.argv().is_empty());
     for length in [1, GATE_FRAME_BOUND] {
         let bytes = vec![b'#'; length];
-        let mut c = fx.opened_v3();
+        let mut c = fx.opened("control");
         send_adopt(&mut c, &bytes);
         let refused = c.value();
         assert_eq!(word(&refused), "not_granted", "a frame of {length}");
@@ -4645,7 +4375,7 @@ fn a_gate_request_runs_its_root_line_as_a_verb() {
         "run-gate-request",
         "printf '{\"kind\":\"gate_request\",\"request\":\"PEM\"}\\n'; exit 0\n",
     );
-    let mut c = fx.opened_v3();
+    let mut c = fx.opened("control");
     c.send(GATE_REQUEST_ASK);
     assert_eq!(c.value()["started"]["run"], "0000000000000001");
     let ran = c.value();
@@ -4692,7 +4422,7 @@ fn a_gate_adopt_hands_the_root_program_its_frame() {
         "run-gate-adopt",
         "cat >\"$d/stdin\"\nprintf '{\"kind\":\"gate_adopted\",\"agent\":\"a\",\"agent_id\":\"i\",\"sha256\":\"s\"}\\n'\nexit 0\n",
     );
-    let mut c = fx.opened_v3();
+    let mut c = fx.opened("control");
     send_adopt(&mut c, ANSWER_BYTES);
     assert_eq!(c.value()["started"]["run"], "0000000000000001");
     let ran = c.value();
@@ -4721,7 +4451,7 @@ fn a_gate_adopt_hands_the_root_program_its_frame() {
 fn a_gate_adopt_whose_bytes_run_late_starts_nothing() {
     let fx = fixture("adopt-late");
     fx.put("granted", "gate-adopt\n");
-    let mut c = fx.opened_v3();
+    let mut c = fx.opened("control");
     c.stream
         .write_all(format!("{}\n", adopt_ask(ANSWER_BYTES)).as_bytes())
         .unwrap();
@@ -4739,42 +4469,17 @@ fn a_gate_adopt_whose_bytes_run_late_starts_nothing() {
     assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
 }
 
-/// **Version 3 keeps version 2's asks**, section 8.2: an `install_loop`
-/// and a `loop` on a version 3 connection reach their own root lines.
-/// Perturbation: judge the loop asks at version 2 alone, and both are
-/// refused before a read.
+/// **Another connection sees a gate line's run by its name**, section 8.8:
+/// while a `gate-request` asked on one connection stands, another's `run`
+/// lists it as `gate-request`, its `unload` is `busy` naming that run, and
+/// once it ends `ended` names it. Perturbation: list a run to the
+/// connection that asked it alone, and `standing` is empty.
 #[test]
-fn version_3_keeps_the_loop_asks_of_version_2() {
-    let fx = fixture("loop-on-v3");
-    let mut c = fx.opened_v3();
-    send_install(&mut c, WIRES);
-    assert_eq!(
-        c.value()["refused"]["detail"],
-        "the grant read of the root line install-loop answers not granted"
-    );
-    c.send(LOOP_ASK);
-    assert_eq!(
-        c.value()["refused"]["detail"],
-        "the grant read of the root line read-loop answers not granted"
-    );
-    assert_eq!(
-        fx.argv(),
-        vec![fx.read_line("install-loop"), fx.read_line("read-loop")]
-    );
-}
-
-/// **An older connection sees a gate line's run by its name**, section
-/// 8.8: while a `gate-request` asked at version 3 stands, a version 1
-/// connection's `run` lists it as `gate-request`, its `unload` is `busy`
-/// naming that run, and once it ends `ended` names it. Perturbation: list
-/// a run to a connection only where its version speaks the run's line, and
-/// the version 1 `standing` is empty.
-#[test]
-fn an_older_connection_sees_a_gate_run_by_its_name() {
+fn another_connection_sees_a_gate_run_by_its_name() {
     let fx = fixture("gate-seen-old");
     fx.put("granted", "gate-request\nunload\n");
     fx.put("run-gate-request", WAIT_FOR_RELEASE);
-    let mut g = fx.opened_v3();
+    let mut g = fx.opened("control");
     g.send(GATE_REQUEST_ASK);
     let run = g.value()["started"]["run"].as_str().unwrap().to_string();
     let mut one = fx.opened("control");
@@ -4799,26 +4504,8 @@ fn an_older_connection_sees_a_gate_run_by_its_name() {
 }
 
 // ---------------------------------------------------------------------------
-// Version 4: the prompt and a previous state (section 8.12)
+// the prompt and a previous state (section 8.12)
 // ---------------------------------------------------------------------------
-
-fn opening_v4(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":4,"purpose":"{purpose}","agent":"a1"}}}}"#)
-}
-
-impl Fixture {
-    /// A control connection opened at version 4, its `open` read.
-    fn opened_v4(&self) -> Client {
-        let mut client = self.client();
-        client.send(&opening_v4("control"));
-        assert_eq!(
-            client.line(),
-            format!(r#"{{"open":{{"version":4,"instance":"{INSTANCE}"}}}}"#),
-            "a version 4 opening is answered open at version 4"
-        );
-        client
-    }
-}
 
 /// The prompt the tests carry. Its first line is an ask's shape, so a frame
 /// byte read as a line would show.
@@ -4842,10 +4529,6 @@ fn send_install_prompt(client: &mut Client, bytes: &[u8]) {
         .write_all(format!("{}\n", install_prompt_ask(bytes)).as_bytes())
         .unwrap();
     client.stream.write_all(bytes).unwrap();
-}
-
-fn opening_v8(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":8,"purpose":"{purpose}","agent":"a1"}}}}"#)
 }
 
 /// A schema file's bytes, template 1's first table (section 8.16).
@@ -4886,33 +4569,8 @@ fn install_state_ask(bytes: &[u8]) -> String {
     )
 }
 
-fn opening_v7(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":7,"purpose":"{purpose}","agent":"a1"}}}}"#)
-}
-
-fn opening_v6(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":6,"purpose":"{purpose}","agent":"a1"}}}}"#)
-}
-
 /// A state form's bytes as the contract writes them (section 8.14).
 const STATE: &[u8] = br#"{"prompt":"You are a careful assistant.","entries":[{"key":"approved-verbs","value":{"verbs":["add","check"]}},{"key":"rules","value":"Answer in one sentence."}]}"#;
-
-/// The `seed_state` ask for `bytes`, as the contract writes it.
-fn seed_state_ask(bytes: &[u8]) -> String {
-    format!(
-        r#"{{"seed_state":{{"length":{},"sha256":"{}","principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#,
-        bytes.len(),
-        sha(bytes)
-    )
-}
-
-fn send_seed_state(client: &mut Client, bytes: &[u8]) {
-    client
-        .stream
-        .write_all(format!("{}\n", seed_state_ask(bytes)).as_bytes())
-        .unwrap();
-    client.stream.write_all(bytes).unwrap();
-}
 
 /// The root program's `StateSeeded` for [`STATE`], as section 8.14 writes it.
 fn state_seeded_answer() -> String {
@@ -4930,29 +4588,20 @@ fn state_seeded_answer() -> String {
     )
 }
 
-fn opening_v5(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":5,"purpose":"{purpose}","agent":"a1"}}}}"#)
-}
-
-/// **On a connection of version 7 or later, `ran` and `fault` carry the
-/// run's time after `verb`, and `ended` is rendered at the asking
-/// connection's version** (section 8.15): `started_ms` is the moment
-/// `started` names, the value `standing` lists, and `elapsed_ms` the
-/// service's reading of the run's end; a version 6 connection meets neither
-/// member, in its own final line or in `ended`; a `refused` line carries
-/// neither.
+/// **`ran` and `fault` carry the run's time after `verb`, and so does
+/// `ended`** (section 8.15): `started_ms` is the moment `started` names,
+/// the value `standing` lists, and `elapsed_ms` the service's reading of
+/// the run's end; a `refused` line carries neither.
 ///
-/// Perturbations, each watched to fail: send the timed line at every
-/// version and the version 6 `ran` carries `started_ms`; keep one `ended`
-/// rendering and the version 6 `run` answer carries it; place the members
-/// after `exit_code` and the key order fails.
+/// Perturbation: place the members after `exit_code`, and the key order
+/// fails.
 #[test]
-fn the_runs_time_rides_at_version_7() {
+fn a_final_line_carries_the_runs_time() {
     let fx = fixture("run-time");
     fx.put("granted", "load\nunload\n");
     fx.put("run-load", "printf '{\"kind\":\"ready\"}\\n'; exit 0\n");
     fx.put("run-unload", "exit 3\n");
-    let mut t = fx.opened_v7();
+    let mut t = fx.opened("control");
     t.send(&verb_ask("load"));
     let started = t.value();
     assert!(started.get("started").is_some(), "{started}");
@@ -4978,24 +4627,6 @@ fn the_runs_time_rides_at_version_7() {
         run["run"]["ended"]["fault"]["elapsed_ms"], ELAPSED_MS,
         "{run}"
     );
-    let mut old = fx.opened_v6();
-    old.send(RUN_ASK);
-    let run = old.value();
-    assert!(run["run"]["ended"]["fault"].is_object(), "{run}");
-    assert!(
-        run["run"]["ended"]["fault"].get("started_ms").is_none(),
-        "{run}"
-    );
-    assert!(
-        run["run"]["ended"]["fault"].get("elapsed_ms").is_none(),
-        "{run}"
-    );
-    old.send(&verb_ask("load"));
-    let _ = old.line();
-    let ran: Value = serde_json::from_str(&old.line()).unwrap();
-    assert_eq!(ran["ran"]["exit_code"], 0, "{ran}");
-    assert!(ran["ran"].get("started_ms").is_none(), "{ran}");
-    assert!(ran["ran"].get("elapsed_ms").is_none(), "{ran}");
 }
 
 /// **`elapsed_ms` is read on the monotonic clock, rounded down** (section
@@ -5014,91 +4645,9 @@ fn elapsed_is_read_on_the_monotonic_clock() {
     );
 }
 
-impl Fixture {
-    /// A control connection opened at version 8, its `open` read.
-    fn opened_v8(&self) -> Client {
-        let mut client = self.client();
-        client.send(&opening_v8("control"));
-        assert_eq!(
-            client.line(),
-            format!(r#"{{"open":{{"version":8,"instance":"{INSTANCE}"}}}}"#),
-            "a version 8 opening is answered open at version 8"
-        );
-        client
-    }
-
-    /// A control connection opened at version 7, its `open` read.
-    fn opened_v7(&self) -> Client {
-        let mut client = self.client();
-        client.send(&opening_v7("control"));
-        assert_eq!(
-            client.line(),
-            format!(r#"{{"open":{{"version":7,"instance":"{INSTANCE}"}}}}"#),
-            "a version 7 opening is answered open at version 7"
-        );
-        client
-    }
-
-    /// A control connection opened at version 6, its `open` read.
-    fn opened_v6(&self) -> Client {
-        let mut client = self.client();
-        client.send(&opening_v6("control"));
-        assert_eq!(
-            client.line(),
-            format!(r#"{{"open":{{"version":6,"instance":"{INSTANCE}"}}}}"#),
-            "a version 6 opening is answered open at version 6"
-        );
-        client
-    }
-
-    /// A control connection opened at version 5, its `open` read.
-    fn opened_v5(&self) -> Client {
-        let mut client = self.client();
-        client.send(&opening_v5("control"));
-        assert_eq!(
-            client.line(),
-            format!(r#"{{"open":{{"version":5,"instance":"{INSTANCE}"}}}}"#),
-            "a version 5 opening is answered open at version 5"
-        );
-        client
-    }
-}
-
 /// The `check_model` ask as the contract writes it (section 8.13).
 const CHECK_MODEL_ASK: &str =
     r#"{"check_model":{"principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}"#;
-
-/// **A version 5 grants answer names `check-model` after the fifteen**,
-/// section 8.13, each read in turn, and a version 4 answer reads the fifteen
-/// alone. Perturbations: read it at version 4, and its reads are sixteen;
-/// leave it out at version 5, and its answer is short.
-#[test]
-fn the_grants_of_version_5_name_check_model_after_the_fifteen() {
-    let fx = fixture("grants-v5");
-    fx.put("granted", "check-model\nlist-save-points\nshow\n");
-    let mut five = fx.opened_v5();
-    five.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        five.line(),
-        r#"{"grants":{"verbs":["show","list-save-points","check-model"]}}"#
-    );
-    let reads: Vec<String> = VERBS
-        .iter()
-        .chain(LOOP_LINES.iter())
-        .chain(GATE_LINES.iter())
-        .chain(PROMPT_LINES.iter())
-        .chain(CHECK_LINES.iter())
-        .map(|v| fx.read_line(v))
-        .collect();
-    assert_eq!(fx.argv(), reads, "sixteen reads, in the list's order");
-    let mut four = fx.opened_v4();
-    four.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        four.line(),
-        r#"{"grants":{"verbs":["show","list-save-points"]}}"#
-    );
-    assert_eq!(fx.argv().len(), 31, "version 4 reads the fifteen alone");
-}
 
 /// **`check_model` is a verb ask by the root line `check-model`**, section
 /// 8.13: its grant read in the request, then the one fixed line with no
@@ -5113,7 +4662,7 @@ fn a_check_model_runs_its_one_fixed_line() {
         "run-check-model",
         "test -t 0 || [ \"$(cat)\" = \"\" ] || exit 9; printf '%s\\n' '{\"kind\":\"model_checked\",\"file_type\":\"bf16\",\"files\":2,\"artifact\":\"/mnt/weaver/models/split\"}'; exit 0\n",
     );
-    let mut c = fx.opened_v5();
+    let mut c = fx.opened("control");
     c.send(CHECK_MODEL_ASK);
     assert!(c.value().get("started").is_some());
     let ran = c.value();
@@ -5139,7 +4688,7 @@ fn a_check_model_is_busy_beside_another_run() {
     let mut u = fx.opened("control");
     u.send(&verb_ask("unload"));
     assert_eq!(u.line(), r#"{"started":{"run":"0000000000000001"}}"#);
-    let mut c = fx.opened_v5();
+    let mut c = fx.opened("control");
     c.send(CHECK_MODEL_ASK);
     assert_eq!(
         c.line(),
@@ -5149,33 +4698,24 @@ fn a_check_model_is_busy_beside_another_run() {
     assert!(u.value().get("ran").is_some());
 }
 
-/// **The model's check is version 5's alone**, sections 8.2 and 8.13: at
-/// version 4 `check_model` is `ask_unknown` and the connection stands, at
-/// version 5 a `verb` naming `check-model` is `verb_unknown`, a principal of
-/// another shape is `ask_malformed`, and a grant read answering not granted
-/// names the root line. Perturbations: judge it at version 4, and it runs;
-/// add `check-model` to the eight, and the `verb` runs.
+/// **The model's check is its own ask's alone**, sections 8.2 and 8.13: a
+/// `verb` naming `check-model` is `verb_unknown`, a principal of another
+/// shape is `ask_malformed`, and a grant read answering not granted names
+/// the root line. Perturbation: add `check-model` to the eight, and the
+/// `verb` runs.
 #[test]
-fn the_check_model_ask_is_version_5_s_alone() {
+fn the_models_check_is_its_own_asks_alone() {
     let fx = fixture("check-model-v5");
-    let mut four = fx.opened_v4();
-    four.send(CHECK_MODEL_ASK);
-    assert_eq!(word(&four.value()), "ask_unknown");
-    four.send(r#"{"grants":{}}"#);
-    assert!(
-        four.value().get("grants").is_some(),
-        "the connection stands"
-    );
-    let mut five = fx.opened_v5();
-    five.send(&verb_ask("check-model"));
-    assert_eq!(word(&five.value()), "verb_unknown");
-    five.send(CHECK_MODEL_ASK);
+    let mut c = fx.opened("control");
+    c.send(&verb_ask("check-model"));
+    assert_eq!(word(&c.value()), "verb_unknown");
+    c.send(CHECK_MODEL_ASK);
     assert_eq!(
-        five.line(),
+        c.line(),
         r#"{"refused":{"word":"not_granted","detail":"the grant read of the root line check-model answers not granted"}}"#
     );
-    five.send(r#"{"check_model":{"principal":{"kind":"robot"}}}"#);
-    assert_eq!(word(&five.value()), "ask_malformed");
+    c.send(r#"{"check_model":{"principal":{"kind":"robot"}}}"#);
+    assert_eq!(word(&c.value()), "ask_malformed");
     assert!(
         !fx.argv()
             .iter()
@@ -5191,88 +4731,12 @@ fn restore_named_ask(save_point: &str) -> String {
     )
 }
 
-/// **A version 4 grants answer names the prompt's three lines after the
-/// twelve**, section 8.3, each read in turn, and a version 3 answer reads the
-/// twelve alone. Perturbations: read the three at version 3, and its reads
-/// are fifteen; leave them out at version 4, and its answer is short.
-#[test]
-fn the_grants_of_version_4_name_the_prompts_three_lines_after_the_twelve() {
-    let fx = fixture("grants-v4");
-    fx.put(
-        "granted",
-        "list-save-points\nrestore\nseed\nread-prompt\ngate-adopt\n",
-    );
-    let mut four = fx.opened_v4();
-    four.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        four.line(),
-        r#"{"grants":{"verbs":["restore","gate-adopt","seed","read-prompt","list-save-points"]}}"#
-    );
-    let reads: Vec<String> = VERBS
-        .iter()
-        .chain(LOOP_LINES.iter())
-        .chain(GATE_LINES.iter())
-        .chain(PROMPT_LINES.iter())
-        .map(|v| fx.read_line(v))
-        .collect();
-    assert_eq!(fx.argv(), reads, "fifteen reads, in the list's order");
-    let mut three = fx.opened_v3();
-    three.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        three.line(),
-        r#"{"grants":{"verbs":["restore","gate-adopt"]}}"#
-    );
-    assert_eq!(fx.argv().len(), 27, "version 3 reads the twelve alone");
-}
-
-/// **The prompt asks are version 4's alone**, sections 8.2 and 8.12: at
-/// version 3 a `prompt`, a `save_points`, a `restore_named` and an
-/// `install_prompt` not naming `length` are `ask_unknown` and the connection
-/// stands, and an `install_prompt` naming `length` is `ask_malformed` and
-/// closes it. At version 4 a `verb` naming any of the three lines is
-/// `verb_unknown`, and an ask naming `length` other than the three framed
-/// asks closes it. Nothing is read or run. Perturbations: judge the prompt
-/// asks at version 3, and its `prompt` runs; let `length` pass on a version 4
-/// `prompt`, and it is answered.
-#[test]
-fn the_prompt_asks_are_version_4_s_alone() {
-    let fx = fixture("asks-v4");
-    fx.put("granted", "seed\nread-prompt\nlist-save-points\nrestore\n");
-    let mut c = fx.opened_v3();
-    for ask in [
-        PROMPT_ASK.to_string(),
-        SAVE_POINTS_ASK.to_string(),
-        restore_named_ask(PUBLISHED),
-        r#"{"install_prompt":{"principal":{"kind":"server"}}}"#.to_string(),
-    ] {
-        c.send(&ask);
-        assert_eq!(word(&c.value()), "ask_unknown", "{ask}");
-    }
-    c.send(&install_prompt_ask(PROMPT));
-    assert_eq!(word(&c.value()), "ask_malformed");
-    assert!(c.closed());
-    let mut c = fx.opened_v4();
-    for verb in PROMPT_LINES {
-        c.send(&verb_ask(verb));
-        assert_eq!(word(&c.value()), "verb_unknown", "{verb}");
-    }
-    c.send(r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#);
-    let refused = c.value();
-    assert_eq!(word(&refused), "ask_malformed");
-    assert_eq!(
-        refused["refused"]["detail"],
-        "an ask naming length is an install_loop, a gate_adopt or an install_prompt alone"
-    );
-    assert!(c.closed());
-    assert!(fx.argv().is_empty(), "no read and no run: {:?}", fx.argv());
-}
-
 /// **An `install_prompt` that frames nothing closes the connection**,
 /// section 8.12: a length out of 1 to 32768 (#743) or not an integer, a
 /// sha256 of another shape, or a principal of another shape, is
 /// `ask_malformed`, and nothing is read or run, while a frame of 1 or of
-/// 32768 bytes is taken, its grant read on the `seed` line. Perturbation:
-/// admit `install_loop`'s bound, and the 32769 row is taken.
+/// 32768 bytes is taken, its grant read on the `install-state` line.
+/// Perturbation: admit `install_loop`'s bound, and the 32769 row is taken.
 #[test]
 fn an_install_prompt_that_frames_nothing_closes_the_connection() {
     let fx = fixture("prompt-shape");
@@ -5292,7 +4756,7 @@ fn an_install_prompt_that_frames_nothing_closes_the_connection() {
         ask("5", &quoted, r#"{"kind":"robot"}"#),
         format!(r#"{{"install_prompt":{{"length":5,"sha256":"{good}"}}}}"#),
     ] {
-        let mut c = fx.opened_v4();
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{line}");
@@ -5305,45 +4769,49 @@ fn an_install_prompt_that_frames_nothing_closes_the_connection() {
     // still refuse 32769 and accept its own largest frame.
     for length in [1, 32_768] {
         let bytes = vec![b'#'; length];
-        let mut c = fx.opened_v4();
+        let mut c = fx.opened("control");
         send_install_prompt(&mut c, &bytes);
         let refused = c.value();
         assert_eq!(word(&refused), "not_granted", "a frame of {length}");
         assert_eq!(
             refused["refused"]["detail"],
-            "the grant read of the root line seed answers not granted"
+            "the grant read of the root line install-state answers not granted"
         );
         c.send(RUN_ASK);
         assert!(c.value().get("run").is_some(), "the connection stands");
     }
-    assert_eq!(fx.argv(), vec![fx.read_line("seed"), fx.read_line("seed")]);
+    assert_eq!(
+        fx.argv(),
+        vec![fx.read_line("install-state"), fx.read_line("install-state")]
+    );
 }
 
-/// **An `install_prompt`'s bytes reach `seed` as they arrived**, section
-/// 8.12: once its grant's read on the `seed` line answers granted, the root
-/// program's standard input is exactly `{"length":N,"sha256":"<hex>"}`, a
-/// newline, the bytes, then its end, the principal left out, and its
-/// `PromptSeeded` comes back as `ran`. Machine A holds the run and keeps it
-/// as `ended`, the service's own log keeps its principal, and beside a
-/// standing run it is `busy`. Perturbations: hand it on the `install-loop`
-/// line, and the argv differs; take it beside a run, and it starts.
+/// **An `install_prompt`'s bytes reach `install-state` as they arrived**,
+/// section 8.12: once its grant's read on the `install-state` line answers
+/// granted, the root program's standard input is exactly
+/// `{"length":N,"sha256":"<hex>"}`, a newline, the bytes, then its end, the
+/// principal left out, and its `PromptSeeded` comes back as `ran`. Machine
+/// A holds the run and keeps it as `ended`, the service's own log keeps its
+/// principal, and beside a standing run it is `busy`. Perturbations: hand
+/// it on the `install-loop` line, and the argv differs; take it beside a
+/// run, and it starts.
 #[test]
-fn an_install_prompt_hands_seed_its_frame() {
+fn an_install_prompt_hands_install_state_its_frame() {
     let fx = fixture("install-prompt");
-    fx.put("granted", "seed\nunload\n");
+    fx.put("granted", "install-state\nunload\n");
     fx.put(
-        "run-seed",
+        "run-install-state",
         &format!(
             "cat >\"$d/stdin\"\nprintf '{{\"kind\":\"prompt_seeded\",\"sha256\":\"{}\",\"bytes\":{},\"save_point\":\"{PUBLISHED}\"}}\\n'\nexit 0\n",
             sha(PROMPT),
             PROMPT.len()
         ),
     );
-    let mut c = fx.opened_v4();
+    let mut c = fx.opened("control");
     send_install_prompt(&mut c, PROMPT);
     assert_eq!(c.value()["started"]["run"], "0000000000000001");
     let ran = c.value();
-    assert_eq!(ran["ran"]["verb"], "seed");
+    assert_eq!(ran["ran"]["verb"], "install-state");
     assert_eq!(ran["ran"]["exit_code"], 0);
     assert_eq!(ran["ran"]["answer"]["kind"], "prompt_seeded");
     assert_eq!(ran["ran"]["answer"]["sha256"], sha(PROMPT).as_str());
@@ -5356,13 +4824,16 @@ fn an_install_prompt_hands_seed_its_frame() {
     .into_bytes();
     want.extend_from_slice(PROMPT);
     assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
-    assert_eq!(fx.argv(), vec![fx.read_line("seed"), fx.run_line("seed")]);
+    assert_eq!(
+        fx.argv(),
+        vec![fx.read_line("install-state"), fx.run_line("install-state")]
+    );
     c.send(RUN_ASK);
-    assert_eq!(c.value()["run"]["ended"]["ran"]["verb"], "seed");
+    assert_eq!(c.value()["run"]["ended"]["ran"]["verb"], "install-state");
     let log = fx.log.text();
     assert!(
         log.lines().any(|l| l.contains("\"event\":\"run\"")
-            && l.contains("\"verb\":\"seed\"")
+            && l.contains("\"verb\":\"install-state\"")
             && l.contains("\"person_id\":\"pe-0123456789abcdef\"")),
         "{log}"
     );
@@ -5386,7 +4857,7 @@ fn an_install_prompt_hands_seed_its_frame() {
 fn an_install_prompt_whose_bytes_run_late_starts_nothing() {
     let fx = fixture("prompt-late");
     fx.put("granted", "seed\n");
-    let mut c = fx.opened_v4();
+    let mut c = fx.opened("control");
     c.stream
         .write_all(format!("{}\n", install_prompt_ask(PROMPT)).as_bytes())
         .unwrap();
@@ -5428,7 +4899,7 @@ fn a_prompt_read_sends_the_frame_beside_any_run() {
     let mut u = fx.opened("control");
     u.send(&verb_ask("unload"));
     let unload = u.value()["started"]["run"].as_str().unwrap().to_string();
-    let mut c = fx.opened_v4();
+    let mut c = fx.opened("control");
     c.send(PROMPT_ASK);
     assert!(c.value().get("started").is_some());
     assert_eq!(
@@ -5586,7 +5057,7 @@ fn a_prompt_read_that_is_no_frame_is_none_unkept_unknown_ran_or_fault() {
     ];
     for (script, expect) in cases {
         fx.put("run-read-prompt", &format!("{script}\n"));
-        let mut c = fx.opened_v4();
+        let mut c = fx.opened("control");
         c.send(PROMPT_ASK);
         assert!(c.value().get("started").is_some(), "{script}");
         let answer = c.value();
@@ -5634,7 +5105,7 @@ fn the_prompt_judge_takes_the_root_programs_own_rendering() {
         exit0,
         &rendered(&held, PROMPT),
         &none,
-        None,
+        (1, 2),
     )
     .0
     {
@@ -5679,7 +5150,7 @@ fn the_prompt_judge_takes_the_root_programs_own_rendering() {
             exit0,
             &rendered(&answer, b""),
             &none,
-            None,
+            (1, 2),
         )
         .0
         {
@@ -5708,7 +5179,7 @@ fn a_save_points_read_carries_the_listing_beside_any_run() {
     let mut u = fx.opened("control");
     u.send(&verb_ask("unload"));
     let unload = u.value()["started"]["run"].as_str().unwrap().to_string();
-    let mut c = fx.opened_v4();
+    let mut c = fx.opened("control");
     c.send(SAVE_POINTS_ASK);
     assert!(c.value().get("started").is_some());
     let ran = c.value();
@@ -5735,15 +5206,15 @@ fn a_save_points_read_carries_the_listing_beside_any_run() {
     assert!(u.value().get("ran").is_some());
 }
 
-/// **A `restore_named` is the verb `restore`, the save point on its standard
-/// input**, section 8.12: its grant read on the `restore` line, then the one
-/// line `{"save_point":"<value>"}` and the end of input, the principal left
-/// out, its `RestoreNamed` back as `ran`, the run kept. A save point of
-/// another shape, as the root program's rule reads one, is `ask_malformed`
-/// with nothing read; a name of 255 bytes and a digest are taken. A version
-/// 1 `verb` ask of `restore` feeds nothing (section 8.8's second
+/// **A `restore_named` is the verb `restore`, the save point on its
+/// standard input**, section 8.12: its grant read on the `restore` line,
+/// then the one line `{"save_point":"<value>"}` and the end of input, the
+/// principal left out, its `RestoreNamed` back as `ran`, the run kept. A
+/// save point of another shape, as the root program's rule reads one, is
+/// `ask_malformed` with nothing read; a name of 255 bytes and a digest are
+/// taken. A `verb` ask of `restore` feeds nothing (section 8.8's second
 /// exception). Perturbations: admit a quote or a slash, and its row reads
-/// the grant; feed the version 1 ask a line, and its input is not empty.
+/// the grant; feed the `verb` ask a line, and its input is not empty.
 #[test]
 fn a_restore_named_feeds_restore_its_one_line() {
     let fx = fixture("restore-named");
@@ -5755,7 +5226,7 @@ fn a_restore_named_feeds_restore_its_one_line() {
             "a".repeat(64)
         ),
     );
-    let mut c = fx.opened_v4();
+    let mut c = fx.opened("control");
     c.send(&restore_named_ask(PUBLISHED));
     assert_eq!(c.value()["started"]["run"], "0000000000000001");
     let ran = c.value();
@@ -5782,7 +5253,7 @@ fn a_restore_named_feeds_restore_its_one_line() {
         ".".into(),
         "..".into(),
     ] {
-        let mut c = fx.opened_v4();
+        let mut c = fx.opened("control");
         c.send(&restore_named_ask(&bad));
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{bad:?}");
@@ -5797,14 +5268,14 @@ fn a_restore_named_feeds_restore_its_one_line() {
         r#"{"restore_named":{"principal":{"kind":"server"}}}"#,
         &format!(r#"{{"restore_named":{{"save_point":"{PUBLISHED}"}}}}"#),
     ] {
-        let mut c = fx.opened_v4();
+        let mut c = fx.opened("control");
         c.send(line);
         assert_eq!(word(&c.value()), "ask_malformed", "{line}");
         assert!(c.closed(), "{line}");
     }
     assert_eq!(fx.argv().len(), reads, "nothing read for a refused shape");
     for good in ["a".repeat(255), "b".repeat(64)] {
-        let mut c = fx.opened_v4();
+        let mut c = fx.opened("control");
         c.send(&restore_named_ask(&good));
         assert!(c.value().get("started").is_some(), "{good}");
         assert!(c.value().get("ran").is_some(), "{good}");
@@ -5820,18 +5291,18 @@ fn a_restore_named_feeds_restore_its_one_line() {
     assert_eq!(
         std::fs::read(fx.dir.join("stdin")).unwrap(),
         b"",
-        "a version 1 restore feeds nothing"
+        "a verb ask of restore feeds nothing"
     );
 }
 
-/// **Version 4 keeps version 3's asks**, section 8.2: a `gate_request`, an
-/// `install_loop` and a `loop` on a version 4 connection reach their own
-/// root lines. Perturbation: judge the gate asks at version 3 alone, and
-/// the `gate_request` is refused before a read.
+/// **Each ask reads its own root line's grant**, section 8.3: a
+/// `gate_request`, an `install_loop` and a `loop`, each naming its line in
+/// the refusal. Perturbation: read one line's grant for another, and a
+/// detail differs.
 #[test]
-fn version_4_keeps_the_asks_of_version_3() {
+fn each_ask_reads_its_own_lines_grant() {
     let fx = fixture("gate-on-v4");
-    let mut c = fx.opened_v4();
+    let mut c = fx.opened("control");
     c.send(GATE_REQUEST_ASK);
     assert_eq!(
         c.value()["refused"]["detail"],
@@ -5857,89 +5328,19 @@ fn version_4_keeps_the_asks_of_version_3() {
     );
 }
 
-/// **An older connection sees a `seed` by its name**, section 8.8: while a
-/// `seed` asked at version 4 stands, a version 1 connection's `run` lists it
-/// as `seed`, its `unload` is `busy` naming that run, and once it ends
-/// `ended` names it. Perturbation: list a run only to a connection whose
-/// version speaks its line, and the version 1 `standing` is empty.
-#[test]
-fn an_older_connection_sees_a_seed_by_its_name() {
-    let fx = fixture("seed-seen-old");
-    fx.put("granted", "seed\nunload\n");
-    fx.put("run-seed", &format!("cat >/dev/null\n{WAIT_FOR_RELEASE}"));
-    let mut s = fx.opened_v4();
-    send_install_prompt(&mut s, PROMPT);
-    let run = s.value()["started"]["run"].as_str().unwrap().to_string();
-    let mut one = fx.opened("control");
-    one.send(RUN_ASK);
-    let standing = one.value();
-    assert_eq!(standing["run"]["standing"][0]["verb"], "seed");
-    assert_eq!(standing["run"]["standing"][0]["run"], run.as_str());
-    one.send(&verb_ask("unload"));
-    let busy = one.value();
-    assert_eq!(word(&busy), "busy");
-    assert_eq!(busy["refused"]["run"], run.as_str());
-    fx.put("release", "");
-    assert_eq!(s.value()["ran"]["verb"], "seed");
-    one.send(RUN_ASK);
-    let ended = one.value();
-    assert_eq!(ended["run"]["ended"]["ran"]["verb"], "seed", "{ended}");
-}
-
-/// **`seed_state` is version 6's alone**, sections 8.2 and 8.14: at version
-/// 5 one not naming `length` is `ask_unknown` and the connection stands, and
-/// one naming `length` is `ask_malformed` and closes it. At version 6 an ask
-/// naming `length` other than the four framed asks closes it, and the grants
-/// are version 5's sixteen. Nothing is run. Perturbations: judge `seed_state`
-/// at version 5, and it reads a grant; let it pass at version 6 without a
-/// frame, and nothing closes.
-#[test]
-fn seed_state_is_version_6_s_alone() {
-    let fx = fixture("asks-v6");
-    fx.put("granted", "seed\n");
-    let mut c = fx.opened_v5();
-    c.send(r#"{"seed_state":{"principal":{"kind":"server"}}}"#);
-    assert_eq!(word(&c.value()), "ask_unknown");
-    c.send(&seed_state_ask(STATE));
-    assert_eq!(word(&c.value()), "ask_malformed");
-    assert!(c.closed());
-    let mut c = fx.opened_v6();
-    c.send(r#"{"grants":{}}"#);
-    assert_eq!(c.line(), r#"{"grants":{"verbs":["seed"]}}"#);
-    let reads = fx.argv().len();
-    assert_eq!(reads, 16, "version 6 reads version 5's sixteen grants");
-    c.send(r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#);
-    let refused = c.value();
-    assert_eq!(word(&refused), "ask_malformed");
-    assert_eq!(
-        refused["refused"]["detail"],
-        "an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone"
-    );
-    assert!(c.closed());
-    let mut c = fx.opened_v6();
-    c.send(r#"{"seed_state":{"principal":{"kind":"server"}}}"#);
-    assert_eq!(
-        word(&c.value()),
-        "ask_malformed",
-        "a seed_state frames its bytes"
-    );
-    assert!(c.closed());
-    assert_eq!(fx.argv().len(), reads, "no run and no further read");
-}
-
-/// **A `seed_state`'s frame is judged at its own bound**, section 8.14: a
+/// **An `install_state`'s frame is judged at its own bound**, section 8.16: a
 /// length out of 1 to 262144 is `ask_malformed` and closes, and a frame of 1
-/// or of 262144 bytes is taken, its grant read on the `seed` line. The
+/// or of 262144 bytes is taken, its grant read on the `install-state` line. The
 /// service judges neither the object nor its digest. Perturbation: judge it
 /// at `install_prompt`'s bound, and the 262144 row is refused.
 #[test]
-fn a_seed_states_frame_is_judged_at_its_own_bound() {
+fn an_install_states_frame_is_judged_at_its_own_bound() {
     let fx = fixture("state-shape");
     let good = sha(STATE);
     for length in ["0", "262145"] {
-        let mut c = fx.opened_v6();
+        let mut c = fx.opened("control");
         c.send(&format!(
-            r#"{{"seed_state":{{"length":{length},"sha256":"{good}","principal":{{"kind":"server"}}}}}}"#
+            r#"{{"install_state":{{"length":{length},"sha256":"{good}","principal":{{"kind":"server"}}}}}}"#
         ));
         assert_eq!(word(&c.value()), "ask_malformed", "{length}");
         assert!(c.closed(), "{length}");
@@ -5947,117 +5348,26 @@ fn a_seed_states_frame_is_judged_at_its_own_bound() {
     assert!(fx.argv().is_empty());
     for length in [1, 262_144] {
         let bytes = vec![b'#'; length];
-        let mut c = fx.opened_v6();
-        send_seed_state(&mut c, &bytes);
+        let mut c = fx.opened("control");
+        c.stream
+            .write_all(format!("{}\n", install_state_ask(&bytes)).as_bytes())
+            .unwrap();
+        c.stream.write_all(&bytes).unwrap();
         let refused = c.value();
         assert_eq!(word(&refused), "not_granted", "a frame of {length}");
         assert_eq!(
             refused["refused"]["detail"],
-            "the grant read of the root line seed answers not granted"
+            "the grant read of the root line install-state answers not granted"
         );
     }
-    assert_eq!(fx.argv(), vec![fx.read_line("seed"), fx.read_line("seed")]);
-}
-
-/// **A `seed_state`'s bytes reach `seed` under the state form's line**,
-/// section 8.14: the root program's standard input is exactly
-/// `{"length":N,"sha256":"<hex>","form":"state"}`, a newline, the bytes
-/// untouched, then its end, the principal left out, and its `StateSeeded`
-/// comes back as `ran`. Perturbation: write `install_prompt`'s line, and the
-/// standard input differs.
-#[test]
-fn a_seed_state_hands_seed_the_state_forms_line() {
-    let fx = fixture("seed-state");
-    fx.put("granted", "seed\n");
-    fx.put(
-        "run-seed",
-        &format!(
-            "cat >\"$d/stdin\"\nprintf '%s\\n' '{}'\nexit 0\n",
-            state_seeded_answer()
-        ),
+    assert_eq!(
+        fx.argv(),
+        vec![fx.read_line("install-state"), fx.read_line("install-state")]
     );
-    let mut c = fx.opened_v6();
-    send_seed_state(&mut c, STATE);
-    assert!(c.value().get("started").is_some());
-    let ran = c.value();
-    assert_eq!(ran["ran"]["verb"], "seed");
-    assert_eq!(ran["ran"]["exit_code"], 0);
-    assert_eq!(ran["ran"]["answer"]["kind"], "state_seeded");
-    assert_eq!(ran["ran"]["answer"]["entries"][1]["key"], "rules");
-    let mut want = format!(
-        "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"state\"}}\n",
-        STATE.len(),
-        sha(STATE)
-    )
-    .into_bytes();
-    want.extend_from_slice(STATE);
-    assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
-    assert_eq!(fx.argv(), vec![fx.read_line("seed"), fx.run_line("seed")]);
 }
 
 // ---------------------------------------------------------------------------
-// Version 8: the schema laid and Install state (section 8.16)
-
-/// **Version 8's grants name eighteen**: version 7's sixteen, then
-/// `lay-schema` and `install-state`, `seed` staying among the sixteen, each
-/// read on its own fixed line. Perturbation: leave the two out of the
-/// grants, and the list and the count are short.
-#[test]
-fn the_grants_of_version_8_name_the_two_lines_after_the_sixteen() {
-    let fx = fixture("grants-v8");
-    fx.put("granted", "show\nseed\nlay-schema\ninstall-state\n");
-    let mut c = fx.opened_v8();
-    c.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        c.line(),
-        r#"{"grants":{"verbs":["show","seed","lay-schema","install-state"]}}"#
-    );
-    let reads = fx.argv();
-    assert_eq!(reads.len(), 18, "version 8 reads eighteen grants");
-    assert_eq!(
-        reads[16..],
-        [fx.read_line("lay-schema"), fx.read_line("install-state")]
-    );
-    let mut c = fx.opened_v7();
-    c.send(r#"{"grants":{}}"#);
-    assert_eq!(c.line(), r#"{"grants":{"verbs":["show","seed"]}}"#);
-    assert_eq!(fx.argv().len(), 18 + 16, "version 7 still reads sixteen");
-}
-
-/// **`lay_schema` and `install_state` are version 8's alone**: below it
-/// each is `ask_unknown`, or `ask_malformed` naming a length, and closes.
-/// Perturbation: judge them at version 7, and a grant is read.
-#[test]
-fn the_schema_asks_are_version_8_s_alone() {
-    let fx = fixture("asks-v8");
-    fx.put("granted", "lay-schema\ninstall-state\n");
-    for ask in [
-        r#"{"lay_schema":{"principal":{"kind":"server"}}}"#,
-        r#"{"install_state":{"principal":{"kind":"server"}}}"#,
-    ] {
-        let mut c = fx.opened_v7();
-        c.send(ask);
-        assert_eq!(word(&c.value()), "ask_unknown", "{ask}");
-    }
-    let mut c = fx.opened_v7();
-    c.send(&lay_schema_ask(SCHEMA));
-    let refused = c.value();
-    assert_eq!(word(&refused), "ask_malformed");
-    assert_eq!(
-        refused["refused"]["detail"],
-        "an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone"
-    );
-    assert!(c.closed());
-    let mut c = fx.opened_v8();
-    c.send(r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#);
-    let refused = c.value();
-    assert_eq!(
-        refused["refused"]["detail"],
-        "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state or a lay_schema alone"
-    );
-    assert!(c.closed());
-    assert!(fx.argv().is_empty(), "nothing is read or run");
-}
+// the schema laid and Install state (section 8.16)
 
 /// **A `lay_schema`'s frame is judged at its own bound with its two
 /// members**: a length out of 1 to 65536, a version out of 1 to 2^63 - 1 or
@@ -6124,7 +5434,7 @@ fn a_lay_schemas_frame_is_judged_at_its_own_bound() {
         ),
         (ask("1", r#","version":1"#, ""), "no origin", origin),
     ] {
-        let mut c = fx.opened_v8();
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{what}");
@@ -6133,7 +5443,7 @@ fn a_lay_schemas_frame_is_judged_at_its_own_bound() {
     }
     assert!(fx.argv().is_empty());
     let bytes = vec![b'#'; 65_536];
-    let mut c = fx.opened_v8();
+    let mut c = fx.opened("control");
     send_lay_schema(&mut c, &bytes);
     let refused = c.value();
     assert_eq!(word(&refused), "not_granted");
@@ -6161,7 +5471,7 @@ fn a_lay_schema_hands_lay_schema_the_schemas_line() {
             schema_laid_answer()
         ),
     );
-    let mut c = fx.opened_v8();
+    let mut c = fx.opened("control");
     send_lay_schema(&mut c, SCHEMA);
     assert!(c.value().get("started").is_some());
     let ran = c.value();
@@ -6169,7 +5479,7 @@ fn a_lay_schema_hands_lay_schema_the_schemas_line() {
     assert_eq!(ran["ran"]["exit_code"], 0);
     assert_eq!(ran["ran"]["answer"]["kind"], "schema_laid");
     let mut want = format!(
-        "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"schema\",\"version\":3,\"origin\":\"sv-0123456789abcdef\"}}\n",
+        "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"schema\",\"version\":3,\"origin\":\"sv-0123456789abcdef\",\"routes\":\"required\"}}\n",
         SCHEMA.len(),
         sha(SCHEMA)
     )
@@ -6191,7 +5501,7 @@ fn a_lay_schemas_origin_is_spelled_as_one_json_string() {
     let fx = fixture("lay-schema-origin");
     fx.put("granted", "lay-schema\n");
     fx.put("run-lay-schema", "cat >\"$d/stdin\"\nexit 1\n");
-    let mut c = fx.opened_v8();
+    let mut c = fx.opened("control");
     let origin = r#"a "q" \ b"#;
     c.stream
         .write_all(
@@ -6218,19 +5528,20 @@ fn a_lay_schemas_origin_is_spelled_as_one_json_string() {
     assert!(
         std::str::from_utf8(line)
             .unwrap()
-            .ends_with(r#","origin":"a \"q\" \\ b"}"#)
+            .ends_with(r#","origin":"a \"q\" \\ b","routes":"required"}"#)
     );
 }
 
-/// **`install_state` is `seed_state` renamed, run on `install-state`**, and
-/// at version 8 `install_prompt` runs `install-state` too, while
-/// `seed_state` stays on its alias's `seed` line; at version 7
-/// `install_prompt` still runs `seed`. Perturbation: leave `install_prompt`
-/// on `seed` at version 8, and its run line differs.
+/// **An `install_state` and an `install_prompt` both run `install-state`**
+/// (section 8.16): the state form's standard input is exactly
+/// `{"length":N,"sha256":"<hex>","form":"state"}`, a newline, the bytes
+/// untouched, then its end, and its `StateSeeded` comes back as `ran`.
+/// Perturbation: write `install_prompt`'s line for the state, and the
+/// standard input differs.
 #[test]
-fn install_state_and_the_prompt_run_install_state_at_version_8() {
+fn an_install_state_and_a_prompt_run_install_state() {
     let fx = fixture("install-state");
-    fx.put("granted", "seed\ninstall-state\n");
+    fx.put("granted", "install-state\n");
     fx.put(
         "run-install-state",
         &format!(
@@ -6238,11 +5549,7 @@ fn install_state_and_the_prompt_run_install_state_at_version_8() {
             state_seeded_answer()
         ),
     );
-    fx.put(
-        "run-seed",
-        "cat >/dev/null\nprintf '%s\\n' '{\"kind\":\"prompt_refused\",\"cause\":\"frame\"}'\nexit 1\n",
-    );
-    let mut c = fx.opened_v8();
+    let mut c = fx.opened("control");
     c.stream
         .write_all(format!("{}\n", install_state_ask(STATE)).as_bytes())
         .unwrap();
@@ -6251,6 +5558,7 @@ fn install_state_and_the_prompt_run_install_state_at_version_8() {
     let ran = c.value();
     assert_eq!(ran["ran"]["verb"], "install-state");
     assert_eq!(ran["ran"]["answer"]["kind"], "state_seeded");
+    assert_eq!(ran["ran"]["answer"]["entries"][1]["key"], "rules");
     let mut want = format!(
         "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"state\"}}\n",
         STATE.len(),
@@ -6260,61 +5568,19 @@ fn install_state_and_the_prompt_run_install_state_at_version_8() {
     want.extend_from_slice(STATE);
     assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
     let prompt = b"You are Ada.";
-    let prompt_ask = |bytes: &[u8]| {
-        format!(
-            r#"{{"install_prompt":{{"length":{},"sha256":"{}","principal":{{"kind":"server"}}}}}}"#,
-            bytes.len(),
-            sha(bytes)
-        )
-    };
-    for (version_8, line) in [(true, "install-state"), (false, "seed")] {
-        let mut c = if version_8 {
-            fx.opened_v8()
-        } else {
-            fx.opened_v7()
-        };
-        c.stream
-            .write_all(format!("{}\n", prompt_ask(prompt)).as_bytes())
-            .unwrap();
-        c.stream.write_all(prompt).unwrap();
-        assert!(c.value().get("started").is_some(), "{line}");
-        let ran = c.value();
-        assert_eq!(ran["ran"]["verb"], line, "install_prompt runs {line}");
-    }
-    let mut c = fx.opened_v8();
-    send_seed_state(&mut c, STATE);
+    c.stream
+        .write_all(format!("{}\n", install_prompt_ask(prompt)).as_bytes())
+        .unwrap();
+    c.stream.write_all(prompt).unwrap();
     assert!(c.value().get("started").is_some());
-    assert_eq!(
-        c.value()["ran"]["verb"],
-        "seed",
-        "seed_state keeps its alias"
-    );
-    let argv = fx.argv();
-    assert!(argv.contains(&fx.run_line("install-state")));
-    assert!(argv.contains(&fx.run_line("seed")));
+    assert_eq!(c.value()["ran"]["verb"], "install-state");
+    let (read, run) = (fx.read_line("install-state"), fx.run_line("install-state"));
+    assert_eq!(fx.argv(), [read.clone(), run.clone(), read, run]);
 }
 
 // ---------------------------------------------------------------------------
-// Version 9: the held turn, the nine tables and a channel's conversation
+// the held turn, the nine tables and a channel's conversation
 // ---------------------------------------------------------------------------
-
-fn opening_v9(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":9,"purpose":"{purpose}","agent":"a1"}}}}"#)
-}
-
-impl Fixture {
-    /// A control connection opened at version 9, its `open` read.
-    fn opened_v9(&self) -> Client {
-        let mut client = self.client();
-        client.send(&opening_v9("control"));
-        assert_eq!(
-            client.line(),
-            format!(r#"{{"open":{{"version":9,"instance":"{INSTANCE}"}}}}"#),
-            "a version 9 opening is answered open at version 9"
-        );
-        client
-    }
-}
 
 /// The `held_turn` ask as the contract writes it (section 8.17).
 fn held_turn_ask(answer: &str, run: &str, turn: &str) -> String {
@@ -6354,82 +5620,6 @@ fn tables_installed_answer() -> String {
     )
 }
 
-/// **Version 9's grants name twenty-two**: version 8's eighteen, then
-/// `release-turn`, `refuse-turn`, `install-tables` and `set-conversation`,
-/// each read on its own fixed line, and version 8 still reads eighteen.
-/// Perturbation: leave the four out of the grants, and the list and the
-/// count are short.
-#[test]
-fn the_grants_of_version_9_name_the_four_lines_after_the_eighteen() {
-    let fx = fixture("grants-v9");
-    fx.put(
-        "granted",
-        "show\ninstall-state\nrelease-turn\ninstall-tables\nset-conversation\n",
-    );
-    let mut c = fx.opened_v9();
-    c.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        c.line(),
-        r#"{"grants":{"verbs":["show","install-state","release-turn","install-tables","set-conversation"]}}"#
-    );
-    let reads = fx.argv();
-    assert_eq!(reads.len(), 22, "version 9 reads twenty-two grants");
-    assert_eq!(
-        reads[18..],
-        [
-            fx.read_line("release-turn"),
-            fx.read_line("refuse-turn"),
-            fx.read_line("install-tables"),
-            fx.read_line("set-conversation"),
-        ]
-    );
-    let mut c = fx.opened_v8();
-    c.send(r#"{"grants":{}}"#);
-    assert_eq!(c.line(), r#"{"grants":{"verbs":["show","install-state"]}}"#);
-    assert_eq!(fx.argv().len(), 22 + 18, "version 8 still reads eighteen");
-}
-
-/// **The three control asks are version 9's alone**: below it each is
-/// `ask_unknown`, and an `install_tables` naming a length `ask_malformed`,
-/// closing; at version 9 a length outside the seven framed asks names
-/// `install_tables` among them. Perturbation: judge them at version 8, and
-/// a grant is read.
-#[test]
-fn the_control_asks_are_version_9_s_alone() {
-    let fx = fixture("asks-v9");
-    fx.put(
-        "granted",
-        "release-turn\nrefuse-turn\ninstall-tables\nset-conversation\n",
-    );
-    for ask in [
-        held_turn_ask("release", "r-1", "7"),
-        r#"{"install_tables":{"principal":{"kind":"server"}}}"#.to_string(),
-        set_conversation_ask(0.into(), "c-1".into()),
-    ] {
-        let mut c = fx.opened_v8();
-        c.send(&ask);
-        assert_eq!(word(&c.value()), "ask_unknown", "{ask}");
-    }
-    let mut c = fx.opened_v8();
-    c.send(&install_tables_ask(TABLES));
-    let refused = c.value();
-    assert_eq!(word(&refused), "ask_malformed");
-    assert_eq!(
-        refused["refused"]["detail"],
-        "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state or a lay_schema alone"
-    );
-    assert!(c.closed());
-    let mut c = fx.opened_v9();
-    c.send(r#"{"held_turn":{"length":1,"principal":{"kind":"server"}}}"#);
-    let refused = c.value();
-    assert_eq!(
-        refused["refused"]["detail"],
-        "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state, a lay_schema or an install_tables alone"
-    );
-    assert!(c.closed());
-    assert!(fx.argv().is_empty(), "nothing is read or run");
-}
-
 /// **A `held_turn` runs the line of its answer with the held turn's one
 /// line** (section 8.17): `release` on `release-turn`, `refuse` on
 /// `refuse-turn`, the standard input exactly `{"run":"<run>","turn":"<turn>"}`
@@ -6448,7 +5638,7 @@ fn a_held_turn_runs_the_line_of_its_answer() {
         "run-refuse-turn",
         "cat >\"$d/stdin-refuse\"\nprintf '%s\\n' '{\"kind\":\"not_held\",\"run\":\"r-1\",\"turn\":\"7\"}'\nexit 1\n",
     );
-    let mut c = fx.opened_v9();
+    let mut c = fx.opened("control");
     c.send(&held_turn_ask("release", r#"r "1""#, "7"));
     assert!(c.value().get("started").is_some());
     let ran = c.value();
@@ -6523,7 +5713,7 @@ fn a_held_turn_of_another_shape_is_malformed() {
             "the principal is not of its shape",
         ),
     ] {
-        let mut c = fx.opened_v9();
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{line:.80}");
@@ -6531,7 +5721,7 @@ fn a_held_turn_of_another_shape_is_malformed() {
         assert!(c.closed(), "{line:.80}");
     }
     assert!(fx.argv().is_empty(), "nothing is read or run");
-    let mut c = fx.opened_v9();
+    let mut c = fx.opened("control");
     c.send(&ask("release".into(), "r".repeat(256).into(), "7".into()));
     assert_eq!(word(&c.value()), "not_granted");
     assert_eq!(fx.argv(), [fx.read_line("release-turn")]);
@@ -6548,7 +5738,7 @@ fn a_held_turn_is_busy_beside_another_run() {
     let mut u = fx.opened("control");
     u.send(&verb_ask("unload"));
     assert_eq!(u.line(), r#"{"started":{"run":"0000000000000001"}}"#);
-    let mut c = fx.opened_v9();
+    let mut c = fx.opened("control");
     c.send(&held_turn_ask("release", "r-1", "7"));
     let refused = c.value();
     assert_eq!(word(&refused), "busy");
@@ -6574,7 +5764,7 @@ fn an_install_tables_hands_install_tables_the_tables_line() {
             tables_installed_answer()
         ),
     );
-    let mut c = fx.opened_v9();
+    let mut c = fx.opened("control");
     c.stream
         .write_all(format!("{}\n", install_tables_ask(TABLES)).as_bytes())
         .unwrap();
@@ -6598,7 +5788,7 @@ fn an_install_tables_hands_install_tables_the_tables_line() {
             fx.run_line("install-tables")
         ]
     );
-    let mut c = fx.opened_v9();
+    let mut c = fx.opened("control");
     c.send(&format!(
         r#"{{"install_tables":{{"length":262145,"sha256":"{}","principal":{{"kind":"server"}}}}}}"#,
         sha(TABLES)
@@ -6609,41 +5799,6 @@ fn an_install_tables_hands_install_tables_the_tables_line() {
         "the frame's length is not an integer from 1 to 262144"
     );
     assert!(c.closed());
-}
-
-/// **A `lay_schema` at version 9 asks that the schema declare `routes`**
-/// (section 8.16): its line ends `,"routes":"required"}`, and at version 8
-/// it does not. Perturbation: add the member at every version, and version
-/// 8's line differs.
-#[test]
-fn a_lay_schema_at_version_9_requires_routes() {
-    let fx = fixture("lay-schema-v9");
-    fx.put("granted", "lay-schema\n");
-    fx.put("run-lay-schema", "cat >>\"$d/stdin\"\nexit 1\n");
-    for c in [fx.opened_v9(), fx.opened_v8()] {
-        let mut c = c;
-        send_lay_schema(&mut c, SCHEMA);
-        assert!(c.value().get("started").is_some());
-        let _ = c.value();
-    }
-    let stdin = std::fs::read(fx.dir.join("stdin")).unwrap();
-    let head = |version_9: bool| {
-        let mut line = format!(
-            "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"schema\",\"version\":3,\"origin\":\"sv-0123456789abcdef\"",
-            SCHEMA.len(),
-            sha(SCHEMA)
-        );
-        if version_9 {
-            line.push_str(",\"routes\":\"required\"");
-        }
-        line.push_str("}\n");
-        line.into_bytes()
-    };
-    let mut want = head(true);
-    want.extend_from_slice(SCHEMA);
-    want.extend(head(false));
-    want.extend_from_slice(SCHEMA);
-    assert_eq!(stdin, want);
 }
 
 /// **A `set_conversation` runs `set-conversation` with the setting's one
@@ -6658,7 +5813,7 @@ fn a_set_conversation_feeds_its_setting() {
         "run-set-conversation",
         "cat >>\"$d/stdin\"\nprintf '%s\\n' '{\"kind\":\"conversation_kept\",\"channel\":0,\"conversation\":\"c-1\",\"at\":\"next_load\"}'\nexit 0\n",
     );
-    let mut c = fx.opened_v9();
+    let mut c = fx.opened("control");
     c.send(&set_conversation_ask(0.into(), "c-2026-12-16-a".into()));
     assert!(c.value().get("started").is_some());
     let ran = c.value();
@@ -6713,7 +5868,7 @@ fn a_set_conversation_of_another_shape_is_malformed() {
             conversation,
         ),
     ] {
-        let mut c = fx.opened_v9();
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{line:.80}");
@@ -6724,30 +5879,12 @@ fn a_set_conversation_of_another_shape_is_malformed() {
 }
 
 // ---------------------------------------------------------------------------
-// Version 10: several loops, by name
+// several loops, by name
 // ---------------------------------------------------------------------------
 
-fn opening_v10(purpose: &str) -> String {
-    format!(r#"{{"weaver_admin":{{"version":10,"purpose":"{purpose}","agent":"a1"}}}}"#)
-}
-
-impl Fixture {
-    /// A control connection opened at version 10, its `open` read.
-    fn opened_v10(&self) -> Client {
-        let mut client = self.client();
-        client.send(&opening_v10("control"));
-        assert_eq!(
-            client.line(),
-            format!(r#"{{"open":{{"version":10,"instance":"{INSTANCE}"}}}}"#),
-            "a version 10 opening is answered open at version 10"
-        );
-        client
-    }
-}
-
-/// The `install_loop` ask of version 10 for `bytes`, naming the loop and,
-/// where given, its cap (section 8.9).
-fn install_loop_v10_ask(bytes: &[u8], name: &str, max_decodes: Option<&str>) -> String {
+/// The `install_loop` ask for `bytes`, naming the loop and, where given,
+/// its cap (section 8.9).
+fn install_named_ask(bytes: &[u8], name: &str, max_decodes: Option<&str>) -> String {
     let cap = max_decodes.map_or(String::new(), |cap| format!(r#","max_decodes":{cap}"#));
     format!(
         r#"{{"install_loop":{{"length":{},"sha256":"{}","name":{}{cap},"principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#,
@@ -6757,18 +5894,18 @@ fn install_loop_v10_ask(bytes: &[u8], name: &str, max_decodes: Option<&str>) -> 
     )
 }
 
-/// The `loop` ask of version 10, naming the loop.
-fn loop_v10_ask(name: &str) -> String {
+/// The `loop` ask, naming the loop.
+fn loop_named_ask(name: &str) -> String {
     format!(
         r#"{{"loop":{{"name":{},"principal":{{"kind":"server"}}}}}}"#,
         js(name)
     )
 }
 
-/// The `loops` ask of version 10.
+/// The `loops` ask.
 const LOOPS_ASK: &str = r#"{"loops":{"principal":{"kind":"server"}}}"#;
 
-/// A `remove_loop` ask of version 10 naming `name`.
+/// A `remove_loop` ask naming `name`.
 fn remove_loop_ask(name: &str) -> String {
     format!(
         r#"{{"remove_loop":{{"name":{},"principal":{{"kind":"server"}}}}}}"#,
@@ -6776,40 +5913,13 @@ fn remove_loop_ask(name: &str) -> String {
     )
 }
 
-/// **Version 10's grants name twenty-three**: version 9's twenty-two, then
-/// `remove-loop` on its own fixed line, and version 9 still reads
-/// twenty-two. Perturbation: leave `remove-loop` out of the grants, and the
-/// list and the count are short; read it at version 9, and version 9's
-/// count is long.
-#[test]
-fn the_grants_of_version_10_name_remove_loop_after_the_twenty_two() {
-    let fx = fixture("grants-v10");
-    fx.put("granted", "show\nset-conversation\nremove-loop\n");
-    let mut c = fx.opened_v10();
-    c.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        c.line(),
-        r#"{"grants":{"verbs":["show","set-conversation","remove-loop"]}}"#
-    );
-    let reads = fx.argv();
-    assert_eq!(reads.len(), 23, "version 10 reads twenty-three grants");
-    assert_eq!(reads[22], fx.read_line("remove-loop"));
-    let mut c = fx.opened_v9();
-    c.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        c.line(),
-        r#"{"grants":{"verbs":["show","set-conversation"]}}"#
-    );
-    assert_eq!(fx.argv().len(), 23 + 22, "version 9 still reads twenty-two");
-}
-
 /// **A `remove_loop` runs `remove-loop` with the loop's one line** (section
-/// 8.9, version 10): exactly `{"name":"<name>"}` and a newline, the
-/// principal left out, under the line's own grant, `ran` carrying the root
-/// program's answer; ungranted it is `not_granted` naming the root line. It
-/// is a run machine A holds, never one beside the others. Perturbation: run
-/// it under `read-loop`'s grant, or hand it the list's line, and a row
-/// fails; list it among the runs beside, and the last row fails.
+/// 8.9): exactly `{"name":"<name>"}` and a newline, the principal left out,
+/// under the line's own grant, `ran` carrying the root program's answer;
+/// ungranted it is `not_granted` naming the root line. It is a run machine
+/// A holds, never one beside the others. Perturbation: run it under
+/// `read-loop`'s grant, or hand it the list's line, and a row fails; list
+/// it among the runs beside, and the last row fails.
 #[test]
 fn a_remove_loop_feeds_its_name() {
     let fx = fixture("remove-loop");
@@ -6818,7 +5928,7 @@ fn a_remove_loop_feeds_its_name() {
         "run-remove-loop",
         "cat >>\"$d/stdin\"\nprintf '%s\\n' '{\"kind\":\"loop_removed\",\"name\":\"triage\"}'\nexit 0\n",
     );
-    let mut c = fx.opened_v10();
+    let mut c = fx.opened("control");
     c.send(&remove_loop_ask("triage"));
     assert!(c.value().get("started").is_some());
     let ran = c.value();
@@ -6830,7 +5940,7 @@ fn a_remove_loop_feeds_its_name() {
         "{\"name\":\"triage\"}\n"
     );
     fx.put("granted", "read-loop\n");
-    let mut c = fx.opened_v10();
+    let mut c = fx.opened("control");
     c.send(&remove_loop_ask("triage"));
     let refused = c.value();
     assert_eq!(word(&refused), "not_granted");
@@ -6841,15 +5951,14 @@ fn a_remove_loop_feeds_its_name() {
     assert!(!beside("remove-loop"), "a removal is held by machine A");
 }
 
-/// **A version 10 install hands the root program the loop's name and, where
-/// asked, its cap** (section 8.9): `{"length","sha256","name"}` with
-/// `max_decodes` after the name where the ask named one and absent where
-/// not, then the bytes, and `ran` carries the root program's object. A
-/// version 10 opening is answered at version 10, and the grants name the
-/// same lines. Perturbation: drop the name from the root program's line, or
-/// write a cap the ask did not name, and a row fails.
+/// **An install hands the root program the loop's name and, where asked,
+/// its cap** (section 8.9): `{"length","sha256","name"}` with `max_decodes`
+/// after the name where the ask named one and absent where not, then the
+/// bytes, and `ran` carries the root program's object. Perturbation: drop
+/// the name from the root program's line, or write a cap the ask did not
+/// name, and a row fails.
 #[test]
-fn a_version_10_install_names_its_loop_and_its_cap() {
+fn an_install_names_its_loop_and_its_cap() {
     let fx = fixture("install-v10");
     fx.put("granted", "install-loop\n");
     fx.put(
@@ -6860,8 +5969,8 @@ fn a_version_10_install_names_its_loop_and_its_cap() {
         (Some("3"), r#","name":"triage","max_decodes":3"#),
         (None, r#","name":"triage""#),
     ] {
-        let mut c = fx.opened_v10();
-        c.send(&install_loop_v10_ask(WIRES, "triage", cap));
+        let mut c = fx.opened("control");
+        c.send(&install_named_ask(WIRES, "triage", cap));
         let _ = c.stream.write_all(WIRES);
         assert!(c.value().get("started").is_some(), "{cap:?}");
         let ran = c.value();
@@ -6882,34 +5991,34 @@ fn a_version_10_install_names_its_loop_and_its_cap() {
     }
 }
 
-/// What a `read-loop` below version 10 is asked: the loop `default`.
+/// What a `read-loop` of the loop `default` is asked.
 fn default_asked() -> weaver_types::laid_loop::LoopRead {
     weaver_types::laid_loop::LoopRead::Named(weaver_types::laid_loop::DEFAULT_NAME.into())
 }
 
-/// **A version 10 install or loop of another shape is `ask_malformed` and
-/// starts nothing** (section 8.9): a name outside `[a-z0-9-]{1,64}`, none,
-/// or a cap that is not an integer from 1 to 63 closes the connection before
-/// any grant is read, its detail naming what failed. `loops` below version
-/// 10 is `ask_unknown`. Perturbation: admit any row's value, and it starts a
-/// run or is refused for another reason (a frame's bytes not arriving).
+/// **An install or a loop of another shape is `ask_malformed` and starts
+/// nothing** (section 8.9): a name outside `[a-z0-9-]{1,64}`, none, or a
+/// cap that is not an integer from 1 to 63 closes the connection before any
+/// grant is read, its detail naming what failed. Perturbation: admit any
+/// row's value, and it starts a run or is refused for another reason (a
+/// frame's bytes not arriving).
 #[test]
-fn a_version_10_loop_ask_of_another_shape_is_malformed() {
+fn a_loop_ask_of_another_shape_is_malformed() {
     let fx = fixture("loop-v10-malformed");
     fx.put("granted", "install-loop\nread-loop\n");
     let long = "a".repeat(65);
     let name = "the loop's name is not";
     let cap = "the loop's max_decodes is not";
     let rows = [
-        (install_loop_v10_ask(WIRES, "TRIAGE", None), name),
-        (install_loop_v10_ask(WIRES, "", None), name),
-        (install_loop_v10_ask(WIRES, &long, None), name),
-        (install_loop_v10_ask(WIRES, "wires", None), name),
-        (install_loop_v10_ask(WIRES, "t", Some("0")), cap),
-        (install_loop_v10_ask(WIRES, "t", Some("64")), cap),
-        (install_loop_v10_ask(WIRES, "t", Some("\"3\"")), cap),
-        (install_loop_v10_ask(WIRES, "t", Some("3.5")), cap),
-        (install_loop_v10_ask(WIRES, "t", Some("null")), cap),
+        (install_named_ask(WIRES, "TRIAGE", None), name),
+        (install_named_ask(WIRES, "", None), name),
+        (install_named_ask(WIRES, &long, None), name),
+        (install_named_ask(WIRES, "wires", None), name),
+        (install_named_ask(WIRES, "t", Some("0")), cap),
+        (install_named_ask(WIRES, "t", Some("64")), cap),
+        (install_named_ask(WIRES, "t", Some("\"3\"")), cap),
+        (install_named_ask(WIRES, "t", Some("3.5")), cap),
+        (install_named_ask(WIRES, "t", Some("null")), cap),
         (
             format!(
                 r#"{{"install_loop":{{"length":{},"sha256":"{}","principal":{{"kind":"server"}}}}}}"#,
@@ -6918,9 +6027,9 @@ fn a_version_10_loop_ask_of_another_shape_is_malformed() {
             ),
             name,
         ),
-        (loop_v10_ask("Triage"), name),
-        (loop_v10_ask(""), name),
-        (loop_v10_ask("wires"), name),
+        (loop_named_ask("Triage"), name),
+        (loop_named_ask(""), name),
+        (loop_named_ask("wires"), name),
         (
             r#"{"loop":{"principal":{"kind":"server"}}}"#.to_string(),
             name,
@@ -6934,7 +6043,7 @@ fn a_version_10_loop_ask_of_another_shape_is_malformed() {
         ),
     ];
     for (row, detail) in rows {
-        let mut c = fx.opened_v10();
+        let mut c = fx.opened("control");
         c.send(&row);
         let value = c.value();
         assert_eq!(word(&value), "ask_malformed", "{row}");
@@ -6945,21 +6054,16 @@ fn a_version_10_loop_ask_of_another_shape_is_malformed() {
         assert!(c.closed(), "{row}");
     }
     assert_eq!(fx.argv(), Vec::<String>::new(), "nothing started");
-    for ask in [LOOPS_ASK.to_string(), remove_loop_ask("triage")] {
-        let mut c = fx.opened_v9();
-        c.send(&ask);
-        assert_eq!(word(&c.value()), "ask_unknown", "{ask}");
-    }
 }
 
-/// **A version 10 loop reads one loop by name and `loops` lists them**
+/// **A `loop` reads one loop by name and `loops` lists them**
 /// (section 8.9): `read-loop` is handed `{"name":"<name>"}` or
 /// `{"list":{}}` on its standard input, the frame names the loop and its
 /// cap, and the list is `{"loops":[...]}`, both under `read-loop`'s grant.
 /// Perturbation: hand the read no name, or answer the list as a frame, and a
 /// row fails.
 #[test]
-fn a_version_10_loop_reads_by_name_and_loops_lists() {
+fn a_loop_reads_by_name_and_loops_lists() {
     let fx = fixture("loop-v10");
     fx.put("granted", "read-loop\n");
     std::fs::write(fx.dir.join("wires"), WIRES).unwrap();
@@ -6972,8 +6076,8 @@ fn a_version_10_loop_reads_by_name_and_loops_lists() {
         "run-read-loop",
         &format!("cat >\"$d/stdin\"; printf '%s\\n' '{header}'; cat \"$d/wires\"; exit 0\n"),
     );
-    let mut c = fx.opened_v10();
-    c.send(&loop_v10_ask("triage"));
+    let mut c = fx.opened("control");
+    c.send(&loop_named_ask("triage"));
     assert!(c.value().get("started").is_some());
     assert_eq!(
         c.line(),
@@ -7013,11 +6117,11 @@ fn a_version_10_loop_reads_by_name_and_loops_lists() {
     );
 }
 
-/// **The loop judge holds each answer to the ask it answers** (section 8.9,
-/// version 10): a list answered by a frame or `no_loop`, or a name answered
-/// by a list, is a `fault`; a list holding more than eight, out of name
-/// order, of another member, or followed by bytes is a `fault`; and an empty
-/// list is `{"loops":[]}`. Perturbation: drop any one check, and its row
+/// **The loop judge holds each answer to the ask it answers** (section
+/// 8.9): a list answered by a frame or `no_loop`, or a name answered by a
+/// list, is a `fault`; a list holding more than eight, out of name order,
+/// of another member, or followed by bytes is a `fault`; and an empty list
+/// is `{"loops":[]}`. Perturbation: drop any one check, and its row
 /// answers.
 #[test]
 fn the_loop_judge_holds_each_answer_to_its_ask() {
@@ -7046,15 +6150,12 @@ fn the_loop_judge_holds_each_answer_to_its_ask() {
         exit0,
         &kept(out),
         &none,
-        None,
-        (
-            &if listing {
-                weaver_types::laid_loop::LoopRead::List
-            } else {
-                weaver_types::laid_loop::LoopRead::Named("a".into())
-            },
-            10,
-        ),
+        (1, 2),
+        &if listing {
+            weaver_types::laid_loop::LoopRead::List
+        } else {
+            weaver_types::laid_loop::LoopRead::Named("a".into())
+        },
     )
     .0
     {
@@ -7118,7 +6219,7 @@ fn the_loop_judge_holds_each_answer_to_its_ask() {
     }
 }
 
-/// **A version 10 loop ask naming a member twice is `ask_malformed` and
+/// **A loop's ask naming a member twice is `ask_malformed` and
 /// closes** (section 8.2, the planning seat's review of 2026-12-17 on #834):
 /// an `install_loop` naming `name` or `max_decodes` twice, a `loop` naming
 /// `name` twice, a `loops` naming `principal` twice and a `remove_loop`
@@ -7128,7 +6229,7 @@ fn the_loop_judge_holds_each_answer_to_its_ask() {
 /// Perturbation: leave the four out of the look, and the rows are read for
 /// their grant.
 #[test]
-fn a_version_10_loop_ask_naming_a_member_twice_is_malformed() {
+fn a_loop_ask_naming_a_member_twice_is_malformed() {
     let fx = fixture("loop-twice");
     fx.put("granted", "");
     let frame = format!(r#""length":{},"sha256":"{}""#, WIRES.len(), sha(WIRES));
@@ -7142,7 +6243,7 @@ fn a_version_10_loop_ask_naming_a_member_twice_is_malformed() {
         format!(r#"{{"loops":{{{principal},{principal}}}}}"#),
         format!(r#"{{"remove_loop":{{"name":"evil","name":"triage",{principal}}}}}"#),
     ] {
-        let mut c = fx.opened_v10();
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{line:.90}");
@@ -7158,13 +6259,13 @@ fn a_version_10_loop_ask_naming_a_member_twice_is_malformed() {
         format!(r#"{{"loops":{{{principal}}}}}"#),
         format!(r#"{{"remove_loop":{{"name":"triage",{principal}}}}}"#),
     ] {
-        let mut c = fx.opened_v10();
+        let mut c = fx.opened("control");
         c.send(&line);
         assert_eq!(word(&c.value()), "not_granted", "{line:.90}");
     }
 }
 
-/// **An ask of version 9 naming a member twice is `ask_malformed` and
+/// **A control ask naming a member twice is `ask_malformed` and
 /// closes** (section 8.2, the planning seat's note of 2026-12-17): a
 /// `held_turn` naming `answer` twice, one spelled with an escape, a
 /// `set_conversation` naming `channel` twice, an `install_tables` naming
@@ -7174,7 +6275,7 @@ fn a_version_10_loop_ask_naming_a_member_twice_is_malformed() {
 /// grant. Perturbation: drop the look, and the first row runs the second
 /// `answer`'s line.
 #[test]
-fn a_version_9_ask_naming_a_member_twice_is_malformed() {
+fn a_control_ask_naming_a_member_twice_is_malformed() {
     let fx = fixture("ask-twice");
     fx.put("granted", "");
     let principal = r#""principal":{"kind":"server"}"#;
@@ -7188,7 +6289,7 @@ fn a_version_9_ask_naming_a_member_twice_is_malformed() {
         ),
         r#"{"held_turn":{"answer":"refuse","run":"r-1","turn":"7","principal":{"kind":"server","kind":"server"}}}"#.to_string(),
     ] {
-        let mut c = fx.opened_v9();
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{line:.90}");
@@ -7205,7 +6306,7 @@ fn a_version_9_ask_naming_a_member_twice_is_malformed() {
         format!(r#"{{"held_turn":{{"answer":"refuse","run":"r-\",{{1","turn":"7",{principal}}}}}"#),
         format!(r#"{{"set_conversation":{{"channel":1,"conversation":"c-1",{principal}}}}}"#),
     ] {
-        let mut c = fx.opened_v9();
+        let mut c = fx.opened("control");
         c.send(&line);
         assert_eq!(word(&c.value()), "not_granted", "{line:.90}");
     }

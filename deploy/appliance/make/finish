@@ -33,6 +33,14 @@ said() {
     l=$(awk 'NF { sub(/^[ \t]+/, ""); print; exit }' <<<"$1" | cut -c1-200)
     printf '%s' "${l:-it exited $2 and said nothing}"
 }
+# beside PARTS: every line of check-parts's output that is not a part's line, its first or its
+# last. also_said PARTS says them where a part holds the run, since one may say why it does.
+beside() { awk '!/^[A-Z0-9][A-Z0-9.]* +(ok|missing|not run|unread|last|waits)( |$)/ && !/^[0-9]+ missing, / && !/^Reading the machine under / && NF { sub(/^[ \t]+/, ""); print substr($0, 1, 200) }' <<<"$1"; }
+also_said() {
+    local l
+    l=$(beside "$1")
+    [ -z "$l" ] || { echo "check-parts also said:"; sed 's/^/  /' <<<"$l"; }
+}
 [ "$#" = 0 ] || { echo "Use: finish, with no argument."; exit 2; }
 [ -z "$R" ] || [ -d "$R" ] || { echo "MAKE_ROOT names $R, which is not a folder."; exit 2; }
 [ "$(id -u)" = 0 ] || refuse "Finish runs only as root." "Run it again as root."
@@ -44,21 +52,23 @@ parts=$(MAKE_ROOT="$R" bash "$HERE/check-parts" 2>&1); rc=$?
 held=$(awk '$2 == "missing" { print }' <<<"$parts")
 unread=$(awk '$2 == "unread" { print }' <<<"$parts")
 if [ -n "$unread" ] && [ -z "$held" ]; then
-    echo "Not finished. check-parts could not read these parts, since a program each needs is not on this machine:"
+    echo "Not finished. check-parts could not read these parts:"
     sed 's/^/  /' <<<"$unread"
-    echo "Install each program it names, then run finish again."
+    also_said "$parts"
+    echo "Install each program that a line names as not on this machine, then run finish again."
     exit 1
 fi
 if [ -n "$held" ]; then
     echo "Not finished. check-parts reads these parts as missing:"
     sed 's/^/  /' <<<"$held"
+    also_said "$parts"
     echo "Do each one, then run finish again."
     exit 1
 fi
 # What a check-parts that stopped said: the first line that is not a part's line or the
 # last line, else its exit status.
 if [ "$rc" != 0 ]; then
-    l=$(awk '!/^[A-Z0-9][A-Z0-9.]* +(ok|missing|not run|unread|last|waits)( |$)/ && !/^[0-9]+ missing, / && !/^Reading the machine under / && NF { sub(/^[ \t]+/, ""); print; exit }' <<<"$parts" | cut -c1-200)
+    l=$(beside "$parts" | sed -n 1p)
     refuse "check-parts did not run to its end: ${l:-it exited $rc and said nothing}" "Run make/check-parts and read what it says."
 fi
 

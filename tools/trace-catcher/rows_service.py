@@ -42,7 +42,7 @@ class Admission(live.Row):
     CLAUSES = {
         "A01": "8.1 the socket", "A02": "8.1 the socket", "A03": "8.1 the peer",
         "A04": "8.2, 8.5.3 open at once, 8.7", "A05": "8.1 the peer, 8.2 purpose_unknown",
-        "A06": "8.1 the peer, 8.2 purpose_unknown", "A07": "8.2, 8.5 relay_unreachable",
+        "A06": "8.1 the peer, 8.2 purpose_unknown", "A07": "8.2 version_unknown",
         "A08": "8.2 version_unknown", "A09": "8.2 opening_malformed, 8.7",
         "A10": "8.2 opening_late, 8.7", "A11": "8.2 name_refused",
         "A13": "8.1 bounded in all, 8.2 full, 8.7", "A14": "8.1 bounded per agent, 8.7",
@@ -86,7 +86,7 @@ class Admission(live.Row):
         self.rec.note("a uid in the group but not the connector's: no byte, EOF; the "
                       "service's log names the uid")
 
-    def test_A04_trace_open_v11(self):
+    def test_A04_trace_open(self):
         conn = self.dial(purpose="trace")
         began = time.monotonic()
         conn.send(wire.opening(VERSION, "trace", AGENT1))
@@ -94,7 +94,7 @@ class Admission(live.Row):
         took = time.monotonic() - began
         self.assertIsNotNone(raw)
         self.assertLessEqual(len(raw) + 1, 4096)
-        self.assertRegex(raw, rb'\A\{"open":\{"version":11,"instance":"[0-9a-f]{16}"\}\}\Z')
+        self.assertRegex(raw, rb'\A\{"open":\{"version":14,"instance":"[0-9a-f]{16}"\}\}\Z')
         self.rec.header["instance"] = wire.answer(raw)[2]
         self.rec.note(f"open answered in {int(took * 1000)} ms")
 
@@ -113,19 +113,19 @@ class Admission(live.Row):
         self.assertEqual(body["purposes"], ["control", "trace", "log"])
         self.ends(conn)
 
-    def test_A07_trace_v1_to_v10_relay_unreachable(self):
-        for version in range(1, 11):
+    def test_A07_an_older_version_is_refused(self):
+        for version in range(1, VERSION):
             conn = self.dial(purpose="trace")
             conn.send(wire.opening(version, "trace", AGENT1))
-            self.refused(conn, "relay_unreachable")
+            body = self.refused(conn, "version_unknown")
+            self.assertEqual(body["versions"], [VERSION])
             self.ends(conn)
 
     def test_A08_version_above_own(self):
         conn = self.dial(purpose="trace")
         conn.send(wire.opening(VERSION + 1, "trace", AGENT1))
         body = self.refused(conn, "version_unknown")
-        self.assertIn(VERSION, body["versions"])
-        self.assertEqual(max(body["versions"]), VERSION)
+        self.assertEqual(body["versions"], [VERSION])
         self.ends(conn)
 
     def test_A09_opening_malformed_shapes(self):
@@ -134,10 +134,10 @@ class Admission(live.Row):
         self.assertEqual(len(over), 4097)
         cases = [
             over, b"weaver\n", b"[1]\n",
-            b'{"weaver_admin":{"version":11,"purpose":"trace"}}\n',
-            b'{"weaver_admin":{"version":11,"agent":"cta1"}}\n',
+            b'{"weaver_admin":{"version":14,"purpose":"trace"}}\n',
+            b'{"weaver_admin":{"version":14,"agent":"cta1"}}\n',
         ] + [b'{"weaver_admin":{"version":%s,"purpose":"trace","agent":"cta1"}}\n' % v
-             for v in (b"0", b"-1", b'"11"', b"1.5")]
+             for v in (b"0", b"-1", b'"14"', b"1.5")]
         for line in cases:
             conn = self.dial(purpose="trace")
             conn.send(line)
@@ -184,7 +184,7 @@ class Admission(live.Row):
     def test_A11_name_refused(self):
         lines = [wire.opening(VERSION, "trace", name)
                  for name in ("admin", "", "a b", "a/b", "../x", "a\u00e9")]
-        lines.append('{"weaver_admin":{"version":11,"purpose":"trace","agent":"a\u00e9"}}\n'
+        lines.append('{"weaver_admin":{"version":14,"purpose":"trace","agent":"a\u00e9"}}\n'
                      .encode("utf-8"))
         for line in lines:
             conn = self.dial(purpose="trace")
@@ -281,7 +281,7 @@ class Exchange(live.Row):
 
 class Setting(live.Row):
     CLAUSES = {
-        "T01": "8.2 ask_unknown, 8.3", "T02": "8.5.2 the ceiling, 8.5.4",
+        "T02": "8.5.2 the ceiling, 8.5.4",
         "T04": "8.5.4 the bounds", "T05": "8.5.4 buffer_refused",
         "T12": "8.5.4 for each agent",
         "T14": "8.2 agent_unknown, 8.5.4 a name of no agent",
@@ -291,14 +291,6 @@ class Setting(live.Row):
 
     def defaults(self):
         return {"on_full": "hold", "buffer": CEILING, "ceiling": CEILING}
-
-    def test_T01_trace_full_unknown_before_v11(self):
-        control = live.Control(self, AGENT1, version=10)
-        control.conn.send(wire.ask("trace_full"))
-        self.refused(control.conn, "ask_unknown")
-        raw, value = control.ask("grants")
-        self.assertEqual(list(value), ["grants"], raw[:300])
-        self.assertIsInstance(value["grants"]["verbs"], list)
 
     def test_T02_trace_full_read_defaults(self):
         self.restart()

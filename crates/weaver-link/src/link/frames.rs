@@ -7,7 +7,6 @@
 //! Acts 3 and 4 implement the client side of these shapes.
 
 use crate::adapters::gate::GateClose;
-use crate::traceview::TraceEvent;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -62,7 +61,6 @@ pub fn to_client_name(frame: &ToClient) -> &'static str {
         ToClient::GateRequest { .. } => "gate_request",
         ToClient::GateAdopt { .. } => "gate_adopt",
         ToClient::InstallPrompt { .. } => "install_prompt",
-        ToClient::SeedState { .. } => "seed_state",
         ToClient::LaySchema { .. } => "lay_schema",
         ToClient::InstallState { .. } => "install_state",
         ToClient::HeldTurn { .. } => "held_turn",
@@ -75,7 +73,6 @@ pub fn to_client_name(frame: &ToClient) -> &'static str {
         ToClient::KeepSavePoints { .. } => "keep_save_points",
         ToClient::ReadPrompt { .. } => "read_prompt",
         ToClient::RestoreNamed { .. } => "restore_named",
-        ToClient::Ack { .. } => "ack",
         ToClient::Landed { .. } => "landed",
         ToClient::EntryAck { .. } => "entry_ack",
         ToClient::Refusal { .. } => "refusal",
@@ -101,83 +98,54 @@ pub mod capability {
     /// hold, so a close's `show` met during an opening never holds it.
     pub const CLOSE_SHOW: &str = "close_show";
     /// **The connector takes the `install_loop` and `read_loop` frames**
-    /// (Spec 7.4, 8), stated only where its service opened at the operator
-    /// contract's version 2, so a connector whose service speaks version 1
-    /// is never sent either.
+    /// (Spec 7.4, 8).
     pub const LOOP: &str = "loop";
     /// **The connector takes the `gate_request` and `gate_adopt` frames**
-    /// (Spec 7.4, 8), stated only where its service opened at the operator
-    /// contract's version 3 (its section 8.11), so a connector whose service
-    /// speaks an earlier one is never sent either.
+    /// (Spec 7.4, 8; the operator contract's section 8.11).
     pub const GATE: &str = "gate";
     /// **The connector takes the `install_prompt`, `read_prompt` and
     /// `restore_named` frames, and `list-save-points` in a `verb` frame**
-    /// (Spec 7.4, 8), stated only where its service opened at the operator
-    /// contract's version 4 (its section 8.12), so a connector whose service
-    /// speaks an earlier one is never sent any of them.
+    /// (Spec 7.4, 8; the operator contract's section 8.12).
     pub const PROMPT: &str = "prompt";
     /// **The connector carries `check-model` to its service's own ask**
-    /// (Spec 7.4, 8): stated only where its service opened at the operator
-    /// contract's version 5 (its section 8.13). The ask rides a `verb` frame
-    /// and the ceiling names its line only at version 5 too.
+    /// (Spec 7.4, 8; the operator contract's section 8.13). The ask rides a
+    /// `verb` frame.
     pub const CHECK: &str = "check";
-    /// **The connector takes the `seed_state` frame** (Spec 7.5, 8): stated
-    /// only where its service opened at the operator contract's version 6
-    /// (its section 8.14), so a connector whose service speaks an earlier
-    /// one is never sent it. Its line is `seed`, as `install_prompt`'s is.
-    pub const SEED: &str = "seed";
     /// **The connector takes the `lay_schema` and `install_state` frames**
-    /// (Spec 7.5, 8): stated only where its service opened at the operator
-    /// contract's version 8 (its section 8.16), so a connector whose service
-    /// speaks an earlier one is never sent either. Their lines are
-    /// `lay-schema` and `install-state`, and such a connector runs an
-    /// `install_prompt` on `install-state` too.
+    /// (Spec 7.5, 8; the operator contract's section 8.16). Their lines are
+    /// `lay-schema` and `install-state`, and `install_prompt` runs on
+    /// `install-state` too.
     pub const MOVE: &str = "move";
     /// **The connector takes the `held_turn` and `install_tables` frames**
-    /// (Spec 8): stated only where its service opened at the operator
-    /// contract's version 9 (its sections 8.17 and 8.18), so a connector
-    /// whose service speaks an earlier one is never sent either. Their lines
+    /// (Spec 8; the operator contract's sections 8.17 and 8.18). Their lines
     /// are `release-turn` or `refuse-turn`, by the answer, and
     /// `install-tables`.
     pub const HOLD: &str = "hold";
-    /// **The connector takes the `set_conversation` frame** (Spec 7.12):
-    /// stated only where its service opened at the operator contract's
-    /// version 9 (its section 8.19), beside [`HOLD`], so a connector whose
-    /// service speaks an earlier one, or one built before the frame, is
-    /// never sent it. Its line is `set-conversation`.
+    /// **The connector takes the `set_conversation` frame** (Spec 7.12;
+    /// the operator contract's section 8.19). Its line is `set-conversation`.
     pub const CONVERSATION: &str = "conversation";
-    /// **The connector takes the loops by name** (Spec 7.12): an
-    /// `install_loop` or a `read_loop` naming a loop or a cap, and the
-    /// `list_loops` and `remove_loop` frames, stated only where its service
-    /// opened at the operator contract's version 10 (its section 8.9), so a
-    /// connector whose service speaks an earlier one, or one built before
-    /// the names, is never sent a name it would drop. The lines are
-    /// `install-loop`, `read-loop` and `remove-loop`.
+    /// **The connector takes the loops by name** (Spec 7.12): an `install_loop`
+    /// or a `read_loop` naming a loop or a cap, and the `list_loops` and
+    /// `remove_loop` frames (the operator contract's section 8.9). The lines
+    /// are `install-loop`, `read-loop` and `remove-loop`.
     pub const NAMED: &str = "named";
     /// **admin-con copies a transfer's files into the models place its
     /// config names** (Spec 8.3): stated only where `models_dir` stands as a
     /// directory admin-con's own user owns, reached without a link.
     pub const TRANSFER: &str = "transfer";
-    /// **The connector carries the trace's feed** (Spec 7.11): stated only
-    /// where its service opened at the operator contract's version 11 (its
-    /// section 8.5), so the server names the feed's next line and takes the
-    /// `feed_*` frames from it alone; a connector below it relays the trace
-    /// as section 7.2 has it.
+    /// **The connector carries the trace's feed** (Spec 7.11; the operator
+    /// contract's section 8.5): the server names the feed's next line and takes
+    /// the `feed_*` frames from it.
     pub const FEED: &str = "feed";
     /// **The connector takes the `replay` and `replay_part` frames**
-    /// (`weaver-link-Spec` section 5): stated only where its service opened
-    /// at the operator contract's version 13 (its section 8.21), so a
-    /// connector whose service speaks an earlier one is never sent either.
-    /// The line is `replay`.
+    /// (`weaver-link-Spec` section 5; the operator contract's section 8.21). The
+    /// line is `replay`.
     pub const REPLAY: &str = "replay";
     /// **The `replay` frame's `go_on` may be an object** (`weaver-link-Spec`
-    /// section 5.7): stated with `replay`, since the contract's version 13
-    /// holds both.
+    /// section 5.7): stated with `replay`.
     pub const PLAY_ON: &str = "play_on";
     /// **The connector takes the `keep_save_points` frame**
-    /// (`weaver-link-Spec` section 6): stated only where its service opened
-    /// at the operator contract's version 14 (its section 8.22), so a
-    /// connector whose service speaks an earlier one is never sent it. Its
+    /// (`weaver-link-Spec` section 6; the operator contract's section 8.22). Its
     /// line is `keep-save-points`.
     pub const KEEP: &str = "keep";
     /// **On the gate plane: the agent's gate takes `conversation`, `person`
@@ -292,8 +260,8 @@ pub struct KeptPrompt {
     pub bytes: WireBytes,
 }
 
-/// **A prompt held whose copy is not kept** (Spec 7.4): entered before the
-/// operator contract's version 4, named by its digest and its save point.
+/// **A prompt held whose copy is not kept** (Spec 7.4): entered before
+/// `install-state` kept one, named by its digest and its save point.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnkeptPrompt {
@@ -494,18 +462,6 @@ impl std::str::FromStr for Plane {
     }
 }
 
-/// The acknowledged position of Spec 7.2, in the relay's terms: the file's
-/// identity as the relay's header names it (device, inode and birth time),
-/// the byte offset within the file at a record boundary, and the sha256 hex
-/// of the whole record ending there, empty at offset zero. The server holds
-/// it for the life of its process and persists nothing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Position {
-    pub generation: String,
-    pub offset: u64,
-    pub digest: String,
-}
-
 /// The outcome of one verb as admin answered it (Spec 7.2): one JSON object,
 /// a `lifecycle-answer` or a `lifecycle-refusal`, carried verbatim, with
 /// whatever the invocation reported beside it so nothing is swallowed. The
@@ -521,10 +477,10 @@ pub struct VerbOutcome {
     /// The raw answer, kept when it did not parse so nothing is swallowed.
     pub raw_stdout: Option<String>,
     pub stderr: Option<String>,
-    /// **The run's time, beside the answer and never in it**, where the
-    /// service named it (its version 7, `ran`'s `started_ms` and
-    /// `elapsed_ms`). Absent from an older admin-con or service, and skipped
-    /// when absent, so either side reads the other's frame.
+    /// **The run's time, beside the answer and never in it**, where the service
+    /// named it (`ran`'s `started_ms` and `elapsed_ms`). Absent from an older
+    /// admin-con, and skipped when absent, so either side reads the other's
+    /// frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub took: Option<Took>,
 }
@@ -629,18 +585,14 @@ pub const ENTRY_BOUND: usize = 16 * 1024;
 #[serde(tag = "svc", rename_all = "snake_case")]
 pub enum FromClient {
     /// The roster: the agent's name and the plane, a check against the
-    /// certificate's binding and never a source (Spec 8). On the admin
-    /// plane the trace door's state, and where it is open the position
-    /// admin-con took as the opening's boundary, which fixes the replay's
-    /// end (Spec 7.2); a closed door carries none.
+    /// certificate's binding and never a source (Spec 8).
     Hello {
         agent: String,
         plane: Plane,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        tail: Option<Position>,
         /// **On the admin plane, the trace door's state** (Spec 7.2, 2.12):
-        /// open where admin-con reached the relay, closed where it did not.
-        /// Absent on the gate plane.
+        /// closed at every hello, since the feed's connection opens only
+        /// once the server has named the next line. Absent on the gate
+        /// plane.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         door: Option<bool>,
         /// **On the admin plane, the ceiling** (Spec 8): exactly the verbs
@@ -672,12 +624,6 @@ pub enum FromClient {
     /// section 5.2): 0 answers the ask and says that the first may come, and
     /// the last says that the ask now waits its turn.
     ReplayHeld { id: u64, n: u64 },
-    /// **The replay has reached the boundary** (Spec 7.2): sent once by
-    /// admin-con when what it relays from behind the file's tail is done,
-    /// immediately after the hello's answer when there is nothing to
-    /// replay. The server classifies every event before it as replayed and
-    /// every event after it as live.
-    CaughtUp,
     /// The gate plane's answer to a turn ask: the close, or the typed
     /// error.
     Turn {
@@ -736,30 +682,8 @@ pub enum FromClient {
         error: Option<VerbFault>,
     },
     /// **The trace door's state changed on the live connection** (Spec
-    /// 7.2, 2.12), dated by admin-con. **An opening is an admission of the
-    /// trace**: it carries the boundary admin-con took, events until the
-    /// next `caught_up` are the opening's replay, and the server asks
-    /// `show` where the ceiling grants it. A closing carries none.
-    Door {
-        open: bool,
-        wall_ms: u64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        tail: Option<Position>,
-    },
-    /// One trace event from admin-con with its position and whether it
-    /// was relayed from behind the file's tail (Spec 7.2). **`replayed`
-    /// appears twice on the wire.** The frame's own flag is admin-con's
-    /// word, a check the listener logs against its verdict, which the
-    /// replay's end (`caught_up`) decides. The `replayed` member inside
-    /// `event` is the window's, set by the listener when it lands the
-    /// frame; its value on the wire carries nothing, admin-con leaving it
-    /// false, and `serde(default)` keeps a connector that omits it
-    /// readable.
-    Event {
-        position: Position,
-        replayed: bool,
-        event: TraceEvent,
-    },
+    /// 7.2, 2.12), dated by admin-con.
+    Door { open: bool, wall_ms: u64 },
     /// **One log entry the connector met, sent upstream** (Spec 2.14, 8):
     /// a line of the box's `admin.log`, or the connector's own failure,
     /// identified by the connector's run (drawn at its start) and a
@@ -810,7 +734,7 @@ pub enum FromClient {
     /// exactly one of three: the service's `answer`; its `refused`, with
     /// the ceiling a `buffer_refused` names; or admin-con's own fault, where
     /// no answer came within admin-con's `TRACE_FULL_BOUND`,
-    /// its queue was full, or its service speaks below version 11.
+    /// or its queue was full.
     TraceFull {
         id: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1014,14 +938,10 @@ pub enum ToClient {
     /// The send cadence, the silence bound divided by four (Spec 8), **the
     /// silence bound itself**, which the connector checks the cadence
     /// against (no opening's hold is timed by it: the hold runs on no clock
-    /// of the connector's), and
-    /// on the admin plane the acknowledged position this server process
-    /// holds, or none after a restart (Spec 7.2).
+    /// of the connector's).
     HelloAnswer {
         cadence_secs: u64,
         silence_secs: u64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        acknowledged: Option<Position>,
     },
     /// **One line for the agent's gate** (`weaver-link-Spec` section 7). The
     /// three names go only to a gate-con that stated
@@ -1071,13 +991,13 @@ pub enum ToClient {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
     },
-    /// **The laid loops, listed** (Spec 7.12; the contract's section 8.9,
-    /// version 10): sent only to an admin-con that stated
+    /// **The laid loops, listed** (Spec 7.12; the contract's section 8.9):
+    /// sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `read-loop`, the
     /// list's line; answered by a `loop` frame carrying `loops`.
     ListLoops { id: u64, principal: Principal },
-    /// **One laid loop, removed** (Spec 7.12; the contract's section 8.9,
-    /// version 10): sent only to an admin-con that stated
+    /// **One laid loop, removed** (Spec 7.12; the contract's section 8.9):
+    /// sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `remove-loop`; the
     /// name is of 8.9's grammar, `wires` reserved. Answered by a `verb`
     /// frame.
@@ -1087,7 +1007,7 @@ pub enum ToClient {
         name: String,
     },
     /// **A channel's conversation, set or cleared** (Spec 7.12; the
-    /// contract's section 8.19, version 9): sent only to an admin-con that
+    /// contract's section 8.19): sent only to an admin-con that
     /// stated [`capability::CONVERSATION`] and whose ceiling carries
     /// `set-conversation`. The channel is a `routes` row's position, 0 to
     /// 2^53 - 1; the conversation is 1 to 64 bytes of ASCII letters,
@@ -1130,24 +1050,14 @@ pub enum ToClient {
         sha256: String,
         bytes: WireBytes,
     },
-    /// **The agent's system prompt, to install** (Spec 7.4): sent only to
-    /// an admin-con that stated `prompt` and whose ceiling carries `seed`.
-    /// The bytes are the prompt's UTF-8 text in base64, at most 32,768
-    /// decoded (`admin_service::PROMPT_BOUND`), which admin-con checks against `sha256` before it writes
-    /// one to the service; answered by a `verb` frame.
+    /// **The agent's system prompt, to install** (Spec 7.4): sent only to an
+    /// admin-con that stated `prompt` and whose ceiling carries
+    /// `install-state`. Its answer names `seed`, the link's word for the
+    /// prompt's install. The bytes are the prompt's UTF-8 text in base64, at
+    /// most 32,768 decoded (`admin_service::PROMPT_BOUND`), which admin-con
+    /// checks against `sha256` before it writes one to the service; answered by
+    /// a `verb` frame.
     InstallPrompt {
-        id: u64,
-        principal: Principal,
-        sha256: String,
-        bytes: WireBytes,
-    },
-    /// **The agent's state, seeded** (Spec 7.5): sent only to an admin-con
-    /// that stated `seed` and whose ceiling carries `seed`. The bytes are
-    /// the seed's frame (`state_value::seed_frame`: the system prompt and
-    /// every entry) in base64, at most 262,144 decoded, which admin-con
-    /// checks against `sha256` and the frame's rules before it writes one
-    /// to the service; answered by a `verb` frame.
-    SeedState {
         id: u64,
         principal: Principal,
         sha256: String,
@@ -1168,11 +1078,13 @@ pub enum ToClient {
         origin: String,
         bytes: WireBytes,
     },
-    /// **The agent's state, installed** (Spec 7.5): `seed_state` renamed,
-    /// sent only to an admin-con that stated `move` and whose ceiling
-    /// carries `install-state`. The bytes are the seed's frame, a table's
-    /// rows an entry under the table's name, checked as a seed's; answered
-    /// by a `verb` frame.
+    /// **The agent's state, installed** (Spec 7.5): sent only to an admin-con
+    /// that stated `move` and whose ceiling carries `install-state`. The bytes
+    /// are its frame (`state_value::seed_frame`: the system prompt and every
+    /// entry, a table's rows an entry under the table's name) in base64, at
+    /// most 262,144 decoded, which admin-con checks against `sha256` and the
+    /// frame's rules before it writes one to the service; answered by a `verb`
+    /// frame.
     InstallState {
         id: u64,
         principal: Principal,
@@ -1235,8 +1147,6 @@ pub enum ToClient {
         principal: Principal,
         save_point: String,
     },
-    /// The position the server has landed through.
-    Ack { position: Position },
     /// **The server landed the observation of a `show` it asked itself**,
     /// at an admission or at an opening (Spec 7.2): sent only after the
     /// store took it, so a `show` whose landing fails, stalls or carries no
@@ -1323,8 +1233,8 @@ pub enum Refusal {
     /// A line that is not a frame, or a frame out of order.
     Malformed,
     /// The store could not land what this connection carried; the
-    /// connection closes at the last acknowledged position and the
-    /// connector reconnects and resends (Spec 7.2).
+    /// connection closes, and the connector reconnects and sends again what
+    /// the server has not stored (Spec 7.11).
     StoreUnavailable,
     /// The admission's `show` did not answer with a usable observation
     /// within the silence bound, so the row would keep its tuple and load
@@ -1573,11 +1483,6 @@ mod shape {
         let hello = FromClient::Hello {
             agent: "karl".into(),
             plane: Plane::Admin,
-            tail: Some(Position {
-                generation: "g1".into(),
-                offset: 120,
-                digest: "d".into(),
-            }),
             ceiling: Some(vec!["show".to_owned()]),
             door: Some(true),
             no_transfer: None,
@@ -1600,7 +1505,6 @@ mod shape {
         let answer = ToClient::HelloAnswer {
             cadence_secs: 15,
             silence_secs: 60,
-            acknowledged: None,
         };
         let line = serde_json::to_string(&answer).unwrap();
         assert_eq!(
@@ -1621,7 +1525,27 @@ mod shape {
             "{\"svc\":\"refusal\",\"reason\":\"not_live\"}"
         );
         assert!(serde_json::from_str::<FromClient>("{\"svc\":\"heartbeat\"}").is_ok());
-        assert!(serde_json::from_str::<FromClient>("{\"svc\":\"caught_up\"}").is_ok());
+        // The relay's own frames left with the relay, each in the shape it had.
+        assert!(serde_json::from_str::<FromClient>("{\"svc\":\"caught_up\"}").is_err());
+        let position = r#"{"generation":"g","offset":1,"digest":""}"#;
+        let event = format!(
+            r#"{{"svc":"event","position":{position},"replayed":false,"event":{{"seq":1,"raw":"{{}}"}}}}"#
+        );
+        assert!(serde_json::from_str::<FromClient>(&event).is_err());
+        let ack = format!(r#"{{"svc":"ack","position":{position}}}"#);
+        assert!(serde_json::from_str::<ToClient>(&ack).is_err());
+        // **A server of before may name the position it acknowledged**: its
+        // answer reads, and the member is read past.
+        let named = format!(
+            r#"{{"svc":"hello_answer","cadence_secs":15,"silence_secs":60,"acknowledged":{position}}}"#
+        );
+        assert!(matches!(
+            serde_json::from_str::<ToClient>(&named).unwrap(),
+            ToClient::HelloAnswer {
+                cadence_secs: 15,
+                silence_secs: 60,
+            }
+        ));
         assert!(serde_json::from_str::<FromClient>("{\"svc\":\"nonsense\"}").is_err());
 
         // **A hello's member a side does not know is ignored** (Spec 8):

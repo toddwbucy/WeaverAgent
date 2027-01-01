@@ -167,7 +167,7 @@ as policy.
 **Prompt assembly's deterministic floor, with the family render across the seam.** The
 coordinator loop composes the canonical conversation: the identity prefix, which is the
 system prompt together with the agent's fixed identity material, seated at every load
-from what the state member answers, the prompt admin's `seed` verb entered (the
+from what the state member answers, the prompt admin's `install-state` verb entered (the
 operator's ruling of 2026-12-02) under a serving binding and the preloaded record's
 under a diagnostic one, on the operator's ruling of 2026-10-06 that the system prompt is
 state (#1), per `weaver-coordinator-Spec` section 6.1,
@@ -702,7 +702,7 @@ recorder is what failed. Until the operator's ruling of 2026-10-06 (later,
 #1) the case also named a load's own authoring of the prefix it seated, and
 the identity door's refusals on that authoring; a load authors no prefix
 since that ruling, the prefix's text standing on the trace in its seed's run
-(admin's `seed` verb, on the operator's ruling of 2026-12-02) and in the save
+(admin's `install-state` verb, on the operator's ruling of 2026-12-02) and in the save
 point the load's lineage names, and the door's refusal at the seed is the
 seed's own refusal, per `weaver-coordinator-Spec` section 6.
 

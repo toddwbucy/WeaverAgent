@@ -2,9 +2,8 @@
 //! service user (Spec sections 7.2 and 8). Reads its config (what
 //! `weaver-web register` wrote, plus the box facts the install adds),
 //! connects to the server over the link, relays the agent's trace, read
-//! through the weaver-admin service's socket (the feed at the operator
-//! contract's version 11; below it the relay, with replay and marked
-//! discontinuities), and answers verb asks by asking that service
+//! through the weaver-admin service's socket (the feed of the operator
+//! contract's section 8.5), and answers verb asks by asking that service
 //! (`link::service_invoker`), running no program itself. A conduit, it never
 //! acts on the agent on its own: its stop waits for the verb in flight and
 //! invokes nothing. The config's path has no default: a default would be a box path
