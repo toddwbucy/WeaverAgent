@@ -488,8 +488,8 @@ fn shared_holder(path: &Path, hold: Duration) -> nix::unistd::Pid {
 /// shared hold released inside the bound lets the take through on a
 /// retry, and one held past it refuses `InvocationInFlight` once the bound
 /// has passed. Perturbation: refuse on any holder without reading its kind and
-/// the first case refuses; retry without the bound and the second never
-/// returns.
+/// the first case refuses; retry without the bound and the second is let
+/// through once its reader ends.
 #[test]
 fn an_exclusive_take_waits_out_a_brief_reader_and_is_starved_by_a_long_one() {
     let dir = scratch("readers");
@@ -512,9 +512,10 @@ fn an_exclusive_take_waits_out_a_brief_reader_and_is_starved_by_a_long_one() {
         Some(LifecycleRefusal::InvocationInFlight),
         "a reader held past the bound starves the taker"
     );
+    let waited = started.elapsed();
     assert!(
-        started.elapsed() >= SHARED_HOLD_WAIT,
-        "the bound is waited out"
+        (SHARED_HOLD_WAIT..SHARED_HOLD_WAIT * 10).contains(&waited),
+        "the bound is waited out, and no longer wait: {waited:?}"
     );
     // SAFETY: kill on the child this test forked.
     unsafe { nix::libc::kill(long.as_raw(), nix::libc::SIGKILL) };
