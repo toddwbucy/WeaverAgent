@@ -107,19 +107,19 @@ deployed loop 1 is state management**, per the operator's rulings of 2026-10-02 
 #1 and `weaver-agent-PRD` section 5.5: it is the wire file the operator laid in the
 agent's loop folder, no default loop being laid until a release decides one, and a
 serving load with none laid does not start. No declaration elects a loop, its opinions
-are settings in the declaration's `[state-management]` table, and admin-con lays it over
-the management plane (`weaver-admin-operator-contract` section 8.9). The
-Python-iterating worker and the declaration's `loop-file` retire on the operator's
-ruling of 2026-10-20 (#180). A declaration carrying that key refuses at the parse as an
-unknown field, named rather than ignored. What holds for every loop 1 alike is loop 0's bracket
-discipline: the operator's interrupt arrives as the stop exchange of
-`weaver-admin-coordinator-contract` section 3, aborts whatever is in flight, and returns the
-agent to loaded and idle, whatever the loop's own semantics. The basic loops this
-program ships are demonstrations built by the same path, native in the same way, and
-each pass runs until the loop ends it or that interrupt arrives: the loop declares when
-a turn ends, on the operator's ruling of 2026-12-02 (`weaver-coordinator-loop-contract`
-section 3), which describes the demonstrations rather than constraining a builder's loop, a judgment loop
-or a fixed-turn loop being licensed by the same ruling.
+stand in that wire file, and admin-con lays it over the management plane
+(`weaver-admin-operator-contract` section 8.9). The Python-iterating worker and the
+declaration's `loop-file` retire on the operator's ruling of 2026-10-20 (#180). A
+declaration carrying that key refuses at the parse as an unknown field, named rather
+than ignored. What holds for every loop 1 alike is loop 0's bracket discipline: the
+operator's interrupt arrives as the stop exchange of `weaver-admin-coordinator-contract`
+section 3, aborts whatever is in flight, and returns the agent to loaded and idle,
+whatever the loop's own semantics. The basic loops this program ships are demonstrations
+built by the same path, native in the same way, and each pass runs until the loop ends
+it or that interrupt arrives: the loop declares when a turn ends, on the operator's
+ruling of 2026-12-02 (`weaver-coordinator-loop-contract` section 3), which describes the
+demonstrations rather than constraining a builder's loop, a judgment loop or a
+fixed-turn loop being licensed by the same ruling.
 
 **What drives loop 1, and what only clerks, per the operator's ruling of
 2026-08-12.** The seat is granted on work that arrives owed an answer, and on

@@ -636,11 +636,10 @@ run composes with a laid loop (a diagnostic run composes none and authors no `lo
 and the member not by that election but by whether its end arrived on the enter, which
 is the coordinator loop's own knowledge whatever admin decided from. **The loop's
 settings are one more such fact**, on the operator's ruling of 2026-10-02 on issue #1:
-the loop's opinions are the operator's to set in the declaration's `[state-management]`
-table, per `weaver-agent-PRD` section 5.5, so two records run under different settings
-are records of different loops. The `load` event carries every setting's value in
-effect, the declared value or the compiled default it fell back to, and the act that
-lands the table shapes the member.
+the loop's opinions are the operator's to set in the loop's wire file, per
+`weaver-agent-PRD` section 5.5, so two records run under different settings are records
+of different loops. The digest of that file on the `load` event tells the two apart, and
+no member of its own carries a setting.
 
 **The store the member stands on is a third such fact, as of 2026-09-04.** Per
 `weaver-state-PRD` section 4 the engine is the deployment's election, changing only

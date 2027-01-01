@@ -297,19 +297,19 @@ The coordinator loop is the holder of loops, which is why this document files un
 This is the basic loop, the bare turn path every loop runs on. **The loop an agent
 deploys is state management**, per the operator's rulings of 2026-10-02 on issue #1 and
 `weaver-agent-PRD` section 5.5: the wire file laid in the agent's loop folder
-(`/etc/weaver/<agent>/loop/<name>.py`, one the operator installed, since no default
-loop is laid), which composes this path with the state member's store and the SPU's classifier
-through the coordinator loop, its opinions exposed as settings in the declaration's
-`[state-management]` table and every judgment it makes recorded on the trace. It takes
-its own workflow document in this directory with the act that writes it, and no
-declaration elects a loop. It composes the path through the seat
-(`weaver-coordinator-Spec` section 2.5), and no loop is compiled into the worker, on the
-operator's ruling of 2026-11-29. Memory, when it comes, is held by the coordinator loop
-the same way and takes its own document. The loop is never held by the model. The SPU
-decoder is a token function the coordinator loop calls, one interior step of a turn, and
-each pass runs until the loop ends it or the operator interrupts it, per
-`weaver-coordinator-PRD` section 2 and `weaver-coordinator-loop-contract` section 3, the
-interrupt arriving as the stop exchange.
+(`/etc/weaver/<agent>/loop/<name>.py`, one the operator installed, since no default loop
+is laid), which composes this path with the state member's store and the SPU's
+classifier through the coordinator loop, its opinions standing in that file and every
+judgment it makes recorded on the trace. It takes its own workflow document in this
+directory with the act that writes it, and no declaration elects a loop. It composes the
+path through the seat (`weaver-coordinator-Spec` section 2.5), and no loop is compiled
+into the worker, on the operator's ruling of 2026-11-29. Memory, when it comes, is held
+by the coordinator loop the same way and takes its own document. The loop is never held
+by the model. The SPU decoder is a token function the coordinator loop calls, one
+interior step of a turn, and each pass runs until the loop ends it or the operator
+interrupts it, per `weaver-coordinator-PRD` section 2 and
+`weaver-coordinator-loop-contract` section 3, the interrupt arriving as the stop
+exchange.
 
 **The prompt rule of ADP-4** (`weaver-spu-adapter-binding-Spec-amendment` section 4)
 is held by the library's context-keeping loop,
