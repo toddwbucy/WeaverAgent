@@ -4549,7 +4549,7 @@ than a code fact.
   the same binding passes the device test.
 
 **Which invariant each claim serves, and why most serve none.** Fourteen `grounds`
-edges run from eleven of the eighty-six: four to
+edges run from eleven of the eighty-five: four to
 `axiom-contract-is-a-complete-interface`, six to
 `axiom-floor-is-vocabulary-behavior-is-socket`, three to
 `axiom-harness-integrates-by-the-loop`, and one to `axiom-organ-and-submodule`.
