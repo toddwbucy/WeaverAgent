@@ -4469,8 +4469,11 @@ impl Coordinator {
                 seam.ask_identity_within(ask_bound)
             } {
                 None => {
-                    run.author
-                        .author_past_bound(&mut run.recorder, run.state.as_mut(), None);
+                    // A diagnostic record opens with `replay.opened`.
+                    if !diagnostic {
+                        run.author
+                            .author_past_bound(&mut run.recorder, run.state.as_mut(), None);
+                    }
                     after_load!(run, LifecycleRefusal::DescriptorsUnusable)
                 }
                 Some(answered) => {
