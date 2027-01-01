@@ -45,9 +45,11 @@ base with its territory, the sudo rules `/etc/sudoers.d/weaver-*`, the
 install prefixes the roots name, every agent with its accounts, whether each agent runs
 (asked of the installed admin with `show`), any `weaver-worker@<agent>.service` unit a
 box from before #50 still carries, and the territories, record and log directories.
-Discovery is by rule, not by one layout. The agents are the roots' names, the names of
-every `weaver-*` account and group with its reserved suffix stripped, and the
-allow-lists and declarations of the box-wide layout before 2026-10-01. If it lists
+A prefix that is one of the system's own directories, such as `/usr`, `/usr/local` or
+`/opt`, is refused by name before anything is planned, and a directory below one, such
+as `/opt/weaver`, is taken. Discovery is by rule, not by one layout. The agents are the
+roots' names, the names of every `weaver-*` account and group with its reserved suffix
+stripped, and the allow-lists and declarations of the box-wide layout before 2026-10-01. If it lists
 something this runbook does not mention, the runbook is what gets amended.
 
 **The plan's one write is admin's own.** Each agent's `show` is one of admin's verbs,
@@ -465,8 +467,9 @@ What it does, so the log can say which step a failure was at:
 1. Prints the box facts and refuses if there is no `nvcc`, if the CCCL version nvcc
    reads cannot be read or lies outside the 3.1.4-3.3.4 window, if `NVCC_CCBIN` (an
    absolute path or a name on `PATH`, never nvcc's directory form) names no executable
-   file, if the stack record `/etc/weaver/stack` or `<prefix>/bin`
-   already stands, or if `/etc/weaver/admin` holds anything. It refuses too where the
+   file, if the prefix is one of the system's own directories (`/usr`, `/usr/local` and
+   `/opt` are three; a directory below one is taken), if the stack record `/etc/weaver/stack`
+   or `<prefix>/bin` already stands, or if `/etc/weaver/admin` holds anything. It refuses too where the
    shell's build lacks a tool (`build-busybox.sh --preflight`: tar with bzip2, make, a C
    compiler that links statically, python3, and curl unless `BUSYBOX_TARBALL` names
    the tarball), or the SELinux module's build lacks one (`make`, `m4`, `checkmodule`,

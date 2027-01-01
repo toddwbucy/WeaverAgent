@@ -20175,6 +20175,12 @@ def legacy_log_judgement(script):
     return shell_function(script, "resolved") + script[start:end]
 
 
+# The system's own directories, none of them an install prefix (#162).
+SYSTEM_PREFIXES = ("/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/media", "/mnt", "/opt", "/proc",
+                   "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/usr/local", "/usr/bin", "/usr/lib",
+                   "/usr/lib64", "/usr/libexec", "/usr/sbin", "/usr/share", "/var", "/var/lib", "/var/tmp")
+
+
 class DecommissionTests(unittest.TestCase):
     """decommission.sh's reading of the per-agent layout, run as the script
     defines it. It needs root to run whole, so its pieces are run alone."""
@@ -20741,6 +20747,63 @@ class DecommissionTests(unittest.TestCase):
                 self.assertIn(said, run.stderr)
         self.assertNotIn("bulk-store/dev-archive", self.script)
         self.assertIn("#   sudo deploy/decommission.sh --archive DIR ", self.script)
+
+    def test_a_system_directory_named_as_the_prefix_is_refused(self):
+        """**A prefix that is one of the system's own directories is refused by
+        name** (#162): the purge lists a prefix's `bin`, `lib` and `deploy`
+        whole, so `/usr` there would take the system's own. The stack record's
+        `prefix` key, and the parent of a binary key's folder, are each refused
+        in the discovery, before the plan's first line of them, and so in every
+        mode. A link that leads to one is refused too, and a directory below
+        one is taken as before. The script's own discovery runs against a
+        fixture `/etc/weaver`, and only the names are read. Perturbations: drop
+        the refusal, and each is taken; drop an entry of the list, and that
+        case is taken; judge the spelling alone, and the link is taken."""
+        script = self.script
+        start = script.index("CONFIG_ROOTS=()\n")
+        end = script.index("# Agents: roots, allow-lists, and accounts.\n", start)
+        with tempfile.TemporaryDirectory(prefix="weaver-system-prefix-") as scratch:
+            box = Path(scratch).resolve()
+            record = box / "etc" / "weaver" / "stack"
+            record.mkdir(parents=True)
+            agent = box / "etc" / "weaver" / "admin" / "a1"
+            agent.mkdir(parents=True)
+            program = ("set -euo pipefail\ndie() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }\n"
+                       f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                       + script[start:end].replace("/etc/weaver", f"{box}/etc/weaver")
+                       + 'for p in "${!PREFIXES[@]}"; do printf \'prefix %s\\n\' "$p"; done\n')
+            env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+            def run():
+                return subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True,
+                                      timeout=60, cwd=box)
+            def refused(named):
+                done = run()
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn(f"REFUSED: {named} is one of the system's own directories", done.stderr)
+                self.assertNotIn("prefix ", done.stdout)
+            link = box / "linked"
+            link.symlink_to("/usr")
+            for named in (*SYSTEM_PREFIXES, str(link)):
+                with self.subTest(source="the record's prefix", named=named):
+                    (record / "prefix").write_text(f"{named}\n")
+                    refused(named)
+            (record / "prefix").unlink()
+            # A binary key's prefix is its folder's parent: /bin/x names `/`,
+            # which no binary key names a prefix by, so each folder is one
+            # below the directory.
+            for where, key in ((record, "worker-binary"), (agent, "spu-binary"),
+                               (box / "etc" / "weaver" / "admin", "gate-binary")):
+                for named in ("/usr", "/usr/local", "/var/lib", "/opt"):
+                    with self.subTest(source=key, named=named):
+                        (where / key).write_text(f"{named}/bin/x\n")
+                        refused(named)
+                        (where / key).unlink()
+            for below in ("/opt/weaver", "/usr/local/weaver", "/var/lib/weaver"):
+                with self.subTest(below=below):
+                    (record / "prefix").write_text(f"{below}\n")
+                    done = run()
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    self.assertEqual(done.stdout, f"prefix {below}\n")
 
     def test_a_box_with_no_agent_names_its_prefix_from_the_stack_record(self):
         """**A carried box taken down before any agent was made loses its
@@ -24280,6 +24343,51 @@ class BootstrapStandingTests(unittest.TestCase):
         # whose block the cut leaves open.
         body += script[start:end] + 'fi\necho "passed"\n'
         return subprocess.run(["bash", "-c", body], capture_output=True, text=True)
+
+    def prefix_checks(self, prefix, carry=""):
+        """bootstrap-stack.sh's judgment of its prefix, from the assignment to
+        the member list, run as the script writes it with the other judgments
+        standing aside, so nothing at the prefix is read but its name."""
+        script = (DEPLOY / "bootstrap-stack.sh").read_text()
+        start = script.index("PREFIX=${WEAVER_PREFIX:-/opt/weaver}\n")
+        end = script.index('MEMBERS="', start)
+        body = ('set -euo pipefail\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n'
+                "refuse_python_install() { :; }\nmodels_root_refusal() { :; }\n"
+                f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                f"CARRY={shlex.quote(carry)}; MODELS_ROOT_GIVEN=0\n"
+                + script[start:end] + 'echo "passed"\n')
+        env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+        env.update(WEAVER_PREFIX=str(prefix), USER="op")
+        return subprocess.run(["bash", "-c", body], env=env, capture_output=True, text=True, timeout=60)
+
+    def test_a_system_directory_is_no_prefix_to_install_to(self):
+        """**bootstrap-stack.sh refuses to install to one of the system's own
+        directories** (#162), in any spelling of it and through a link, before
+        it plans anything; decommission.sh would not take it down again. A
+        directory below one is installed to as before, and a carry set, which
+        touches no prefix on this box, is not judged. Perturbations: drop the
+        refusal; drop an entry of the list; judge the spelling alone."""
+        with tempfile.TemporaryDirectory(prefix="weaver-system-prefix-") as scratch:
+            link = Path(scratch) / "linked"
+            link.symlink_to("/usr")
+            for named in (*SYSTEM_PREFIXES, "/", "/usr/", "//usr", "/usr/.", "/usr/local/..", str(link)):
+                with self.subTest(named=named):
+                    done = self.prefix_checks(named)
+                    self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                    self.assertIn(f"REFUSED: the prefix {named} is one of the system's own directories", done.stderr)
+            for below in ("/opt/weaver", "/usr/local/weaver", f"{scratch}/prefix"):
+                with self.subTest(below=below):
+                    self.assertEqual(self.prefix_checks(below).stdout, "passed\n")
+            self.assertEqual(self.prefix_checks("/usr", carry="set-1").stdout, "passed\n")
+            # A system directory that is itself a link, as /opt on another disk is,
+            # is refused by its own name. Perturbation: judge the resolved path alone.
+            own = Path(scratch) / "opt"
+            own.symlink_to(Path(scratch) / "elsewhere")
+            judged = subprocess.run(
+                ["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                 'SYSTEM_DIRS="/usr $1"\nsystem_dir "$1" && ! system_dir "$1/weaver"', "judge", str(own)],
+                capture_output=True, text=True, timeout=60)
+            self.assertEqual(judged.returncode, 0, judged.stderr)
 
     def test_an_unreadable_base_or_path_refuses(self):
         if os.geteuid() == 0:
