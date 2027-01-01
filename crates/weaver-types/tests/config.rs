@@ -230,6 +230,65 @@ fn unknown_key_refuses() {
     assert_eq!(err.field, Some(FieldName("tool-sets".into())));
 }
 
+/// **A name given twice refuses**, per `weaver-types-Spec` section 2, which takes
+/// the document as TOML 1.0: at the top level, as a table's second header and
+/// inside an inline table, each `Malformed`, so no value is chosen in silence.
+/// Perturbation: drop a line whose key stood before, ahead of the read, and the
+/// second session parses.
+#[test]
+fn a_name_given_twice_refuses() {
+    let full = full_config();
+    let inline = "tunable-values = { seed = 1, seed = 2 }";
+    for (case, source) in [
+        ("a key", format!("session = \"again\"\n{full}")),
+        (
+            "a table",
+            format!("{full}\n[gate-instruction.access-rule]\n"),
+        ),
+        ("inline", full.replace("tunable-values = {}", inline)),
+    ] {
+        assert_ne!(source, full, "{case}");
+        let err = parse(&source).expect_err(case);
+        assert_eq!(err.kind, ConfigErrorKind::Malformed, "{case}");
+    }
+}
+
+/// **A number where a table belongs refuses `BadValue`**, per
+/// `weaver-types-Spec` section 2, for each table of the declaration.
+/// Perturbation: drop `invalid type` from `classify_toml_error` and each
+/// refuses `Malformed` but `state-schema`, which its own check names.
+#[test]
+fn a_number_where_a_table_belongs_refuses() {
+    let full = full_config();
+    let (head, gate) = full
+        .split_once("[gate-instruction.access-rule]")
+        .expect("the gate has a table");
+    assert!(!gate.contains("\n["), "the gate's table is the last");
+    for (case, source) in [
+        (
+            "spu-instruction",
+            "session = \"s\"\ntool-set = []\nspu-instruction = 1\n".to_string(),
+        ),
+        (
+            "tunable-values",
+            full.replace("tunable-values = {}", "tunable-values = 1"),
+        ),
+        ("gate-instruction", format!("gate-instruction = 1\n{head}")),
+        (
+            "access-rule",
+            format!("{head}[gate-instruction]\naccess-rule = 1\n"),
+        ),
+        ("consults", format!("spu-instruction.consults = 1\n{full}")),
+        ("lifecycle", format!("lifecycle = 1\n{full}")),
+        ("shell-con", format!("shell-con = 1\n{full}")),
+        ("state-store", format!("state-store = 1\n{full}")),
+        ("state-schema", format!("state-schema = 1\n{full}")),
+    ] {
+        let err = parse(&source).expect_err(case);
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{case}");
+    }
+}
+
 /// **An engine this build does not provide refuses naming the field**, per
 /// `weaver-types-Spec` section 2 and the ruling of 2026-10-05 (#86): every
 /// unprovided name, postgres one case among them, refuses `BadValue` naming
