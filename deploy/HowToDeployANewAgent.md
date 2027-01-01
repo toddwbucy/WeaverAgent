@@ -852,9 +852,8 @@ and no key value twice. Anything else under that key refuses `prompt_refused` na
 `entries`, before any lock: under template 1 an entry keyed `entries` is that table's
 rows, not a value. An entry whose key names no table lands as before. `install-state`
 refuses `config_invalid` naming `state-schema` until the agent's schema is laid.
-Admin-con reaches it through the service's version 8, `install_state`, or its
-alias `seed_state`, which version 6 added (`weaver-admin-operator-contract` sections 8.14
-and 8.16).
+Admin-con reaches it through the service's ask `install_state`
+(`weaver-admin-operator-contract` sections 8.14 and 8.16).
 
 **Lay the state schema through admin, with the agent unloaded** (`weaver-admin-Spec`
 section 4, the operator's rulings of 2026-12-11). `lay-schema` reads a `schema.toml`
@@ -874,7 +873,7 @@ sudo cat -- <schema.toml> \
 | sudo "$ADMIN" lay-schema $N
 ```
 
-Admin-con reaches it through the service's version 8, `lay_schema`
+Admin-con reaches it through the service's ask `lay_schema`
 (`weaver-admin-operator-contract` section 8.16).
 
 **`create-agent.sh` has laid one already** (the operator's word of 2026-12-12): template
