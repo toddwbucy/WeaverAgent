@@ -23,11 +23,10 @@ fn a_files_own_limit_cuts_no_text_and_fills_none() {
         ..Default::default()
     }));
     let path =
-        std::env::temp_dir().join(format!("weaver-spu-tokenizer-{}.json", std::process::id()));
+        crate::scratch::Scratch::new(format!("weaver-spu-tokenizer-{}.json", std::process::id()));
     written.save(&path, false).expect("the file writes");
     let plain = tokenizers::Tokenizer::from_file(&path);
     let whole = super::whole(&path);
-    let _ = std::fs::remove_file(&path);
     let count = |tokenizer: &tokenizers::Tokenizer, text: &str| {
         tokenizer
             .encode(text, false)

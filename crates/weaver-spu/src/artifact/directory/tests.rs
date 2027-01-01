@@ -49,28 +49,19 @@ fn tensor_bytes_follow_blocks() {
 }
 
 fn write(tag: &str, bytes: &[u8]) -> (std::path::PathBuf, impl Drop) {
-    struct Remove(std::path::PathBuf);
-    impl Drop for Remove {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.0);
-        }
-    }
-    let path = std::env::temp_dir().join(format!(
+    let path = crate::scratch::Scratch::new(format!(
         "weaver-spu-directory-{tag}-{}.gguf",
         std::process::id()
     ));
     // Made exclusively, so a path planted there, a link included, refuses
-    // rather than being written through. A leftover from an earlier run that
-    // panicked under the same pid is removed first, and removing a link
-    // removes the link and not its target.
-    let _ = std::fs::remove_file(&path);
+    // rather than being written through.
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&path)
         .and_then(|mut file| std::io::Write::write_all(&mut file, bytes))
         .expect("a fixture");
-    (path.clone(), Remove(path))
+    (path.to_path_buf(), path)
 }
 
 fn header(n_tensors: u64, n_values: u64) -> Vec<u8> {

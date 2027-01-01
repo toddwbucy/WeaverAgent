@@ -219,12 +219,9 @@ fn a_device_order_that_is_not_utf8_refuses() {
 #[test]
 fn a_library_digest_is_the_sha256_of_its_bytes() {
     use std::io::Write as _;
-    let path = std::env::temp_dir().join(format!("theta-digest-{}", std::process::id()));
+    let path = crate::scratch::Scratch::new(format!("theta-digest-{}", std::process::id()));
     // Made exclusively, so a path planted there, a link included, refuses
-    // rather than being written through. A leftover from an earlier run that
-    // panicked under the same pid is removed first, and removing a link
-    // removes the link and not its target.
-    let _ = std::fs::remove_file(&path);
+    // rather than being written through.
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -232,7 +229,6 @@ fn a_library_digest_is_the_sha256_of_its_bytes() {
         .and_then(|mut file| file.write_all(b"abc"))
         .expect("the file is made afresh and writes");
     let digest = file_sha256(&path);
-    std::fs::remove_file(&path).expect("the file is removed");
     assert_eq!(
         digest.as_deref(),
         Ok("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")

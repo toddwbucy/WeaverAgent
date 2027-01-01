@@ -24,6 +24,8 @@
 #![cfg(all(feature = "cuda", feature = "gguf"))]
 
 mod common;
+#[path = "../src/scratch.rs"]
+mod scratch;
 
 use std::path::{Path, PathBuf};
 
@@ -316,6 +318,7 @@ mod seam_success {
     //! the device is free.
 
     use super::*;
+    use crate::scratch::Scratch;
     use std::os::fd::AsRawFd;
     use std::process::Stdio;
 
@@ -446,10 +449,9 @@ mod seam_success {
         // metadata to stderr during the load, nothing here drains a pipe until
         // after the exchanges, and a load chatty enough to fill the buffer
         // would wedge the child mid-write against the parent mid-recv. A file
-        // has no such buffer, and unlike null it leaves the child's account on
-        // disk for the failure that needs it.
-        let log_path =
-            std::env::temp_dir().join(format!("weaver-spu-seam-child-{}.log", std::process::id()));
+        // has no such buffer, and unlike null it holds the child's account for
+        // the failure that needs it.
+        let log_path = Scratch::new(format!("weaver-spu-seam-child-{}.log", std::process::id()));
         let log = common::exclusive_file(&log_path);
         command
             .stdin(Stdio::null())
@@ -524,7 +526,6 @@ mod seam_success {
             ),
         );
         assert!(status.success(), "and the process exits clean");
-        std::fs::remove_file(&log_path).ok();
     }
 
     /// **The seam serves, end to end:** an open renders and makes the prefix
@@ -551,7 +552,7 @@ mod seam_success {
 
         let (lifecycle, child_lifecycle) = seqpacket_pair();
         let (decode_parent, child_decode) = seqpacket_pair();
-        let log_path = std::env::temp_dir().join(format!(
+        let log_path = Scratch::new(format!(
             "weaver-spu-ceiling-child-{}.log",
             std::process::id()
         ));
@@ -675,7 +676,6 @@ mod seam_success {
         drop(decode);
         drop(lifecycle);
         let _ = child.wait();
-        let _ = std::fs::remove_file(&log_path);
     }
 
     /// **The binary judges each generation's carried set before the session
@@ -707,8 +707,7 @@ mod seam_success {
 
         let (lifecycle, child_lifecycle) = seqpacket_pair();
         let (decode_parent, child_decode) = seqpacket_pair();
-        let log_path =
-            std::env::temp_dir().join(format!("weaver-spu-judge-child-{}.log", std::process::id()));
+        let log_path = Scratch::new(format!("weaver-spu-judge-child-{}.log", std::process::id()));
         let log = common::exclusive_file(&log_path);
         let mut command = spu_command();
         command
@@ -829,7 +828,6 @@ mod seam_success {
         drop(decode);
         drop(lifecycle);
         let _ = child.wait();
-        let _ = std::fs::remove_file(&log_path);
     }
 
     /// **An elected surprisal reaches the wire, and the perplexity stands
@@ -859,7 +857,7 @@ mod seam_success {
 
         let (lifecycle, child_lifecycle) = seqpacket_pair();
         let (decode_parent, child_decode) = seqpacket_pair();
-        let log_path = std::env::temp_dir().join(format!(
+        let log_path = Scratch::new(format!(
             "weaver-spu-surprisal-child-{}.log",
             std::process::id()
         ));
@@ -986,7 +984,6 @@ mod seam_success {
         drop(decode);
         drop(lifecycle);
         let _ = child.wait();
-        let _ = std::fs::remove_file(&log_path);
     }
 
     #[test]
@@ -1006,7 +1003,7 @@ mod seam_success {
 
         let (lifecycle, child_lifecycle) = seqpacket_pair();
         let (decode_parent, child_decode) = seqpacket_pair();
-        let log_path = std::env::temp_dir().join(format!(
+        let log_path = Scratch::new(format!(
             "weaver-spu-decode-child-{}.log",
             std::process::id()
         ));
@@ -1227,7 +1224,6 @@ mod seam_success {
             ),
         );
         assert!(status.success(), "and the process exits clean");
-        std::fs::remove_file(&log_path).ok();
     }
 
     /// **A serving load never opens the re-feed drive.** The permission is
@@ -1260,7 +1256,7 @@ mod seam_success {
 
         let (lifecycle, child_lifecycle) = seqpacket_pair();
         let (decode_parent, child_decode) = seqpacket_pair();
-        let log_path = std::env::temp_dir().join(format!(
+        let log_path = Scratch::new(format!(
             "weaver-spu-refeed-refusal-child-{}.log",
             std::process::id()
         ));
@@ -1362,7 +1358,6 @@ mod seam_success {
             ),
         );
         assert!(status.success(), "and the process exits clean");
-        std::fs::remove_file(&log_path).ok();
     }
 
     /// A real loaded child rejects a foreign-turn Cancel, completes that
@@ -1402,7 +1397,7 @@ mod seam_success {
 
         let (lifecycle, child_lifecycle) = seqpacket_pair();
         let (decode_parent, child_decode) = seqpacket_pair();
-        let log_path = std::env::temp_dir().join(format!(
+        let log_path = Scratch::new(format!(
             "weaver-spu-refeed-cancel-child-{}-{}.log",
             std::process::id(),
             if model.is_dir() { "native" } else { "gguf" }
@@ -1631,7 +1626,6 @@ mod seam_success {
         );
         drop(lifecycle);
         assert!(wait_bounded(&mut child.0, 30, "interrupted ReFeed release").success());
-        std::fs::remove_file(&log_path).ok();
     }
 
     /// **The null re-feed recomputes the recorded draws exactly.** Process
@@ -1704,7 +1698,7 @@ mod seam_success {
         let stand = |name: &str, permission: bool| {
             let (lifecycle, child_lifecycle) = seqpacket_pair();
             let (decode_parent, child_decode) = seqpacket_pair();
-            let log_path = std::env::temp_dir().join(format!(
+            let log_path = Scratch::new(format!(
                 "weaver-spu-null-refeed-{name}-{}.log",
                 std::process::id()
             ));
@@ -1734,32 +1728,28 @@ mod seam_success {
                 Payload::Answer(LifecycleAnswer::Admitted),
                 "the {name} residency admits"
             );
-            (lifecycle, decode, child, log_path)
+            (log_path, lifecycle, decode, child)
         };
-        let close = |lifecycle,
-                     decode,
-                     mut child: std::process::Child,
-                     log_path: std::path::PathBuf,
-                     name: &str| {
-            drop(decode);
-            let released = ask(&lifecycle, 2, LifecycleDirective::Release);
-            assert_eq!(released.payload, Payload::Answer(LifecycleAnswer::Released));
-            drop(lifecycle);
-            let status = wait_bounded(
-                &mut child,
-                30,
-                &format!(
-                    "the {name} worker exits, child stderr at {}",
-                    log_path.display()
-                ),
-            );
-            assert!(status.success(), "and the {name} process exits clean");
-            std::fs::remove_file(&log_path).ok();
-        };
+        let close =
+            |log_path: Scratch, lifecycle, decode, mut child: std::process::Child, name: &str| {
+                drop(decode);
+                let released = ask(&lifecycle, 2, LifecycleDirective::Release);
+                assert_eq!(released.payload, Payload::Answer(LifecycleAnswer::Released));
+                drop(lifecycle);
+                let status = wait_bounded(
+                    &mut child,
+                    30,
+                    &format!(
+                        "the {name} worker exits, child stderr at {}",
+                        log_path.display()
+                    ),
+                );
+                assert!(status.success(), "and the {name} process exits clean");
+            };
 
         // **The source pass**: a serving-postured generation, recorded from
         // its own answer the way the trace records it.
-        let (lifecycle, decode, child, log_path) = stand("source", false);
+        let (log_path, lifecycle, decode, child) = stand("source", false);
         let send = |decode: &weaver_spu::channel::DecodeSocket, directive: &TokenDirective| {
             let body = serde_json::to_vec(directive).expect("a directive renders");
             decode.send_octets(&body).expect("the frame sends");
@@ -1822,10 +1812,10 @@ mod seam_success {
         );
         let recorded_emission = generation.emission.clone();
         let recorded_sampling = request["sampling"].clone();
-        close(lifecycle, decode, child, log_path, "source");
+        close(log_path, lifecycle, decode, child, "source");
 
         // **The replay pass**: a fresh residency, the permission granted.
-        let (lifecycle, decode, child, log_path) = stand("replay", true);
+        let (log_path, lifecycle, decode, child) = stand("replay", true);
         send(
             &decode,
             &TokenDirective::Open {
@@ -1920,7 +1910,7 @@ mod seam_success {
             refed.resident + recorded_input.len() as u64 + 1,
             "the input and the terminator, and nothing else"
         );
-        close(lifecycle, decode, child, log_path, "replay");
+        close(log_path, lifecycle, decode, child, "replay");
     }
 
     /// What this run's artifact owes per column: its layer count and the
@@ -1980,7 +1970,7 @@ mod seam_success {
 
         let (lifecycle, child_lifecycle) = seqpacket_pair();
         let (decode_parent, child_decode) = seqpacket_pair();
-        let log_path = std::env::temp_dir().join(format!(
+        let log_path = Scratch::new(format!(
             "weaver-spu-column-child-{}.log",
             std::process::id()
         ));
@@ -2121,7 +2111,6 @@ mod seam_success {
             ),
         );
         assert!(status.success(), "and the process exits clean");
-        std::fs::remove_file(&log_path).ok();
     }
 
     /// **No vector crosses unasked, and the registry's first two arms
@@ -2178,7 +2167,7 @@ mod seam_success {
         // **Arm one, across the seam**: the ask against no permission.
         let (lifecycle, child_lifecycle) = seqpacket_pair();
         let (decode_parent, child_decode) = seqpacket_pair();
-        let log_path = std::env::temp_dir().join(format!(
+        let log_path = Scratch::new(format!(
             "weaver-spu-unasked-child-{}.log",
             std::process::id()
         ));
@@ -2274,14 +2263,12 @@ mod seam_success {
             ),
         );
         assert!(status.success(), "and the process exits clean");
-        std::fs::remove_file(&log_path).ok();
 
         // **Arm two, across the seam**: permission admitted, readout
         // unelected.
         let (lifecycle, child_lifecycle) = seqpacket_pair();
         let (decode_parent, child_decode) = seqpacket_pair();
-        let log_path =
-            std::env::temp_dir().join(format!("weaver-spu-arm2-child-{}.log", std::process::id()));
+        let log_path = Scratch::new(format!("weaver-spu-arm2-child-{}.log", std::process::id()));
         let log = common::exclusive_file(&log_path);
         let mut command = spu_command();
         command
@@ -2331,6 +2318,5 @@ mod seam_success {
             ),
         );
         assert!(status.success(), "and the process exits clean");
-        std::fs::remove_file(&log_path).ok();
     }
 }
