@@ -22,11 +22,23 @@ use weaver_types::{LifecycleAnswer, TokenAnswer, TokenDirective, TokenRefusal};
 
 /// How long the engine has to answer a cancel: what a replay alone gives it
 /// (`weaver-coordinator-Spec` section 6.2).
-const CANCEL_BOUND_MS: u64 = if cfg!(test) {
-    300
-} else {
+#[cfg(not(test))]
+fn cancel_bound_ms() -> u64 {
     weaver_types::DIAGNOSTIC_CANCEL_BOUND_MS
-};
+}
+
+/// The same bound in a test, but for one whose engine stays silent: that one
+/// sets a shorter bound for its own thread (`feed_tests::silent_engine_bound`).
+#[cfg(test)]
+fn cancel_bound_ms() -> u64 {
+    TEST_CANCEL_BOUND_MS.get()
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_CANCEL_BOUND_MS: std::cell::Cell<u64> =
+        const { std::cell::Cell::new(weaver_types::DIAGNOSTIC_CANCEL_BOUND_MS) };
+}
 
 /// What a run that plays on holds: the stream until it is fed, where the
 /// feeding stands, and what its doors need once it is certified.
@@ -404,7 +416,7 @@ impl Feeding<'_> {
                     self.send(&TokenDirective::Cancel { turn: turn.clone() })?;
                 }
                 self.cancelled = std::time::Instant::now()
-                    .checked_add(std::time::Duration::from_millis(CANCEL_BOUND_MS));
+                    .checked_add(std::time::Duration::from_millis(cancel_bound_ms()));
             }
             if self.wait(true)? == Heard::Engine {
                 return self.decode.recv_reply().map_err(|_| TurnError::ChannelLost);
