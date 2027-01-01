@@ -4279,6 +4279,8 @@ impl Coordinator {
                     .and_then(|seam| seam.ask_identity_within(crate::state::ANSWER_BOUND_MS))
                     .and_then(|answered| crate::state::identity_material(&answered));
                 let Some(held) = held else {
+                    run.author
+                        .author_past_bound(&mut run.recorder, run.state.as_mut(), None);
                     after_load!(run, LifecycleRefusal::DescriptorsUnusable);
                 };
                 run.held_prompt = crate::state::seated_digests(&held);
@@ -4466,7 +4468,11 @@ impl Coordinator {
             } else {
                 seam.ask_identity_within(ask_bound)
             } {
-                None => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+                None => {
+                    run.author
+                        .author_past_bound(&mut run.recorder, run.state.as_mut(), None);
+                    after_load!(run, LifecycleRefusal::DescriptorsUnusable)
+                }
                 Some(answered) => {
                     // **The recall names what the open seats, by digest**
                     // (#617): the messages are parsed first and handed to the

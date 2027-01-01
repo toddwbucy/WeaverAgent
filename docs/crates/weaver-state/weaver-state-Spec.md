@@ -1184,7 +1184,9 @@ pairs, ordered by the `id` column like every landing-order answer, and where
 `last-turns` bounds it the bound resolves as the distinct session, run, and turn triples
 of the most recent turns by id that hold a row of those kinds, the rows outside them
 left unread, a turn label
-recurring across runs naming two different turns. The answer serves each event as the
+recurring across runs naming two different turns. **An answer past the frame's bound is
+cut to its newest whole turns**, and `omitted` counts the rest
+(`weaver-coordinator-state-contract` section 2). The answer serves each event as the
 distillate's own shape, envelope and pairs, each pair the value that crossed: read back
 from `field`, or rendered from section 3's typed rows through the renderer the landing
 checked it against. One reader serves every answer, so the recall, the replay and the
@@ -1643,12 +1645,12 @@ it, and a write that failed part way is what the load's check exists to catch.
 **Six protocol bounds are this crate's elections, each named with what its
 breach means, per the audit of 2026-08-26 and, for the last two, the query act of
 2026-12-12.** The answer ceiling is one
-mebibyte: an answer past it is not sent at all, silence the asking side's
-bound converts into the missing answer per `weaver-coordinator-state-contract`
-section 3, because custody never invents an answer shape for a fault. **The `replay`
+mebibyte: in place of an answer past it the member sends its size and the ceiling, per
+`weaver-coordinator-state-contract` section 3, and says so on its standard error, so
+that a member that lives is not taken for a dead one. A store that fails answers
+nothing, since custody never invents an answer shape for a fault. **The `replay`
 answer's ceiling is its own, sixteen mebibytes** (2026-12-28), since it serves every held
-event and an ordinary session reaches one mebibyte: past it the member answers the size
-and the ceiling, by the same section, and says so on its standard error. The inbound frame
+event and an ordinary session reaches one mebibyte. The inbound frame
 cap is eight mebibytes: one frame larger is not the seam's traffic and the
 door that carried it ends as closure, the peer holding a credential and not
 a license to exhaust this process. The answer write deadline is two

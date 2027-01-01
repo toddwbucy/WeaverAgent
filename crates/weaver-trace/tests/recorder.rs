@@ -1742,6 +1742,7 @@ fn a_recall_carries_a_turn_from_the_relay_port_alone_and_names_what_answered() {
             ],
             count: None,
             seated: None,
+            omitted: None,
         }))
     };
     r.submit(event(Kind::Recall, None, account()))
@@ -1809,6 +1810,7 @@ fn a_recall_carries_a_turn_from_the_relay_port_alone_and_names_what_answered() {
             ],
             count: Some(263),
             seated: None,
+            omitted: None,
         })),
     ))
     .expect("a replay's account is the same kind");
