@@ -26,7 +26,7 @@ the charter yields nothing and this document is corrected.
 **This document declares its crate's assertion records, less one edge stated
 elsewhere,** per Document Format sections 3 and 4 as of the notation of
 2026-08-03. The charter stays the source of this
-crate's node and its three vocabulary definitions, and a Spec that restated them
+crate's node and its two vocabulary definitions, and a Spec that restated them
 would give the mapper two sources for one record, per Document Format section 1.
 The exception is the tagging test this crate shares with `weaver-types`: one
 claim is one node with an `asserts` edge per bound crate, the node lives at the

@@ -1961,7 +1961,8 @@ closed channel, so nothing more is asked. Two misses are none of these, and the 
 stands at each: an answer that does not fit, whose size the member answers, the `fault`
 being `state_answer_past_bound`, and an ask that nobody answers inside its bound, the
 `fault` being `state_unanswered`, one for each such ask of a turn. The run serves on
-either way, and every later save point refuses (section 6). So this crate authors one
+either way. Where the state stopped, every later save point refuses (section 6), and
+after a miss alone a later one is taken. So for a stopped state this crate authors one
 turnless `fault` naming `StateLost`, its account as `weaver-types-Spec` section 4 spells
 it: after the first serving turn's close that finds it so, the `state.filtered` record
 coming first where a rule is laid, or in the leave, before its save point's refusal. A

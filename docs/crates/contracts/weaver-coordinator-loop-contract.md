@@ -1062,7 +1062,8 @@ loop does. The member's time bound holds each query far inside them (section 2.2
 change waits at most two seconds on each of its two asks. **A `recall`, a `shape` and a
 `read` count in the same way where no answer came**, and only there, on the operator's
 approval of 2027-01-01 (#1120): one that is answered costs the pass nothing, and a state
-member that hangs costs it no more than its 10 seconds. A loop that stops reading in the
+member that hangs costs it no more than its 10 seconds and the rest of the one wait that
+passes them. A loop that stops reading in the
 middle of a segmented `return`, or a slice that never comes, meets the bound like
 silence does.
 

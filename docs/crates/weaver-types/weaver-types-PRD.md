@@ -888,9 +888,9 @@ to: tool-name
 **No logic beyond the section 2.2 predicate.** The carve-out is one rule with one
 justification, not a category.
 
-**No internal dependency other than `weaver-traits`.** The config file names a tool set
-and the wire carries the message vocabulary, which is why that edge exists and why the
-floor is two crates rather than one. The permission mode it once named too is retired
+**No internal dependency other than `weaver-traits`.** The wire carries the message
+vocabulary, which is why that edge exists and why the floor is two crates rather than
+one. The permission mode it once named too is retired
 by #29.
 
 **No socket, no process, no handle.** The definitions describe what crosses a boundary.
