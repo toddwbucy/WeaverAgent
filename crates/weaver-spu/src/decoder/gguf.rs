@@ -1174,7 +1174,7 @@ impl Backend for GgufEngine<'_> {
 /// the feature comment in `Cargo.toml` says the `gguf` build exists for.
 // Test-only hook kept here (#118): the host-only load the gguf suite drives.
 #[cfg(test)]
-fn host_only(path: &std::path::Path) -> Result<ResidentModel, DecodeFault> {
+pub(crate) fn host_only(path: &std::path::Path) -> Result<ResidentModel, DecodeFault> {
     let backend = backend().map_err(|_| DecodeFault::Engine {
         detail: "backend".into(),
     })?;
