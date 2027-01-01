@@ -3952,22 +3952,21 @@ fn roll_back_as(
         account.push(format!("leave {}", if left { "undone" } else { "held" }));
     }
     standing.run_lock = None;
-    let mut lock_free = true;
+    let mut escalated = Ok(());
     if standing.forked {
-        let ended = start::escalate(&config.run_directory());
-        lock_free = ended.is_ok();
+        escalated = start::escalate(&config.run_directory());
         account.push(format!(
             "constituents {}",
-            match ended {
+            match &escalated {
                 Ok(()) => "ended".to_string(),
-                Err(refusal) => format!("held: {}", surface::render_refusal(&refusal)),
+                Err(refusal) => format!("held: {}", surface::render_refusal(refusal)),
             }
         ));
     }
     // **The rollback always ends the cgroup its own load made** (6.1,
     // ownership is the record's), whatever the marker says.
     if let Some(run) = standing.cgroup_run.take() {
-        let (said, ended) = end_rolled_back_cgroup(config, verb, &run, lock_free);
+        let (said, ended) = end_rolled_back_cgroup(config, verb, &run, escalated);
         account.push(said);
         contained = ended;
     }
@@ -3980,18 +3979,19 @@ fn roll_back_as(
 /// **The rollback's run end, once the run lock is free** (6.1, admin's run
 /// end: when): an escalation that left the run lock held ended no run, so
 /// the cgroup it made is left with its record for the next `unload`, and
-/// the rollback refuses `WorkerWouldNotExit` as a run end past its bound
-/// does. The account names which.
+/// the rollback refuses what the escalation refused: `LockHolderUnknown` where
+/// no process of the agent's scope holds the lock and nothing was signalled,
+/// `WorkerWouldNotExit` where one was and stayed. The account names which.
 fn end_rolled_back_cgroup(
     config: &ServiceConfig,
     verb: &'static str,
     run: &str,
-    lock_free: bool,
+    escalated: Result<(), LifecycleRefusal>,
 ) -> (String, Result<(), LifecycleRefusal>) {
-    if !lock_free {
+    if escalated.is_err() {
         return (
             "cgroup held: the run lock did not free, left for the next unload".to_string(),
-            Err(LifecycleRefusal::WorkerWouldNotExit),
+            escalated,
         );
     }
     let contained = end_agent_cgroup(config, verb, agent_cgroup::Concluding::Run(run));

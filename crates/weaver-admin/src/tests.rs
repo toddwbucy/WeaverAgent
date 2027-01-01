@@ -6324,10 +6324,44 @@ fn containment_the_escalation_concludes_the_records_run() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// **A rollback answers why the run lock stayed held** (6.1; #990): a process
+/// outside the agent's scope holds it, so nobody was signalled, and the answer
+/// is `LockHolderUnknown`. `WorkerWouldNotExit` is a worker's that was
+/// signalled and stayed. Perturbation: answer `WorkerWouldNotExit` for every
+/// held lock, and a person looks for a worker that hangs where none does.
+#[test]
+fn a_rollback_names_why_the_run_lock_stayed_held() {
+    let (config, _scratch) = scratch_config("rollback-outside-holder");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    let _held = start::take_run_lock(&config.run_directory())
+        .unwrap()
+        .expect("the lock is free");
+    // No process stands in this scope, so this one, the holder, is outside it.
+    start::TEST_SCOPE.with(|named| {
+        *named.borrow_mut() = Some("/weaver.slice/weaver-no-such-agent.scope".into());
+    });
+    let mut standing = Standing {
+        forked: true,
+        cgroup_run: Some("r-1".into()),
+        ..Standing::default()
+    };
+    let (account, contained) = roll_back(&config, &mut standing);
+    start::TEST_SCOPE.with(|named| *named.borrow_mut() = None);
+    assert_eq!(
+        contained,
+        Err(LifecycleRefusal::LockHolderUnknown),
+        "{account}"
+    );
+    assert!(
+        account.contains("the run lock did not free, left for the next unload"),
+        "{account}"
+    );
+}
+
 /// **A rollback whose escalation left the run lock held ends no cgroup**
 /// (6.1, admin's run end runs once the run lock is free): the cgroup the
 /// load made and its record are left for the next `unload`, and the
-/// rollback refuses `WorkerWouldNotExit`. Perturbation: run the run end
+/// rollback refuses as the escalation did. Perturbation: run the run end
 /// whether or not the lock freed, and the stray dies.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
@@ -6336,7 +6370,12 @@ fn containment_a_rollback_with_the_lock_held_ends_no_cgroup() {
     let (config, _report, base) = territory_with_one_room_file("cg-held");
     let (_scratch, agent) = agent_cgroup_for(&config, "cg-held", "r-1");
     let mut stray = containment::tests::escaper_in(&agent.child("worker/run").unwrap());
-    let (account, contained) = end_rolled_back_cgroup(&config, "load", "r-1", false);
+    let (account, contained) = end_rolled_back_cgroup(
+        &config,
+        "load",
+        "r-1",
+        Err(LifecycleRefusal::WorkerWouldNotExit),
+    );
     assert_eq!(
         contained,
         Err(LifecycleRefusal::WorkerWouldNotExit),
