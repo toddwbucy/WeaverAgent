@@ -1414,10 +1414,10 @@ them):
 
 ```bash
 tests/test-walk.sh [TRANSCRIPT-FOLDER]   # 0 when every check passes
-tests/perturb-walk.sh [NAME]             # 0 when every perturbation is caught
+[JOBS=n] tests/perturb-walk.sh [NAME]    # 0 when every perturbation is caught
 tests/page-names.sh WEAVERWEB            # the names of Weaver Web's pages, before an image is made
 tests/test-make.sh                       # make/: check-parts, seal, finish and finish-copy
-tests/perturb-make.sh [NAME]
+[JOBS=n] tests/perturb-make.sh [NAME]
 ```
 
 They need bash, python3, flock and awk, and the suite's tripwire, named by `TRIPWIRE` (the folder whose `bin` holds it). They run as an account,
@@ -1429,7 +1429,19 @@ sentence fails the suite until its transcripts are written again, by a run given
 folder, and copied into `transcripts/`. A perturbation driver's NAME is a row's exact
 name, and runs that row alone. Before any row runs, each driver refuses every row whose
 text to change does not stand exactly once in the file it perturbs, naming the row and
-the count, and runs none. `PERTURB_ANCHORS_ONLY=1` runs that check alone. **One check has
+the count, and runs none. `PERTURB_ANCHORS_ONLY=1` runs that check alone.
+
+A driver runs one row at a time. `JOBS=n`, a whole number from 1 to 16, runs up to n
+rows at once, each in its own copy, and any other value is refused before any row runs.
+The lines still come in the rows' order, so a row's line waits until every row before it
+has printed. A row beside others has 45 minutes, since it waits for the processor, and one
+alone has 15 in `perturb-make.sh` and 20 in `perturb-walk.sh`. A row the cap ends beside
+others runs once more, alone, after all the others, and that verdict counts; its line says
+so. The first row of each table plants nothing, and its suite must pass: where it does
+not, no `CAUGHT` of that run is proof. An interrupt or a termination of the driver ends
+every row that runs and removes its copy. A driver killed with `SIGKILL` can do neither.
+
+**One check has
 no test**: the walk's read of adopt's config refuses a file another account owns than the
 exchange's owner (`weaver-setup`'s `s.st_uid != x.st_uid`, read by `fstat` of the open file
 and the open exchange), and a suite run without privilege cannot make a file another
