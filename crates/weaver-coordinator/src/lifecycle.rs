@@ -3730,8 +3730,12 @@ impl Coordinator {
                             keep: keeps_changes(&payload.binding),
                         }),
                     ) {
-                        recorder.attach_tee(tee);
                         state_seam = ask_end.ok().map(crate::state::StateSeam::new);
+                        // An ask that is cut loses the tee too (#730).
+                        recorder.attach_tee(match &state_seam {
+                            Some(seam) => tee.beside(seam.cut_mark()),
+                            None => tee,
+                        });
                     }
                 }
                 // **No tee under the diagnostic record**: the tee distills a

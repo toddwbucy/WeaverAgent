@@ -580,6 +580,9 @@ pub struct StateSeam {
     past_bound: Option<PastBound>,
     /// The last ask whose bound passed, until [`Self::take_unanswered`].
     unanswered: Option<Unanswered>,
+    /// Set where an ask was cut, and read by the tee, which writes on the same
+    /// channel (#730).
+    cut: weaver_trace::CutMark,
     /// The name of the last ask sent, which its answer carries.
     asked: String,
 }
@@ -650,8 +653,14 @@ impl StateSeam {
             landed: None,
             past_bound: None,
             unanswered: None,
+            cut: weaver_trace::CutMark::default(),
             asked: String::new(),
         }
+    }
+
+    /// The mark that the tee beside this seam reads.
+    pub(crate) fn cut_mark(&self) -> weaver_trace::CutMark {
+        self.cut.clone()
     }
 
     /// The Diagnostic opener uses the same immediate-write rule as later asks.
@@ -1194,12 +1203,17 @@ impl StateSeam {
         self.unanswered = None;
         self.asked = ask_name(bytes);
         self.settle();
+        let whole = bytes.len();
         while !bytes.is_empty() {
             match self.channel.write(bytes) {
-                Ok(0) => return false,
-                Ok(written) => bytes = &bytes[written..],
+                Ok(written) if written > 0 => bytes = &bytes[written..],
                 Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => return false,
+                _ => {
+                    if bytes.len() < whole {
+                        self.cut.set();
+                    }
+                    return false;
+                }
             }
         }
         true

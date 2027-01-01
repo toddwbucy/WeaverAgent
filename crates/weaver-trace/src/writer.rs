@@ -407,9 +407,10 @@ impl Recorder {
         self.tee = Some(tee);
     }
 
-    /// Whether a tee once attached has detached, its distillates since lost.
+    /// Whether a tee once attached has detached, its distillates since lost, or
+    /// will at the next line, an ask having been cut on its channel.
     pub fn tee_lost(&self) -> bool {
-        self.tee_lost.is_some()
+        self.tee_lost.is_some() || self.tee.as_ref().is_some_and(Tee::cut)
     }
 
     /// **The first sequence the tee did not carry**, or none while no tee has
@@ -425,9 +426,10 @@ impl Recorder {
     /// feeds the tee inside a submit that lands, so a tee standing then took
     /// that write whole. A refused submit feeds nothing, so its reading says
     /// nothing of the write. It differs from `!tee_lost()` on a load that
-    /// never stood one, where nothing was lost and nothing is taken.
+    /// never stood one, where nothing was lost and nothing is taken. An ask cut
+    /// on the same channel leaves none standing (#730).
     pub fn tee_standing(&self) -> bool {
-        self.tee.is_some()
+        self.tee.as_ref().is_some_and(|tee| !tee.cut())
     }
 
     /// **The length `event` would render to if submitted next**, newline
