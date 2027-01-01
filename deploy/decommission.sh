@@ -250,6 +250,11 @@ for b in "${!KEPT_BIN_DIRS[@]}"; do BIN_DIRS["$b"]=1; done
 declare -A PREFIXES=()
 for b in "${!BIN_DIRS[@]}"; do PREFIXES["$(dirname "$b")"]=1; done
 [ -z "$RECORD_PREFIX" ] || PREFIXES["$RECORD_PREFIX"]=1
+# **One of the system's own directories is refused by name** (#162,
+# admin-service.sh), before anything is planned, archived or removed.
+for p in "${!PREFIXES[@]}"; do
+  ! system_dir "$p" || die "$p is one of the system's own directories, never an install prefix, so nothing is planned, archived or removed. The stack record's prefix key names it, or a binary key of the record or of a config root names a file in a folder of it: set that key to where the install stands, then run this again"
+done
 
 # Agents: roots, allow-lists, and accounts.
 declare -A AGENTS=()
