@@ -309,10 +309,10 @@ fn each_target_reads_its_documented_fixtures() {
     }
 }
 
-/// The merged STE100 amendment adds one exact executable, preserving both older
-/// duty names and the library target used by the existing doctest instruments.
+/// The crate builds two programs, the decoder's and the classifier's, and the library
+/// target that the doctest instruments use.
 #[test]
-fn ste100_binary_set() {
+fn the_binary_set() {
     let manifest =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
     let mut bins = Vec::new();
@@ -348,11 +348,6 @@ fn ste100_binary_set() {
                 "\"weaver-spu-classify\"".into(),
                 "\"src/bin/classify.rs\"".into(),
                 Some("[\"cuda\"]".into())
-            ),
-            (
-                "\"weaver-spu-ste100\"".into(),
-                "\"src/bin/ste100.rs\"".into(),
-                None
             ),
         ]
     );
