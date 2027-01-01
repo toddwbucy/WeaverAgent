@@ -20300,15 +20300,14 @@ class DecommissionTests(unittest.TestCase):
         self.assertEqual(agents.stdout.split(), ["a"])
         self.assertIn('if is_box_account "$u"; then', self.script[self.script.index("query_runs()"):])
 
-    def test_the_admin_service_units_are_taken_only_with_a_box_account_they_name(self):
-        """**Discovery takes the weaver-admin service's units with the box's
-        accounts** (#687): each unit that stands in the unit folder is found,
-        and both are taken, for the archive and the purge's derivation alike,
-        only where the accounts the purge removes hold weaver-admin or
-        weaver-admincon, the accounts the units name. Perturbations: take
-        them whatever the accounts, or with weaver-gatecon, or list the
-        units the box does not hold, and a case fails; drop them from the
-        archive or the derivation, and the text read below fails."""
+    def test_the_admin_service_units_are_taken_wherever_they_stand(self):
+        """**Discovery takes the weaver-admin service's units wherever they
+        stand** (#687, #856): each unit in the unit folder is found and taken,
+        for the archive and the purge's derivation alike, and a stack taken
+        down before its first agent, whose box accounts were never made, loses
+        them too. Perturbations: take them only with an account they name, or
+        list the units the box does not hold, and a case fails; drop them from
+        the archive or the derivation, and the text read below fails."""
         start = self.script.index("# **The weaver-admin service's units go with the box's accounts**")
         end = self.script.index("\n", self.script.index('[ ${#ADMIN_UNIT_PATHS[@]} -gt 0 ] || plan', start)) + 1
         segment = self.script[start:end]
@@ -20320,8 +20319,8 @@ class DecommissionTests(unittest.TestCase):
                      ("socket", "service")),
                     (["weaver-admincon"], ("socket", "service"), ("socket", "service")),
                     (["weaver-admin"], ("service",), ("service",)),
-                    (["weaver-a", "weaver-a-state", "weaver-gatecon"], ("socket", "service"), ()),
-                    ([], ("socket", "service"), ()),
+                    (["weaver-a", "weaver-a-state", "weaver-gatecon"], ("socket", "service"), ("socket", "service")),
+                    ([], ("socket", "service"), ("socket", "service")),
                     (["weaver-admin"], (), ())):
                 with self.subTest(users=users, laid=laid):
                     for kind in ("socket", "service"):
