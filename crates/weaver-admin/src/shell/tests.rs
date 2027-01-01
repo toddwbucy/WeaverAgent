@@ -72,7 +72,9 @@ fn a_dynamic_binary_names_an_interpreter() {
 /// the test's own timeout.
 #[test]
 fn a_listing_past_its_bound_is_killed_and_refused() {
-    let dir = std::env::temp_dir().join(format!("weaver-admin-list-{}", std::process::id()));
+    let dir = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-list-{}", std::process::id())),
+    );
     std::fs::create_dir_all(&dir).unwrap();
     let blocking = dir.join("blocking");
     crate::test_isolation::write_executable(&blocking, "#!/bin/sh\nexec sleep 30\n", 0o755);
@@ -120,7 +122,6 @@ fn a_listing_past_its_bound_is_killed_and_refused() {
         !std::path::Path::new(&format!("/proc/{}", pid.trim())).exists(),
         "the descendant is killed with the group"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **The compiled set holds `sh` and `ash`, and the rest equals the list**
@@ -168,7 +169,9 @@ fn the_compiled_set_must_be_the_list_and_the_interpreter() {
 /// the stale entry survives.
 #[test]
 fn commands_is_rebuilt_afresh_and_removed() {
-    let run = std::env::temp_dir().join(format!("weaver-admin-commands-{}", std::process::id()));
+    let run = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-commands-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&run);
     std::fs::create_dir_all(run.join(COMMANDS)).unwrap();
     std::fs::write(run.join(COMMANDS).join("stale"), b"").unwrap();
@@ -198,19 +201,19 @@ fn commands_is_rebuilt_afresh_and_removed() {
     remove_commands(&run).expect("removed");
     assert!(!commands.exists());
     remove_commands(&run).expect("an absent one reads as removed");
-    let _ = std::fs::remove_dir_all(&run);
 }
 
 /// A scratch stack: the busybox copied in, owned by this suite's uid, at
 /// `0755`, its `.applets` beside it at `0644`.
 struct Stack {
-    base: PathBuf,
+    base: crate::scratch::Scratch,
 }
 
 impl Stack {
     fn new(tag: &str, applets: &[&str]) -> Stack {
-        let base =
-            std::env::temp_dir().join(format!("weaver-admin-shell-{tag}-{}", std::process::id()));
+        let base = crate::scratch::Scratch(
+            std::env::temp_dir().join(format!("weaver-admin-shell-{tag}-{}", std::process::id())),
+        );
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
         std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -227,12 +230,6 @@ impl Stack {
 
     fn binary(&self) -> PathBuf {
         self.base.join("busybox")
-    }
-}
-
-impl Drop for Stack {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.base);
     }
 }
 
@@ -328,7 +325,9 @@ fn the_stacks_busybox_judges_and_each_fault_refuses() {
 /// without the header's floor the first case panics.
 #[test]
 fn a_hostile_elf_refuses_and_never_panics() {
-    let dir = std::env::temp_dir().join(format!("weaver-admin-elf-{}", std::process::id()));
+    let dir = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-elf-{}", std::process::id())),
+    );
     std::fs::create_dir_all(&dir).unwrap();
     let judged = |name: &str, bytes: &[u8]| {
         let path = dir.join(name);
@@ -359,7 +358,6 @@ fn a_hostile_elf_refuses_and_never_panics() {
         Ok(false),
         "the control reads as static"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **A listing that writes forever is refused within its bound** (Codex on
@@ -371,7 +369,9 @@ fn a_hostile_elf_refuses_and_never_panics() {
 /// instead, failing the cap's assertion.
 #[test]
 fn a_listing_that_writes_forever_is_refused() {
-    let dir = std::env::temp_dir().join(format!("weaver-admin-flood-{}", std::process::id()));
+    let dir = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-flood-{}", std::process::id())),
+    );
     std::fs::create_dir_all(&dir).unwrap();
     let flood = dir.join("flood");
     crate::test_isolation::write_executable(&flood, "#!/bin/sh\nexec yes sh\n", 0o755);
@@ -385,5 +385,4 @@ fn a_listing_that_writes_forever_is_refused() {
         started.elapsed() < std::time::Duration::from_secs(10),
         "within its bound"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }

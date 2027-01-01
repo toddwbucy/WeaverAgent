@@ -1,11 +1,12 @@
 use super::*;
 
 pub(crate) fn scratch(tag: &str) -> crate::scratch::Scratch {
-    let path =
-        std::env::temp_dir().join(format!("weaver-admin-start-{tag}-{}", std::process::id()));
+    let path = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-start-{tag}-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).unwrap();
-    crate::scratch::Scratch(path)
+    path
 }
 
 /// A child holding the run lock's description, as a constituent does:

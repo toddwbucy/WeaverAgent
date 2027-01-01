@@ -182,7 +182,9 @@ fn the_start_reads_a_failed_read_as_neither() {
 /// admitted.
 #[test]
 fn the_scopes_ownership_reads_every_delegated_file() {
-    let base = std::env::temp_dir().join(format!("weaver-admin-owned-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-owned-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
     let up = "/..".repeat(CGROUP_ROOT.matches('/').count());
@@ -199,7 +201,6 @@ fn the_scopes_ownership_reads_every_delegated_file() {
         !owned_by(&directory, uid),
         "a directory outside the mount never meets the mount root: refused"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **An ancestor of another account refuses** (#166's guard; a migration
