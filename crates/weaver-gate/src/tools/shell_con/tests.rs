@@ -484,13 +484,6 @@ fn a_cancel_or_an_interrupt_sends_one_cancel_line_for_every_call() {
             "unload",
             KillCause::Unload,
         ),
-        (
-            Payload::ToolInterrupt {
-                by: KillCause::FlowFailure,
-            },
-            "unload",
-            KillCause::FlowFailure,
-        ),
     ];
     for (tool, (payload, word, by)) in causes
         .iter()
@@ -821,9 +814,8 @@ fn an_answer_that_repeats_a_key_is_a_loss() {
 
 /// **A `killed` by `cancel` or `unload` must match the cancel line sent**
 /// (section 8.2): with no line sent neither word is one, and with one sent the
-/// other word is not. Perturbation: key the check on the coordinator loop's cause
-/// instead of the line, and a flow failure's `unload` is a loss; drop the
-/// match, and each case is carried.
+/// other word is not. Perturbation: drop the match, and each
+/// case is carried.
 #[test]
 fn a_killed_by_another_word_than_the_line_sent_is_a_loss() {
     for (payload, word) in [
@@ -866,7 +858,6 @@ fn a_killed_by_memory_is_carried_with_or_without_a_cancel_line() {
         None,
         Some(Payload::ToolCancel),
         Some(interrupt(KillCause::Unload)),
-        Some(interrupt(KillCause::FlowFailure)),
     ] {
         let bench = Bench::both();
         let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"memory\",\"wall_ms\":60}}}}");
@@ -893,84 +884,28 @@ fn a_killed_by_memory_is_carried_with_or_without_a_cancel_line() {
     }
 }
 
-/// **An unload, then a flow failure while shell-con answers**, names the
-/// flow failure: the loop raises the cause it already holds. Perturbation:
-/// drop the loop's raise, and the answer is `Unload`.
+/// **A control heard after the answer is read, before it is sent**, is read: one
+/// that names no interrupt's cause is the channel's fault, and the call is not
+/// answered. Perturbation: answer with no drain, and the call is answered.
 #[test]
-fn an_unload_then_a_flow_failure_in_the_call_names_the_flow_failure() {
-    let bench = Bench::both();
-    let listener = bench.listen();
-    let (cancel_heard, heard) = mpsc::channel();
-    let (go, release) = mpsc::channel::<()>();
-    std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("the gate connects");
-        let mut reader = std::io::BufReader::new(stream.try_clone().expect("the stream clones"));
-        let mut line = String::new();
-        reader.read_line(&mut line).expect("the request");
-        line.clear();
-        reader.read_line(&mut line).expect("the cancel");
-        cancel_heard.send(line).expect("the test hears the cancel");
-        release.recv().expect("released");
-        let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"unload\"}}}}");
-        let _ = (&stream).write_all(format!("{}\n", with_its_files(answer)).as_bytes());
-    });
-    let outcome = bench
-        .call_with(
-            &execution(RUN_PYTHON_TOOL, code("1"), 1000),
-            move |far: &crate::channel::Channel| {
-                send_control(far, interrupt(KillCause::Unload));
-                let cancel = heard.recv().expect("the cancel line reaches shell-con");
-                assert!(cancel.contains("\"unload\""), "{cancel}");
-                send_control(far, interrupt(KillCause::FlowFailure));
-                // Many of the loop's ten-millisecond passes, so the loop and
-                // not the drain reads it.
-                std::thread::sleep(Duration::from_millis(200));
-                go.send(()).expect("the stand-in answers");
-            },
-        )
-        .expect("answered")
-        .outcome;
-    assert!(
-        matches!(
-            outcome,
-            ToolOutcome::Killed {
-                by: KillCause::FlowFailure,
-                ..
-            }
-        ),
-        "{outcome:?}"
-    );
-}
-
-/// **A flow failure heard after the answer is read, before it is sent**,
-/// names the flow failure: the drain before the answer raises it.
-/// Perturbation: answer with the cause the loop held, ignoring the drain's,
-/// and the answer is `Unload`.
-#[test]
-fn a_flow_failure_after_the_answer_is_read_names_the_flow_failure() {
+fn a_control_after_the_answer_is_read_is_heard_before_it_is_sent() {
     let bench = Bench::both();
     let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"unload\"}}}}");
     let _seen = stand_in(bench.listen(), true, Some(answer));
     let (read, release) = hold_at_answer_read();
-    let outcome = bench
-        .call_with(
-            &execution(RUN_PYTHON_TOOL, code("1"), 1000),
-            move |far: &crate::channel::Channel| {
-                send_control(far, interrupt(KillCause::Unload));
-                read.recv().expect("the answer is read");
-                send_control(far, interrupt(KillCause::FlowFailure));
-                release.send(()).expect("released");
-            },
-        )
-        .expect("answered")
-        .outcome;
+    let outcome = bench.call_with(
+        &execution(RUN_PYTHON_TOOL, code("1"), 1000),
+        move |far: &crate::channel::Channel| {
+            send_control(far, interrupt(KillCause::Unload));
+            read.recv().expect("the answer is read");
+            send_control(far, interrupt(KillCause::Clock));
+            release.send(()).expect("released");
+        },
+    );
     assert!(
         matches!(
             outcome,
-            ToolOutcome::Killed {
-                by: KillCause::FlowFailure,
-                ..
-            }
+            Err(Unanswered::Channel(crate::tools::ChannelFault::Undecodable))
         ),
         "{outcome:?}"
     );
@@ -1103,12 +1038,6 @@ fn a_cause_heard_while_the_connect_retries_ends_the_call() {
             KillCause::Cancel,
         ),
         (
-            RUN_PYTHON_TOOL,
-            code("1"),
-            interrupt(KillCause::FlowFailure),
-            KillCause::FlowFailure,
-        ),
-        (
             WRITE_FILE_TOOL,
             serde_json::json!({"path": "a.py", "content": "x"}),
             interrupt(KillCause::Unload),
@@ -1218,14 +1147,12 @@ fn an_answer_of_the_room_passes_and_one_byte_more_is_a_loss() {
     }
 }
 
-/// **A killed partial of the room still sends after the flow failure's
-/// upgrade**: the message's room is sized for the longest `by`, so what was
-/// judged under `unload` holds when `send_answer` rewrites the word.
+/// **A killed partial of exactly the room sends, and keeps its cause**: an
+/// unload heard after the judgment, before the send, changes nothing.
 ///
-/// Perturbation: size the reserve with `unload`'s own word, and the exact
-/// partial renders past the bound once upgraded.
+/// Perturbation: judge the object a byte past its room, and it is a loss.
 #[test]
-fn a_killed_partial_of_the_room_sends_after_the_upgrade() {
+fn a_killed_partial_of_the_room_sends_as_it_was_judged() {
     let room = fit::Rooms::of(61_440).led;
     // `unload` is a byte longer than `clock`, so the note is a byte shorter.
     let object = object_of("killed", room - 1).replace("\"by\":\"clock\"", "\"by\":\"unload\"");
@@ -1233,36 +1160,26 @@ fn a_killed_partial_of_the_room_sends_after_the_upgrade() {
     let line = format!("{{\"killed\":{object}}}");
     let rooms = Rooms::of(61_440);
     let outcome = carried(line.as_bytes(), ID, Some("unload"), rooms).expect("carried");
-    let upgraded = upgrade(outcome.clone(), Some(KillCause::FlowFailure));
-    assert!(matches!(
-        upgraded,
-        ToolOutcome::Killed {
-            by: KillCause::FlowFailure,
-            ..
-        }
-    ));
-    assert_sends(&upgraded);
-    assert!(longest_message(&upgraded).expect("it renders") <= weaver_types::MAX_ENVELOPE_BYTES);
+    assert_sends(&outcome);
+    assert!(longest_message(&outcome).expect("it renders") <= weaver_types::MAX_ENVELOPE_BYTES);
 
-    // On the channel: the flow failure is heard after the judgment, before
-    // the send, and `send_answer` names it.
     let (gate, harness) = super::super::tests::pair();
-    send_control(&harness, interrupt(KillCause::FlowFailure));
+    send_control(&harness, interrupt(KillCause::Unload));
     super::super::send_answer(
         &gate,
         &exchange(),
         ExecutionAnswer {
             files: None,
-            outcome,
+            outcome: outcome.clone(),
             containment_deadline: None,
             ends_gate: false,
         },
         &std::collections::BTreeSet::new(),
     )
-    .expect("the upgraded answer is sent");
+    .expect("the answer is sent");
     assert_eq!(
         harness.recv().expect("one message").payload,
-        Payload::ToolAnswer(upgraded)
+        Payload::ToolAnswer(outcome)
     );
 }
 

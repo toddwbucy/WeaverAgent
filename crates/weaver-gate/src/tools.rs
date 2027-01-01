@@ -99,8 +99,7 @@ pub enum UndeliveredAnswer {
 }
 
 /// An execution has finished containment, but its answer has not crossed the
-/// channel yet. Only send_answer consumes this owner, so a pending unload may
-/// still become flow_failure before the actual send. The existing containment
+/// channel yet. Only send_answer consumes this owner. The existing containment
 /// deadline travels with it and is never renewed by channel pressure.
 #[derive(Debug)]
 pub struct ExecutionAnswer {
@@ -683,7 +682,7 @@ impl<'a> Supervision<'a> {
         // The cause is closed independently of position and correlation. A
         // known but invalid kill cause is a protocol fault, never a refusal.
         if let Payload::ToolInterrupt { by } = &envelope.payload
-            && !matches!(by, KillCause::Unload | KillCause::FlowFailure)
+            && *by != KillCause::Unload
         {
             return Err(ChannelFault::Undecodable);
         }
@@ -718,8 +717,9 @@ impl<'a> Supervision<'a> {
     }
 }
 
-/// Containment does not elect another outcome. Only an unsent unload kill can
-/// be upgraded, and transport failure must still allow the cleanup to finish.
+/// Containment does not elect another outcome: no control heard meanwhile
+/// changes the cause. A transport failure must still allow the cleanup to
+/// finish.
 struct ContainmentSupervisor<'a, D = std::time::Instant> {
     supervision: Supervision<'a>,
     ending: Result<Option<KillCause>, ShellEnd>,
@@ -785,11 +785,6 @@ impl<D: DeliveryDeadline> ContainmentSupervisor<'_, D> {
             .supervision
             .wait_for_delivery(slice, self.deadline.deadline())
         {
-            Ok(Some(KillCause::FlowFailure))
-                if matches!(self.ending, Ok(Some(KillCause::Unload))) =>
-            {
-                self.ending = Ok(Some(KillCause::FlowFailure));
-            }
             Ok(_) => {}
             Err(fault) => {
                 self.ending = Err(ShellEnd::Channel(fault));
@@ -826,8 +821,8 @@ impl ContainmentSupervisor<'_> {
     }
 }
 
-/// Deliver a contained outcome once. An unload remains revisable until the
-/// actual datagram send succeeds, including while socket capacity is absent.
+/// Deliver a contained outcome once, as it was contained, and read the channel
+/// until the actual datagram send succeeds.
 /// There is no new kill clock or fresh containment interval at this boundary.
 /// The contract bounds completion, so even the first send is refused at expiry.
 pub fn send_answer(
@@ -836,13 +831,9 @@ pub fn send_answer(
     mut answer: ExecutionAnswer,
     answered_tools: &BTreeSet<u64>,
 ) -> Result<(), Unanswered> {
-    let ending = match &answer.outcome {
-        ToolOutcome::Killed { by, .. } => Some(*by),
-        _ => None,
-    };
     let mut supervision = ContainmentSupervisor::for_answer(
         Supervision::with_answered(channel, exchange, Some(answered_tools)),
-        Ok(ending),
+        Ok(None),
         answer.containment_deadline,
     );
     loop {
@@ -895,11 +886,6 @@ pub fn send_answer(
                 continue;
             }
         } else if supervision.supervision.pending_refusal.is_none() {
-            if let (ToolOutcome::Killed { by, .. }, Ok(Some(current))) =
-                (&mut answer.outcome, &supervision.ending)
-            {
-                *by = *current;
-            }
             let envelope = OrganEnvelope {
                 exchange: exchange.clone(),
                 position: Position::Close,

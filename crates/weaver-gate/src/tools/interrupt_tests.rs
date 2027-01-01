@@ -186,39 +186,17 @@ fn interrupted_execution(
     })
 }
 
-/// Removing FlowFailure recognition makes the clock or a refusal replace
-/// the fault cause. Returning before containment misses the hook entirely.
+/// Removing the unload's recognition makes the clock or a refusal replace
+/// its cause. Returning before containment misses the hook entirely.
 #[test]
 #[ignore = "runs a shell: needs a delegated cgroup scope"]
-fn flow_failure_interrupt_returns_only_after_real_containment() {
-    let result = interrupted_execution(Some(KillCause::FlowFailure), &[], "sleep 5");
+fn an_unload_interrupt_returns_only_after_real_containment() {
+    let result = interrupted_execution(Some(KillCause::Unload), &[], "sleep 5");
     assert!(
         matches!(
             result,
             Ok(ToolOutcome::Killed {
-                by: KillCause::FlowFailure,
-                ..
-            })
-        ),
-        "{result:?}"
-    );
-}
-
-/// Taking only the first queued control during cleanup leaves FlowFailure
-/// behind the duplicate unload and reports the wrong terminal cause.
-#[test]
-#[ignore = "runs a shell: needs a delegated cgroup scope"]
-fn queued_fault_upgrades_unload_during_real_containment_without_downgrade() {
-    let result = interrupted_execution(
-        Some(KillCause::Unload),
-        &[KillCause::Unload, KillCause::FlowFailure, KillCause::Unload],
-        "sleep 5",
-    );
-    assert!(
-        matches!(
-            result,
-            Ok(ToolOutcome::Killed {
-                by: KillCause::FlowFailure,
+                by: KillCause::Unload,
                 ..
             })
         ),
@@ -245,7 +223,7 @@ fn invalid_interrupt_cause_faults_only_after_real_containment() {
 #[test]
 #[ignore = "runs a shell: needs a delegated cgroup scope"]
 fn completed_shell_result_survives_an_interrupt_during_cleanup() {
-    let result = interrupted_execution(None, &[KillCause::FlowFailure], "printf finished; exit 7");
+    let result = interrupted_execution(None, &[KillCause::Unload], "printf finished; exit 7");
     assert!(
         matches!(result, Ok(ToolOutcome::Result { ref content }) if content.contains("finished") && content.contains("exit status: 7")),
         "{result:?}"
@@ -253,8 +231,9 @@ fn completed_shell_result_survives_an_interrupt_during_cleanup() {
 }
 
 #[test]
-fn supervision_accepts_only_the_two_typed_interrupt_causes() {
-    for by in [KillCause::Unload, KillCause::FlowFailure] {
+fn supervision_accepts_only_the_unload_as_an_interrupts_cause() {
+    {
+        let by = KillCause::Unload;
         let (gate, harness) = pair();
         let exchange = exchange();
         interrupt(&harness, by);
@@ -286,7 +265,7 @@ fn misplaced_valid_interrupt_refuses_its_exchange_and_keeps_supervising() {
                 exchange: wrong_exchange.clone(),
                 position: wrong_position,
                 payload: Payload::ToolInterrupt {
-                    by: KillCause::FlowFailure,
+                    by: KillCause::Unload,
                 },
             })
             .unwrap();
@@ -301,36 +280,32 @@ fn misplaced_valid_interrupt_refuses_its_exchange_and_keeps_supervising() {
                 payload: Payload::Refusal(LifecycleRefusal::OutOfOrder),
             }
         );
-        interrupt(&harness, KillCause::FlowFailure);
-        assert_eq!(
-            reader.wait(Duration::ZERO),
-            Ok(Some(KillCause::FlowFailure))
-        );
+        interrupt(&harness, KillCause::Unload);
+        assert_eq!(reader.wait(Duration::ZERO), Ok(Some(KillCause::Unload)));
     }
 }
 
-/// The only cause change during containment is unload to flow failure.
-/// Replacing the guarded assignment with a generic last-cause-wins fails.
+/// No control changes the cause during containment, and every queued one is
+/// drained. A generic last-cause-wins fails.
 #[test]
-fn containment_drains_all_queued_controls_and_only_upgrades_unload() {
-    for (initial, expected) in [
-        (None, None),
-        (Some(KillCause::Clock), Some(KillCause::Clock)),
-        (Some(KillCause::Cancel), Some(KillCause::Cancel)),
-        (Some(KillCause::Unload), Some(KillCause::FlowFailure)),
-        (Some(KillCause::FlowFailure), Some(KillCause::FlowFailure)),
+fn containment_drains_all_queued_controls_and_changes_no_cause() {
+    for initial in [
+        None,
+        Some(KillCause::Clock),
+        Some(KillCause::Cancel),
+        Some(KillCause::Unload),
     ] {
         let (gate, harness) = pair();
         let exchange = exchange();
-        for by in [KillCause::Unload, KillCause::FlowFailure, KillCause::Unload] {
-            interrupt(&harness, by);
+        for _ in 0..3 {
+            interrupt(&harness, KillCause::Unload);
         }
         let supervisor = ContainmentSupervisor::new(
             Supervision::new(&gate, &exchange),
             Ok(initial),
             Instant::now() + Duration::from_secs(1),
         );
-        assert_eq!(supervisor.finish().unwrap(), expected);
+        assert_eq!(supervisor.finish().unwrap(), initial);
     }
 }
 
@@ -450,7 +425,7 @@ pub(super) fn fill_answer_socket(channel: &Channel) -> usize {
 /// This is the delivery half, handed an already-contained private answer.
 /// Kernel containment itself is tested by the delegated tests above.
 #[test]
-fn socket_pressure_keeps_unsent_unload_revisable_until_actual_send() {
+fn controls_heard_under_socket_pressure_leave_the_unsent_answer_as_it_was() {
     let (gate, harness) = pair();
     let filled = fill_answer_socket(&gate);
     let (sent, sent_result) = sync_channel(1);
@@ -473,7 +448,7 @@ fn socket_pressure_keeps_unsent_unload_revisable_until_actual_send() {
             .unwrap();
         });
         interrupt(&harness, KillCause::Unload);
-        interrupt(&harness, KillCause::FlowFailure);
+        interrupt(&harness, KillCause::Unload);
         assert!(matches!(sent_result.try_recv(), Err(TryRecvError::Empty)));
         for _ in 0..filled {
             assert_eq!(harness.recv().unwrap().payload, Payload::ToolCancel);
@@ -485,7 +460,7 @@ fn socket_pressure_keeps_unsent_unload_revisable_until_actual_send() {
             terminal.payload,
             Payload::ToolAnswer(ToolOutcome::Killed {
                 partial: Some("partial".into()),
-                by: KillCause::FlowFailure,
+                by: KillCause::Unload,
             })
         );
         sent_result
@@ -504,7 +479,7 @@ fn a_backpressured_answer_expires_at_its_original_containment_deadline() {
     let filled = fill_answer_socket(&gate);
     let deadline = Instant::now() + Duration::from_millis(40);
     interrupt(&harness, KillCause::Unload);
-    interrupt(&harness, KillCause::FlowFailure);
+    interrupt(&harness, KillCause::Unload);
     let result = super::send_answer(
         &gate,
         &exchange(),
@@ -538,7 +513,7 @@ fn a_backpressured_answer_expires_at_its_original_containment_deadline() {
 #[test]
 fn an_ordinary_result_is_not_rewritten_while_waiting_to_send() {
     let (gate, harness) = pair();
-    interrupt(&harness, KillCause::FlowFailure);
+    interrupt(&harness, KillCause::Unload);
     let outcome = ToolOutcome::Result {
         content: "finished".into(),
     };
@@ -584,7 +559,7 @@ fn late_answered_controls_are_drained_while_a_later_call_runs() {
             by: KillCause::Unload,
         },
         Payload::ToolInterrupt {
-            by: KillCause::FlowFailure,
+            by: KillCause::Unload,
         },
     ] {
         harness
@@ -600,7 +575,7 @@ fn late_answered_controls_are_drained_while_a_later_call_runs() {
             exchange: current.clone(),
             position: Position::Continue,
             payload: Payload::ToolInterrupt {
-                by: KillCause::FlowFailure,
+                by: KillCause::Unload,
             },
         })
         .unwrap();
@@ -610,10 +585,7 @@ fn late_answered_controls_are_drained_while_a_later_call_runs() {
         assert!(reader.pending_refusal.is_none());
     }
     assert_no_peer_answer(&harness);
-    assert_eq!(
-        reader.wait(Duration::ZERO),
-        Ok(Some(KillCause::FlowFailure))
-    );
+    assert_eq!(reader.wait(Duration::ZERO), Ok(Some(KillCause::Unload)));
 }
 
 #[test]
@@ -671,7 +643,7 @@ fn a_later_answer_sends_no_second_outcome_for_earlier_late_controls() {
     let mut current = exchange();
     current.ordinal = 2;
     interrupt(&harness, KillCause::Unload);
-    interrupt(&harness, KillCause::FlowFailure);
+    interrupt(&harness, KillCause::Unload);
     let outcome = ToolOutcome::Result {
         content: "B finished".into(),
     };

@@ -1543,11 +1543,10 @@ renders it, after the replacement, and cuts what does not fit:
    partial less 100 more, the coordinator loop's own words before it
    (`TOOL_ANSWER_LEAD`, `weaver-coordinator-gate-contract` section 2). A result's exit
    account takes its line of the room first, so no command loses its status to its
-   output. **No room passes the message's**, 65,536 bytes less 184, the longest message
+   output. **No room passes the message's**, 65,536 bytes less 178, the longest message
    with an empty text: the exchange with a 20-digit ordinal, the longest position, and
-   the `Killed` outcome with the longest cause's word, `flow_failure`, because an
-   unload's kill may be renamed a flow failure after the cut. The build refuses a range
-   whose top would pass it.
+   the `Killed` outcome with the longest cause's word. The build refuses a range whose
+   top would pass it.
 2. **Text that fits is laid out whole**: stdout, then stderr on a line that begins
    `stderr: `, the lines joined by one line feed.
 3. **Text that does not fit is cut on whole characters.** The markers below are costed
@@ -1741,8 +1740,7 @@ grant's number at 1,024, 16,384 and 61,440. Each is confirmed by the removal nam
   where a line feed is costed one byte or a control character two.
 - **The reserve is the longest message with an empty text, to the byte**, over every
   opener, position, outcome and cause, and a text of exactly the room renders at
-  exactly the bound. It fails where the reserve is lowered by one, or sized with
-  `unload`'s word in place of `flow_failure`'s.
+  exactly the bound. It fails where the reserve is lowered by one.
 - **A capture that renders past the message is cut by its cost**: 32 KiB of line feeds,
   of quotes and of a control byte each keep exactly what the room holds. It fails where
   the cut counts raw bytes, as it did.
@@ -1982,10 +1980,8 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
    then the answer line. A cancel or the
    unload's interrupt (`ToolInterrupt`) inside the call is sent as the one cancel line,
    `by` `cancel` or `unload`, for every tool; shell-con drops the one of a call that
-   starts no program, whose own answer then stands (contract section 5). **An interrupt
-   `by` `flow_failure` is sent `unload`**, the line naming only the two, and the call is
-   answered `Killed` with the coordinator loop's own cause, `flow_failure` where the
-   coordinator loop named it, before the cancel line or after it, shell-con's `killed`
+   starts no program, whose own answer then stands (contract section 5). The
+   call is answered `Killed` with the cause of the line sent, shell-con's `killed`
    object riding in `partial` as sent (the operator's approval of 2026-12-21). **A
    `killed` `by` `memory` is answered `Killed` by memory, with or without a cancel
    line sent**: the word is shell-con's alone, and a program it says it of had ended
@@ -2123,14 +2119,12 @@ crate, so none needs a delegated scope. Each is confirmed by the removal named:
   between its members is a loss too. It fails where this crate writes the object anew.
 - **A key shell-con repeats is quoted within the echo bound.** It fails where it is
   quoted whole.
-- **One cancel line, for every call**: a cancel and both interrupts each send one line,
-  the interrupt's `unload`, a write's among them, and are answered with the coordinator
-  loop's own cause; a `result` that crosses the line stands. Each fails where the line
-  is dropped or sent for one tool alone, and the interrupt's where `flow_failure` is
-  answered `unload`. An unload, then a flow failure while shell-con answers, names the
-  flow failure, and fails where the loop's raise is dropped. A flow failure heard after
-  the answer is read, before it is sent, names it too, held in that window by a test
-  hook, and fails where the answer ignores the drain's cause. A `killed` by `cancel` or
+- **One cancel line, for every call**: a cancel and the interrupt each send one line,
+  the interrupt's `unload`, a write's among them, and are answered with its cause; a
+  `result` that crosses the line stands. Each fails where the line is dropped or sent
+  for one tool alone. A control heard after the answer is read, before it is sent, is
+  read too, held in that window by a test hook: one that names no interrupt's cause is
+  the channel's fault, and it fails where the answer is sent with no drain. A `killed` by `cancel` or
   `unload` with no line sent is a loss, and fails where the check reads the coordinator
   loop's cause instead of the line.
 - **The answer bound is inclusive**: a line of exactly the bound is carried, and one

@@ -25,18 +25,17 @@ This replacement applies at the [foundation cutover][cutover]. Until then, the p
 serving contract remains applicable.
 
 **GATE-FAULT-INTERRUPT.** Match ToolInterrupt {by} in the gate dispatcher and pass only
-Unload or FlowFailure to tools.rs's containment path. Reject other causes as a protocol
-error. Every former unit-variant sender now supplies Unload explicitly. A flow halt
-supplies FlowFailure. The gate emits Killed {by: FlowFailure} only when containment has
+Unload to tools.rs's containment path. Reject other causes as a protocol error. A flow
+halt's own cause joins with the act that builds the halt (`contract-amendments.md`
+section 4). The gate emits Killed with the interrupt's cause only when containment has
 completed, using its existing clock and deadline. No new coordinator loop execution
 timeout is added. Reason: a component halt must not look like rerunnable operator
 unload. [FLOW-5, PAIR-2]
 
 | State | Event | Action |
 | --- | --- | --- |
-| Tool running | Interrupt unload or flow_failure | Contain with that cause, then answer |
+| Tool running | Interrupt unload | Contain with that cause, then answer |
 | Containing | Repeated same interrupt | Continue existing containment, no new deadline |
-| Containing | FlowFailure after unload interrupt, no result sent | FlowFailure becomes final cause, deadline unchanged |
 | Result already sent | Later interrupt | First outcome stands, no second result or retroactive relabel |
 | Idle | Interrupt | Existing no-live-call refusal, never fabricate a tool result |
 | Any | Invalid interrupt cause | Protocol failure under existing seam rules |
@@ -67,7 +66,7 @@ serving contract remains applicable.
 No new measured value or gate classifier is elected. Gate input is matched by the
 lookup a loop asks for (`state-management-spec-15` section 5), never at the gate.
 
-The flow_failure interrupt also amends weaver-admin-Spec section 3.0, states S4 and S10.
+A flow halt's interrupt also amends weaver-admin-Spec section 3.0, states S4 and S10.
 The gate's containment still completes before a terminal answer, and admin treats the
 ending as failed, never successful unload publication. The cause is the same typed value
 at each endpoint. [FLOW-4, FLOW-5, PAIR-1]

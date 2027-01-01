@@ -313,9 +313,6 @@ pub enum KillCause {
     /// The agent's unload interrupted the call (`ToolInterrupt`): never
     /// finished, and re-runnable after the reload.
     Unload,
-    /// The state flow failed. The gate contained the call, but the failed run
-    /// cannot publish a save point or treat this as an operator unload.
-    FlowFailure,
     /// The gate died with the call open and the harness closed it: its outcome
     /// indeterminate, never re-run automatically.
     Fault,
