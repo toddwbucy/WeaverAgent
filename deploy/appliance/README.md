@@ -1164,6 +1164,9 @@ digest under the root before and after a run, as root and not, and find them equ
   each item that is not done or could not be read, and writes nothing. A line that reads `last` does not hold it: those
   three are written again by the running machine itself, so `make/finish` does them after
   the seal.
+- **One run at a time on a root:** from before the stamp until the MANIFEST stands, the run
+  holds a lock on `/etc/weaver-appliance` itself, so no lock file is left to be sealed. A
+  second run then refuses, and writes nothing.
 - **The stamp first:** `sealed`, then the records sorted by key (the version, the two
   commits, and `sha256.<path>` for each file in `/opt/weaver/bin`, `/opt/weaver-web/bin`,
   `/opt/weaver-appliance/bin` and the walk's folder), then `manifest.scope`.

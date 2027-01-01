@@ -46,6 +46,11 @@ P=(
     [ \"\$wrote_stamp\" = 0 ] || rm -f -- \"\$st\"
     refuse \"The MANIFEST could not be written whole@@    rm -f -- \"\$mf.part\"
     refuse \"The MANIFEST could not be written whole@@seal: MANIFEST not written"
+ "seal takes no lock@@$S_@@flock -n 9 || refuse@@true || refuse@@seal: a second run during the first, at the stamp"
+ "seal lets the lock go before the MANIFEST@@$S_@@mf=\$R\$REC/MANIFEST
+@@mf=\$R\$REC/MANIFEST
+flock -u 9
+@@seal: a second run during the first, at the MANIFEST"
  "the stamp is written again on every run@@$S_@@if [ -f \"\$st\" ] && [ \"\$old_body\" = \"\$body\" ]@@if false && [ \"\$old_body\" = \"\$body\" ]@@seal: a second run"
  "the MANIFEST is written again on every run@@$S_@@if [ -f \"\$mf\" ] && cmp -s -- \"\$mf.part\" \"\$mf\"; then@@if false; then@@seal: a second run"
  "the MANIFEST lists itself@@$S_@@ -not -path \"\${REC#/}/MANIFEST\" -not@@ -not@@seal: the MANIFEST's form"

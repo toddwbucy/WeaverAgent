@@ -1279,6 +1279,42 @@ rc=$(run_seal s7 seal-newversion root 6.1 "$WA" "$WW")
 [ "$rc" = 0 ] && grep -qx 'appliance.version = 6.1' "$st" && ! cmp -s "$st" "$S/stamp-1" \
     && ok "seal: a new version writes the stamp again" || bad "seal: a new version: exit $rc"
 
+# Two runs on one root. A stand-in mv runs a second seal of the same root, of another
+# version, as the first puts the file AT in place, so the two overlap with no timing. The
+# second is refused and changes nothing, and the first seals what it says.
+# race WORLD AT
+race() {
+    local w=$S/w/$1 p rc
+    complete "$1"; p=$(path_without root mv)
+    cat >"$p/mv" <<EOF
+#!/bin/bash
+# stand-in mv: before the move that puts $2 in place, once, a second seal of the root
+last=\${@: -1}
+if [ "\${last##*/}" = "$2" ] && [ ! -e "\$MAKE_WORLD/second.rc" ]; then
+    : >"\$MAKE_WORLD/second.rc"
+    find "\$MAKE_ROOT" -printf '%p %i %s %T@\n' | LC_ALL=C sort >"\$MAKE_WORLD/second.before"
+    bash "$MAKE/seal" 6.1 $WA $WW >"\$MAKE_WORLD/second.txt" 2>&1
+    echo \$? >"\$MAKE_WORLD/second.rc"
+    find "\$MAKE_ROOT" -printf '%p %i %s %T@\n' | LC_ALL=C sort >"\$MAKE_WORLD/second.after"
+fi
+exec /usr/bin/mv "\$@"
+EOF
+    chmod 0755 "$p/mv"
+    rc=$(DROP_PATH=$p run_seal "$1" "seal-$1" root "$V" "$WA" "$WW")
+    if [ "$rc" = 0 ] && [ "$(cat "$w/second.rc" 2>/dev/null)" = 1 ] \
+        && [ "$(cat "$w/second.txt")" = "Not sealed. Another run of seal is sealing this machine." ] \
+        && cmp -s "$w/second.before" "$w/second.after" \
+        && grep -qx "appliance.version = $V" "$w/root/etc/weaver-appliance/stamp" \
+        && grep -qx "$(sha256sum <"$w/root/etc/weaver-appliance/stamp" | cut -c1-64)  /etc/weaver-appliance/stamp" "$w/root/etc/weaver-appliance/MANIFEST"; then
+        ok "seal: a second run during the first, as the $2 is put in place, is refused and changes nothing"
+    else
+        bad "seal: a second run during the first, at the $2: exit $rc, the second $(cat "$w/second.rc" 2>/dev/null)"
+        sed 's/^/      | /' "$w/second.txt" "$S/out/seal-$1.txt"
+    fi
+}
+race l1 stamp
+race l2 MANIFEST
+
 # ---------------------------------------------------------------- the last step
 running f0
 rc=$(run_cp f0 last-user)
