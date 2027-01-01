@@ -19,8 +19,8 @@ use crate::{ServiceConfig, Standing, inventory};
 
 /// The state seam's answer bound and the identity answer's fixed costs, as
 /// the harness holds them (`weaver-coordinator-state-contract` section 3;
-/// `weaver-coordinator` `state.rs`): one megabyte for the frame, 64 octets for the
-/// frame's own text and 128 for each entry's envelope. Admin links no harness
+/// `weaver-coordinator` `state.rs`): one megabyte for the frame, 96 octets for the
+/// frame's own text with its ask's number, and 128 for each entry's envelope. Admin links no harness
 /// crate, so the numbers are written here and a test pins them.
 const ANSWER_BOUND_BYTES: usize = 1024 * 1024;
 const ANSWER_FRAME_BYTES: usize = 96;
