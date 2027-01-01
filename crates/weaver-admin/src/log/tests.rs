@@ -403,3 +403,94 @@ fn a_timed_line_carries_its_end_reading_and_omits_an_unmeasured_duration() {
     assert_eq!(lines[1]["wall_ms"], 7);
     assert!(lines[1].get("elapsed_ms").is_none(), "{}", lines[1]);
 }
+
+/// A folder of this test's own for a log that turns over.
+fn turning(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("weaver-admin-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A log of `bytes` bytes that begins with `first`.
+fn standing(path: &Path, first: &str, bytes: u64) {
+    std::fs::write(path, first).unwrap();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_len(bytes)
+        .unwrap();
+}
+
+fn begins(path: &Path, first: &str) -> bool {
+    std::fs::read(path).unwrap().starts_with(first.as_bytes())
+}
+
+/// **A process's log turns over at the size, and one older file is kept**
+/// (#1005; Spec section 8): one byte short it is appended to, and at the size
+/// it becomes `.1`, which replaces the older one, and the new log begins
+/// empty with the log's mode. Perturbations, each watched to fail: turn over
+/// past the size alone; open the log without the rename.
+#[test]
+fn a_processs_log_turns_over_at_its_size() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = turning("turn");
+    let (log, older) = (dir.join("worker.log"), dir.join("worker.log.1"));
+    let me = Some((
+        nix::unistd::getuid().as_raw(),
+        nix::unistd::getgid().as_raw(),
+    ));
+    standing(&log, "first", TURNOVER - 1);
+    let (mut file, said) = open_turning(&log, me).unwrap();
+    assert_eq!(said, None);
+    assert!(!older.exists(), "one byte short turns nothing over");
+    file.write_all(b"x").unwrap();
+    drop(file);
+    assert_eq!(std::fs::metadata(&log).unwrap().len(), TURNOVER);
+
+    std::fs::write(&older, "older").unwrap();
+    let (mut file, said) = open_turning(&log, me).unwrap();
+    assert_eq!(said, None);
+    file.write_all(b"second").unwrap();
+    assert_eq!(std::fs::metadata(&log).unwrap().len(), 6);
+    assert!(begins(&log, "second"));
+    assert!(begins(&older, "first"), "the older file is replaced");
+    for path in [&log, &older] {
+        assert_eq!(std::fs::metadata(path).unwrap().mode() & 0o7777, 0o640);
+    }
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **A turnover that fails hands over the log as it stands, and says why**
+/// (#1005): a folder at the name with `.1` refuses the rename, the log takes
+/// the next line, and nothing is lost. Perturbation: answer the rename's
+/// error as a refusal, and the open fails.
+#[test]
+fn a_turnover_that_fails_keeps_the_log() {
+    let dir = turning("turn-fails");
+    let log = dir.join("state.log");
+    standing(&log, "first", TURNOVER);
+    std::fs::create_dir(dir.join("state.log.1")).unwrap();
+    let (mut file, said) = open_turning(&log, None).unwrap();
+    let said = said.expect("the reason is answered");
+    assert!(said.contains("state.log"), "{said}");
+    file.write_all(b"next").unwrap();
+    assert_eq!(std::fs::metadata(&log).unwrap().len(), TURNOVER + 4);
+    assert!(begins(&log, "first"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **`admin.log` stays whole** (#1005): past the size it is appended to, and
+/// no second file is made. Perturbation: open it through `open_turning`.
+#[test]
+fn the_operations_log_never_turns_over() {
+    let dir = turning("whole");
+    let log = dir.join("admin.log");
+    standing(&log, "first", TURNOVER + 1);
+    drop(OperationsLog::open(&log, None).unwrap());
+    assert!(begins(&log, "first"));
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}

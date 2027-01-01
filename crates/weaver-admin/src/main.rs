@@ -1178,6 +1178,7 @@ fn state_log_owner(member: inventory::MemberAccount) -> (u32, u32) {
 
 fn stand_state_member(
     config: &ServiceConfig,
+    verb: &'static str,
     inventory: &inventory::Inventory,
     run_lock: &start::RunLock,
     save_point: Option<std::os::fd::OwnedFd>,
@@ -1213,7 +1214,7 @@ fn stand_state_member(
     // the member could otherwise aim root's append at any file, and a FIFO
     // could hold the load. Grouped to the member, so the scripts that read
     // it as the member find what it wrote (#99 area 2, K12).
-    let log = log::open_append(
+    let log = log::open_turning(
         &territory.join("state.log"),
         Some(state_log_owner(member_account)),
     );
@@ -1223,7 +1224,8 @@ fn stand_state_member(
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null());
     match log {
-        Ok(log) => {
+        Ok((log, unturned)) => {
+            record_unturned(config, verb, unturned);
             member.stderr(log);
         }
         // The member stands with no log rather than with one this crate
@@ -2055,7 +2057,10 @@ fn stand_shell_con(
     // **A refused `shell-con.log` leaves shell-con standing with standard
     // error at `/dev/null`**, the refusal named (Spec section 8).
     let log = match start::open_log(&config.shell_con_log(), Some(config.file_owner())) {
-        Ok(log) => std::process::Stdio::from(log),
+        Ok((log, unturned)) => {
+            record_unturned(config, verb, unturned);
+            std::process::Stdio::from(log)
+        }
         Err(refused) => {
             diag!("weaver-admin: shell-con's shell-con.log is not opened: {refused}");
             std::process::Stdio::null()
@@ -2785,8 +2790,9 @@ fn run_load_of(
     if seeding.is_none() && serves {
         start::prepare_gate_door(&config.run_directory(), &account)?;
     }
-    let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
+    let (worker_log, unturned) = start::open_log(&config.worker_log(), Some(config.file_owner()))
         .map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
+    record_unturned(config, verb, unturned);
     // **An install's `Seeding` run empties the channels' conversations
     // directly before it stands** (Spec section 4, a channel's conversation),
     // every judgment and the selection passed: from here a save point the
@@ -2863,6 +2869,7 @@ fn run_load_of(
         .then(|| {
             stand_state_member(
                 config,
+                verb,
                 &inventory,
                 &run_lock,
                 selected.map(|selected| selected.descriptor),
@@ -5771,6 +5778,14 @@ fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
 /// never the verb.
 fn record(config: &ServiceConfig, verb: &'static str, outcome: &str) {
     record_laid(config, verb, outcome, None, None, Vec::new())
+}
+
+/// **A process's log that did not turn over is said in `admin.log`**, and
+/// refuses nothing (Spec section 8).
+fn record_unturned(config: &ServiceConfig, verb: &'static str, unturned: Option<String>) {
+    if let Some(why) = unturned {
+        record(config, verb, &why);
+    }
 }
 
 /// [`record`], with an install's laid sha256 and byte count.
