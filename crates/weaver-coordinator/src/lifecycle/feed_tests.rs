@@ -168,7 +168,11 @@ fn enter_with(named: EnterReplay, streams: Vec<u8>, wires: Option<&std::path::Pa
             } else {
                 ""
             };
-            let sent = crate::replay::tests::numbered(&line, answer);
+            // An ask with no answer here meets silence, never a bare number.
+            let sent = match answer {
+                "" => String::new(),
+                answer => crate::replay::tests::numbered(&line, answer),
+            };
             let _ = tell.send(line);
             if !sent.is_empty() && writeln!(answers, "{sent}").is_err() {
                 break;
