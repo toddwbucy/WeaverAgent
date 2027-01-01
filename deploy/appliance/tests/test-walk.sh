@@ -201,12 +201,19 @@ cat >"$B/ip" <<'EOF'
 # temporary, deprecated, tentative, dadfailed, dynamic or scope=link. It also answers
 # `ip -j route get ADDRESS from SOURCE` as the real one did on the build machine
 # (2026-11-25): the card whose network holds the address, else the default route's, else
-# "Network is unreachable" (2); this machine's own address is local, on lo.
+# "Network is unreachable" (2); this machine's own address is local, on lo. The world's
+# net-at N makes its file net-next the cards from the Nth `ip -j addr show` on, as a lease
+# that changes between two readings.
 import ipaddress, json, os, sys
 w = os.environ["WALK_WORLD"]
 def rd(f):
     p = os.path.join(w, f)
     return open(p).read() if os.path.exists(p) else ""
+if sys.argv[1:3] == ["-j", "addr"] and rd("net-at"):
+    n = int(rd("addr-count") or 0) + 1
+    open(os.path.join(w, "addr-count"), "w").write("%d\n" % n)
+    if n == int(rd("net-at")):
+        os.replace(os.path.join(w, "net-next"), os.path.join(w, "net"))
 cards = [{"ifindex": 1, "ifname": "lo", "operstate": "UNKNOWN", "link_type": "loopback", "address": "00:00:00:00:00:00",
           "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host", "label": "lo"}]}]
 for ln in rd("net").splitlines():
@@ -1886,6 +1893,32 @@ rc=$(rc_of walk root nam refused-plane-moved "The data plane's address changes w
 want "W6: a plane's address gone from its card before the survey is refused" refused-plane-moved 1 "$rc" \
     '^An address chosen for a plane is no longer on its card, or the card is down\.$' '^Type weaver-setup to go through the network again\. The disks stay as they are\.$'
 lacks "  and the survey does not run" refused-plane-moved '== The survey =='
+
+# The record holds the address the person confirmed. moved WORLD N LINE...: the world's
+# cards are LINE... from the Nth reading on.
+moved() { local w=$S/w/$1; echo "$2" >"$w/net-at"; shift 2; printf '%s\n' "$@" >"$w/net-next"; }
+planes_rec() { grep -E '^(management|data)=' "$S/w/$1/root/var/lib/weaver-setup/planes" 2>/dev/null | tr '\n' ' '; }
+AGAIN='^A card chosen for a plane no longer holds the address you confirmed, or is down\.$'
+world rn1; moved rn1 3 "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 198.51.100.77/24'
+rc=$(rc_of walk root rn1 net-lease-moved "The data plane's lease changes while its card is answered for." < <(printf %s "$NETY$NETY"))
+want "W2: an address changed after its confirmation is asked again" net-lease-moved 1 "$rc" "$AGAIN" \
+    '^Is this address correct for enp2s0\? .*: yes$' '^Weaver Web reaches this machine at 192\.0\.2\.10, on enp1s0\.$' '== The disks =='
+[ "$(grep -c '^Is this address correct for enp2s0?' "$T/net-lease-moved.txt")" = 2 ] \
+    && [ "$(planes_rec rn1)" = "management=192.0.2.10/24 data=198.51.100.77/24 " ] \
+    && ok "  and the record holds the address confirmed the second time" || bad "a moved lease's record: $(planes_rec rn1)"
+world rn2; net rn2 "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 192.0.2.20/24'
+moved rn2 4 "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 192.0.2.77/24'
+rc=$(rc_of walk root rn2 net-lease-moved-shared "A lease changes while the word on one network is asked." < <(printf %s "$NETY"$'shared\n'"$NETY"$'shared\n'))
+want "W2: an address changed while one network is asked about is asked again" net-lease-moved-shared 1 "$rc" "$AGAIN" '== The disks =='
+[ "$(planes_rec rn2)" = "management=192.0.2.10/24 data=192.0.2.77/24 " ] \
+    && ok "  and the record holds the new address once confirmed" || bad "a lease moved at the shared word: $(planes_rec rn2)"
+world rn3; moved rn3 3 "$C1" 'addr 192.0.2.10/24' "$C2" 'addr 198.51.100.77/24' 'addr 198.51.100.10/24'
+rc=$(rc_of walk root rn3 net-address-added "The data plane's card gains an address and keeps the confirmed one." < <(printf %s "$NETY"))
+want "W2: a card that keeps its confirmed address is not asked again" net-address-added 1 "$rc" \
+    '^The agent reaches the world outside at 198\.51\.100\.10, on enp2s0\.$' '== The disks =='
+lacks "  and nothing says it changed" net-address-added "$AGAIN"
+[ "$(planes_rec rn3)" = "management=192.0.2.10/24 data=198.51.100.10/24 " ] \
+    && ok "  and the record holds the confirmed address, not the card's first" || bad "an added address: $(planes_rec rn3)"
 
 # A card whose state reads UNKNOWN is not up: the survey and the console's lines keep an
 # address only on a card that is UP, so the walk's reader does too.

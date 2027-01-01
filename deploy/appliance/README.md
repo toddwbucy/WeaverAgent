@@ -291,6 +291,10 @@ walk says so once.
   shared to keep both planes on one network, or press Enter to go through the cards
   again:". The planes are shown, with "The two planes are on separate cards and networks,
   as recommended." where they are.
+- **The record holds the addresses confirmed.** The cards are read again after the
+  answers, and again before the record is written. Where a plane's card no longer holds
+  the address confirmed for it, or is down: "A card chosen for a plane no longer holds
+  the address you confirmed, or is down." / "Setup asks about each card again."
 - **A second run** shows each card the first run set with "Setup gave enp1s0 its address
   before, as typed then." and asks to confirm it, as for any address that is present. A
   plane's Enter is then the plane recorded before.
