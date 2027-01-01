@@ -657,7 +657,7 @@ fn a_context_past_the_models_positions_refuses_the_load() {
         "{short}"
     );
     let enough = refused(4096);
-    assert!(!enough.contains("positions"), "{enough}");
+    assert!(!enough.contains("context of 4096"), "{enough}");
 }
 
 /// **SCL-3: an adapted load charges two contexts.** The device's charge

@@ -537,7 +537,7 @@ fn a_finish_overwrites_nothing_and_leaves_no_part() {
         matches!(&refused, Err(SavePointFault::Io(why)) if why.starts_with("link finished name")),
         "{refused:?}"
     );
-    assert_eq!(standing(&path), [name.clone()]);
+    assert_eq!(standing(&path), std::slice::from_ref(&name));
     assert_eq!(std::fs::read(path.join(&name)).unwrap(), b"stood before");
     std::fs::remove_dir_all(&path).unwrap();
 }
