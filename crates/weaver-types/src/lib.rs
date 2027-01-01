@@ -142,6 +142,7 @@
 //! ```
 
 pub mod admin_act;
+pub mod ask_ordinal;
 pub mod chat_forms;
 mod config;
 pub mod conversation;

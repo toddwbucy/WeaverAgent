@@ -29,6 +29,7 @@ use weaver_state::{
     render_recall_within, render_replay_answer, render_restored_answer, render_shape_answer,
     render_snapshot_answer,
 };
+use weaver_types::ask_ordinal::ORDINAL_BYTES;
 
 /// The first door's end arrives at this descriptor number, the fixed
 /// convention between this member and admin that `weaver-state-Spec`
@@ -930,8 +931,8 @@ fn serve(
         // seal's position: every distillate received through the seal is in
         // the answer, which holds by construction here because the preload
         // frames of this wakeup landed above before the answer is built.
-        for ask in parking.take_ready() {
-            if let Some(frame) = sendable(&ask, answer_frame(&ask, custody))
+        for (ask, ordinal) in parking.take_ready() {
+            if let Some(frame) = sendable(&ask, ordinal, answer_frame(&ask, custody))
                 && !harness.respond(frame.as_bytes())
             {
                 return std::process::ExitCode::SUCCESS;
@@ -978,7 +979,7 @@ fn drain_harness_lines(
             }
             continue;
         }
-        let Some(ask) = parse_ask(&line) else {
+        let Some((ask, ordinal)) = numbered_ask(&line) else {
             continue;
         };
         // **The parked ask steps out of the arrival order**, per the
@@ -987,10 +988,10 @@ fn drain_harness_lines(
         // the holdings the stream carried before it, and the replay,
         // identity, and recall asks park where the door stands and no seal
         // has landed, per `weaver-state-Spec` section 4 as of 2026-09-06.
-        if parking.parks(&ask) {
+        if parking.parks(&ask, ordinal) {
             continue;
         }
-        if let Some(frame) = sendable(&ask, answer_frame(&ask, custody))
+        if let Some(frame) = sendable(&ask, ordinal, answer_frame(&ask, custody))
             && !harness.respond(frame.as_bytes())
         {
             return Some(std::process::ExitCode::SUCCESS);
@@ -999,7 +1000,23 @@ fn drain_harness_lines(
     None
 }
 
-/// **The frame that crosses for an ask**, or `None`, the one site the bounds
+/// **An ask and its number**, per `weaver-coordinator-state-contract` section
+/// 2. `None` beside one that says its number in its own body. Any other ask
+/// without a number is malformed and answers nothing: its late answer could be
+/// taken for the next ask's.
+fn numbered_ask(line: &str) -> Option<(Ask, Option<u64>)> {
+    if let Some((ordinal, frame)) = weaver_types::ask_ordinal::split_ordinal(line)
+        && let Some(ask) = parse_ask(&frame)
+        && !ask.says_its_number()
+    {
+        return Some((ask, Some(ordinal)));
+    }
+    parse_ask(line)
+        .filter(Ask::says_its_number)
+        .map(|ask| (ask, None))
+}
+
+/// **The frame that crosses for an ask**, its number echoed, or `None`, the one site the bounds
 /// of `weaver-coordinator-state-contract` section 3 are held at, for a parked ask
 /// and an immediate one alike.
 ///
@@ -1008,9 +1025,17 @@ fn drain_harness_lines(
 /// newest turns before it came here. A store that cannot answer is silence the
 /// coordinator's bound converts, said on stderr: custody never invents an
 /// answer shape for a fault, and the operator reads why.
-fn sendable(ask: &Ask, answered: Result<String, weaver_state::CustodyFault>) -> Option<String> {
+fn sendable(
+    ask: &Ask,
+    ordinal: Option<u64>,
+    answered: Result<String, weaver_state::CustodyFault>,
+) -> Option<String> {
+    let numbered = |frame: String| match ordinal {
+        Some(ordinal) => weaver_types::ask_ordinal::with_ordinal(&frame, ordinal),
+        None => frame,
+    };
     let frame = match answered {
-        Ok(frame) => frame,
+        Ok(frame) => numbered(frame),
         Err(fault) => {
             eprintln!("weaver-state: {ask:?} answered nothing: {fault:?}");
             return None;
@@ -1027,11 +1052,11 @@ fn sendable(ask: &Ask, answered: Result<String, weaver_state::CustodyFault>) -> 
     eprintln!(
         "weaver-state: {ask:?} answered its size alone: {bytes} bytes, past the bound of {bound}"
     );
-    Some(weaver_state::render_past_bound(
+    Some(numbered(weaver_state::render_past_bound(
         ask.answered_as(),
         bytes,
         bound,
-    ))
+    )))
 }
 
 /// One ask's answer frame against the holdings as they stand, the one
@@ -1053,7 +1078,7 @@ fn answer_frame(
         Ask::Recall { last_turns } => custody
             .store
             .recall(session, *last_turns)
-            .map(|events| render_recall_within(&events, ANSWER_BOUND)),
+            .map(|events| render_recall_within(&events, ANSWER_BOUND - ORDINAL_BYTES)),
         Ask::Replay => custody
             .store
             .replay(session)
@@ -1331,7 +1356,7 @@ fn one_line(mut frame: String) -> String {
 struct ReplayParking {
     door_stands: bool,
     sealed: bool,
-    parked: Vec<Ask>,
+    parked: Vec<(Ask, Option<u64>)>,
 }
 
 impl ReplayParking {
@@ -1347,15 +1372,15 @@ impl ReplayParking {
     /// now. Only the replay, identity, and recall asks park, the shape,
     /// grants and read asks answering against pre-ask holdings whatever
     /// stands.
-    fn parks(&mut self, ask: &Ask) -> bool {
+    fn parks(&mut self, ask: &Ask, ordinal: Option<u64>) -> bool {
         let parkable = matches!(ask, Ask::Replay | Ask::Identity | Ask::Recall { .. });
         if !parkable || !self.door_stands || self.sealed {
             return false;
         }
         if matches!(ask, Ask::Replay) {
-            self.parked.retain(|held| !matches!(held, Ask::Replay));
+            self.parked.retain(|(held, _)| !matches!(held, Ask::Replay));
         }
-        self.parked.push(ask.clone());
+        self.parked.push((ask.clone(), ordinal));
         true
     }
 
@@ -1366,7 +1391,7 @@ impl ReplayParking {
 
     /// The parked asks ready to answer, in arrival order, clearing the slots
     /// when they are: the seal is the only fact that answers.
-    fn take_ready(&mut self) -> Vec<Ask> {
+    fn take_ready(&mut self) -> Vec<(Ask, Option<u64>)> {
         if self.sealed {
             return std::mem::take(&mut self.parked);
         }

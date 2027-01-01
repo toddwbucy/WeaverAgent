@@ -562,8 +562,10 @@ SQL (`weaver-types-Spec` section 2.1).
   500 milliseconds and its answer's rendering to that. The handler runs once every 1000
   steps, so the steps between two of its calls, one that sorts or walks a JSON value
   among them, can run past the bound by their time. And
-  a late answer retires the seam for the load, as any ask's does
-  (`weaver-coordinator-state-contract` section 5). So the answer a given store gives may
+  a late answer is no answer: the query answers `null`, a `fault` `state_unanswered` says
+  how long it was waited for, and the next ask is sent
+  (`weaver-coordinator-state-contract` section 2).
+  So the answer a given store gives may
   differ between machines at the bound, and the record holds what was answered.
 - **Row order** is the statement's. A query without `ORDER BY` answers in the engine's
   order, which may differ between engines or builds. The record holds the answer, so a
@@ -1057,8 +1059,11 @@ took, from the call to its return, whatever the call returned, a late or malform
 answer's wait included, so the queries and changes of one pass share its 10 seconds, and
 a pass whose calls took the sum past them breaks at its next read or send, as a slow
 loop does. The member's time bound holds each query far inside them (section 2.2), and a
-change waits at most two seconds on each of its two asks. A loop that stops reading in
-the middle of a segmented `return`, or a slice that never comes, meets the bound like
+change waits at most two seconds on each of its two asks. **A `recall`, a `shape` and a
+`read` count in the same way where no answer came**, and only there, on the operator's
+approval of 2027-01-01 (#1120): one that is answered costs the pass nothing, and a state
+member that hangs costs it no more than its 10 seconds. A loop that stops reading in the
+middle of a segmented `return`, or a slice that never comes, meets the bound like
 silence does.
 
 **The `hello` has its own 10 seconds**, from the moment the relay's making begins.
@@ -1201,8 +1206,7 @@ naming the event, and reports neither.
 
 Every arm must hold none of the four: no pressure fault, no queue peak at its mark in
 the worker's log, no answer the state seam timed out, and no query answered
-`interrupted`. A timed-out answer retires the state seam, and the unload records the
-member as `unconfirmed`. An arm that holds one is run again, at most three times, and
+`interrupted`. A timed-out answer is a `fault` `state_unanswered` in its turn. An arm that holds one is run again, at most three times, and
 then the test fails.
 
 A difference outside the three steps and the digest rule is a failure of the test,

@@ -153,11 +153,11 @@ fn diagnostic_opener_and_identity_ask_preserve_the_same_stream_and_exact_order()
         None,
     );
     let mut seam = StateSeam::open_diagnostic(ours, frame.as_bytes()).unwrap();
-    peer.write_all(b"{\"answer\":{\"identity\":{\"messages\":[]}}}\n")
+    peer.write_all(b"{\"answer\":{\"identity\":{\"messages\":[]}},\"ordinal\":1}\n")
         .unwrap();
     assert!(seam.ask_identity_within(200).unwrap().is_empty());
     assert!(!seam.dead());
-    let expected = frame + "{\"ask\":{\"identity\":{}}}\n";
+    let expected = frame + "{\"ask\":{\"identity\":{}},\"ordinal\":1}\n";
     let mut received = vec![0; expected.len()];
     peer.read_exact(&mut received).unwrap();
     assert_eq!(received, expected.as_bytes());

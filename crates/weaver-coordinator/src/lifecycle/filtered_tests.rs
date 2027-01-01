@@ -74,7 +74,13 @@ fn seated_with_rules(carried: Vec<weaver_types::ElectedKindConfig>) -> (Entered,
             } else {
                 continue;
             };
-            if writeln!(answers, "{answer}").is_err() {
+            if writeln!(
+                answers,
+                "{}",
+                crate::replay::tests::numbered(&line, &answer)
+            )
+            .is_err()
+            {
                 break;
             }
         }
@@ -725,7 +731,7 @@ fn answering_member() -> (
             } else {
                 continue;
             };
-            if writeln!(answers, "{answer}").is_err() {
+            if writeln!(answers, "{}", crate::replay::tests::numbered(&line, answer)).is_err() {
                 break;
             }
         }

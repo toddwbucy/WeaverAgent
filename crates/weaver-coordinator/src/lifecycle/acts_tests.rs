@@ -561,9 +561,12 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
         for line in std::io::BufReader::new(answering).lines() {
             let Ok(line) = line else { break };
             if line.starts_with(r#"{"ask":{"restored""#)
-                && answers
-                    .write_all(b"{\"answer\":{\"restored\":{}}}\n")
-                    .is_err()
+                && writeln!(
+                    answers,
+                    "{}",
+                    crate::replay::tests::numbered(&line, r#"{"answer":{"restored":{}}}"#)
+                )
+                .is_err()
             {
                 break;
             }

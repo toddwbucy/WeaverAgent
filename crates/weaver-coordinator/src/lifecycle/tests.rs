@@ -2475,7 +2475,9 @@ fn member_lines(far: std::os::unix::net::UnixStream) -> impl Iterator<Item = Str
             filtered_answer(&line, NOTHING_FILTERED)
         };
         if let Some(answer) = answer {
-            let _ = answers.write_all(format!("{answer}\n").as_bytes());
+            let _ = answers.write_all(
+                format!("{}\n", crate::replay::tests::numbered(&line, &answer)).as_bytes(),
+            );
         }
         Some(line)
     })
@@ -2820,7 +2822,12 @@ fn enter_against_a_member_filtering(
             } else {
                 continue;
             };
-            if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+            if answers
+                .write_all(
+                    format!("{}\n", crate::replay::tests::numbered(&line, answer)).as_bytes(),
+                )
+                .is_err()
+            {
                 break;
             }
         }
@@ -7388,7 +7395,12 @@ fn saving_member(run: &mut Run) {
             } else {
                 continue;
             };
-            if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+            if answers
+                .write_all(
+                    format!("{}\n", crate::replay::tests::numbered(&line, &answer)).as_bytes(),
+                )
+                .is_err()
+            {
                 break;
             }
         }

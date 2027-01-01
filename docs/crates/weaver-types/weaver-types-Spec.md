@@ -3367,6 +3367,7 @@ pub enum FaultCase {
     LoopNotStarted,
     StateLost,
     StateAnswerPastBound,
+    StateUnanswered,
 }
 ```
 
@@ -3390,6 +3391,15 @@ member's answer does not fit in one frame** (`weaver-coordinator-state-contract`
 The member lives and the run serves on: the ask alone has no answer. It carries the
 turn of the pass that asked, and none at the enter, where the `identity` ask's refuses
 the load.
+
+**`StateUnanswered` is the fault the coordinator loop authors where the state member did
+not answer an ask of a turn inside its bound**, on the operator's approval of 2027-01-01
+(#1120): one for each such ask, before the record of what the loop was given for it. The
+payload is
+`{"case":"state_unanswered","account":{"organ":"state","ask":"query","waited_ms":2000}}`.
+The channel stands and the next ask is sent, so a member that hangs is said at each ask
+that it costs, and `StateLost` is not said until the channel itself is lost
+(`weaver-coordinator-state-contract` section 2).
 
 **`LoopBroken` is the fault the relay authors where a pass breaks**, on the operator's
 ruling of 2026-12-02: its account is the break's reason line of

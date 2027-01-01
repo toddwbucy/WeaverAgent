@@ -1661,8 +1661,8 @@ a query's time in the member: a run past it is interrupted and answers `interrup
 the member answers inside the coordinator loop's two seconds and a query never holds the
 serve loop, save where the distillates landed ahead of the ask take the time, since the
 clock starts at the member's read of the ask, or where the 1000 steps between two of the
-handler's calls run past the two seconds: the coordinator loop then retires the seam as
-for any late answer (`weaver-coordinator-loop-contract` section 2.2). The values are the
+handler's calls run past the two seconds: the coordinator loop then drops the late answer
+by its number (`weaver-coordinator-loop-contract` section 2.2). The values are the
 acts' and a measurement may move them, the meanings being the elections.
 
 **The preload door lands its distillates through the same path the first door does, and

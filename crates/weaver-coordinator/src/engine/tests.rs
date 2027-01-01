@@ -5799,7 +5799,7 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
                 r#""sequence":"3"},"pairs":{"role":"system","content":"You are Karl."}},"#,
                 r#"{"envelope":{"session":"s-1","run":"r-1","turn":"t-36","#,
                 r#""kind":"message.assistant","sequence":"250"},"#,
-                r#""pairs":{"role":"assistant","content":"the plan"}}]}}}"#,
+                r#""pairs":{"role":"assistant","content":"the plan"}}]}},"ordinal":1}"#,
                 "\n"
             )
             .as_bytes(),
@@ -5855,7 +5855,10 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
 
     let mut asked = [0u8; 128];
     let n = member.read(&mut asked).expect("reads the ask");
-    assert_eq!(&asked[..n], b"{\"ask\":{\"recall\":{\"last-turns\":4}}}\n");
+    assert_eq!(
+        &asked[..n],
+        b"{\"ask\":{\"recall\":{\"last-turns\":4}},\"ordinal\":1}\n"
+    );
 
     let records = recorder.structure().expect("the serving record");
     let flush = records
@@ -5954,19 +5957,22 @@ fn what_an_answer_left_out_for_its_size_is_recorded() {
     say(concat!(
         r#"{"answer":{"recall":{"events":[{"envelope":{"session":"s-1","run":"r-1","#,
         r#""turn":"t-4","kind":"message.user","sequence":"9"},"pairs":{}}],"#,
-        r#""omitted":{"turns":3,"events":6}}}}"#
+        r#""omitted":{"turns":3,"events":6}}},"ordinal":1}"#
     ));
     assert_eq!(ports.recall(Some(4)).map(|events| events.len()), Some(1));
-    say(r#"{"answer":{"recall":{"events":[],"omitted":{"turns":4,"events":8}}}}"#);
+    say(r#"{"answer":{"recall":{"events":[],"omitted":{"turns":4,"events":8}}},"ordinal":2}"#);
     assert!(ports.recall(Some(4)).is_none(), "no empty list");
-    say(r#"{"answer":{"shape":{"past-bound":{"bytes":1048577,"bound":1048576}}}}"#);
+    say(r#"{"answer":{"shape":{"past-bound":{"bytes":1048577,"bound":1048576}}},"ordinal":3}"#);
     assert!(ports.session_shape().is_none());
-    say(r#"{"answer":{"recall":{"events":[]}}}"#);
+    say(r#"{"answer":{"recall":{"events":[]}},"ordinal":4}"#);
     assert_eq!(
         ports.recall(None).map(|events| events.len()),
         Some(0),
         "the member answers on, and a session that holds nothing says so"
     );
+    // A member that hangs is asked each time and said each time (#1120).
+    assert!(ports.recall(None).is_none());
+    assert!(ports.session_shape().is_none());
 
     let records = recorder.structure().expect("the serving record");
     let payloads = |kind: Kind| -> Vec<serde_json::Value> {
@@ -5992,6 +5998,12 @@ fn what_an_answer_left_out_for_its_size_is_recorded() {
         [
             serde_json::json!({"case": "state_answer_past_bound", "account": {
                 "organ": "state", "ask": "shape", "bytes": 1_048_577, "bound": 1_048_576
+            }}),
+            serde_json::json!({"case": "state_unanswered", "account": {
+                "organ": "state", "ask": "recall", "waited_ms": 2_000
+            }}),
+            serde_json::json!({"case": "state_unanswered", "account": {
+                "organ": "state", "ask": "shape", "waited_ms": 2_000
             }})
         ]
     );
@@ -6051,7 +6063,7 @@ fn a_replay_answer_is_recorded_by_its_bounds_and_count() {
                 r#"{"envelope":{"kind":"message.system","run":"r-0","sequence":"1"},"pairs":{}},"#,
                 r#"{"envelope":{"kind":"model.request","run":"r-0","turn":"t-1","sequence":"4"},"pairs":{}},"#,
                 r#"{"envelope":{"kind":"turn.closed","run":"r-0","turn":"t-1","sequence":"9"},"pairs":{}}"#,
-                r#"]}}}"#,
+                r#"]}},"ordinal":1}"#,
                 "\n"
             )
             .as_bytes(),
@@ -8979,9 +8991,11 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
                     writes += 1;
                 }
                 if line.starts_with(r#"{"ask":{"read":"#) {
-                    answer
-                        .write_all(b"{\"answer\":{\"read\":{\"found\":false}}}\n")
-                        .expect("the answer");
+                    let found = crate::replay::tests::numbered(
+                        line.trim_end(),
+                        r#"{"answer":{"read":{"found":false}}}"#,
+                    );
+                    writeln!(answer, "{found}").expect("the answer");
                     break;
                 }
             }
@@ -9070,12 +9084,12 @@ fn the_read_port_carries_the_members_value_as_it_crossed() {
             let before = ports.recorder.structure().expect("serving").iter().count();
             member
                 .write_all(
-                    b"{\"answer\":{\"read\":{\"found\":true,\"value\":{\"b\":1,\"a\":[2,{\"d\":3,\"c\":4}]},\"written\":{\"run\":\"r-1\",\"sequence\":4,\"landed\":2}}}}\n",
+                    b"{\"answer\":{\"read\":{\"found\":true,\"value\":{\"b\":1,\"a\":[2,{\"d\":3,\"c\":4}]},\"written\":{\"run\":\"r-1\",\"sequence\":4,\"landed\":2}}},\"ordinal\":1}\n",
                 )
                 .expect("the member answers");
             let found = ports.read("k");
             member
-                .write_all(b"{\"answer\":{\"read\":{\"found\":false}}}\n")
+                .write_all(b"{\"answer\":{\"read\":{\"found\":false}},\"ordinal\":2}\n")
                 .expect("the member answers");
             let absent = ports.read("k \"quoted\"");
             let after = ports.recorder.structure().expect("serving").iter().count();
@@ -9107,9 +9121,9 @@ fn the_read_port_carries_the_members_value_as_it_crossed() {
     assert_eq!(
         asked,
         concat!(
-            r#"{"ask":{"read":{"key":"k"}}}"#,
+            r#"{"ask":{"read":{"key":"k"}},"ordinal":1}"#,
             "\n",
-            r#"{"ask":{"read":{"key":"k \"quoted\""}}}"#,
+            r#"{"ask":{"read":{"key":"k \"quoted\""}},"ordinal":2}"#,
             "\n"
         )
     );
@@ -9124,13 +9138,13 @@ fn the_read_port_carries_the_members_value_as_it_crossed() {
 /// Perturbation: leave the leg standing after the malformed answer; the
 /// member then reads a second ask and this fails.
 #[test]
-fn a_read_the_member_does_not_answer_is_none_and_retires_the_leg() {
+fn a_read_answered_out_of_its_form_is_none_and_retires_the_leg() {
     use std::io::{Read, Write};
     let (ours, mut member) = std::os::unix::net::UnixStream::pair().expect("pair");
     ours.set_nonblocking(true).expect("nonblocking");
     let mut seam = crate::state::StateSeam::new(ours);
     member
-        .write_all(b"{\"answer\":{\"read\":{\"found\":true}}}\n")
+        .write_all(b"{\"answer\":{\"read\":{\"found\":true}},\"ordinal\":1}\n")
         .expect("the member answers");
     let ((first, second), _) = with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
         ports.open_pass("read").expect("the pass opens");
@@ -9781,16 +9795,16 @@ fn the_query_port_carries_the_members_value_and_retires_on_a_malformed_answer() 
             let before = ports.recorder.structure().expect("serving").iter().count();
             member
                 .write_all(
-                    b"{\"answer\":{\"query\":{\"columns\":[\"v\"],\"rows\":[[{\"b\":1,\"a\":2}]],\"more\":false},\"origin\":\"loop\"}}\n",
+                    b"{\"answer\":{\"query\":{\"columns\":[\"v\"],\"rows\":[[{\"b\":1,\"a\":2}]],\"more\":false},\"origin\":\"loop\"},\"ordinal\":1}\n",
                 )
                 .expect("the member answers");
             let answered = ports.query("entry", &params);
             member
-                .write_all(b"{\"answer\":{\"query\":{\"refused\":\"parameters\"}}}\n")
+                .write_all(b"{\"answer\":{\"query\":{\"refused\":\"parameters\"}},\"ordinal\":2}\n")
                 .expect("the member answers");
             let refused = ports.query("entry \"q\"", &params);
             member
-                .write_all(b"{\"answer\":{\"query\":{\"columns\":[\"v\"],\"rows\":[[1,2]],\"more\":false}}}\n")
+                .write_all(b"{\"answer\":{\"query\":{\"columns\":[\"v\"],\"rows\":[[1,2]],\"more\":false}},\"ordinal\":3}\n")
                 .expect("the member answers");
             let malformed = ports.query("entry", &params);
             let after = ports.query("entry", &params);
@@ -9825,11 +9839,11 @@ fn the_query_port_carries_the_members_value_and_retires_on_a_malformed_answer() 
     assert_eq!(
         asked,
         concat!(
-            r#"{"ask":"query","name":"entry","params":{"key":"k"}}"#,
+            r#"{"ask":"query","name":"entry","params":{"key":"k"},"ordinal":1}"#,
             "\n",
-            r#"{"ask":"query","name":"entry \"q\"","params":{"key":"k"}}"#,
+            r#"{"ask":"query","name":"entry \"q\"","params":{"key":"k"},"ordinal":2}"#,
             "\n",
-            r#"{"ask":"query","name":"entry","params":{"key":"k"}}"#,
+            r#"{"ask":"query","name":"entry","params":{"key":"k"},"ordinal":3}"#,
             "\n"
         ),
         "three asks, none after the malformed answer"
@@ -9864,12 +9878,15 @@ fn changing_member(
             .map_while(Result::ok)
         {
             let asked = line.starts_with(r#"{"ask":"#);
-            heard.push(line);
+            heard.push(line.clone());
             if !asked {
                 continue;
             }
             match script.next() {
-                Some(Some(answer)) => writeln!(answers, "{answer}").expect("the member answers"),
+                Some(Some(answer)) => {
+                    let answer = crate::replay::tests::numbered(&line, answer);
+                    writeln!(answers, "{answer}").expect("the member answers")
+                }
                 _ => break,
             }
         }
@@ -10004,11 +10021,14 @@ fn a_change_is_prepared_recorded_landed_and_answered() {
         .collect();
     assert_eq!(
         asks[2],
-        r#"{"ask":"prepare","name":"change_note","values":{"id":7,"note":"new"}}"#
+        r#"{"ask":"prepare","name":"change_note","values":{"id":7,"note":"new"},"ordinal":3}"#
     );
     assert_eq!(
         asks[3],
-        &format!(r#"{{"ask":"append","run":"r-1","sequence":{}}}"#, asked[1])
+        &format!(
+            r#"{{"ask":"append","run":"r-1","sequence":{},"ordinal":4}}"#,
+            asked[1]
+        )
     );
 }
 

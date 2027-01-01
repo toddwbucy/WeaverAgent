@@ -429,7 +429,12 @@ fn enter_seated_with(
                 } else {
                     continue;
                 };
-                if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+                if answers
+                    .write_all(
+                        format!("{}\n", crate::replay::tests::numbered(&line, answer)).as_bytes(),
+                    )
+                    .is_err()
+                {
                     break;
                 }
             }
