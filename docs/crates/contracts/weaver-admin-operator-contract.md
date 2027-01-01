@@ -1564,7 +1564,7 @@ service:
 | A `loop` answer | its line, at most 4096 bytes with its newline, then at most 262144 bytes | a connector bounding its read here reads past it as a fault |
 | A send on a control connection (`open`, a refusal, `grants`, `started`, `ran`, `fault`, `run`, a `loop` frame), and a refusal that closes a connection of any purpose | written whole within 10 seconds of its first byte | the connection closed, a run machine A admitted going on. A connector that stops reading holds no place past it |
 
-The connector's own bounds (its 960 seconds on a verb, its 1,080 seconds of grace at a
+The connector's own bounds (its 1,080 seconds on a verb, its 1,200 seconds of grace at a
 stop, its 16 asks queued, its record bound of 2 MiB on the trace) are the connector's and
 bind nothing here.
 
