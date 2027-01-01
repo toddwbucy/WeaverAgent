@@ -51,3 +51,5 @@ mod ste100_test_fixture;
 #[cfg(test)]
 #[path = "../tests/common/mod.rs"]
 mod test_common;
+#[cfg(feature = "cuda")]
+mod tokenizer;

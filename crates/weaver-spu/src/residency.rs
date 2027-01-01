@@ -208,6 +208,10 @@ pub struct Admission<'a> {
     /// loader is its one reader.
     #[cfg(feature = "cuda")]
     sidecars: Option<&'a Path>,
+    /// The context the session will open with. The native loader is its one
+    /// reader, which refuses one longer than the model.
+    #[cfg(feature = "cuda")]
+    positions: u32,
     header: &'a ArtifactHeader,
     devices: &'a [DeviceOrdinal],
     /// The PAIR-3 division a multi-device GGUF load splits by, `None` for
@@ -236,6 +240,10 @@ impl Admission<'_> {
     #[cfg(feature = "cuda")]
     pub(crate) fn sidecars(&self) -> Option<&Path> {
         self.sidecars
+    }
+    #[cfg(feature = "cuda")]
+    pub(crate) fn positions(&self) -> u32 {
+        self.positions
     }
     pub fn paths(&self) -> &[PathBuf] {
         self.paths
@@ -1050,6 +1058,8 @@ impl Residency {
             paths: &pinned_paths,
             #[cfg(feature = "cuda")]
             sidecars: sidecars.as_deref(),
+            #[cfg(feature = "cuda")]
+            positions,
             header: &header,
             devices: &binding.devices,
             division: plan.division.as_ref(),

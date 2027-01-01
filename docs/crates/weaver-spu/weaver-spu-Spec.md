@@ -1376,7 +1376,7 @@ neither block. Its Open answer and its generations write `engine` and `device` a
 | build | The candle revision and its CUDA features, and the provenance of the crate's own kernels (`kernels/PROVENANCE.md`). |
 | element type | BF16, a constant of the crate (`decoder/native.rs`). |
 | attention | The crate's own code, with an F32 softmax on the pair path. |
-| RoPE | `config.json`'s `rope_theta` and `max_position_embeddings`. The missing capacity check against the second is a separate finding. |
+| RoPE | `config.json`'s `rope_theta` and `max_position_embeddings`. A `context-capacity` past the second refuses at the load, before a device is opened, and so does a session's open. |
 | KV | The crate's own cache, in the model's element type. |
 | mechanism | `native-sampler-1`. The chain is penalty, temperature, top-k, top-p, dist, with top-p on the scaled probabilities. The seed is 64 bits. The window is read from the resident tokens at each draw. `native-sampler-2` from the act that lands section 8.5's second rule: as `native-sampler-1`, except that a generation's seed is derived under the second rule, and a re-feed of a record with no `seed_rule` under the first. |
 | flush | The family constant, as on GGUF. |
