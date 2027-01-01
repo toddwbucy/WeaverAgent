@@ -1977,7 +1977,7 @@ class PlanTests(unittest.TestCase):
                      "BOX_PASSWD", "BOX_GROUP", "EXTRA_PASSWD", "STANDING_PASSWD", "GATECON_GROUPS", "ADMINCON_GROUPS",
                      "ADMIN_GROUPS", "GATECON_JOINED", "ADMIN_JOINED",
                      "LD_LIBRARY_PATH", "LD_PRELOAD", "NO_NVIDIA", "LDD_RUNTIME", "FIXTURE_DRIVERS", "SUDO_NOPASS", "RM_RF_FAIL",
-                     "NVCC_PREPEND_FLAGS", "NVCC_APPEND_FLAGS", "NVCC_CCBIN", "CUDA_PATH", "CUDA_ROOT",
+                     "NVCC_PREPEND_FLAGS", "NVCC_APPEND_FLAGS", "NVCC_CCBIN",
                      "FIXTURE_SELINUX", "FIXTURE_SELINUX_STANDS", "FIXTURE_SEMODULES", "SEMODULE_FAIL",
                      "RESTORECON_FAIL", "MAKE_FAIL", "FIXTURE_POLICY"):
             self.env.pop(name, None)
