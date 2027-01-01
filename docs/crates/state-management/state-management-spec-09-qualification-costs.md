@@ -609,8 +609,9 @@ Zero delay increments across complete brackets, together with complete operation
 coverage and no counter loss/wrap, can support a zero observed disk-wait result.
 Positive delay attributable to a turn's store operation falsifies STORE-1. Sampling with
 missing privileges or disabled accounting cannot pass it. WeaverAnalysis owns the
-observer under R20-4 of 2026-10-20. Its issue #14 carries the Spec section 1 amendment
-for a root collector and one netlink socket, while retaining the no-socket-crate pin.
+observer under R20-4 of 2026-10-20. Its issue #14 carried the Spec section 1 amendment
+for a root collector and one netlink socket, while retaining the no-socket-crate pin. It
+closed on 2027-01-01, when the engine that the collector was to measure was removed.
 The observer is operator-run qualification tooling, not an added agent privilege or
 resident service. Its concrete probe and synthetic known-wait calibration belong to the
 WeaverAnalysis implementation act and remain a cutover evidence dependency. [STORE-1,

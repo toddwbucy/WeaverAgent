@@ -1,5 +1,10 @@
 # STE conversion loop
 
+**2027-01-01: the code that this loop was written for is gone.** The first code of the
+foundation's serving path, which no agent ran, was removed on the operator's approval of
+2027-01-01, and no cutover to it stands. With it went the kind `loop.instruction`, which
+no code writes now, and the format PERSIST-FORMAT. What follows is kept as it was merged.
+
 ASD-STE100:9 thesaurus: 022df3d809593696766893bf95f915229628497b89ef571dbc997ac8585224da
 
 **Status:** MERGED.
