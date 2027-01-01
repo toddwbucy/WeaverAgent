@@ -403,7 +403,7 @@ fn a_context_past_the_models_positions_is_refused_at_the_open() {
         ),
     };
     assert!(
-        refused.contains("capacity of 9") && refused.contains("8 positions"),
+        refused.contains("context of 9") && refused.contains("8 positions"),
         "{refused}"
     );
 }
