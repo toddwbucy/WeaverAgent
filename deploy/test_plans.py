@@ -24379,6 +24379,15 @@ class BootstrapStandingTests(unittest.TestCase):
                 with self.subTest(below=below):
                     self.assertEqual(self.prefix_checks(below).stdout, "passed\n")
             self.assertEqual(self.prefix_checks("/usr", carry="set-1").stdout, "passed\n")
+            # A system directory that is itself a link, as /opt on another disk is,
+            # is refused by its own name. Perturbation: judge the resolved path alone.
+            own = Path(scratch) / "opt"
+            own.symlink_to(Path(scratch) / "elsewhere")
+            judged = subprocess.run(
+                ["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                 'SYSTEM_DIRS="/usr $1"\nsystem_dir "$1" && ! system_dir "$1/weaver"', "judge", str(own)],
+                capture_output=True, text=True, timeout=60)
+            self.assertEqual(judged.returncode, 0, judged.stderr)
 
     def test_an_unreadable_base_or_path_refuses(self):
         if os.geteuid() == 0:
