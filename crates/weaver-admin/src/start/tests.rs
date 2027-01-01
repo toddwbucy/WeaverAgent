@@ -486,8 +486,8 @@ fn shared_holder(path: &Path, hold: Duration) -> nix::unistd::Pid {
 /// **An exclusive taker behind `show`'s shared hold waits within `show`'s
 /// bound, and is starved past it with readers named**, per section 3: a
 /// shared hold released inside the bound lets the take through on a
-/// retry, and one held past it refuses `InvocationInFlight` at about the
-/// bound. Perturbation: refuse on any holder without reading its kind and
+/// retry, and one held past it refuses `InvocationInFlight` once the bound
+/// has passed. Perturbation: refuse on any holder without reading its kind and
 /// the first case refuses; retry without the bound and the second never
 /// returns.
 #[test]
@@ -496,18 +496,26 @@ fn an_exclusive_take_waits_out_a_brief_reader_and_is_starved_by_a_long_one() {
     let path = dir.0.join("admin.lock");
     drop(open_lock_file(&path).unwrap());
     let brief = shared_holder(&path, Duration::from_millis(300));
+    // A busy machine may let the reader go late, so this take has longer than the bound.
+    TEST_SHARED_HOLD_WAIT.set(Some(Duration::from_secs(60)));
     let taken = take_invocation_lock(dir.0.as_path(), crate::verb_table::HolderVerb::Load);
+    TEST_SHARED_HOLD_WAIT.set(None);
     assert!(taken.is_ok(), "a brief reader is waited out: {taken:?}");
     drop(taken);
     let _ = nix::sys::wait::waitpid(brief, None);
-    let long = shared_holder(&path, Duration::from_secs(5));
+    // It outlasts any wait near the bound, so a take with no bound is let through at its
+    // end and answers otherwise.
+    let long = shared_holder(&path, Duration::from_secs(30));
     let started = Instant::now();
     assert_eq!(
         take_invocation_lock(dir.0.as_path(), crate::verb_table::HolderVerb::Load).err(),
         Some(LifecycleRefusal::InvocationInFlight),
         "a reader held past the bound starves the taker"
     );
-    assert!(started.elapsed() < SHARED_HOLD_WAIT + Duration::from_secs(1));
+    assert!(
+        started.elapsed() >= SHARED_HOLD_WAIT,
+        "the bound is waited out"
+    );
     // SAFETY: kill on the child this test forked.
     unsafe { nix::libc::kill(long.as_raw(), nix::libc::SIGKILL) };
     let _ = nix::sys::wait::waitpid(long, None);

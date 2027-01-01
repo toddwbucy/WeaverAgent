@@ -58,7 +58,8 @@ impl Service {
             own_uid: uid,
             instance: INSTANCE.into(),
             timing: Timing {
-                opening: Duration::from_millis(600),
+                // The real one: a client that a busy machine holds back is not late.
+                opening: super::PRODUCTION.opening,
                 judge_cut: Duration::from_millis(1500),
                 trace_from: Duration::from_millis(600),
                 early_idle: Duration::from_millis(100),
@@ -586,7 +587,7 @@ fn the_opening_refusals_carry_their_words() {
 /// without bound and the read times out instead.
 #[test]
 fn an_opening_that_does_not_arrive_is_late() {
-    let fx = fixture("late");
+    let fx = fixture_with("late", |s| s.timing.opening = Duration::from_millis(600));
     let mut client = fx.client();
     let started = Instant::now();
     assert_eq!(word(&client.value()), "opening_late");

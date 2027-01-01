@@ -1587,6 +1587,11 @@ fn s8b_save_point_refuses_out_of_order() {
 /// held run's `Unloaded` word as `Unloaded`, and the third case fails.
 #[test]
 fn show_ladder_rung_0_to_iv() {
+    // A child that another test forks holds this run's lock until its exec, and is then
+    // one constituent more.
+    if crate::test_isolation::isolated!(show_ladder_rung_0_to_iv) {
+        return;
+    }
     let state = |state| {
         weaver_types::Payload::Answer(LifecycleAnswer::State {
             state,
