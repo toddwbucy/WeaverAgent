@@ -444,8 +444,13 @@ impl Drop for ChangesWriter {
 fn make(room: BorrowedFd<'_>, name: &str, follows: Follows) -> Result<File, ChangesFault> {
     checked_name(name)?;
     let made = format!("{MADE}{name}");
-    // What a begin that was cut off left behind.
-    remove(room, &made)?;
+    // What a begin that was cut off left behind. Most often nothing stands, and
+    // then the room is not synced.
+    match unlink(room, &made) {
+        Ok(true) => sync_room(room, &made)?,
+        Ok(false) => {}
+        Err(fault) => return Err(fault),
+    }
     let fd = nix::fcntl::openat(
         room,
         made.as_str(),
@@ -768,15 +773,25 @@ impl ChangesFile {
     }
 }
 
-/// Remove the file and sync the room, so that it does not come back. A name
-/// that does not stand is already removed, and syncs nothing.
+/// Remove the file and sync the room, so that it does not come back. **The room
+/// is synced where the name does not stand too**: a removal whose sync failed is
+/// tried again, and finds the name gone and not yet durably so.
 pub fn remove(room: BorrowedFd<'_>, name: &str) -> Result<(), ChangesFault> {
     checked_name(name)?;
+    unlink(room, name)?;
+    sync_room(room, name)
+}
+
+/// Take the name away. Answers whether it stood.
+fn unlink(room: BorrowedFd<'_>, name: &str) -> Result<bool, ChangesFault> {
     match nix::unistd::unlinkat(room, name, nix::unistd::UnlinkatFlags::NoRemoveDir) {
-        Ok(()) => {}
-        Err(Errno::ENOENT) => return Ok(()),
-        Err(e) => return Err(ChangesFault::new(name, format!("remove: {e}"))),
+        Ok(()) => Ok(true),
+        Err(Errno::ENOENT) => Ok(false),
+        Err(e) => Err(ChangesFault::new(name, format!("remove: {e}"))),
     }
+}
+
+fn sync_room(room: BorrowedFd<'_>, name: &str) -> Result<(), ChangesFault> {
     #[cfg(test)]
     waits_for_the_drive();
     nix::unistd::fsync(room).map_err(|e| ChangesFault::new(name, format!("sync room: {e}")))
