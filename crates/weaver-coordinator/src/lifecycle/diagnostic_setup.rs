@@ -43,7 +43,6 @@ struct Peer {
     channel: Option<OrganChannel>,
     replies: VecDeque<Reply>,
     first_request_deadline: Option<Instant>,
-    first_request_pending: bool,
 }
 
 pub(super) struct Leaving {
@@ -86,7 +85,6 @@ impl<'a> Setup<'a> {
                 channel: Some(connection.try_clone()?),
                 replies: VecDeque::new(),
                 first_request_deadline: None,
-                first_request_pending: false,
             }],
             exchange,
             enter_selected: false,
@@ -157,7 +155,6 @@ impl<'a> Setup<'a> {
 
     fn hear(&mut self, peer: usize) -> Result<(), ChannelFault> {
         self.peers[peer].first_request_deadline = None;
-        self.peers[peer].first_request_pending = false;
         let channel = self.peers[peer].channel.as_ref().unwrap();
         let incoming =
             channel
@@ -414,7 +411,6 @@ impl<'a> Setup<'a> {
                         first_request_deadline: Some(
                             Instant::now() + Duration::from_millis(crate::state::ANSWER_BOUND_MS),
                         ),
-                        first_request_pending: true,
                     });
                     progress = true;
                 }
@@ -565,7 +561,8 @@ impl<'a> Setup<'a> {
     fn replies_done(&self) -> bool {
         self.enter_done
             && self.peers.iter().all(|peer| {
-                peer.replies.is_empty() && (peer.channel.is_none() || !peer.first_request_pending)
+                peer.replies.is_empty()
+                    && (peer.channel.is_none() || peer.first_request_deadline.is_none())
             })
     }
 

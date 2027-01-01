@@ -532,8 +532,6 @@ fn position_walks_three_point_zero_for_every_kind_of_leave() {
         held: None,
         reader_elected: false,
         artifact: String::new(),
-        admitted: true,
-        replayed: false,
     });
     assert_eq!(
         run.position(Some(&graceful(LeaveStep::Draining))),
@@ -5645,8 +5643,6 @@ fn a_graceful_leave_with_a_dead_spu_or_gate_starts_forced() {
                 held: None,
                 reader_elected: false,
                 artifact: String::new(),
-                admitted: true,
-                replayed: true,
             });
         }
         let (mut harness, _dir) = harness_entered(run);
@@ -7878,8 +7874,6 @@ fn a_diagnostic_leave_never_steps_into_the_wind_down() {
                 held: None,
                 reader_elected: false,
                 artifact: String::new(),
-                admitted: true,
-                replayed: true,
             });
         }
         let (leave, _admin) = pending_leave(Leave::Graceful, Leave::Graceful, false);

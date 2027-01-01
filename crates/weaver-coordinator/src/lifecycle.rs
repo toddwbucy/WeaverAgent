@@ -922,8 +922,6 @@ struct DiagnosticSeat {
     held: Option<HeldReplay>,
     reader_elected: bool,
     artifact: String,
-    admitted: bool,
-    replayed: bool,
 }
 
 /// A replay's stream as the enter named and carried it.
@@ -3016,10 +3014,7 @@ impl Coordinator {
                     later,
                 );
                 match self.enter_handed(*payload, sink, handed) {
-                    Ok(mut run) => {
-                        if let Some(seat) = run.diagnostic.as_mut() {
-                            seat.admitted = true;
-                        }
+                    Ok(run) => {
                         self.state = ChannelState::Entered(Box::new(run));
                         self.answer(connection, &exchange, LifecycleAnswer::Ready)?;
                     }
@@ -4221,8 +4216,6 @@ impl Coordinator {
                     held: held_replay,
                     reader_elected: instruction.decoder.residual_readout_election,
                     artifact: instruction.decoder.model_binding.artifact.0.clone(),
-                    replayed: false,
-                    admitted: false,
                 },
             ),
         };

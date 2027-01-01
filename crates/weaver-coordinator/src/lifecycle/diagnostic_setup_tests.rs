@@ -86,8 +86,7 @@ fn diagnostic_setup_ready_handoff_waits_for_a_peer_accepted_in_the_last_poll() {
     setup.peers.push(Peer {
         channel: Some(accepted),
         replies: VecDeque::new(),
-        first_request_deadline: None,
-        first_request_pending: true,
+        first_request_deadline: Some(Instant::now() + Duration::from_secs(60)),
     });
     assert!(
         !setup.replies_done(),
