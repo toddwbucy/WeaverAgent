@@ -364,7 +364,6 @@ impl Feeding<'_> {
                 return Ok(());
             }
             LifecycleDirective::Observe => weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Active,
                 load: Some(Box::new(self.load.clone())),
                 constituents: Vec::new(),

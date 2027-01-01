@@ -2015,7 +2015,6 @@ fn dispatch(
             | LifecycleDirective::SavePoint { .. }
             | LifecycleDirective::SavePointVerb { .. }
             | LifecycleDirective::Restore { .. }
-            | LifecycleDirective::PlanUpdate { .. }
             | LifecycleDirective::ForceUnload { .. }
             | LifecycleDirective::JoinLeave { .. }
             | LifecycleDirective::Quiesce,

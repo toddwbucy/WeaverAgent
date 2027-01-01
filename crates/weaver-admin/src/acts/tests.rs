@@ -72,21 +72,24 @@ fn fd(config: &ServiceConfig) -> BorrowedFd<'_> {
 #[test]
 fn an_act_queues_its_record_beside_its_final_line() {
     let (config, _base) = territory("acts-queued");
-    let agent = AgentName("alpha".into());
-    let answered = crate::dispatch_with_plan(
-        &config,
-        surface::Request::PlanUpdate(agent.clone()),
-        |_, _| Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
-    );
-    assert_eq!(
-        answered,
-        Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None })
-    );
-    let refused =
-        crate::dispatch_with_plan(&config, surface::Request::PlanUpdate(agent), |_, _| {
-            Err(LifecycleRefusal::Malformed)
-        });
-    assert_eq!(refused, Err(LifecycleRefusal::Malformed));
+    for outcome in [
+        Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
+        Err(LifecycleRefusal::Malformed),
+    ] {
+        crate::record_final(
+            &config,
+            "validate",
+            &outcome,
+            crate::Final {
+                laid: None,
+                schema: None,
+                entries: None,
+                after: Vec::new(),
+                start: &ActStart::draw(),
+                stdin: None,
+            },
+        );
+    }
     let queued = String::from_utf8(queue_bytes(&config)).unwrap();
     let records: Vec<AdminActRecord> = queued
         .lines()
@@ -95,8 +98,8 @@ fn an_act_queues_its_record_beside_its_final_line() {
     assert_eq!(records.len(), 2, "{queued}");
     let lines = log_lines(&config);
     for (record, line) in records.iter().zip(&lines[lines.len() - 2..]) {
-        assert_eq!(record.verb, "plan-update");
-        assert_eq!(record.command, "weaver-admin plan-update alpha");
+        assert_eq!(record.verb, "validate");
+        assert_eq!(record.command, "weaver-admin validate alpha");
         assert_eq!(record.inputs, Vec::<ActInput>::new(), "it read neither");
         assert_eq!(line["act"], record.act.as_str(), "{line}");
         assert_eq!(line["started_ms"], record.started_wall_ms, "{line}");
@@ -201,14 +204,15 @@ fn a_refused_queue_names_unqueued_and_changes_no_answer() {
                 nix::unistd::mkfifo(&path, nix::sys::stat::Mode::from_bits_truncate(0o640)).unwrap()
             }
         }
-        let answered = crate::dispatch_with_plan(
+        // The answer is the run directory's refusal, a coordination root this
+        // crate does not own, which every act's path to its record passes.
+        let answered = crate::dispatch(
             &config,
-            surface::Request::PlanUpdate(AgentName("alpha".into())),
-            |_, _| Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
+            surface::Request::Validate(AgentName("alpha".into())),
         );
         assert_eq!(
             answered,
-            Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
+            Err(LifecycleRefusal::BoundaryUnverified),
             "{plant}"
         );
         let line = log_lines(&config).pop().expect("the final line");
@@ -530,6 +534,35 @@ fn a_failing_line_is_logged_unhandled_and_dropped() {
         queue_bytes(&config).is_empty(),
         "the empty line left the queue"
     );
+}
+
+/// **A record of a verb that is gone costs itself alone** (Spec section 8): the
+/// queue may hold one that an older admin wrote, here `plan-update`, which left
+/// with its engine. It is logged `unhandled` and dropped, and the records before
+/// and after it are handed.
+///
+/// Perturbation: end the handing at the first line that fails its judgment and
+/// the record after it is not handed.
+#[test]
+fn a_record_of_a_gone_verb_costs_no_other_record() {
+    let (config, _base) = territory("acts-gone-verb");
+    let gone = line(&act(2)).replace("install-loop", "plan-update");
+    std::fs::write(
+        config.territory.join(QUEUE),
+        format!("{}\n{gone}\n{}\n", line(&act(1)), line(&act(3))),
+    )
+    .unwrap();
+    let seeding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("You are Ada.".into()),
+        entries: None,
+    };
+    let handing = crate::hand_queue(&config, &seeding).expect("a handing");
+    let handed: Vec<&str> = handing.handed.iter().map(|one| one.act.as_str()).collect();
+    assert_eq!(handed, [act(1), act(3)]);
+    let logged = log_lines(&config);
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert_eq!(logged[0]["outcome"], "unhandled");
+    assert_eq!(logged[0]["sha256"], digest(gone.as_bytes()));
 }
 
 /// **The record names what the act read, its outcome, its run and its save

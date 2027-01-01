@@ -3,7 +3,7 @@
 //! producer used these bytes, confer boot provenance, or license placement.
 
 use serde_json::{Map, Value};
-use weaver_types::state_flow::{Digest, decode_strict};
+use weaver_types::strict::{Digest, decode_strict};
 use weaver_types::{Opened, SessionId};
 
 #[derive(Debug, PartialEq, Eq)]

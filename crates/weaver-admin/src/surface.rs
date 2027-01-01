@@ -86,8 +86,6 @@ pub enum Request {
     /// Adopt the console's answer from the frame on standard input into
     /// gate-con's config.
     GateAdopt(AgentName),
-    /// Root-only replacement command, admitted by the foundation parser.
-    PlanUpdate(AgentName),
     /// Confirm the serving decode binding's base against its declared
     /// `file-type` and `sha256`, reading as root with the agent down, per
     /// `weaver-admin-Spec` section 4, the model's check at pairing.
@@ -123,7 +121,6 @@ impl Request {
             Request::ListSavePoints(_) => "list-save-points",
             Request::GateKey(_) => "gate-request",
             Request::GateAdopt(_) => "gate-adopt",
-            Request::PlanUpdate(_) => "plan-update",
             Request::CheckModel(_) => "check-model",
         }
     }
@@ -155,7 +152,6 @@ impl Request {
             | Request::ListSavePoints(agent)
             | Request::GateKey(agent)
             | Request::GateAdopt(agent)
-            | Request::PlanUpdate(agent)
             | Request::CheckModel(agent) => agent,
         }
     }
@@ -169,28 +165,6 @@ impl Request {
 /// A verb this crate does not carry, a missing agent, or a trailing argument
 /// is `Malformed`. Nothing is guessed at and no default verb exists.
 pub fn parse_arguments<I>(arguments: I) -> Result<Request, LifecycleRefusal>
-where
-    I: IntoIterator<Item = String>,
-{
-    parse(arguments, false)
-}
-
-/// Replacement command admission; the executable keeps parse_arguments until
-/// the coupled serving cutover. No flag or environment variable enables it.
-#[allow(dead_code)]
-pub(crate) fn parse_foundation_arguments<I>(arguments: I) -> Result<Request, LifecycleRefusal>
-where
-    I: IntoIterator<Item = String>,
-{
-    parse(arguments, true)
-}
-
-/// Diagnostics for the replacement parser, with the same one-answer stdout
-/// contract. This text grants no caller-selected file or stdin interface.
-#[allow(dead_code)]
-pub(crate) const FOUNDATION_HELP: &str = "weaver-admin plan-update <agent>: root shell only; reads config-root/plan-update.json; no additional argument or stdin";
-
-fn parse<I>(arguments: I, foundation: bool) -> Result<Request, LifecycleRefusal>
 where
     I: IntoIterator<Item = String>,
 {
@@ -230,7 +204,6 @@ where
         "gate-request" => Ok(Request::GateKey(named(rest)?)),
         "gate-adopt" => Ok(Request::GateAdopt(named(rest)?)),
         "check-model" => Ok(Request::CheckModel(named(rest)?)),
-        "plan-update" if foundation => Ok(Request::PlanUpdate(named(rest)?)),
         _ => Err(LifecycleRefusal::Malformed),
     }
 }
@@ -252,15 +225,6 @@ pub fn render_answer(answer: &LifecycleAnswer) -> String {
 /// consumer keys on the tag and needs no wrapper.
 pub fn render_refusal(refusal: &LifecycleRefusal) -> String {
     serde_json::to_string(refusal).expect("the floor's wire types render")
-}
-
-/// The paired serving projection carries FailedRun without altering the legacy
-/// command dispatcher before the qualified cutover.
-#[allow(dead_code)]
-pub(crate) fn render_serving_refusal(
-    refusal: &weaver_types::state_flow::capture::CaptureRefusal,
-) -> String {
-    serde_json::to_string(refusal).expect("the floor's serving refusal renders")
 }
 
 /// Whether a descriptor carries close-on-exec, for the walks that assert it.

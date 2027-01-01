@@ -149,47 +149,49 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
 - **Not wrapped by `nix` 0.31**: `fgetxattr`, for the delegate mark section 6.1 reads
   and the access lists the install and the gate lines judge, and `fsetxattr`, for
   weaver-admin's one access entry on the config `gate-adopt` lays (section 4), `nix`
-  0.31 exposing no extended attributes; and, by system call number
-  through `syscall`, `pidfd_open` and `pidfd_send_signal`, for the escalation's pinned
-  signal (section 3), the run end's fallback and shell-con's signal (section 6.1),
-  `close_range`, for the start step's descriptor sweep before exec (section 6), and
-  `open_tree`, `move_mount` and `mount_setattr`, for shell-con's namespace and its
-  store (section 6).
+  0.31 exposing no extended attributes; `statx`, for whether a disk's path is the root
+  of a mount (`ready.rs`); and, by system call number through `syscall`, `pidfd_open`
+  and `pidfd_send_signal`, for the escalation's pinned signal (section 3), the run end's
+  fallback and shell-con's signal (section 6.1), `close_range`, for the start step's
+  descriptor sweep before exec (section 6), and `open_tree`, `move_mount` and
+  `mount_setattr`, for shell-con's namespace and its store (section 6).
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
   `sigemptyset`, `sigprocmask` and `dup2` in `start.rs` (`dup2` and `fcntl` again in
-  `main.rs`'s member end), `chdir` and `umask` again in the
-  seeding spawn (`seed/process.rs`), `prctl` again in the member's drop (`main.rs`),
-  and `setgroups`, `setresgid` and `setresuid`, the
-  drop to an account (`inventory.rs`); in the worker's child (`card_cache.rs`), `unshare`,
-  `mount` and `write`, for the card's cache in memory; and in shell-con's child
-  (`shell-con/spawn.rs`), `unshare`, `mount`, `mkdir`, `lstat`, `close` and `write` for
-  its namespace and its failed step's name, `prctl`'s `PR_CAPBSET_DROP`,
-  `PR_CAP_AMBIENT`, `PR_SET_SECUREBITS` and `PR_SET_NO_NEW_PRIVS`, `capget` and `capset`
-  for the inheritable set, `dup2` and `fcntl` for the store's hand-over, and the drop's
-  three calls again.
-- **Descriptors opened and set at the call**: `open`, `openat`, `fchown` and `fchmod`,
-  for the logs (section 8) and the start step's files, and
-  `fcntl`, for a descriptor's status and close-on-exec flags, `F_DUPFD_CLOEXEC`, and the
-  run lock's record and open-file-description locks (section 6).
-- **Sockets and readiness**: `poll`, `ppoll`, `recv`, `send` and `accept4`, in the
-  coordination channel, the service, the seeding transport and the intake.
-- **One each**: `clock_gettime`, the monotonic clock of the serving capture window; and `kill`, the shell call's kill of its
-  group (`shell.rs`) and the seeding spawn's `SIGTERM` to its child (`seed/process.rs`).
+  `main.rs`'s member end), `prctl` again in the member's drop (`main.rs`), and
+  `setgroups`, `setresgid` and `setresuid`, the drop to an account (`inventory.rs`); in
+  the worker's child (`card_cache.rs`), `unshare`, `mount` and `write`, for the card's
+  cache in memory; and in shell-con's child (`shell_con/spawn.rs`), `unshare`, `mount`,
+  `mkdir`, `lstat`, `close` and `write` for its namespace and its failed step's name,
+  `prctl`'s `PR_CAPBSET_DROP`, `PR_CAP_AMBIENT`, `PR_SET_SECUREBITS` and
+  `PR_SET_NO_NEW_PRIVS`, `capget` and `capset` for the inheritable set, `dup2` and
+  `fcntl` for the store's hand-over, and the drop's three calls again.
+- **Descriptors opened and set at the call**: `open`, `fchown` and `fchmod`, for the
+  logs (section 8) and the start step's files, `flock`, for the queue of acts that wait
+  to be recorded (`acts.rs`), and `fcntl`, for a descriptor's status and close-on-exec
+  flags, `F_DUPFD_CLOEXEC`, and the run lock's record and open-file-description locks
+  (section 6).
+- **Sockets and readiness**: `poll`, in the coordination channel and the service, and
+  `recv`, in the service.
+- **One each**: `clock_gettime`, the monotonic time of an act (`acts.rs`); `getrlimit`,
+  the open-file limit the service says at its start; and `kill`, the shell call's kill
+  of its group (`shell.rs`).
 
-Of these, `nix` 0.31 wraps all but the first group's; their move to its wrappers is
-open, and this list is its register. `weaver-coordinator-Spec` asserts the `nix` election
-where it argues it, so this one cites it and adds no second record for one decision. `sha2` joins on 2026-09-04 for
-the declaration file's digest and is the crate's one digest since, sha256 throughout.
-The enter supplies the digests of the declaration and the organ binaries, per
-`weaver-admin-coordinator-contract` section 5, so the run and the record name what
-they were built from without a second reader of any of them. Every other digest this
-crate computes, the save points' among them, uses the same dependency. `toml` joins on
-2026-12-01 for `gate-adopt`'s parse of the config it lays (section 4, the adopt's step
-4): the parser `weaver-types` already links for the declaration, taken directly with its
-`parse` feature, so the adopt reads a config as gate-con's reader does, both on TOML 1.1,
-before it commits it, and its `display` feature, whose writer encodes the `gate_socket`
-string the adopt appends (section 4, the adopt's step 5) as TOML wants it.
+Of these, `nix` 0.31 wraps all but the first group's and shell-con's capability calls
+(`capget`, `capset` and its three `prctl` options on capabilities); the move of the
+others to its wrappers is open, and this list is its register. `weaver-coordinator-Spec`
+asserts the `nix` election where it argues it, so this one cites it and adds no second
+record for one decision. `sha2` joins on 2026-09-04 for the declaration file's digest
+and is the crate's one digest since, sha256 throughout. The enter supplies the digests
+of the declaration and the organ binaries, per `weaver-admin-coordinator-contract`
+section 5, so the run and the record name what they were built from without a second
+reader of any of them. Every other digest this crate computes, the save points' among
+them, uses the same dependency. `toml` joins on 2026-12-01 for `gate-adopt`'s parse of
+the config it lays (section 4, the adopt's step 4): the parser `weaver-types` already
+links for the declaration, taken directly with its `parse` feature, so the adopt reads a
+config as gate-con's reader does, both on TOML 1.1, before it commits it, and its
+`display` feature, whose writer encodes the `gate_socket` string the adopt appends
+(section 4, the adopt's step 5) as TOML wants it.
 
 ```graph
 node: admin-one-floor-link-types-config
@@ -2732,9 +2734,8 @@ laid loop for every dialer, as version 5 does. In D1: `deploy/create-agent.sh`
 stops writing the declaration's `allowed-uids` and instead writes the first `routes`
 row the operator's first Install state carries (gate-con's uid and the agent's loop);
 `deploy/HowToDeployANewAgent.md`'s declaration and first-install steps, and
-`deploy/verify-lifecycle.sh`, `deploy/turn.py` and `tools/identity-run/run-arm.sh`
-where they read or write `allowed-uids`, follow it, with `deploy/test_plans.py`'s
-cases.
+`deploy/verify-lifecycle.sh` and `deploy/turn.py` where they read or write
+`allowed-uids`, follow it, with `deploy/test_plans.py`'s cases.
 
 **`install-state` is `seed` renamed**, on the operator's ruling of 2026-12-11, "Seed is
 renamed Install state". The old word `seed` stays an alias of `install-state` while the
@@ -7254,7 +7255,7 @@ perturbation-verified:
   `loop/`'s owner nor the wire file's has a row of its own: each needs a second uid, and
   the row for another owner ends at the agent's folder, so neither check is reached
   there. Both are unmeasured on the build machine and are root's steps on an agent
-  appliance (`tools/identity-run/PROCEDURE.md` section 2).
+  appliance.
   `only_a_serving_binding_looks_for_the_loop` in `src/tests.rs` watches the binding's
   guard, and `an_agents_folder_under_an_ancestor_others_can_write_refuses` the folder's
   ancestors, beside a control that refuses `ConfigInvalid` naming `loop`. The

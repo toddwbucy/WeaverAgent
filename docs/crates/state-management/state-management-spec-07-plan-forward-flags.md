@@ -23,7 +23,9 @@ removes that orchestration from this Spec. [PLAN-1 through PLAN-6, SORT-1]
 at 20:22 UTC. The coordinator loop refuses every plan effect
 (`weaver-coordinator-Spec-amendment` HARNESS-MARKS), and the clauses below stand unbuilt
 until they come back. Meanwhile an agent records a fact through a behaviour row's save
-(`state-management-spec-15` VB-SAVE). [PLAN-1]
+(`state-management-spec-15` VB-SAVE). The first code of plan steps was removed on the
+operator's approval of 2027-01-01, and commit
+441fb923374156d204117489d09bb9fedd12dadd is the last that holds it. [PLAN-1]
 
 The baseline is 2eb5c5a2. Admin accepts fixed command lines and no stdin. The only
 external execution tool is the confined sh grant. The coordinator loop does not execute

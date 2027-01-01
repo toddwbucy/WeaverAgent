@@ -230,6 +230,65 @@ fn unknown_key_refuses() {
     assert_eq!(err.field, Some(FieldName("tool-sets".into())));
 }
 
+/// **A name given twice refuses**, per `weaver-types-Spec` section 2, which takes
+/// the document as TOML 1.0: at the top level, as a table's second header and
+/// inside an inline table, each `Malformed`, so no value is chosen in silence.
+/// Perturbation: drop a line whose key stood before, ahead of the read, and the
+/// second session parses.
+#[test]
+fn a_name_given_twice_refuses() {
+    let full = full_config();
+    let inline = "tunable-values = { seed = 1, seed = 2 }";
+    for (case, source) in [
+        ("a key", format!("session = \"again\"\n{full}")),
+        (
+            "a table",
+            format!("{full}\n[gate-instruction.access-rule]\n"),
+        ),
+        ("inline", full.replace("tunable-values = {}", inline)),
+    ] {
+        assert_ne!(source, full, "{case}");
+        let err = parse(&source).expect_err(case);
+        assert_eq!(err.kind, ConfigErrorKind::Malformed, "{case}");
+    }
+}
+
+/// **A number where a table belongs refuses `BadValue`**, per
+/// `weaver-types-Spec` section 2, for each table of the declaration.
+/// Perturbation: drop `invalid type` from `classify_toml_error` and each
+/// refuses `Malformed` but `state-schema`, which its own check names.
+#[test]
+fn a_number_where_a_table_belongs_refuses() {
+    let full = full_config();
+    let (head, gate) = full
+        .split_once("[gate-instruction.access-rule]")
+        .expect("the gate has a table");
+    assert!(!gate.contains("\n["), "the gate's table is the last");
+    for (case, source) in [
+        (
+            "spu-instruction",
+            "session = \"s\"\ntool-set = []\nspu-instruction = 1\n".to_string(),
+        ),
+        (
+            "tunable-values",
+            full.replace("tunable-values = {}", "tunable-values = 1"),
+        ),
+        ("gate-instruction", format!("gate-instruction = 1\n{head}")),
+        (
+            "access-rule",
+            format!("{head}[gate-instruction]\naccess-rule = 1\n"),
+        ),
+        ("consults", format!("spu-instruction.consults = 1\n{full}")),
+        ("lifecycle", format!("lifecycle = 1\n{full}")),
+        ("shell-con", format!("shell-con = 1\n{full}")),
+        ("state-store", format!("state-store = 1\n{full}")),
+        ("state-schema", format!("state-schema = 1\n{full}")),
+    ] {
+        let err = parse(&source).expect_err(case);
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{case}");
+    }
+}
+
 /// **An engine this build does not provide refuses naming the field**, per
 /// `weaver-types-Spec` section 2 and the ruling of 2026-10-05 (#86): every
 /// unprovided name, postgres one case among them, refuses `BadValue` naming
@@ -1978,4 +2037,27 @@ fn a_turns_tool_time_out_of_range_or_with_no_tool_refuses() {
         let unset = timing("[]", value).replace("tool-set = []\n", "");
         refused(&unset, &format!("no tool-set at {value}"));
     }
+}
+
+/// **A shell-con tool's ceiling with no declaration is the table's top**
+/// (the Planner's review of #870): `SHELL_CON_MAX_CLOCK_MS` is derived from
+/// `SHELL_CON_BOUNDS` at compile time, so it reads the contract's 3600 s and
+/// moves with the table.
+///
+/// Perturbation: write the constant back as a literal of 3_000_000 and the
+/// first assertion fails; look a key up by its prefix alone and the
+/// `clock-max` case answers another row.
+#[test]
+fn the_shell_con_clock_ceiling_is_derived_from_the_table() {
+    assert_eq!(weaver_types::SHELL_CON_MAX_CLOCK_MS, 3_600_000);
+    let (_, _, high) = weaver_types::shell_con_bound("clock-max-seconds");
+    assert_eq!(weaver_types::SHELL_CON_MAX_CLOCK_MS, high * 1000);
+    for (key, default, low, high) in weaver_types::SHELL_CON_BOUNDS {
+        assert_eq!(
+            weaver_types::shell_con_bound(key),
+            (default, low, high),
+            "{key}"
+        );
+    }
+    assert!(std::panic::catch_unwind(|| weaver_types::shell_con_bound("clock-max")).is_err());
 }

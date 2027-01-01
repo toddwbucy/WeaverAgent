@@ -13,7 +13,7 @@ use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
-use crate::state_flow::decode_strict;
+use crate::strict::decode_strict;
 
 mod go_on;
 pub use go_on::{
@@ -30,7 +30,7 @@ pub const REPLAY_RUN_BOUND: usize = 128;
 /// The greatest turn a cut names: a JSON number every reader holds whole.
 pub const REPLAY_TURN_MAX: u64 = (1 << 53) - 1;
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// The run that is replayed, and the last turn of it that is fed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReplaySource {
@@ -72,7 +72,7 @@ pub fn replay_session_in_range(session: &str) -> bool {
 /// The most frames a stream crosses in.
 pub const REPLAY_FRAMES_BOUND: u64 = 256;
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// **What one replay writes of the model beside its tokens**: three switches
 /// of this run alone, in place of the declaration's own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -85,7 +85,7 @@ pub struct ReplayElect {
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// **What a replay's first line names** (section 8.21), the ask without its
 /// principal. Every member is required, `null` where the table admits it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -149,7 +149,7 @@ pub fn is_sha256(text: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// **The stream the enter hands the worker**: its source, the turns it holds,
 /// and its bytes and sha256. The sealed memfd that carries it holds nothing
 /// else for a replay alone. **Where the run plays on, `go_on` stands**, the
@@ -173,7 +173,7 @@ impl EnterReplay {
     }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// **Where a replay stands**, `show`'s member `replay` while its run stands:
 /// the second trace's own session, by which a sender that lost the answer
 /// finds its replay; the source; the turns to feed, the turns fed whole, and
@@ -287,14 +287,14 @@ pub const REPLAY_ELECTION: &[(&str, &[&str])] = &[
     ("loop.ask", &["ask"]),
 ];
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 struct Opener {
     session: String,
     election: Election,
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 struct Election {
     #[allow(dead_code)]
     all_kinds: bool,
@@ -302,21 +302,21 @@ struct Election {
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 struct Elected {
     kind: String,
     paths: Vec<String>,
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 struct Line {
     envelope: Envelope,
     pairs: Pairs,
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 struct Envelope {
     session: String,
     run: String,
@@ -326,7 +326,7 @@ struct Envelope {
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 struct Seal {}
 }
 

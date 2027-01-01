@@ -92,17 +92,16 @@ from: spu-one-binary
 to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
 
-**Layout.** The crate is the umbrella's substrate, per charter section 2: the
-family libraries and the socket presentation, with each semantic domain in its
-own submodule. One submodule exists. The rows below are read from
-`crates/weaver-spu` rather than kept beside it: the modules under `src` other
-than the STE100 duty's and the test modules, the family modules standing on one
-line here, with the build script and the kernels directory. The test targets are section
-1.2's and are not repeated here. **Nothing holds this table to the tree**, and it
-drifted to two paths no file answered to and six unlisted modules before the reading of
-2026-09-15. The walk that would catch the next drift belongs beside the fixture
-surface's own, which section 1.2 names, and is not bought here, so a reader wanting the
-rows current takes the walk rather than trusting them.
+**Layout.** The crate is the umbrella's substrate, per charter section 2: the family
+libraries and the socket presentation, with each semantic domain in its own submodule.
+One submodule exists. The rows below are read from `crates/weaver-spu` rather than kept
+beside it: the modules under `src` other than the test modules, the family modules
+standing on one line here, with the build script and the kernels directory. The test
+targets are section 1.2's and are not repeated here. **Nothing holds this table to the
+tree**, and it drifted to two paths no file answered to and six unlisted modules before
+the reading of 2026-09-15. The walk that would catch the next drift belongs beside the
+fixture surface's own, which section 1.2 names, and is not bought here, so a reader
+wanting the rows current takes the walk rather than trusting them.
 
     src/lib.rs                  the module declarations, and the lib target the
                                 doctest instruments run under

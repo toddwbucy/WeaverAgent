@@ -7,10 +7,6 @@
 //! the state form (the operator's ruling of 2026-12-10) the frame's object
 //! carries the prompt and named entries, the run writes each entry and reads
 //! it back, and the answer is `StateSeeded`.
-//!
-//! The dormant foundation module named `seed` (`seed.rs`, ADMIN-SEED of
-//! `weaver-admin-Spec-amendment`) is a different verb and is not reached from
-//! here (the planning seat's decision of 2026-12-04, #734).
 
 use std::collections::{BTreeMap, HashMap};
 

@@ -1510,7 +1510,6 @@ fn show_reads_the_lock_and_names_the_constituents() {
     assert_eq!(
         show(&config),
         Ok(LifecycleAnswer::State {
-            plan: None,
             state: weaver_types::AgentState::Unloaded,
             load: None,
             constituents: Vec::new(),
@@ -1523,12 +1522,8 @@ fn show_reads_the_lock_and_names_the_constituents() {
     // load or unload stands between the two. Perturbation: hand the answer
     // out of the lock, and the verb's lock is taken.
     let taken = |config: &ServiceConfig| {
-        start::take_invocation_lock_until(
-            &config.run_directory(),
-            crate::verb_table::HolderVerb::Load,
-            std::time::Instant::now() + std::time::Duration::from_millis(50),
-        )
-        .is_ok()
+        start::take_invocation_lock(&config.run_directory(), crate::verb_table::HolderVerb::Load)
+            .is_ok()
     };
     // In a process of its own, a process never being refused by its own lock.
     let elsewhere = |config: &ServiceConfig| match unsafe { nix::unistd::fork() }.unwrap() {
@@ -1594,7 +1589,6 @@ fn s8b_save_point_refuses_out_of_order() {
 fn show_ladder_rung_0_to_iv() {
     let state = |state| {
         weaver_types::Payload::Answer(LifecycleAnswer::State {
-            plan: None,
             state,
             load: None,
             constituents: Vec::new(),
@@ -1611,7 +1605,6 @@ fn show_ladder_rung_0_to_iv() {
             Some(state(weaver_types::AgentState::Idle)),
             |pid| {
                 Ok(LifecycleAnswer::State {
-                    plan: None,
                     state: weaver_types::AgentState::Idle,
                     load: None,
                     constituents: vec![pid],
@@ -1668,7 +1661,6 @@ fn show_ladder_rung_0_to_iv() {
 /// The verb's answer once the run has ended.
 pub(crate) fn unloaded() -> Result<LifecycleAnswer, LifecycleRefusal> {
     Ok(LifecycleAnswer::State {
-        plan: None,
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
@@ -1736,7 +1728,6 @@ fn a_force_on_a_run_never_entered_directs_the_leave_first() {
         (
             "a run never entered",
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Unloaded,
                 load: None,
                 constituents: Vec::new(),
@@ -2348,7 +2339,6 @@ fn concluded_by(
         config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -2550,7 +2540,6 @@ fn answers_past_the_seal() -> Vec<(weaver_types::Payload, LifecycleRefusal)> {
         .collect();
     answers.push((
         weaver_types::Payload::Answer(LifecycleAnswer::State {
-            plan: None,
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),
@@ -2586,7 +2575,6 @@ fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
             &config,
             vec![
                 weaver_types::Payload::Answer(LifecycleAnswer::State {
-                    plan: None,
                     state: weaver_types::AgentState::Idle,
                     load: None,
                     constituents: Vec::new(),
@@ -2714,7 +2702,6 @@ fn another_runs_open_marker_is_left_alone() {
 /// The worker's `Idle` word, its load's facts declaring `bounds`.
 fn idle_declaring(bounds: (Option<u64>, Option<u64>)) -> weaver_types::Payload {
     weaver_types::Payload::Answer(LifecycleAnswer::State {
-        plan: None,
         state: weaver_types::AgentState::Idle,
         load: Some(Box::new(weaver_types::LoadFacts {
             session: weaver_types::SessionId("s-1".into()),
@@ -3253,7 +3240,6 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -3303,7 +3289,6 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -3320,7 +3305,6 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
     assert_eq!(
         unload_within(&config, TEST_UNLOAD_BOUNDS, true),
         Ok(LifecycleAnswer::State {
-            plan: None,
             state: weaver_types::AgentState::Unloaded,
             load: None,
             constituents: Vec::new(),
@@ -3360,7 +3344,6 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -3414,7 +3397,6 @@ fn a_refused_save_point_names_the_run_it_was_directed_at() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -3471,7 +3453,6 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -3532,7 +3513,6 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -3605,7 +3585,6 @@ fn a_save_point_reported_for_another_run_publishes_as_recovered() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -3660,7 +3639,6 @@ fn a_save_point_over_a_marker_that_does_not_read_refuses_and_publishes_nothing()
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -3694,7 +3672,6 @@ fn a_force_refused_before_left_answers_without_the_wait() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Active,
                 load: None,
                 constituents: Vec::new(),
@@ -3856,7 +3833,6 @@ fn the_marker_where_the_run_already_ended() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -3941,7 +3917,6 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -4693,7 +4668,6 @@ fn a_leave_ended_by_the_escalation_still_publishes_its_save_point() {
             config,
             vec![
                 weaver_types::Payload::Answer(LifecycleAnswer::State {
-                    plan: None,
                     state: weaver_types::AgentState::Idle,
                     load: None,
                     constituents: Vec::new(),
@@ -4946,7 +4920,6 @@ fn a_leave_reporting_another_runs_save_point_leaves_the_marker_open() {
                 config,
                 vec![
                     weaver_types::Payload::Answer(LifecycleAnswer::State {
-                        plan: None,
                         state: weaver_types::AgentState::Idle,
                         load: None,
                         constituents: Vec::new(),
@@ -5195,7 +5168,6 @@ fn unload_leaves_waits_and_escalates() {
         (
             "idle",
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
@@ -5224,7 +5196,6 @@ fn unload_leaves_waits_and_escalates() {
         assert_eq!(
             unload_within(&config, TEST_UNLOAD_BOUNDS, false),
             Ok(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Unloaded,
                 load: None,
                 constituents: Vec::new(),
@@ -5283,7 +5254,6 @@ fn a_refused_leave_ends_nothing() {
         &config,
         vec![
             weaver_types::Payload::Answer(LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Active,
                 load: None,
                 constituents: Vec::new(),
@@ -5495,7 +5465,6 @@ fn unload_ends_a_run_that_never_entered() {
     assert_eq!(
         unload(&config),
         Ok(LifecycleAnswer::State {
-            plan: None,
             state: weaver_types::AgentState::Unloaded,
             load: None,
             constituents: Vec::new(),
@@ -7147,7 +7116,6 @@ fn show_reads_the_shell_cons_facts_as_a_strangers() {
     std::fs::create_dir_all(&folder).unwrap();
     let path = folder.join(shell_con::FACTS);
     let loaded = LifecycleAnswer::State {
-        plan: None,
         state: weaver_types::AgentState::Idle,
         load: None,
         constituents: Vec::new(),
@@ -7236,7 +7204,6 @@ fn files_that_are_not_laid_are_said() {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
     };
     let down = LifecycleAnswer::State {
-        plan: None,
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
@@ -8700,7 +8667,6 @@ fn the_two_reads_take_no_lock_and_make_nothing() {
         dispatch_said(
             &config,
             surface::Request::ReadPrompt(agent.clone()),
-            serving_plan::update,
             std::io::empty(),
             &acts::ActStart::draw(),
         ),

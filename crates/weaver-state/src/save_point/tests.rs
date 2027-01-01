@@ -503,3 +503,67 @@ fn a_list_name_past_the_bounds_is_never_written() {
     );
     assert_eq!(left, 0, "no part is left");
 }
+
+/// A folder of its own for a test of [`Room::finish`], with one part written
+/// in it: the path, the room, and the finished name the part will take.
+fn room_with_a_part(tag: &str) -> (std::path::PathBuf, Room, String) {
+    let path = empty_room(tag);
+    let room = Room::open(&path).expect("the room opens");
+    let name = room
+        .write_part(&taken("r-1", 41, b"image bytes"))
+        .expect("the part is written");
+    (path, room, name)
+}
+
+/// The names that stand in a room.
+fn standing(path: &std::path::Path) -> Vec<String> {
+    std::fs::read_dir(path)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect()
+}
+
+/// **A finished name that stands already is not overwritten**: the link
+/// refuses, the part goes, and the file that stood keeps its bytes.
+///
+/// Perturbation: rename the part in place of the link and the file that stood
+/// is gone; leave the part where the link fails and the room holds two names.
+#[test]
+fn a_finish_overwrites_nothing_and_leaves_no_part() {
+    let (path, room, name) = room_with_a_part("finish-link");
+    std::fs::write(path.join(&name), b"stood before").unwrap();
+    let refused = room.finish(&name);
+    assert!(
+        matches!(&refused, Err(SavePointFault::Io(why)) if why.starts_with("link finished name")),
+        "{refused:?}"
+    );
+    assert_eq!(standing(&path), std::slice::from_ref(&name));
+    assert_eq!(std::fs::read(path.join(&name)).unwrap(), b"stood before");
+    std::fs::remove_dir_all(&path).unwrap();
+}
+
+/// **A room that does not sync keeps no finished name**: the entry may not
+/// outlive a power cut, so no file stands under a name that no answer gave.
+/// The room is held here by a descriptor the kernel names files under and
+/// refuses to sync (`O_PATH`).
+///
+/// Perturbation: answer the sync's failure without the removal and the
+/// finished name stands.
+#[test]
+fn a_finish_whose_room_does_not_sync_leaves_no_finished_name() {
+    let (path, room, name) = room_with_a_part("finish-sync");
+    drop(room);
+    let dir = nix::fcntl::open(
+        &path,
+        nix::fcntl::OFlag::O_PATH | nix::fcntl::OFlag::O_DIRECTORY | nix::fcntl::OFlag::O_CLOEXEC,
+        nix::sys::stat::Mode::empty(),
+    )
+    .unwrap();
+    let refused = Room { dir }.finish(&name);
+    assert!(
+        matches!(&refused, Err(SavePointFault::Io(why)) if why.starts_with("sync room")),
+        "{refused:?}"
+    );
+    assert_eq!(standing(&path), Vec::<String>::new());
+    std::fs::remove_dir_all(&path).unwrap();
+}

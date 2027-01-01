@@ -1576,19 +1576,8 @@ on marks:
   and, if the code act's measure needs it, Install state's frame and row bounds. Weaver
   Web writes the schema file and meets the refusals, so its half is the other seat's,
   raised with it before the code act.
-- The code that retires the `state-management.ste100` election, its checker bin and
-  every code path gated on it, as the documents written in A3 (above) read, classifier
-  repair's recall refusal with them (`RecallRequestRefusal` in `weaver-types`'s
-  `state_flow/recall_refusal.rs` and `RefusalRecord::RecallRequest`).
-- The code that A3c's documents (above) read: `PairLane::Recall`,
-  `PairRequest::Recall` and `SortAct::Recall` retired in `weaver-types`, the trace and
-  the store; `tool_pair.statement_id` nullable and its `lane` without `recall`, in
-  `schema::DDL`, the state amendment's literal and their test together; the store's
-  recall opening checks at filing and adoption (`recall_matches_statement`);
-  PairStarted's, ReadPair's and `SortAct::Tool`'s statement optional;
-  `PlanAct::InwardRecall` retired in `weaver-types` and the trace's plan payloads; and
-  `weaver-internal`'s `recall` module with the coordinator loop's dependency on it and
-  its manifest test's allowed set.
+- `weaver-internal`'s `recall` module retired, with the coordinator loop's dependency on
+  it and its manifest test's allowed set.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,

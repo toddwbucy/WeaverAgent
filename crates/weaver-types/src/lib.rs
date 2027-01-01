@@ -30,7 +30,6 @@
 //! use weaver_types::{LifecycleAnswer, LifecycleDirective, LifecycleRefusal};
 //! fn directive_name(d: &LifecycleDirective) -> &'static str {
 //!     match d {
-//!         LifecycleDirective::PlanUpdate { .. } => "plan_update",
 //!         LifecycleDirective::Enter { .. } => "enter",
 //!         LifecycleDirective::Leave { .. } => "leave",
 //!         LifecycleDirective::Stop { .. } => "stop",
@@ -55,7 +54,6 @@
 //! }
 //! fn answer_name(a: &LifecycleAnswer) -> &'static str {
 //!     match a {
-//!         LifecycleAnswer::PlanUpdated { .. } => "plan_updated",
 //!         LifecycleAnswer::Ready => "ready",
 //!         LifecycleAnswer::Left { .. } => "left",
 //!         LifecycleAnswer::SavePointTaken { .. } => "save_point_taken",
@@ -98,9 +96,6 @@
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
 //!     match r {
-//!         LifecycleRefusal::StateManagementInvalid { .. } => "state_management_invalid",
-//!         LifecycleRefusal::StatePersistenceInvalid { .. } => "state_persistence_invalid",
-//!         LifecycleRefusal::PlanUpdateRefused { .. } => "plan_update_refused",
 //!         LifecycleRefusal::Unauthorized => "unauthorized",
 //!         LifecycleRefusal::Malformed => "malformed",
 //!         LifecycleRefusal::NoSuchAgent => "no_such_agent",
@@ -155,7 +150,7 @@ mod identity;
 pub mod kept;
 pub mod laid_loop;
 pub mod replay_stream;
-pub mod state_flow;
+pub mod strict;
 mod tool_text;
 mod wire;
 pub mod write_grammar;
@@ -166,9 +161,10 @@ pub use config::{
     DeviceOrdinal, ElectedKindConfig, FieldElection, FieldName, FileType, GateInstruction,
     Lifecycle, ModelBinding, PythonBounds, PythonGrant, REGISTERED_TOOLS, RUN_PYTHON_TOOL,
     ResolvedPythonBounds, ResolvedShellConBounds, SAMPLING_DEFAULT_NAMES, SHELL_CON_BOUNDS,
-    SHELL_CON_MEMORY_ROOM, SHELL_CON_PYTHON_BOUNDS, SHELL_CON_TOOLS, SHELL_TOOL, ShellConBounds,
-    ShellConGrant, ShellGrant, SpuInstruction, StateElection, StateStore, StoreEngine,
-    TOOL_ANSWER_BYTES, TURN_TOOL_SECONDS, ToolName, TurnContext, WRITE_FILE_TOOL, shell_con_bound,
+    SHELL_CON_MAX_CLOCK_MS, SHELL_CON_MEMORY_ROOM, SHELL_CON_PYTHON_BOUNDS, SHELL_CON_TOOLS,
+    SHELL_MAX_CLOCK_MS, SHELL_TOOL, ShellConBounds, ShellConGrant, ShellGrant, SpuInstruction,
+    StateElection, StateStore, StoreEngine, TOOL_ANSWER_BYTES, TURN_TOOL_SECONDS, ToolName,
+    TurnContext, WRITE_FILE_TOOL, shell_con_bound,
 };
 pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
@@ -188,10 +184,7 @@ pub use config::{
     TablesUnderCheck, check_tables, row_queries,
 };
 #[cfg(feature = "config")]
-pub use config::{
-    DraftStateManagement, ServingDeclaration, ServingDraft, check_identity_roles,
-    fixed_tables_refusal, parse, parse_schema, parse_serving_declaration, parse_serving_draft,
-};
+pub use config::{check_identity_roles, fixed_tables_refusal, parse, parse_schema};
 pub use identity::{
     AccessRule, Cause, GROUP_ROUTES_BOUND, PeerIdentity, authorized, dialer_groups,
 };
@@ -204,7 +197,7 @@ pub use wire::{
     DifferenceText, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId,
     FILES_BOUND_MS, FILES_LINE_BOUND, FORM_ABSENT, FORM_CONFLICT, FaultCase, FaultReport,
     FilesOutcome, FilesWord, Finish, GateCause, Generation, HandedActs, HeldPrompt, HoldAnswer,
-    HoldInput, InputRefusal, InvalidUtf8, KeepInput, KillCause, LINE_RUN_BOUND, LOOP_EXIT_BOUND_MS,
+    HoldInput, InvalidUtf8, KeepInput, KillCause, LINE_RUN_BOUND, LOOP_EXIT_BOUND_MS,
     LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS,
     LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
     LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck,
