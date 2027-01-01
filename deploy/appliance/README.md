@@ -522,8 +522,9 @@ operator's step 4, and the first page's own order.
   name as written, so it starts at every boot,
   and starts it again, so it reads the config just adopted. Then it looks once a second,
   for up to 30 seconds by the machine's uptime, each look bounded by the time left, for Weaver Web's admission in admin-con's own line in the journal,
-  "`<agent> (admin): admitted by <server>, cadence <n>s`" (WeaverWeb `src/link/client.rs`,
-  unchanged on `main`). It reads only the lines of the service's run now standing,
+  "`<agent> (admin): admitted by <server>, cadence <n>s`"
+  (`crates/weaver-connectors/src/link/client.rs`, and a test in `deploy/test_plans.py`
+  holds the walk to its words). It reads only the lines of the service's run now standing,
   by its invocation, read again at each look and once more after the lines, so an admission
   counts only where the run did not change, and with `-a`, since admin-con's lines carry
   colour escapes. It then says "The management link to Weaver Web is up: Weaver Web
@@ -1476,8 +1477,8 @@ appliance is the live trial's to show.
 - **admin-con's admission as the journal holds it.** The walk looks for
   "`<agent> (admin): admitted by `" in `journalctl -a -o cat` of the run standing, found by
   `systemctl show -p InvocationID --value` and the field `_SYSTEMD_INVOCATION_ID`. The
-  line's words are read from WeaverWeb's source at the connectors' commit, and the
-  operator saw "admitted by" at a copy's console on 2026-11-28. The lookup by invocation
+  line's words are those of `crates/weaver-connectors/src/link/client.rs`, held by a test,
+  and the operator saw "admitted by" at a copy's console on 2026-11-28. The lookup by invocation
   was measured on systemd 262 for a user unit only, and the colour escapes that make `-a`
   needed are read, not seen. The same holds for the second run's search of the journal
   (`--grep`), measured on a user unit whose line carried escapes. A walk on a copy, then `journalctl -u` on the instance,
@@ -1493,6 +1494,9 @@ appliance is the live trial's to show.
 - **Where an unfinished pairing shows.** After an answer lost on the way, the walk sends
   the person to the agent's Pair page to compare this machine's fingerprint. That is the
   older page. The Workbench does not show a paired machine's fingerprint.
+- **The connectors' source moved into this repository**, to `crates/weaver-connectors` and
+  `crates/weaver-link`. The three points below were read before that, at the WeaverWeb
+  commits that they name.
 - **`admin-con pair`'s shape**, read from WeaverWeb's survey reader head
   (`4c76a06690fea62ee56dfb58f713efc6e678bcd4`, `src/link/box_commands.rs`:61-85 and
   :251-282, `src/link/frames.rs`:686-712), not from its `main`: its six options, the

@@ -129,8 +129,8 @@ PAGE_AGENT="The agent's Pair page"
 PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 restorecon rm sed setpriv setsid sleep stat systemctl tail timeout touch tr tty umount wc wipefs"
 # admin-con's unit, laid when the appliance is made (the appliance's part I6), and how long
 # the walk waits, in seconds, for Weaver Web to admit the link it starts. admin-con dials
-# at once and again after about 1, 2, 4 and 8 seconds (WeaverWeb src/link/client.rs,
-# Backoff), so the bound holds its first dial and four more.
+# at once and again after about 1, 2, 4 and 8 seconds (Backoff in
+# crates/weaver-connectors/src/link/client.rs), so the bound holds its first dial and four more.
 LINK_TEMPLATE=weaver-web-admin-con@.service
 LINK_UNIT_FILE=$R/etc/systemd/system/$LINK_TEMPLATE
 LINK_WAIT=30
@@ -2203,8 +2203,8 @@ start_link() {
     wait_link "$agent" "$unit"
 }
 # wait_link AGENT UNIT: Weaver Web's admission of the link, read from admin-con's own line
-# in the journal ("AGENT (admin): admitted by SERVER, cadence ..."; WeaverWeb
-# src/link/client.rs:1048 at the connectors' commit). Its log format colours each line's
+# in the journal ("AGENT (admin): admitted by SERVER, cadence ...";
+# crates/weaver-connectors/src/link/client.rs). Its log format colours each line's
 # head with escapes (tracing-subscriber 0.3.23, read, not measured in the journal), and
 # journalctl prints a line holding an escape as blob data unless -a is given. The line is
 # looked for among the lines of the service's run now standing alone: its

@@ -3948,6 +3948,28 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.config / "m1" / "models-root").read_text(), "/srv/weaver-models\n")
 
+    def test_the_walks_search_finds_each_line_of_the_link(self):
+        """**The setup walk's second run finds the last line that admin-con
+        wrote of its link, whichever that is** (#786), and takes an admission
+        alone for one. The client's source and the walk stand in one
+        repository, so each is read as it stands. Perturbations: change the
+        words of any line of the client, or leave one out of the walk's
+        search, and that line is not found."""
+        client = (DEPLOY.parent / "crates" / "weaver-connectors" / "src" / "link" / "client.rs").read_text()
+        walk = (DEPLOY / "appliance" / "walk" / "weaver-setup").read_text()
+        lines = [re.sub(r"\{[^}]*\}", "x", said) for said in
+                 re.findall(r'tracing::\w+!\(\s*"\{agent\} \(\{plane\}\): ([^"]*)"', client)]
+        self.assertEqual(len(lines), client.count('"{agent} ({plane}): '), "each is read")
+        self.assertEqual(len(lines), 6, lines)
+        (search,) = re.findall(r'--grep "\\\\Q\$agent \(admin\): \\\\E([^"]*)"', walk)
+        for said in lines:
+            with self.subTest(said=said):
+                self.assertRegex(said, "^" + search)
+        admission = 'if [[ ${line#*"$agent (admin): "} == "admitted by "* ]]; then'
+        self.assertEqual(walk.count(admission), 1)
+        self.assertEqual([said for said in lines if said.startswith("admitted by ")], ["admitted by x, cadence x"])
+        self.assertEqual(walk.count('if [[ $out == *"$agent (admin): admitted by "* ]]'), 1)
+
     def test_required_at_load_names_both_disks_on_an_appliance_alone(self):
         # weaver-admin-Spec-vm-environment section 1: the list follows what the
         # machine is, not what is mounted at the moment. With no appliance
