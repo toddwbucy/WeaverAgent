@@ -482,6 +482,27 @@ fn a_turnover_that_fails_keeps_the_log() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **A new log that can not be opened gives the standing one its name back**, so
+/// that the process writes to the log at the name and not to `.1`. Perturbation:
+/// answer the standing log without the second rename.
+#[test]
+fn a_new_log_that_does_not_open_leaves_the_standing_one_at_its_name() {
+    let dir = turning("turn-unopened");
+    let (log, older) = (dir.join("state.log"), dir.join("state.log.1"));
+    std::fs::write(&log, "first").unwrap();
+    let held = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+    let (mut file, said) = turn_over(&log, &older, held, || {
+        assert!(older.exists(), "the rename went before");
+        Err(std::io::Error::other("no descriptor is left"))
+    });
+    let said = said.expect("the reason is answered");
+    assert!(said.contains("no descriptor is left"), "{said}");
+    file.write_all(b" and next").unwrap();
+    assert_eq!(std::fs::read(&log).unwrap(), b"first and next");
+    assert!(!older.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **`admin.log` stays whole** (#1005): past the size it is appended to, and
 /// no second file is made. Perturbation: open it through `open_turning`.
 #[test]

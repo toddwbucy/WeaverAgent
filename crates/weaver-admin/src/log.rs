@@ -213,12 +213,33 @@ pub fn open_turning(
     }
     let mut older = path.as_os_str().to_owned();
     older.push(".1");
-    Ok(
-        match std::fs::rename(path, older).and_then(|()| open_append(path, owner)) {
-            Ok(new) => (new, None),
-            Err(e) => (standing, Some(unturned(path, &e))),
-        },
-    )
+    Ok(turn_over(path, Path::new(&older), standing, || {
+        open_append(path, owner)
+    }))
+}
+
+/// Renames the standing log to `older` and answers the new one that `open`
+/// makes. Where that fails the standing one takes its name again, so that the
+/// log a process writes to is the one at the name.
+fn turn_over(
+    path: &Path,
+    older: &Path,
+    standing: std::fs::File,
+    open: impl FnOnce() -> std::io::Result<std::fs::File>,
+) -> (std::fs::File, Option<String>) {
+    if let Err(e) = std::fs::rename(path, older) {
+        return (standing, Some(unturned(path, &e)));
+    }
+    match open() {
+        Ok(new) => (new, None),
+        Err(e) => {
+            let mut said = unturned(path, &e);
+            if let Err(e) = std::fs::rename(older, path) {
+                said.push_str(&format!(", and it stands as {}: {e}", older.display()));
+            }
+            (standing, Some(said))
+        }
+    }
 }
 
 /// The words of a turnover that failed.

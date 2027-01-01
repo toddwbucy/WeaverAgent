@@ -6233,7 +6233,8 @@ name, with the same owner and mode. So each log has one older file and no more.
 - **The size does not hold a run that stands.** Its processes hold the log open and write
   on past 10 MiB. That log turns over where the next run starts.
 - **A turnover that fails stops no load.** The log is opened as it stands, and the
-  reason is a line of `admin.log`.
+  reason is a line of `admin.log`. Where the new log can not be opened, the standing one
+  takes its name again.
 - **`admin.log` is the record of what was asked of the agent**, so it is never cut,
   renamed or replaced.
 
