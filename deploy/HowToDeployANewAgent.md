@@ -1062,8 +1062,11 @@ with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out
 of the service's unit into the agent's own scope (`weaver-admin-Spec` section 6.1). The
 service's restart still ends every loaded agent's run, since the service holds each
-run's record (`weaver-admin-operator-contract` section 3). The other lines start no
-process.
+run's record (`weaver-admin-operator-contract` section 3). So `create-agent.sh` holds
+every agent's rule as `.weaver-<agent>.updating`, a name sudo never reads, from before it
+asks that no agent is loaded until the restarted service has settled, and no load
+through a connector begins in between. A load from a root shell is not held. The other
+lines start no process.
 `!pam_session` keeps sudo from opening a session for these lines. Since #166 a session
 could not break the agent's lifetime, the start step leaving any containment, and it
 stays because none is needed and the rule does not change. `sudo -n -l -U
