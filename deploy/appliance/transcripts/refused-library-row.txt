@@ -1,0 +1,11 @@
+## refused-library-row
+## ldd prints a row for the model's program that is of no shape it prints.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /opt/weaver/bin/weaver-spu  (a program whose libraries do not load)
+Make this machine again from the appliance file.
