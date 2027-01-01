@@ -42,8 +42,9 @@ use crate::channel::{CoordinationListener, DecodeChannel, OrganChannel};
 
 /// The stop a turn heard, held until its answer: the dialer's exchange, owed
 /// a close, and the directive's cause, recorded on the turn's close per
-/// `weaver-trace-Spec` section 3 as of 2026-10-03.
-type StopSlot = Option<(weaver_types::ExchangeId, weaver_types::Cause)>;
+/// `weaver-trace-Spec` section 3 as of 2026-10-03. The exchange is `None` once
+/// the stop's connection is gone: the stop holds and is answered to nobody.
+type StopSlot = Option<(Option<weaver_types::ExchangeId>, weaver_types::Cause)>;
 
 /// **A leave heard mid-turn, held for the serve loop** (`weaver-admin-Spec`
 /// 3.0, S3 x unload and x force-unload): admin's connection, kept open until
@@ -2236,7 +2237,10 @@ impl<'a> Ports<'a> {
                 pass.halt = Some(Halt::Lost);
                 pass.error = Some(error);
             }
-            Ok(()) if pass.halt.is_none() && unload => pass.halt = Some(Halt::Unload),
+            // An unload outranks the directive, as after a decode.
+            Ok(()) if unload && matches!(pass.halt, None | Some(Halt::Directive)) => {
+                pass.halt = Some(Halt::Unload);
+            }
             Ok(()) if pass.halt.is_none() && stopped => pass.halt = Some(Halt::Directive),
             Ok(()) => {}
         }
@@ -3013,7 +3017,7 @@ impl<'a> Ports<'a> {
     /// the stop unanswered, the frame path ending service on the same read.
     fn announce_stop(&mut self, turn: &TurnKey, aborted: bool, stop: &mut StopSlot) {
         if !self.recorder.failed()
-            && let Some((exchange, _)) = stop.take()
+            && let Some((Some(exchange), _)) = stop.take()
             && let Some(slot) = self.pending.as_deref_mut()
             && let Some(connection) = slot.as_ref()
         {
@@ -3657,7 +3661,7 @@ impl<'a> Ports<'a> {
                                 } else {
                                     self.cancel_on(serves, turn)?;
                                 }
-                                *stop = Some((exchange, cause));
+                                *stop = Some((Some(exchange), cause));
                             }
                             // **An observation is answered from inside
                             // the turn**, per `weaver-admin-coordinator-contract`
@@ -3730,8 +3734,9 @@ impl<'a> Ports<'a> {
                             // out and lets the turn go on. **A stop still
                             // pending refuses neither**: its caller is gone,
                             // or the invocation lock would have kept this
-                            // leave away, and the leave takes the one
-                            // connection, so that stop is not answered.
+                            // leave away. So nobody waits for that
+                            // stop's answer, and the next caller to dial
+                            // must not be given it.
                             weaver_types::Payload::Directive(
                                 weaver_types::LifecycleDirective::Leave {
                                     cause,
@@ -3748,6 +3753,9 @@ impl<'a> Ports<'a> {
                                     Leave::Graceful
                                 };
                                 let connection = slot.take().expect("the leave arrived on it");
+                                if let Some((answered, _)) = stop {
+                                    *answered = None;
+                                }
                                 // A call out is interrupted by any leave; a
                                 // forced one with none out cancels the turn.
                                 if execution.is_some() || forced {
@@ -3815,8 +3823,12 @@ impl<'a> Ports<'a> {
                         }
                     }
                     Err(crate::failure::ChannelFault::Closed) => {
-                        // The dialer left, and the stream continues.
+                        // The dialer left, and the stream continues. A stop
+                        // it sent holds, and is answered to nobody.
                         *slot = None;
+                        if let Some((answered, _)) = stop {
+                            *answered = None;
+                        }
                     }
                     Err(_) => return Err(TurnError::ChannelLost),
                 }

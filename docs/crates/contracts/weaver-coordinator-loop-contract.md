@@ -299,8 +299,8 @@ round (section 3.2). **Each decode leaves its delta and its answer resident**: a
 stays in the context of the next decode unless the loop flushes it.
 
 **A halt** is the value of a decode the seat did not complete, `{"decode": n, "halted":
-r}`, and no other member. Once a pass halts it stays halted (section 3.2). `r` is one
-of:
+r}`, and no other member. Once a pass halts it stays halted, and only a forced unload
+after a stop, or a loss, changes its `r` (section 3.2). `r` is one of:
 
 | `r` | What halted the pass | The pass's close |
 | --- | --- | --- |
@@ -910,6 +910,7 @@ names both.
 | `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
 | `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | coordinator loop | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt, and after the operator's stop the loop has 250 ms left at most (section 5) |
 | `Halted(N, a, d, r)` | the operator's stop directive, heard as above | coordinator loop | the same state | nothing to the loop, and `r` stands; the loop has 250 ms left at most. Where `r` is `"lost"` no stop is heard (section 5) |
+| `Halted(N, a, d, "directive")` | a forced unload, heard as above | coordinator loop | `Halted(N, a, d, "unload")` | nothing to the loop; the unload outranks the stop, and the close is the unload's |
 | `Open(N, a, d)` | an `end` for pass N with a reply of 2.2's form, `a` < 64 | loop | `Idle` | closes the turn `Clean` with the reply; the dialer receives the reply, or `ended` where it is `null`. Where it is `null` and a decode of the pass was capped (2.2), closes it `Stopped { reason: capped }` |
 | `Halted(N, a, d, r)` | an `end` for pass N, as above | loop | `Idle` | closes the turn with `r`'s close; the reply is not delivered |
 | `Open(N, a, d)` | a `refuse` for pass N | loop | `Idle` | closes the turn `Stopped { reason: loop }`, or `Stopped { reason: capped }` where a decode of the pass was capped (2.2); the dialer receives the stopped close |
