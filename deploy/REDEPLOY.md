@@ -851,7 +851,7 @@ two groups: `weaver-<name>-state` to pass the territory and `weaver-<name>-admin
 save points. They need a fresh login before they apply (`newgrp` selects one group in
 one shell). The gate's caller is the box's gate-con account alone, and the gate refuses
 every `system` line: on the operator's ruling of 2026-12-02 the prompt is entered by
-admin's `install-state` verb (`seed` its alias) with the agent unloaded, through admin-con or from a root shell
+admin's `install-state` verb with the agent unloaded, through admin-con or from a root shell
 reading the draft `system-prompt.md` (`HowToDeployANewAgent.md` section 4).
 
 Every agent has a store (the operator's ruling of 2026-12-02): its system prompt is

@@ -139,7 +139,7 @@ def service(agent, prompt, path):
     missing = [line for line in NEEDED if line not in granted]
     if missing:
         why = "an agent made before version 8 holds no install-state line, and is recreated"
-        if "read-prompt" in granted and not {"seed", "install-state"} & set(granted):
+        if "read-prompt" in granted and "load" not in granted:
             why = "an observer's rule never grants install-state: the trial needs an operator's rule"
         raise Failed(f"1: the grants lack {', '.join(missing)} ({granted}); {why}")
     final, _ = c.run({"loop": {"principal": PRINCIPAL}})

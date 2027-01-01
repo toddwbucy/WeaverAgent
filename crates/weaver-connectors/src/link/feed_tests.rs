@@ -1,4 +1,4 @@
-//! **The trace's feed at version 11** (Spec 7.11, 8): the client against the
+//! **The trace's feed** (Spec 7.11, 8): the client against the
 //! recorded exchanges, admin-con against a fake server and the fake service
 //! replaying them, and the listener's half against a fake connector. No test
 //! reaches a service or an agent.
@@ -9,11 +9,15 @@ use super::feed_rig::*;
 use super::frames::FEED_LINE_BOUND;
 use super::tests::SOON;
 
-/// **Every recorded trace connection the service opened at version 11
+/// **Every recorded trace connection the service opened
 /// reads through the client as it was sent**: each line's bytes exactly,
 /// its newline left off, and each `idle`, `gone` and refusal as itself. The
 /// rows' own sends after `from` are theirs; the fake answers as the service
 /// did whatever the client sends.
+///
+/// **The recordings are of version 11**, and the feed's form is the same at
+/// 14, so the number in the `open` is turned to the client's own and every
+/// other byte is the recorded one.
 #[tokio::test]
 async fn every_recorded_feed_reads_through_the_client_as_it_was_sent() {
     let mut names: Vec<String> = std::fs::read_dir(fake_feed::folder())
@@ -38,8 +42,17 @@ async fn every_recorded_feed_reads_through_the_client_as_it_was_sent() {
                 .as_str()
                 .unwrap()
                 .to_owned();
-            let fake = fake_at_11(&["show"]);
-            fake.with(|s| s.feeds.push_back(recorded.served(&conn)));
+            let fake = fake_feeding(&["show"]);
+            let mut served = recorded.served(&conn);
+            let recorded_open = String::from_utf8(served.open).unwrap();
+            served.open = recorded_open
+                .replacen(
+                    "\"version\":11,",
+                    &format!("\"version\":{},", super::admin_service::VERSION),
+                    1,
+                )
+                .into_bytes();
+            fake.with(|s| s.feeds.push_back(served));
             let Dial::Open(mut client) = feed::dial(&fake.socket, &agent).await else {
                 panic!("{name} {conn}: the opening was not answered open");
             };
@@ -126,7 +139,7 @@ async fn a_line_at_the_bound_is_read_whole_and_one_past_it_ends_the_connection()
     let at = big_line(1, FEED_LINE_BOUND);
     let past = big_line(1, FEED_LINE_BOUND + 1);
     for (line, whole) in [(at, true), (past, false)] {
-        let fake = fake_at_11(&["show"]);
+        let fake = fake_feeding(&["show"]);
         fake.with(|s| s.feeds.push_back(served(vec![line.clone()])));
         let Dial::Open(mut client) = feed::dial(&fake.socket, "karl").await else {
             panic!("not opened");

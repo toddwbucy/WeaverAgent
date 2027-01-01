@@ -32,23 +32,25 @@ fn frame(
     }
 }
 
-/// **At version 14 the hello states `keep` and each form is answered by a
-/// `verb` frame**; none or two of the three, a value out of shape and a
+/// **The hello states `keep` and each form is answered by a `verb`
+/// frame**; none or two of the three, a value out of shape and a
 /// `verb` frame naming the line are `not_started`, nothing sent, the link
-/// standing. A service of version 13 has no `keep` in its hello and is sent
-/// nothing.
+/// standing. Where the grants lack `keep-save-points` the frame is
+/// `outside_ceiling` and the service is sent nothing.
 ///
-/// Perturbations: state `keep` at every hello, take the first of two, lay
+/// Perturbations: take the first of two, lay
 /// a mark where one is to be lifted, or leave the line out of those a `verb` frame may not name.
 #[tokio::test]
-async fn admin_con_carries_the_keep_frame_at_version_14() {
-    for (version, keeps) in [(13, false), (14, true)] {
+async fn admin_con_carries_the_keep_frame() {
+    for granted in [false, true] {
         let server = FakeServer::start().await;
         let trace = Trace::new();
-        let lines = admin_service::lines(version);
+        let mut lines = admin_service::lines();
+        if !granted {
+            lines.retain(|line| *line != "keep-save-points");
+        }
         let service = Service::new(&lines, "unloaded");
         service.fake.with(|s| {
-            s.speaks = version;
             s.save_points = json!({"kind": "save_points", "lines": [{"sha256": "a".repeat(64)}]});
         });
         let _con = Running::start(prompt_config(&server, &trace), service.clone());
@@ -57,14 +59,13 @@ async fn admin_con_carries_the_keep_frame_at_version_14() {
             panic!("{hello:?}");
         };
         let capabilities = capabilities.unwrap_or_default();
-        assert_eq!(
+        assert!(
             capabilities.contains(&capability::KEEP.to_owned()),
-            keeps,
-            "{version}: {capabilities:?}"
+            "{capabilities:?}"
         );
         admission_show(&mut reader, &mut write).await;
 
-        if !keeps {
+        if !granted {
             write
                 .write_all(&frame_line(&frame(1, Some(2), None, None)))
                 .await

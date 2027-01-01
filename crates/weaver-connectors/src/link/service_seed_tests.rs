@@ -1,11 +1,9 @@
 //! conforms: web-the-state-is-seeded-at-version-6
 //!
-//! **The agent's state seeded through admin-con's invoker** (Spec 7.7;
-//! `weaver-admin-operator-contract` section 8.14, as WeaverAgent #762 merged
-//! it, main `8d4b9556`): `seed_state` against the fake service at version
-//! 6, its frame carried byte for byte and its answer as admin wrote it; a
-//! frame checked before a byte is sent; and a version 5 service, which is
-//! never sent it.
+//! **The agent's state installed through admin-con's invoker** (Spec 7.7;
+//! `weaver-admin-operator-contract` section 8.16): `install_state` against
+//! the fake service, its frame carried byte for byte and its answer as
+//! admin wrote it, and a frame checked before a byte is sent.
 
 use super::admin_con::Invoker;
 use super::admin_service::{self, sha256_hex};
@@ -21,26 +19,6 @@ const AGENT: &str = "karl";
 
 /// The contract's example frame, 162 bytes.
 const EXAMPLE: &str = weaver_link::examples::EXAMPLE_FRAME;
-
-/// The sixteen lines a version 6 service may grant, as version 5's.
-const SIXTEEN: [&str; 16] = [
-    "show",
-    "validate",
-    "load",
-    "unload",
-    "stop",
-    "save-point",
-    "restore",
-    "force-unload",
-    "install-loop",
-    "read-loop",
-    "gate-request",
-    "gate-adopt",
-    "seed",
-    "read-prompt",
-    "list-save-points",
-    "check-model",
-];
 
 fn person() -> Principal {
     Principal::Person {
@@ -66,61 +44,34 @@ fn kinds(entries: &Entries) -> Vec<String> {
         .collect()
 }
 
-async fn seed(
+async fn install(
     invoker: &ServiceInvoker,
     sha256: &str,
     bytes: &[u8],
 ) -> Result<VerbOutcome, VerbFault> {
-    tokio::time::timeout(SOON, invoker.seed_state(AGENT, sha256, bytes, &person()))
+    tokio::time::timeout(SOON, invoker.install_state(AGENT, sha256, bytes, &person()))
         .await
-        .expect("the seed was answered in time")
+        .expect("the install was answered in time")
 }
 
-/// **Version 6 names version 5's sixteen lines** (the contract's sections
-/// 8.3 and 8.14): `seed_state` is asked by `seed`, so no line is added.
-///
-/// Perturbation (measured 2026-12-11): open at 5 (`VERSION`), and the pin
-/// on the version opened fails.
-#[test]
-fn version_6_names_version_5s_sixteen_lines() {
-    assert_eq!(admin_service::SEED_VERSION, 6);
-    assert_eq!(admin_service::lines(6), SIXTEEN.to_vec());
-    assert_eq!(admin_service::lines(6), admin_service::lines(5));
-}
-
-/// **Version 7 names version 6's sixteen lines** (the contract's version
-/// 7, WeaverAgent's #771): it adds the run's time to the final lines and no
-/// line. admin-con opens at 8 (section 8.16), which
-/// `the_ceiling_bound_holds_every_line_admin_con_names` pins.
-///
-/// Perturbation (measured 2026-12-12): open at 6 (`TIMED_VERSION`), and the
-/// pin on the version that carries the time fails.
-#[test]
-fn version_7_names_version_6s_lines() {
-    assert_eq!(admin_service::TIMED_VERSION, 7);
-    assert_eq!(admin_service::lines(7), admin_service::lines(6));
-}
-
-/// **The seed is carried as sent and answered as admin wrote it** (Spec
-/// 7.7; the contract's section 8.14): at version 6 the invoker states
-/// `seed`; the seed is a verb ask by `seed`, its own ask on the socket,
+/// **A state is carried as sent and answered as admin wrote it** (Spec
+/// 7.7; the contract's section 8.16): the invoker states `move`; the
+/// install is a verb ask by `install-state`, its own ask on the socket,
 /// the frame's bytes reaching the service exactly, answered by `ran` with
 /// `state_seeded` naming the prompt's digest and length, a save point, and
 /// each entry's key, digest and length in the order sent. The principal
 /// reaches the service, and nothing raises an entry.
 ///
-/// Perturbation (measured 2026-12-11): send the seed as an
-/// `install_prompt`, and the service answers `prompt_seeded` over the whole
-/// frame.
+/// Perturbation: send the state as an `install_prompt`, and the service
+/// answers `prompt_seeded` over the whole frame.
 #[tokio::test]
-async fn the_seed_is_carried_as_sent_and_answered_as_admin_wrote_it() {
-    let fake = FakeService::start(&SIXTEEN, "unloaded");
+async fn a_state_is_carried_as_sent_and_answered_as_admin_wrote_it() {
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let (invoker, entries) = invoker(&fake);
-    assert_eq!(invoker.grants().await.unwrap(), SIXTEEN);
-    assert_eq!(invoker.version(), Some(10));
-    assert!(Invoker::speaks_seed(&invoker));
+    assert_eq!(invoker.grants().await.unwrap(), admin_service::lines());
+    assert!(Invoker::speaks_move(&invoker));
 
-    let done = seed(
+    let done = install(
         &invoker,
         &sha256_hex(EXAMPLE.as_bytes()),
         EXAMPLE.as_bytes(),
@@ -129,7 +80,7 @@ async fn the_seed_is_carried_as_sent_and_answered_as_admin_wrote_it() {
     .unwrap();
     assert_eq!(
         (done.verb.as_str(), done.agent.as_str(), done.exit_code),
-        ("seed", AGENT, Some(0))
+        ("install-state", AGENT, Some(0))
     );
     assert_eq!(
         done.answer,
@@ -150,26 +101,25 @@ async fn the_seed_is_carried_as_sent_and_answered_as_admin_wrote_it() {
     );
     assert_eq!(
         fake.with(|s| s.ran.clone()),
-        vec![("seed".to_owned(), person())]
+        vec![("install-state".to_owned(), person())]
     );
     assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
 }
 
-/// **A seed is checked before a byte is sent** (Spec 7.7; the contract's
-/// section 8.14, "a connector checks all of this before it sends"): bytes
+/// **A state is checked before a byte is sent** (Spec 7.7; the contract's
+/// section 8.16, "a connector checks all of this before it sends"): bytes
 /// whose digest is not the one named, a frame whose entry's value is null,
 /// one naming a key twice, and one whose prompt holds a control character
 /// are each `not_started`, nothing reaching the service.
 ///
-/// Perturbation (measured 2026-12-11): drop the frame's check in
-/// `seed_state`, and the null value reaches the service, which refuses it
+/// Perturbation: drop the frame's check in `install_state`, and the null value reaches the service, which refuses it
 /// naming `entries`.
 #[tokio::test]
-async fn a_seed_is_checked_before_a_byte_is_sent() {
-    let fake = FakeService::start(&SIXTEEN, "unloaded");
+async fn a_state_is_checked_before_a_byte_is_sent() {
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let (invoker, entries) = invoker(&fake);
-    assert_eq!(invoker.grants().await.unwrap(), SIXTEEN);
-    let fault = seed(&invoker, &"a".repeat(64), EXAMPLE.as_bytes())
+    assert_eq!(invoker.grants().await.unwrap(), admin_service::lines());
+    let fault = install(&invoker, &"a".repeat(64), EXAMPLE.as_bytes())
         .await
         .unwrap_err();
     assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
@@ -179,7 +129,7 @@ async fn a_seed_is_checked_before_a_byte_is_sent() {
         r#"{"prompt":"p","entries":[{"key":"k","value":1},{"key":"k","value":2}]}"#,
         "{\"prompt\":\"p\u{1}\",\"entries\":[]}",
     ] {
-        let fault = seed(&invoker, &sha256_hex(frame.as_bytes()), frame.as_bytes())
+        let fault = install(&invoker, &sha256_hex(frame.as_bytes()), frame.as_bytes())
             .await
             .unwrap_err();
         assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{frame}: {fault:?}");
@@ -189,41 +139,6 @@ async fn a_seed_is_checked_before_a_byte_is_sent() {
         fake.with(|s| s.seeds.is_empty()),
         "nothing reached the service"
     );
-    assert!(fake.with(|s| s.ran.is_empty()), "nothing ran");
-    assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
-}
-
-/// **A version 5 service is sent no seed** (Spec 7.2, 7.7): the invoker
-/// opens at 6, is refused, and opens at 5; the seed is then `not_started`
-/// naming the version, nothing of it reaches the service, and the invoker
-/// states no `seed`.
-///
-/// Perturbation (measured 2026-12-11): drop `Sent::needs`'s arm for the
-/// seed, and its line reaches the version 5 service, which refuses it
-/// `ask_malformed`.
-#[tokio::test]
-async fn a_version_5_service_is_sent_no_seed() {
-    let fake = FakeService::start(&SIXTEEN, "unloaded");
-    fake.with(|s| s.speaks = 5);
-    let (invoker, entries) = invoker(&fake);
-    assert_eq!(invoker.grants().await.unwrap(), SIXTEEN);
-    let fault = seed(
-        &invoker,
-        &sha256_hex(EXAMPLE.as_bytes()),
-        EXAMPLE.as_bytes(),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-    assert!(fault.message.contains("speaks version 5"), "{fault:?}");
-    assert_eq!(invoker.version(), Some(5));
-    assert!(!Invoker::speaks_seed(&invoker));
-    assert!(Invoker::speaks_check(&invoker));
-    assert_eq!(
-        fake.with(|s| s.asked.clone())[..2],
-        [admin_service::VERSION, 5]
-    );
-    assert!(fake.with(|s| s.seeds.is_empty()));
     assert!(fake.with(|s| s.ran.is_empty()), "nothing ran");
     assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
 }

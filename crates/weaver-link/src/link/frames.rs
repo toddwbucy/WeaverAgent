@@ -62,7 +62,6 @@ pub fn to_client_name(frame: &ToClient) -> &'static str {
         ToClient::GateRequest { .. } => "gate_request",
         ToClient::GateAdopt { .. } => "gate_adopt",
         ToClient::InstallPrompt { .. } => "install_prompt",
-        ToClient::SeedState { .. } => "seed_state",
         ToClient::LaySchema { .. } => "lay_schema",
         ToClient::InstallState { .. } => "install_state",
         ToClient::HeldTurn { .. } => "held_turn",
@@ -121,11 +120,6 @@ pub mod capability {
     /// contract's version 5 (its section 8.13). The ask rides a `verb` frame
     /// and the ceiling names its line only at version 5 too.
     pub const CHECK: &str = "check";
-    /// **The connector takes the `seed_state` frame** (Spec 7.5, 8): stated
-    /// only where its service opened at the operator contract's version 6
-    /// (its section 8.14), so a connector whose service speaks an earlier
-    /// one is never sent it. Its line is `seed`, as `install_prompt`'s is.
-    pub const SEED: &str = "seed";
     /// **The connector takes the `lay_schema` and `install_state` frames**
     /// (Spec 7.5, 8): stated only where its service opened at the operator
     /// contract's version 8 (its section 8.16), so a connector whose service
@@ -1110,23 +1104,13 @@ pub enum ToClient {
         bytes: WireBytes,
     },
     /// **The agent's system prompt, to install** (Spec 7.4): sent only to
-    /// an admin-con that stated `prompt` and whose ceiling carries `seed`.
+    /// an admin-con that stated `prompt` and whose ceiling carries
+    /// `install-state`. Its answer names `seed`, the link's word for the
+    /// prompt's install.
     /// The bytes are the prompt's UTF-8 text in base64, at most 32,768
     /// decoded (`admin_service::PROMPT_BOUND`), which admin-con checks against `sha256` before it writes
     /// one to the service; answered by a `verb` frame.
     InstallPrompt {
-        id: u64,
-        principal: Principal,
-        sha256: String,
-        bytes: WireBytes,
-    },
-    /// **The agent's state, seeded** (Spec 7.5): sent only to an admin-con
-    /// that stated `seed` and whose ceiling carries `seed`. The bytes are
-    /// the seed's frame (`state_value::seed_frame`: the system prompt and
-    /// every entry) in base64, at most 262,144 decoded, which admin-con
-    /// checks against `sha256` and the frame's rules before it writes one
-    /// to the service; answered by a `verb` frame.
-    SeedState {
         id: u64,
         principal: Principal,
         sha256: String,
@@ -1147,10 +1131,12 @@ pub enum ToClient {
         origin: String,
         bytes: WireBytes,
     },
-    /// **The agent's state, installed** (Spec 7.5): `seed_state` renamed,
-    /// sent only to an admin-con that stated `move` and whose ceiling
-    /// carries `install-state`. The bytes are the seed's frame, a table's
-    /// rows an entry under the table's name, checked as a seed's; answered
+    /// **The agent's state, installed** (Spec 7.5): sent only to an admin-con that stated `move` and whose ceiling
+    /// carries `install-state`. The bytes are its frame
+    /// (`state_value::seed_frame`: the system prompt and every entry, a
+    /// table's rows an entry under the table's name) in base64, at most
+    /// 262,144 decoded, which admin-con checks against `sha256` and the
+    /// frame's rules before it writes one to the service; answered
     /// by a `verb` frame.
     InstallState {
         id: u64,

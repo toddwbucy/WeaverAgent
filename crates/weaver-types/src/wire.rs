@@ -788,7 +788,7 @@ pub enum LifecycleAnswer {
         agent_id: String,
         sha256: String,
     },
-    /// **`seed`'s answer**, per `weaver-types-Spec` section 4 (the prompt act
+    /// **`install-state`'s answer**, per `weaver-types-Spec` section 4 (the prompt act
     /// of 2026-12-02): the prompt's sha256 and byte count, and the save point
     /// its `Seeding` run published.
     PromptSeeded {
@@ -796,7 +796,7 @@ pub enum LifecycleAnswer {
         bytes: u64,
         save_point: String,
     },
-    /// **`seed`'s answer to the state form**, per `weaver-types-Spec` section
+    /// **`install-state`'s answer to the state form**, per `weaver-types-Spec` section
     /// 4 on the operator's ruling of 2026-12-10: the prompt's sha256 and byte
     /// count and the save point, as `PromptSeeded` names them, and one
     /// [`SeededEntry`] per entry in write order. At most 32 entries keep the
@@ -1138,7 +1138,7 @@ pub enum LifecycleRefusal {
     LoopRefused {
         cause: LoopInput,
     },
-    /// **`seed`'s input refused before any lock**, per `weaver-types-Spec`
+    /// **`install-state`'s input refused before any lock**, per `weaver-types-Spec`
     /// section 4 (the prompt act of 2026-12-02): `cause` names which part
     /// failed.
     PromptRefused {
@@ -1535,7 +1535,7 @@ pub fn prompt_escaped_length(text: &str) -> usize {
         .sum()
 }
 
-/// **What in `seed`'s input failed**, per `weaver-admin-Spec` section 4, the
+/// **What in `install-state`'s input failed**, per `weaver-admin-Spec` section 4, the
 /// prompt and the save points: `frame` (the frame's shape, a prompt whose
 /// escaped form passes [`PROMPT_ESCAPED_BOUND`], or an enter that would not
 /// fit one envelope), `digest`, `encoding` (bytes that are not UTF-8, or hold
@@ -1816,9 +1816,9 @@ pub enum EnterBinding {
         turn_tool_seconds: u64,
     },
     Diagnostic,
-    /// **The run `seed` stands to enter a prompt**, on the operator's ruling
+    /// **The run `install-state` stands to enter a prompt**, on the operator's ruling
     /// of 2026-12-02 (`weaver-admin-coordinator-contract` section 3): it carries
-    /// the prompt's text, the bytes `seed` judged, and stands no gate, no SPU
+    /// the prompt's text, the bytes `install-state` judged, and stands no gate, no SPU
     /// and no loop. It is never a kind a declaration states. **Under the
     /// state form it names its entries** (the operator's ruling of
     /// 2026-12-10): the digest and count of the sealed memfd the enter carries
@@ -1948,7 +1948,7 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 /// unknown member and a missing `text` by name. `role` is carried as whatever
 /// the line wrote, `null` included, so the harness refuses every value of it,
 /// naming it, per `weaver-coordinator-Spec` section 6.1: every `system` line is
-/// refused, the system prompt entering state through admin's `seed` alone.
+/// refused, the system prompt entering state through admin's `install-state` alone.
 /// `conversation` and `person` are names by one rule
 /// (`weaver-gate-world-contract` section 2), and only [`TurnRequest::parse`]
 /// makes one of these from a line, so none holds a name outside it. `run` is

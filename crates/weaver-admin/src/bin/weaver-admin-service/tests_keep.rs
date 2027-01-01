@@ -21,35 +21,14 @@ fn mark(word: &str, letter: &str) -> String {
     )
 }
 
-fn opening(version: u64) -> String {
-    format!(r#"{{"weaver_admin":{{"version":{version},"purpose":"control","agent":"a1"}}}}"#)
-}
-
-fn opened(fx: &Fixture, version: u64) -> Client {
-    let mut client = fx.client();
-    client.send(&opening(version));
-    assert!(client.line().starts_with(r#"{"open":"#));
-    client
-}
-
-/// **The transcript's lines of version 14** (section 8.22): what the root
+/// **The transcript's lines of the save points kept** (section 8.22): what the root
 /// program answers is the stand-in's, in the shapes the floor's tests hold.
 pub(super) fn transcript(fx: &Fixture, r: &mut Recorder) {
-    let case = "keep below version 14";
-    let mut old = fx.client();
-    r.ask(case, &mut old, &opening(13));
-    r.answer(case, &mut old);
-    r.ask(case, &mut old, &ask(r#""keep":10"#));
-    r.answer(case, &mut old);
-    let mut c = fx.client();
-    r.ask("control at version 14", &mut c, &opening(14));
-    r.answer("control at version 14", &mut c);
+    let mut c = fx.opened("control");
     fx.put(
         "granted",
         "show\nload\nunload\nlist-save-points\nkeep-save-points\n",
     );
-    r.ask("grants at version 14", &mut c, r#"{"grants":{}}"#);
-    r.answer("grants at version 14", &mut c);
     let (a, b) = (digest("a"), digest("b"));
     let marks = format!(r#"[{{"save_point":"{a}","owner":"person"}}]"#);
     for (case, member, answer, code) in [
@@ -101,7 +80,7 @@ pub(super) fn transcript(fx: &Fixture, r: &mut Recorder) {
             )
         ),
     );
-    let case = "save points at version 14";
+    let case = "save points with their marks";
     r.ask(case, &mut c, &format!(r#"{{"save_points":{{{SERVER}}}}}"#));
     r.answer(case, &mut c);
     r.answer(case, &mut c);
@@ -128,7 +107,7 @@ fn each_form_runs_the_line_with_its_member() {
             "run-keep-save-points",
             "cat > \"$d/stdin\"\nprintf '%s\\n' '{\"kind\":\"save_points_kept\",\"keep\":3,\"marks\":[]}'\nexit 0\n",
         );
-        let mut c = opened(&fx, 14);
+        let mut c = fx.opened("control");
         c.send(&ask(&member));
         assert!(c.line().starts_with(r#"{"started""#));
         let ran = c.value();
@@ -142,14 +121,10 @@ fn each_form_runs_the_line_with_its_member() {
 }
 
 /// **What is not one of the three in its shape is malformed**, read for no
-/// grant and run by nothing; below version 14 the ask is unknown, so an older
-/// service reads as one that has it not. Without its grant it is not granted,
-/// and the grants name the line last at 14 and not at 13.
+/// grant and run by nothing. Without its grant it is not granted.
 ///
-/// Perturbations: leave the line out of the grants' list, and its row fails;
-/// take the first of two members, or run a number past the
-/// largest, and a row runs; answer it from version 13, and the last part
-/// fails.
+/// Perturbations: take the first of two members, or run a number past the
+/// largest, and a row runs.
 #[test]
 fn what_is_not_one_of_the_three_is_malformed() {
     let fx = fixture("keep-malformed");
@@ -167,29 +142,17 @@ fn what_is_not_one_of_the_three_is_malformed() {
         format!("{},{}", mark("mark", "a"), mark("unmark", "a")),
         r#""keep":3,"keep":4"#.into(),
     ] {
-        let mut c = opened(&fx, 14);
+        let mut c = fx.opened("control");
         c.send(&ask(&member));
         assert_eq!(word(&c.value()), "ask_malformed", "{member}");
         assert!(c.closed(), "{member}");
     }
-    let mut c = opened(&fx, 14);
+    let mut c = fx.opened("control");
     c.send(r#"{"keep_save_points":{"keep":3}}"#);
     assert_eq!(word(&c.value()), "ask_malformed");
-    let mut c = opened(&fx, 13);
-    c.send(&ask(r#""keep":3"#));
-    assert_eq!(word(&c.value()), "ask_unknown");
     assert!(fx.argv().is_empty(), "nothing is read or run");
-    fx.put("granted", "show\nreplay\nkeep-save-points\n");
-    for (version, verbs) in [
-        (13, r#"["show","replay"]"#),
-        (14, r#"["show","replay","keep-save-points"]"#),
-    ] {
-        let mut c = opened(&fx, version);
-        c.send(r#"{"grants":{}}"#);
-        assert_eq!(c.line(), format!(r#"{{"grants":{{"verbs":{verbs}}}}}"#));
-    }
     fx.put("granted", "show\n");
-    let mut c = opened(&fx, 14);
+    let mut c = fx.opened("control");
     c.send(&ask(r#""keep":3"#));
     assert_eq!(word(&c.value()), "not_granted");
 }

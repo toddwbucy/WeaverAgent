@@ -1,10 +1,10 @@
-//! **The kept copies of the prompts `seed` entered**, `prompts/` in the
+//! **The kept copies of the prompts `install-state` entered**, `prompts/` in the
 //! territory, and **`read-prompt`**, which reads back the prompt the published
 //! manifest makes the next load seat, per `weaver-admin-Spec` sections 4 and 9.
 //!
 //! `prompts/` is `root:weaver-<agent>-admin 0750` and each copy in it,
 //! `prompts/<sha256>`, is `0640`, judged as `save-points/` and a published save
-//! point are. This crate alone writes it (`seed`, under the invocation lock)
+//! point are. This crate alone writes it (`install-state`, under the invocation lock)
 //! and reads it (`read-prompt`). A read takes no lock and writes nothing.
 
 use std::io::Read as _;
@@ -18,13 +18,13 @@ use crate::save_points::{self, LinePrompt, Owner};
 /// The territory's entry holding the kept copies.
 pub const PROMPTS: &str = "prompts";
 
-/// **A prompt's bytes**: at most 32768, the bound `seed`'s frame admits
+/// **A prompt's bytes**: at most 32768, the bound `install-state`'s frame admits
 /// (`weaver-admin-Spec` section 4, #743): its escaped form is at most
 /// [`weaver_types::PROMPT_ESCAPED_BOUND`], and its raw bytes are never more,
 /// so no copy this crate lays is past it.
 pub const PROMPT_BOUND: u64 = weaver_types::PROMPT_ESCAPED_BOUND as u64;
 
-/// **A kept copy's bytes as read**: at most 262144, the frame `seed` admitted
+/// **A kept copy's bytes as read**: at most 262144, the frame `install-state` admitted
 /// before #743, so a copy an earlier build kept still reads back
 /// (`weaver-admin-operator-contract` section 8.12's `prompt`) though no seed
 /// lays one past [`PROMPT_BOUND`] now.
@@ -202,14 +202,14 @@ pub fn read_kept(
 }
 
 /// The temporary name `prompts/` is made and shaped under before its
-/// rename, which a killed `seed` may leave and the next one removes.
+/// rename, which a killed `install-state` may leave and the next one removes.
 const PROMPTS_PARTIAL: &str = ".prompts.partial";
 
 /// The temporary name a copy is written under before its rename, which a
-/// killed `seed` may leave and the next one removes under the lock.
+/// killed `install-state` may leave and the next one removes under the lock.
 const PARTIAL: &str = ".partial";
 
-/// **`seed`'s step 4, the copy laid**, per `weaver-admin-Spec` section 4,
+/// **`install-state`'s step 4, the copy laid**, per `weaver-admin-Spec` section 4,
 /// under the invocation lock its caller holds: `prompts/` made where it does
 /// not stand, under a temporary name given `file_owner`'s uid and group and
 /// mode `0750` and then renamed into place, and judged; a copy
@@ -242,9 +242,9 @@ pub fn lay_copy(
         Ok(fd) => fd,
         Err(nix::errno::Errno::ENOENT) => {
             // **Made closed under a temporary name, shaped through its own
-            // descriptor, then renamed into place**, so a `seed` killed
+            // descriptor, then renamed into place**, so an `install-state` killed
             // midway leaves no `prompts/` of the wrong shape, only a
-            // temporary one the next `seed` removes.
+            // temporary one the next `install-state` removes.
             match nix::unistd::unlinkat(
                 territory,
                 PROMPTS_PARTIAL,
@@ -288,7 +288,7 @@ pub fn lay_copy(
     };
     // **A copy of the same digest already standing is judged and kept**: its
     // name is its digest, so bytes that judge are these bytes. A name that
-    // stands is no proof its entry survives a crash, as an earlier `seed`
+    // stands is no proof its entry survives a crash, as an earlier `install-state`
     // may have refused between its rename and its sync, so `prompts/` and
     // the territory are synced before the copy is taken as laid.
     if let Kept::Held(_) = read_kept(territory, file_owner, sha256)? {

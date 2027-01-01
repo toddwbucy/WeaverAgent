@@ -109,8 +109,7 @@
 #
 # **The system prompt is state and not a field** (operator's ruling of
 # 2026-10-06): the declaration carries no identity, and the prompt enters
-# state through admin's `install-state` verb alone (`seed` its alias, whose
-# removal moves to a later version, not yet named), read on its standard
+# state through admin's `install-state` verb alone, read on its standard
 # input while the agent is unloaded (the operator's rulings of 2026-12-02
 # and 2026-12-11, weaver-admin-Spec section 4); the gate refuses every
 # `system` line. This
@@ -161,11 +160,10 @@
 # observer role grants `show`, `read-loop`, `read-prompt` and
 # `list-save-points`, and the operator role adds `validate`, `load`,
 # `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
-# `gate-request`, `gate-adopt`, `seed`, `check-model`, `lay-schema`,
+# `gate-request`, `gate-adopt`, `check-model`, `lay-schema`,
 # `install-state`, `release-turn`, `refuse-turn`, `install-tables`,
 # `set-conversation`, `remove-loop`, `replay` and `keep-save-points`, the
-# twenty-five lines `VERBS` below names, `seed` staying as `install-state`'s
-# alias, whose removal moves to a later version, not yet named (the operator
+# twenty-four lines `VERBS` below names (the operator
 # contract sections 2, 8.9, 8.11, 8.12, 8.13, 8.16 to 8.19, 8.21 and 8.22).
 # The rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
@@ -439,7 +437,7 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state release-turn refuse-turn install-tables set-conversation remove-loop replay keep-save-points" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt read-prompt list-save-points check-model lay-schema install-state release-turn refuse-turn install-tables set-conversation remove-loop replay keep-save-points" ;;
   observer) VERBS="show read-loop read-prompt list-save-points" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac

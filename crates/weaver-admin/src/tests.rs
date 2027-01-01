@@ -4520,7 +4520,7 @@ fn a_setting_beside_a_stranger_at_the_socket_is_kept_for_the_next_load() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// **A refused conclusion of `seed` says where its save point stands**
+/// **A refused conclusion of `install-state` says where its save point stands**
 /// (Spec section 4, step 7): published and the latest where the manifest
 /// holds its name, the room where it does not, and nothing claimed where the
 /// manifest does not read. Perturbation: answer the room's sentence for every
@@ -4546,7 +4546,7 @@ fn a_refused_seed_conclusion_says_where_its_save_point_stands() {
     );
 }
 
-/// **`seed`'s leave lets go of the run lock first** (Spec section 4, step
+/// **`install-state`'s leave lets go of the run lock first** (Spec section 4, step
 /// 6): the start step's standing holds the run lock, as it does once the
 /// `Seeding` run stands, and the stand-in worker reads whether the lock is
 /// still held when the leave reaches it, answering the graceful `Left` with
@@ -4604,7 +4604,7 @@ fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
         &config,
         standing,
         TEST_UNLOAD_BOUNDS,
-        prompt_seed::InstallWord::Seed,
+        prompt_seed::InstallWord::InstallState,
     );
     let held = worker.join().unwrap();
     assert_eq!(
@@ -4748,7 +4748,7 @@ fn only_a_clean_unload_removes_save_points() {
         ("other-run", false),
         ("not-landed", false),
         ("none-taken", false),
-        ("seed", false),
+        ("install-state", false),
         ("broken-marks", false),
     ] {
         let (config, mut report, base) = territory_with_one_room_file(&format!("sweep-{row}"));
@@ -4786,7 +4786,11 @@ fn only_a_clean_unload_removes_save_points() {
         let forced = row == "forced";
         let answered = conclude_answered_as(
             &config,
-            if row == "seed" { "seed" } else { "unload" },
+            if row == "install-state" {
+                row
+            } else {
+                "unload"
+            },
             LeaveDirected::Graceful,
             Some("r-1"),
             &Left {
@@ -7782,10 +7786,10 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
     );
 }
 
-/// **`seed` is the loop judgment's one exception** (Spec section 4, step 2,
+/// **`install-state` is the loop judgment's one exception** (Spec section 4, step 2,
 /// the planning seat's answer of 2026-12-04): the same declaration, its
 /// agent's folder standing with no `loop/`, refuses `ConfigInvalid` naming
-/// `loop` as a load's inventory, and passes as `seed`'s, which becomes the
+/// `loop` as a load's inventory, and passes as `install-state`'s, which becomes the
 /// `Seeding` binding with the prompt and carries no loop. It drives the
 /// inventory's last judgment, the one the two verbs differ in: the room's
 /// inventory before it needs the member's account, which a test box does not
@@ -9112,7 +9116,7 @@ fn a_state_forms_enter_is_judged_at_its_widest_entries() {
 /// **A declaration whose session carries the enter past one envelope refuses
 /// `frame` before any lock, with nothing laid** (#743, Spec section 4, step
 /// 2): the grammar does not bound the session's name, which the enter
-/// carries, so `judge_seeding`, which `seed` calls before the invocation lock
+/// carries, so `judge_seeding`, which `install-state` calls before the invocation lock
 /// and again on the inventory taken under the run lock, answers
 /// `PromptRefused` naming `frame` for a prompt within its bound under a
 /// session of 64 KiB, writes nothing, and passes the same prompt under a short
@@ -9147,7 +9151,7 @@ fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame
             &seeding_over("fixture-session", prompt),
             prompt,
             None,
-            prompt_seed::InstallWord::Seed
+            prompt_seed::InstallWord::InstallState
         ),
         Ok(())
     );
@@ -9265,7 +9269,7 @@ fn the_enter_names_the_laid_schema_the_inventory_judged() {
 }
 
 /// **The seed's judgment makes the rows judgment** (the planning seat's
-/// review of #795, Spec section 4, step 2): `judge_seeding`, which `seed`
+/// review of #795, Spec section 4, step 2): `judge_seeding`, which `install-state`
 /// calls before the invocation lock and the load again on the inventory
 /// taken under the run lock, refuses `PromptRefused` naming `entries` for an
 /// entry keyed by template 1's table that is not its rows, with no lock file
@@ -9542,7 +9546,7 @@ fn check_model_parses_as_its_line_alone() {
 /// **Only an `unload`'s graceful leave signals shell-con** (Spec 6.1, the
 /// shell-con's signal, on the operator's approval of 2026-12-21): its grace is
 /// shell-con's own 15 s bound; a forced leave, though its conclusion is
-/// logged as `unload`'s, and `force-unload` and `seed` take the kill alone.
+/// logged as `unload`'s, and `force-unload` and `install-state` take the kill alone.
 ///
 /// Perturbation: grant a grace to every verb, and `force-unload`'s
 /// assertion fails; key it on the verb alone, and the forced leave's does.
@@ -9557,7 +9561,7 @@ fn only_unload_signals_the_shell_con_before_the_kill() {
         std::time::Duration::from_secs(15)
     );
     assert_eq!(shell_con_grace("unload", LeaveDirected::Forced), None);
-    for verb in ["force-unload", "seed", "load"] {
+    for verb in ["force-unload", "install-state", "load"] {
         for directed in [LeaveDirected::Graceful, LeaveDirected::Forced] {
             assert_eq!(shell_con_grace(verb, directed), None, "{verb} {directed:?}");
         }

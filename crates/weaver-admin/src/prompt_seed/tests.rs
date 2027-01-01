@@ -30,7 +30,7 @@ fn framed(bytes: &[u8], digest: &str) -> Vec<u8> {
     input
 }
 
-/// **`seed`'s input is judged before any lock**, per `weaver-admin-Spec`
+/// **`install-state`'s input is judged before any lock**, per `weaver-admin-Spec`
 /// section 4, step 1: a line out of its form, a count past 32768, bytes short
 /// of the count, a digest that disagrees, bytes that are not UTF-8 and bytes
 /// holding a NUL each refuse `PromptRefused` naming the cause; so do a
@@ -61,7 +61,7 @@ fn seeds_input_is_judged_before_any_lock() {
             seed(
                 &config,
                 &agent,
-                InstallWord::Seed,
+                InstallWord::InstallState,
                 &input[..],
                 &mut laid,
                 &mut None
@@ -108,7 +108,7 @@ fn seeds_input_is_judged_before_any_lock() {
         let answered = seed(
             &config,
             &agent,
-            InstallWord::Seed,
+            InstallWord::InstallState,
             &framed(&passing, &sha(&passing))[..],
             &mut laid,
             &mut None,
@@ -314,13 +314,20 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
     };
     let held = weaver_types::HeldPrompt::One(frame.sha256.clone());
     assert_eq!(
-        answer_of(&config, InstallWord::Seed, owner, &frame, None, None),
+        answer_of(
+            &config,
+            InstallWord::InstallState,
+            owner,
+            &frame,
+            None,
+            None
+        ),
         Err(published.clone())
     );
     assert_eq!(
         answer_of(
             &config,
-            InstallWord::Seed,
+            InstallWord::InstallState,
             owner,
             &frame,
             None,
@@ -332,7 +339,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
     assert_eq!(
         answer_of(
             &config,
-            InstallWord::Seed,
+            InstallWord::InstallState,
             owner,
             &frame,
             None,
@@ -345,7 +352,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
     assert_eq!(
         answer_of(
             &config,
-            InstallWord::Seed,
+            InstallWord::InstallState,
             owner,
             &frame,
             None,
@@ -382,7 +389,7 @@ fn a_state_forms_input_is_judged_before_any_lock() {
             seed(
                 &config,
                 &agent,
-                InstallWord::Seed,
+                InstallWord::InstallState,
                 &state_framed(bytes, &sha(bytes))[..],
                 &mut laid,
                 &mut entries_laid
@@ -397,7 +404,7 @@ fn a_state_forms_input_is_judged_before_any_lock() {
         let answered = seed(
             &config,
             &agent,
-            InstallWord::Seed,
+            InstallWord::InstallState,
             &state_framed(bytes, &sha(bytes))[..],
             &mut None,
             &mut None,
@@ -421,7 +428,7 @@ fn a_state_forms_input_is_judged_before_any_lock() {
         seed(
             &config,
             &agent,
-            InstallWord::Seed,
+            InstallWord::InstallState,
             &other_form[..],
             &mut None,
             &mut None
@@ -615,7 +622,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
         assert_eq!(
             answer_of(
                 &config,
-                InstallWord::Seed,
+                InstallWord::InstallState,
                 owner,
                 &frame,
                 entries,
@@ -631,7 +638,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
     assert_eq!(
         answer_of(
             &config,
-            InstallWord::Seed,
+            InstallWord::InstallState,
             owner,
             &frame,
             Some(&state),
@@ -648,7 +655,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
     assert_eq!(
         answer_of(
             &config,
-            InstallWord::Seed,
+            InstallWord::InstallState,
             owner,
             &frame,
             Some(&state),

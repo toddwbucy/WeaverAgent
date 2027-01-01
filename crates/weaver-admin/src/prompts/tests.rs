@@ -251,11 +251,11 @@ fn a_kept_copy_that_does_not_judge_refuses() {
     }
 }
 
-/// **`seed`'s copy is laid atomically and kept**, per `weaver-admin-Spec`
+/// **`install-state`'s copy is laid atomically and kept**, per `weaver-admin-Spec`
 /// section 4, step 4: `prompts/` made where it does not stand, at `0750`; the
 /// copy at `0640`, its bytes digesting to its name, and read back `Held`; a
 /// second lay of the same digest keeps the copy standing (the same inode); a
-/// stale `.partial` a killed `seed` left is removed; and a `prompts/` or a
+/// stale `.partial` a killed `install-state` left is removed; and a `prompts/` or a
 /// copy that stands and does not judge refuses `BoundaryUnverified`, the
 /// copy left as it stood.
 ///
@@ -320,7 +320,7 @@ fn seeds_copy_is_laid_atomically_and_kept() {
 }
 
 /// **`prompts/` is made under a temporary name and renamed into place**, so a
-/// `seed` killed while making it leaves no `prompts/` of the wrong shape: a
+/// `install-state` killed while making it leaves no `prompts/` of the wrong shape: a
 /// stale `.prompts.partial` it left, of any mode, is removed, and the lay
 /// stands `prompts/` at `0750` with the copy in it.
 ///

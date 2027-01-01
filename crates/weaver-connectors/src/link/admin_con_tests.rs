@@ -151,9 +151,9 @@ async fn an_admin_con_config_that_is_not_trusted_is_refused_at_start() {
 /// the grace rather than after a send's cadence and a close's cadence more.
 #[tokio::test]
 async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace() {
-    use super::feed_rig::{I01, big_line, fake_at_11, served};
+    use super::feed_rig::{I01, big_line, fake_feeding, served};
     let server = FakeServer::start().await;
-    let fake = fake_at_11(&["show"]);
+    let fake = fake_feeding(&["show"]);
     fake.with(|s| {
         s.instance = I01.to_owned();
         let lines = (1..=16).map(|n| big_line(n, 1 << 20)).collect();
@@ -212,9 +212,9 @@ async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace()
 #[tokio::test]
 async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
     use super::fake_service::{Act, Script};
-    use super::feed_rig::{I01, fake_at_11, served};
+    use super::feed_rig::{I01, fake_feeding, served};
     let server = FakeServer::start().await;
-    let fake = fake_at_11(&["show", "unload"]);
+    let fake = fake_feeding(&["show", "unload"]);
     let line = format!(
         "{{\"n\":1,\"prev\":\"{}\",\"event\":{{\"wall_ms\":1}}}}\n",
         "0".repeat(64)
@@ -796,25 +796,6 @@ async fn admin_con_answers_a_loop_frame_it_may_not_run_without_running_it() {
     con.stop().await;
 }
 
-/// The fifteen lines of the operator contract's version 4.
-const PROMPT_FIFTEEN: [&str; 15] = [
-    "show",
-    "validate",
-    "load",
-    "unload",
-    "stop",
-    "save-point",
-    "restore",
-    "force-unload",
-    "install-loop",
-    "read-loop",
-    "gate-request",
-    "gate-adopt",
-    "seed",
-    "read-prompt",
-    "list-save-points",
-];
-
 /// A frame as one line.
 pub(super) fn frame_line(frame: &ToClient) -> Vec<u8> {
     let mut line = serde_json::to_vec(frame).unwrap();
@@ -848,28 +829,25 @@ pub(super) async fn answer_to(
     }
 }
 
-/// **admin-con carries the prompt and a previous state at version 4**
-/// (Spec 7.4, 8; the contract's section 8.12): its hello states `prompt`
-/// beside a ceiling carrying `seed`, `read-prompt` and `list-save-points`;
+/// **admin-con carries the prompt and a previous state** (Spec 7.4, 8;
+/// the contract's section 8.12): its hello states `prompt` beside a ceiling
+/// carrying `install-state`, `read-prompt` and `list-save-points`;
 /// an `install_prompt` reaches the service as sent and is answered by a
 /// `verb` frame carrying `prompt_seeded`; a `read_prompt` is answered by a
 /// `prompt` frame carrying the prompt kept and its bytes; a `verb` frame
 /// naming `list-save-points` is answered with the listing; and a
 /// `restore_named` reaches the service by name and is answered by a `verb`
-/// frame. On a version 3 service the hello states no `prompt`.
+/// frame.
 ///
 /// Perturbation (measured 2026-12-05): drop `prompts` from the hello's
 /// capabilities, and the first assertion fails.
 #[tokio::test]
-async fn admin_con_carries_the_prompt_and_a_previous_state_at_version_4() {
+async fn admin_con_carries_the_prompt_and_a_previous_state() {
     use super::frames::WireBytes;
     let server = FakeServer::start().await;
     let trace = Trace::new();
-    let invoker = Service::new(&PROMPT_FIFTEEN, "unloaded");
+    let invoker = Service::new(&super::admin_service::lines(), "unloaded");
     invoker.fake.with(|s| {
-        // Version 4's prompt at a service of version 7, whose prompt runs
-        // on `seed`; version 8's is the next test's.
-        s.speaks = 7;
         s.bytes_wait = Duration::from_millis(500);
         s.save_points = serde_json::json!({"kind": "save_points", "lines": [{
             "name": "0001-a.save-point",
@@ -898,7 +876,7 @@ async fn admin_con_carries_the_prompt_and_a_previous_state_at_version_4() {
         "the hello states prompt"
     );
     let ceiling = ceiling.expect("a ceiling");
-    for line in ["seed", "read-prompt", "list-save-points"] {
+    for line in ["install-state", "read-prompt", "list-save-points"] {
         assert!(ceiling.contains(&line.to_owned()), "{line}: {ceiling:?}");
     }
 
@@ -1011,49 +989,33 @@ async fn admin_con_carries_the_prompt_and_a_previous_state_at_version_4() {
         vec!["0001-a.save-point"]
     );
     let ran: Vec<String> = invoker.ran().into_iter().filter(|v| v != "show").collect();
-    assert_eq!(ran, ["seed", "read-prompt", "list-save-points", "restore"]);
-    con.stop().await;
-
-    let server = FakeServer::start().await;
-    let invoker = Service::new(&PROMPT_FIFTEEN, "unloaded");
-    invoker.fake.with(|s| s.speaks = 3);
-    let con = Running::start(prompt_config(&server, &trace), invoker.clone());
-    let (hello, _reader, _write) = server.admit_hello(15).await;
-    let FromClient::Hello {
-        ceiling,
-        capabilities,
-        ..
-    } = hello
-    else {
-        panic!("{hello:?}");
-    };
-    assert!(
-        !capabilities
-            .unwrap_or_default()
-            .contains(&super::frames::capability::PROMPT.to_owned()),
-        "a version 3 service: no prompt stated"
+    assert_eq!(
+        ran,
+        [
+            "install-state",
+            "read-prompt",
+            "list-save-points",
+            "restore"
+        ]
     );
-    assert!(!ceiling.unwrap_or_default().contains(&"seed".to_owned()));
     con.stop().await;
 }
 
-/// **admin-con asks the model's check at version 5, under its own bound**
-/// (Spec 7.6, 7.2, 8; the contract's section 8.13): its hello states `check`
-/// beside a ceiling of sixteen carrying `check-model`; a `verb` frame naming
+/// **admin-con asks the model's check under its own bound** (Spec 7.6, 7.2,
+/// 8; the contract's section 8.13): its hello states `check` beside a
+/// ceiling carrying `check-model`; a `verb` frame naming
 /// `check-model` that runs past the verb's bound but within the check's is
 /// answered with `model_checked` as the service wrote it, while a verb
-/// running as long answers `unknown`. On a version 4 service the hello
-/// states no `check` and the ceiling carries no `check-model`.
+/// running as long answers `unknown`.
 ///
 /// Perturbation (measured 2026-12-10): take the verb's bound for every ask,
 /// and the check is answered `unknown`.
 #[tokio::test]
-async fn admin_con_asks_the_models_check_at_version_5_under_its_own_bound() {
+async fn admin_con_asks_the_models_check_under_its_own_bound() {
     let server = FakeServer::start().await;
     let trace = Trace::new();
-    let mut sixteen = PROMPT_FIFTEEN.to_vec();
-    sixteen.push("check-model");
-    let invoker = Service::new(&sixteen, "unloaded");
+    let lines = super::admin_service::lines();
+    let invoker = Service::new(&lines, "unloaded");
     let mut cfg = prompt_config(&server, &trace);
     cfg.verb_bound = Duration::from_millis(300);
     cfg.check_bound = Duration::from_secs(10);
@@ -1074,7 +1036,7 @@ async fn admin_con_asks_the_models_check_at_version_5_under_its_own_bound() {
         "the hello states check"
     );
     let ceiling = ceiling.expect("a ceiling");
-    assert_eq!(ceiling.len(), 16, "{ceiling:?}");
+    assert_eq!(ceiling.len(), lines.len(), "{ceiling:?}");
     assert!(ceiling.contains(&"check-model".to_owned()), "{ceiling:?}");
 
     write
@@ -1132,54 +1094,27 @@ async fn admin_con_asks_the_models_check_at_version_5_under_its_own_bound() {
         other => panic!("{other:?}"),
     }
     con.stop().await;
-
-    let server = FakeServer::start().await;
-    let invoker = Service::new(&sixteen, "unloaded");
-    invoker.fake.with(|s| s.speaks = 4);
-    let con = Running::start(prompt_config(&server, &trace), invoker.clone());
-    let (hello, _reader, _write) = server.admit_hello(15).await;
-    let FromClient::Hello {
-        ceiling,
-        capabilities,
-        ..
-    } = hello
-    else {
-        panic!("{hello:?}");
-    };
-    assert!(
-        !capabilities
-            .unwrap_or_default()
-            .contains(&super::frames::capability::CHECK.to_owned()),
-        "a version 4 service: no check stated"
-    );
-    let ceiling = ceiling.unwrap_or_default();
-    assert_eq!(ceiling.len(), 15, "{ceiling:?}");
-    assert!(!ceiling.contains(&"check-model".to_owned()));
-    con.stop().await;
 }
 
-/// **admin-con carries the state's seed at version 6** (Spec 7.7, 8; the
-/// contract's section 8.14): its hello states `seed` where its service
-/// opened at 6 or later; a `seed_state` frame reaches the service as its own ask,
-/// the frame's bytes exactly, answered `state_seeded` in a `verb` frame;
+/// **admin-con carries the state's install** (Spec 7.7, 8; the contract's
+/// section 8.16): its hello states `move`; an `install_state` frame reaches
+/// the service as its own ask, the frame's bytes exactly, answered
+/// `state_seeded` in a `verb` frame;
 /// a frame whose bytes are not the digest it names, or whose frame is not
-/// of the seed's rules, is answered `not_started` as malformed, nothing of
-/// it reaching the service; and a service of version 5 leaves `seed` out
-/// of the hello.
+/// of the state's rules, is answered `not_started` as malformed, nothing of
+/// it reaching the service.
 ///
 /// Perturbation (measured 2026-12-11): drop the frame's rule at admin-con's
 /// intake, and the frame whose value is null reaches the invoker, which
 /// answers `not_started` naming its own check rather than the frame's
 /// malformation.
 #[tokio::test]
-async fn admin_con_carries_the_states_seed_at_version_6() {
+async fn admin_con_carries_the_states_install() {
     use super::frames::WireBytes;
     let example = weaver_link::examples::EXAMPLE_FRAME.as_bytes();
     let server = FakeServer::start().await;
     let trace = Trace::new();
-    let mut sixteen = PROMPT_FIFTEEN.to_vec();
-    sixteen.push("check-model");
-    let invoker = Service::new(&sixteen, "unloaded");
+    let invoker = Service::new(&super::admin_service::lines(), "unloaded");
     let con = Running::start(prompt_config(&server, &trace), invoker.clone());
     let (hello, mut reader, mut write) = server.admit_hello(15).await;
     let FromClient::Hello {
@@ -1193,11 +1128,11 @@ async fn admin_con_carries_the_states_seed_at_version_6() {
     assert!(
         capabilities
             .unwrap_or_default()
-            .contains(&super::frames::capability::SEED.to_owned()),
-        "the hello states seed"
+            .contains(&super::frames::capability::MOVE.to_owned()),
+        "the hello states move"
     );
     let ceiling = ceiling.expect("a ceiling");
-    assert!(ceiling.contains(&"seed".to_owned()), "{ceiling:?}");
+    assert!(ceiling.contains(&"install-state".to_owned()), "{ceiling:?}");
 
     write
         .write_all(&frame_line(&ToClient::Verb {
@@ -1217,7 +1152,7 @@ async fn admin_con_carries_the_states_seed_at_version_6() {
         person_id: "pe-0123456789abcdef".into(),
     };
     write
-        .write_all(&frame_line(&ToClient::SeedState {
+        .write_all(&frame_line(&ToClient::InstallState {
             id: 1,
             principal: person.clone(),
             sha256: super::admin_service::sha256_hex(example),
@@ -1231,7 +1166,7 @@ async fn admin_con_carries_the_states_seed_at_version_6() {
             error: None,
             ..
         } => {
-            assert_eq!(outcome.verb, "seed");
+            assert_eq!(outcome.verb, "install-state");
             assert_eq!(outcome.exit_code, Some(0), "{outcome:?}");
             let answer = outcome.answer.expect("an answer");
             assert_eq!(answer["kind"], "state_seeded");
@@ -1250,7 +1185,7 @@ async fn admin_con_carries_the_states_seed_at_version_6() {
         (3, super::admin_service::sha256_hex(null), &null[..]),
     ] {
         write
-            .write_all(&frame_line(&ToClient::SeedState {
+            .write_all(&frame_line(&ToClient::InstallState {
                 id,
                 principal: person.clone(),
                 sha256,
@@ -1264,7 +1199,7 @@ async fn admin_con_carries_the_states_seed_at_version_6() {
             } => {
                 assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
                 assert!(
-                    fault.message.contains("seed_state frame was malformed"),
+                    fault.message.contains("install_state frame was malformed"),
                     "{fault:?}"
                 );
             }
@@ -1277,67 +1212,37 @@ async fn admin_con_carries_the_states_seed_at_version_6() {
         "nothing more reached the service"
     );
     con.stop().await;
-
-    let server = FakeServer::start().await;
-    let invoker = Service::new(&sixteen, "unloaded");
-    invoker.fake.with(|s| s.speaks = 5);
-    let con = Running::start(prompt_config(&server, &trace), invoker.clone());
-    let (hello, _reader, _write) = server.admit_hello(15).await;
-    let FromClient::Hello { capabilities, .. } = hello else {
-        panic!("{hello:?}");
-    };
-    let capabilities = capabilities.unwrap_or_default();
-    assert!(
-        !capabilities.contains(&super::frames::capability::SEED.to_owned()),
-        "a version 5 service: no seed stated"
-    );
-    assert!(capabilities.contains(&super::frames::capability::CHECK.to_owned()));
-    con.stop().await;
 }
 
-/// **admin-con lays the schema and installs the state at version 8**
-/// (Spec 7.5; the contract's section 8.16): its hello states `move` where
-/// its service opened at 8; a `lay_schema` frame reaches the service as its
-/// own ask, the file's bytes exactly with the frame's version and origin,
-/// answered `schema_laid` in a `verb` frame; an `install_state` frame is
-/// run on `install-state` and answered `state_seeded`; an `install_prompt`
-/// is run on `install-state` too and answered under `seed`, the server's
-/// line for it; a frame whose bytes are not the digest it names, a file the
-/// grammar refuses or an origin outside its rule is answered `not_started`
-/// as malformed, nothing of it reaching the service. A version 8 service
-/// that grants neither new line has the lay and the prompt's install
-/// answered `outside_ceiling`, and a service of version 7 leaves `move` out
-/// of the hello.
+/// **admin-con lays the schema and installs the state** (Spec 7.5; the
+/// contract's section 8.16): its hello states `move`; a `lay_schema` frame
+/// reaches the service as its own ask, the file's bytes exactly with the
+/// frame's version and origin, answered `schema_laid` in a `verb` frame; an
+/// `install_state` frame is run on `install-state` and answered
+/// `state_seeded`; an `install_prompt` is run on `install-state` too and
+/// answered under `seed`, the server's line for it; a frame whose bytes are
+/// not the digest it names, a file the grammar refuses or an origin outside
+/// its rule is answered `not_started` as malformed, nothing of it reaching
+/// the service. A service that grants neither line has the lay and the
+/// prompt's install answered `outside_ceiling`.
 ///
 /// Perturbation (measured 2026-12-15): drop the schema's check at
 /// admin-con's intake, and the file the grammar refuses reaches the
 /// invoker, which answers `not_started` naming its own check rather than
-/// the frame's malformation. Perturbation (measured 2026-12-15): admit the
-/// prompt's install under `seed` at version 8, and the service granting
-/// sixteen is asked it and the `outside_ceiling` answer never comes.
-/// Perturbation (measured 2026-12-15): leave the prompt's outcome named as
-/// the service's `ran` names it, and the answer names `install-state`, not
-/// `seed`.
-///
-/// Perturbation (measured 2026-12-15): admit the prompt's install as if
-/// every hello stated `move`, and a hello at 7 lets the upgraded service
-/// run it on `install-state`. Perturbation (measured 2026-12-15): let a
-/// hello below 8 take the version 8 refusal, and its words name version 8.
+/// the frame's malformation. Perturbation (measured 2026-12-15): leave the
+/// prompt's outcome named as the service's `ran` names it, and the answer
+/// names `install-state`, not `seed`.
 #[tokio::test]
-async fn admin_con_lays_the_schema_and_installs_the_state_at_version_8() {
+async fn admin_con_lays_the_schema_and_installs_the_state() {
     use super::frames::WireBytes;
-    let schema = weaver_link::examples::SCHEMA_EXAMPLE;
+    // A lay asks the file to declare `routes`.
+    let appended = weaver_link::examples::appended();
+    let schema = appended.as_bytes();
     let example = weaver_link::examples::EXAMPLE_FRAME.as_bytes();
     let server = FakeServer::start().await;
     let trace = Trace::new();
-    let mut sixteen = PROMPT_FIFTEEN.to_vec();
-    sixteen.push("check-model");
-    let mut eighteen = sixteen.clone();
-    eighteen.extend(super::admin_service::MOVE_LINES);
-    let invoker = Service::new(&eighteen, "unloaded");
-    // A version 8 service: at 9 the lay of a file declaring no `routes`
-    // is refused, and this test's file declares none.
-    invoker.fake.with(|s| s.speaks = 8);
+    let lines = super::admin_service::lines();
+    let invoker = Service::new(&lines, "unloaded");
     let con = Running::start(prompt_config(&server, &trace), invoker.clone());
     let (hello, mut reader, mut write) = server.admit_hello(15).await;
     let FromClient::Hello {
@@ -1355,7 +1260,7 @@ async fn admin_con_lays_the_schema_and_installs_the_state_at_version_8() {
         "the hello states move"
     );
     let ceiling = ceiling.expect("a ceiling");
-    assert_eq!(ceiling.len(), 18, "{ceiling:?}");
+    assert_eq!(ceiling.len(), lines.len(), "{ceiling:?}");
 
     write
         .write_all(&frame_line(&ToClient::Verb {
@@ -1434,10 +1339,7 @@ async fn admin_con_lays_the_schema_and_installs_the_state_at_version_8() {
         }
         other => panic!("{other:?}"),
     }
-    assert_eq!(
-        invoker.fake.with(|s| s.seed_lines.clone()),
-        ["install-state"]
-    );
+    assert_eq!(invoker.ran(), ["show", "lay-schema", "install-state"]);
 
     let prompt = b"a prompt\n";
     write
@@ -1520,11 +1422,12 @@ async fn admin_con_lays_the_schema_and_installs_the_state_at_version_8() {
     );
     con.stop().await;
 
-    // **A version 8 service granting neither new line**: the lay and the
-    // prompt's install are outside the ceiling, the prompt's naming the
-    // line it runs on.
+    // **A service granting neither line**: the lay and the prompt's install
+    // are outside the ceiling, the prompt's naming the line it runs on.
     let server = FakeServer::start().await;
-    let invoker = Service::new(&sixteen, "unloaded");
+    let mut neither = lines.clone();
+    neither.retain(|line| !super::admin_service::MOVE_LINES.contains(line));
+    let invoker = Service::new(&neither, "unloaded");
     let con = Running::start(prompt_config(&server, &trace), invoker.clone());
     let (mut reader, mut write) = server.admit(15).await;
     write
@@ -1556,127 +1459,34 @@ async fn admin_con_lays_the_schema_and_installs_the_state_at_version_8() {
         (0, 0)
     );
     con.stop().await;
-
-    // **A hello at 7, then the service upgraded to 8**: the hello's ceiling
-    // judged `seed` alone, so a prompt's install on a connection the
-    // restarted service opens at 8, where it would run on `install-state`,
-    // is refused before a byte is written, though the service grants it.
-    let server = FakeServer::start().await;
-    let mut granted = sixteen.clone();
-    granted.push("install-state");
-    let invoker = Service::new(&granted, "unloaded");
-    invoker.fake.with(|s| s.speaks = 7);
-    let con = Running::start(prompt_config(&server, &trace), invoker.clone());
-    let (hello, mut reader, mut write) = server.admit_hello(15).await;
-    let FromClient::Hello { capabilities, .. } = hello else {
-        panic!("{hello:?}");
-    };
-    let capabilities = capabilities.unwrap_or_default();
-    assert!(
-        !capabilities.contains(&super::frames::capability::MOVE.to_owned()),
-        "a version 7 service: no move stated"
-    );
-    assert!(capabilities.contains(&super::frames::capability::SEED.to_owned()));
-    write
-        .write_all(&frame_line(&ToClient::Verb {
-            id: 100,
-            verb: "show".into(),
-            principal: Principal::Server,
-        }))
-        .await
-        .unwrap();
-    assert!(matches!(
-        answer_to(&mut reader, 100).await,
-        FromClient::Verb { error: None, .. }
-    ));
-    write.write_all(&landed(100)).await.unwrap();
-    // A new `instance` alone, the service's start, so the trace's relay,
-    // which the fake's restart would also close, stays open.
-    invoker.fake.with(|s| {
-        s.speaks = 8;
-        s.instance = "fedcba9876543210".into();
-    });
-    let prompt = b"a prompt\n".to_vec();
-    write
-        .write_all(&frame_line(&ToClient::InstallPrompt {
-            id: 1,
-            principal: Principal::Server,
-            sha256: super::admin_service::sha256_hex(&prompt),
-            bytes: WireBytes::of(&prompt),
-        }))
-        .await
-        .unwrap();
-    match answer_to(&mut reader, 1).await {
-        FromClient::Verb { error, .. } => {
-            let fault = error.expect("refused");
-            assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-            assert!(fault.message.contains("next hello"), "{fault:?}");
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(
-        invoker.fake.with(|s| s.prompts.is_empty()),
-        "nothing of the prompt ran"
-    );
-    con.stop().await;
-
-    // **Below 8 the prompt's line is `seed`**, judged by `admit` in its own
-    // words, which name no version 8.
-    let server = FakeServer::start().await;
-    let invoker = Service::new(&["show"], "unloaded");
-    invoker.fake.with(|s| s.speaks = 7);
-    let con = Running::start(prompt_config(&server, &trace), invoker.clone());
-    let (mut reader, mut write) = server.admit(15).await;
-    write
-        .write_all(&frame_line(&ToClient::InstallPrompt {
-            id: 1,
-            principal: Principal::Server,
-            sha256: super::admin_service::sha256_hex(&prompt),
-            bytes: WireBytes::of(&prompt),
-        }))
-        .await
-        .unwrap();
-    match answer_to(&mut reader, 1).await {
-        FromClient::Verb { error, .. } => {
-            let fault = error.expect("refused");
-            assert_eq!(fault.kind, VerbFault::OUTSIDE_CEILING, "{fault:?}");
-            assert!(fault.message.contains("seed"), "{fault:?}");
-            assert!(!fault.message.contains("version 8"), "{fault:?}");
-        }
-        other => panic!("{other:?}"),
-    }
-    con.stop().await;
 }
 
-/// **admin-con takes a held turn's answer and the tables at version 9**
-/// (the contract's sections 8.17 and 8.18): a service of version 9 granting
-/// the twenty-two has the hello state `hold` and a ceiling of twenty-two; a
-/// `held_turn` frame is its own ask on the line of its answer, the run and
-/// turn reaching the service as sent, answered `turn_released` or
+/// **admin-con takes a held turn's answer and the tables** (the contract's
+/// sections 8.17 and 8.18): the hello states `hold` and a ceiling of every
+/// line; a `held_turn` frame is its own ask on the line of its answer, the
+/// run and turn reaching the service as sent, answered `turn_released` or
 /// `turn_refused` in a `verb` frame naming that line; an `install_tables`
 /// frame is run on `install-tables` and answered `tables_installed`; a
 /// held turn whose turn passes 256 bytes or holds a control character, and
 /// tables whose bytes are not the digest they name or are not one object of
 /// one member, are answered `not_started` as malformed, and a `verb` frame
 /// naming either answer's line `not_started`, nothing of them reaching the
-/// service. A version 9 service granting the eighteen alone has both asks
-/// answered `outside_ceiling`, and a service of version 8 leaves `hold` out
-/// of the hello.
+/// service. A service granting neither line has both asks answered
+/// `outside_ceiling`.
 ///
 /// Perturbation (measured 2026-12-16): drop the run and turn's check at
 /// admin-con's intake, and the turn past 256 bytes reaches the invoker,
 /// which answers `not_started` naming its own check rather than the frame's
-/// malformation. Perturbation (measured 2026-12-16): state `hold` at every
-/// hello, and the version 8 service's hello names it.
+/// malformation.
 #[tokio::test]
-async fn admin_con_takes_a_held_turns_answer_and_the_tables_at_version_9() {
+async fn admin_con_takes_a_held_turns_answer_and_the_tables() {
     use super::admin_service::HeldAnswer;
     use super::frames::WireBytes;
     let tables = br#"{"entries":{"tools":[],"rules":[]}}"#;
     let server = FakeServer::start().await;
     let trace = Trace::new();
-    let twenty_two = super::admin_service::lines(9);
-    let invoker = Service::new(&twenty_two, "unloaded");
+    let lines = super::admin_service::lines();
+    let invoker = Service::new(&lines, "unloaded");
     let con = Running::start(prompt_config(&server, &trace), invoker.clone());
     let (hello, mut reader, mut write) = server.admit_hello(15).await;
     let FromClient::Hello {
@@ -1694,7 +1504,7 @@ async fn admin_con_takes_a_held_turns_answer_and_the_tables_at_version_9() {
         "the hello states hold"
     );
     let ceiling = ceiling.expect("a ceiling");
-    assert_eq!(ceiling.len(), 22, "{ceiling:?}");
+    assert_eq!(ceiling.len(), lines.len(), "{ceiling:?}");
 
     write
         .write_all(&frame_line(&ToClient::Verb {
@@ -1841,10 +1651,12 @@ async fn admin_con_takes_a_held_turns_answer_and_the_tables_at_version_9() {
     );
     con.stop().await;
 
-    // **A version 9 service granting the eighteen alone**: both asks are
-    // outside the ceiling, each naming its line.
+    // **A service granting neither line**: both asks are outside the
+    // ceiling, each naming its line.
     let server = FakeServer::start().await;
-    let invoker = Service::new(&super::admin_service::lines(8), "unloaded");
+    let mut neither = lines.clone();
+    neither.retain(|line| !super::admin_service::HOLD_LINES.contains(line));
+    let invoker = Service::new(&neither, "unloaded");
     let con = Running::start(prompt_config(&server, &trace), invoker.clone());
     let (mut reader, mut write) = server.admit(15).await;
     write
@@ -1876,23 +1688,6 @@ async fn admin_con_takes_a_held_turns_answer_and_the_tables_at_version_9() {
             .with(|s| s.holds.is_empty() && s.tables.is_empty())
     );
     con.stop().await;
-
-    // **A version 8 service**: no `hold` stated, `move` standing.
-    let server = FakeServer::start().await;
-    let invoker = Service::new(&super::admin_service::lines(8), "unloaded");
-    invoker.fake.with(|s| s.speaks = 8);
-    let con = Running::start(prompt_config(&server, &trace), invoker.clone());
-    let (hello, _reader, _write) = server.admit_hello(15).await;
-    let FromClient::Hello { capabilities, .. } = hello else {
-        panic!("{hello:?}");
-    };
-    let capabilities = capabilities.unwrap_or_default();
-    assert!(
-        !capabilities.contains(&super::frames::capability::HOLD.to_owned()),
-        "a version 8 service: no hold stated"
-    );
-    assert!(capabilities.contains(&super::frames::capability::MOVE.to_owned()));
-    con.stop().await;
 }
 
 /// **admin-con answers a prompt frame it may not run without running it**
@@ -1900,8 +1695,8 @@ async fn admin_con_takes_a_held_turns_answer_and_the_tables_at_version_9() {
 /// names, and a `restore_named` naming no save point of its shape, are
 /// answered `not_started` as malformed; an install, a read, a listing and
 /// a restore outside the ceiling are answered `outside_ceiling`, the read
-/// in a `prompt` frame, the install's at version 8 naming `seed`, the line
-/// it runs on and the ceiling; a `verb` frame naming `seed`, `read-prompt`,
+/// in a `prompt` frame, the install's naming `install-state`, the line it
+/// runs on, and the ceiling; a `verb` frame naming `seed`, `read-prompt`,
 /// `lay-schema` or `install-state` is answered `not_started`. Nothing
 /// reaches the service, and the connection is kept.
 ///
@@ -1942,7 +1737,7 @@ async fn admin_con_answers_a_prompt_frame_it_may_not_run_without_running_it() {
             },
             "verb",
             VerbFault::OUTSIDE_CEILING,
-            "seed",
+            "install-state",
         ),
         (
             ToClient::ReadPrompt {
@@ -2057,195 +1852,182 @@ async fn admin_con_answers_a_prompt_frame_it_may_not_run_without_running_it() {
     con.stop().await;
 }
 
-/// **admin-con carries the faces' frames at version 10** (the operator
-/// contract's sections 8.9 and 8.19, as WeaverAgent's main `1d869a61`
-/// states them; Spec 7.12): over the fake service at version 10 its hello
-/// states `named` and `conversation` and a ceiling of twenty-three; an
-/// install named `triage` at cap 3 is laid under that name, read back by
-/// name with its cap, listed beside `default`, and removed, the read after
-/// the removal answering none; and a channel's conversation set is answered
-/// `conversation_kept`. At version 9 the hello states `conversation` and no
-/// `named`.
-///
-/// Perturbation (measured 2026-12-18): state `named` at every hello, and the
-/// version 9 service's hello names it.
+/// **admin-con carries the faces' frames** (the operator contract's sections
+/// 8.9 and 8.19, as WeaverAgent's main `1d869a61` states them; Spec 7.12):
+/// over the fake service its hello states `named` and `conversation` and a
+/// ceiling of every line; an install named `triage` at cap 3 is laid under
+/// that name, read back by name with its cap, listed beside `default`, and
+/// removed, the read after the removal answering none; and a channel's
+/// conversation set is answered `conversation_kept`.
 #[tokio::test]
-async fn admin_con_carries_the_faces_frames_at_version_10() {
+async fn admin_con_carries_the_faces_frames() {
     use super::frames::{WireBytes, capability};
     let person = Principal::Person {
         person_id: "pe-0123456789abcdef".into(),
     };
-    for (version, named) in [(9, false), (10, true)] {
-        let server = FakeServer::start().await;
-        let trace = Trace::new();
-        let lines = super::admin_service::lines(version);
-        let invoker = Service::new(&lines, "unloaded");
-        invoker.fake.with(|s| s.speaks = version);
-        let _con = Running::start(prompt_config(&server, &trace), invoker.clone());
-        let (hello, mut reader, mut write) = server.admit_hello(15).await;
-        let FromClient::Hello {
-            ceiling,
-            capabilities,
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let lines = super::admin_service::lines();
+    let invoker = Service::new(&lines, "unloaded");
+    let _con = Running::start(prompt_config(&server, &trace), invoker.clone());
+    let (hello, mut reader, mut write) = server.admit_hello(15).await;
+    let FromClient::Hello {
+        ceiling,
+        capabilities,
+        ..
+    } = hello
+    else {
+        panic!("{hello:?}");
+    };
+    let capabilities = capabilities.unwrap_or_default();
+    assert!(
+        capabilities.contains(&capability::CONVERSATION.to_owned()),
+        "{capabilities:?}"
+    );
+    assert!(
+        capabilities.contains(&capability::NAMED.to_owned()),
+        "{capabilities:?}"
+    );
+    assert_eq!(ceiling.expect("a ceiling").len(), lines.len());
+    write
+        .write_all(&frame_line(&ToClient::Verb {
+            id: 100,
+            verb: "show".into(),
+            principal: Principal::Server,
+        }))
+        .await
+        .unwrap();
+    assert!(matches!(
+        answer_to(&mut reader, 100).await,
+        FromClient::Verb { error: None, .. }
+    ));
+    write.write_all(&landed(100)).await.unwrap();
+
+    write
+        .write_all(&frame_line(&ToClient::SetConversation {
+            id: 1,
+            principal: person.clone(),
+            channel: 0,
+            conversation: Some("c-1".into()),
+        }))
+        .await
+        .unwrap();
+    match answer_to(&mut reader, 1).await {
+        FromClient::Verb {
+            outcome: Some(outcome),
+            error: None,
             ..
-        } = hello
-        else {
-            panic!("{hello:?}");
-        };
-        let capabilities = capabilities.unwrap_or_default();
-        assert!(
-            capabilities.contains(&capability::CONVERSATION.to_owned()),
-            "{capabilities:?}"
-        );
-        assert_eq!(
-            capabilities.contains(&capability::NAMED.to_owned()),
-            named,
-            "{version}: {capabilities:?}"
-        );
-        assert_eq!(ceiling.expect("a ceiling").len(), lines.len());
-        write
-            .write_all(&frame_line(&ToClient::Verb {
-                id: 100,
-                verb: "show".into(),
-                principal: Principal::Server,
-            }))
-            .await
-            .unwrap();
-        assert!(matches!(
-            answer_to(&mut reader, 100).await,
-            FromClient::Verb { error: None, .. }
-        ));
-        write.write_all(&landed(100)).await.unwrap();
-
-        write
-            .write_all(&frame_line(&ToClient::SetConversation {
-                id: 1,
-                principal: person.clone(),
-                channel: 0,
-                conversation: Some("c-1".into()),
-            }))
-            .await
-            .unwrap();
-        match answer_to(&mut reader, 1).await {
-            FromClient::Verb {
-                outcome: Some(outcome),
-                error: None,
-                ..
-            } => {
-                assert_eq!(outcome.verb, "set-conversation");
-                assert_eq!(outcome.exit_code, Some(0), "{outcome:?}");
-                let answer = outcome.answer.expect("an answer");
-                assert_eq!(answer["kind"], "conversation_kept");
-                assert_eq!(
-                    (answer["channel"].as_u64(), answer["conversation"].as_str()),
-                    (Some(0), Some("c-1"))
-                );
-            }
-            other => panic!("{other:?}"),
+        } => {
+            assert_eq!(outcome.verb, "set-conversation");
+            assert_eq!(outcome.exit_code, Some(0), "{outcome:?}");
+            let answer = outcome.answer.expect("an answer");
+            assert_eq!(answer["kind"], "conversation_kept");
+            assert_eq!(
+                (answer["channel"].as_u64(), answer["conversation"].as_str()),
+                (Some(0), Some("c-1"))
+            );
         }
-        if !named {
-            continue;
-        }
-
-        let bytes = b"loop = 1\n";
-        let sha = super::admin_service::sha256_hex(bytes);
-        write
-            .write_all(&frame_line(&ToClient::InstallLoop {
-                id: 2,
-                principal: person.clone(),
-                sha256: sha.clone(),
-                bytes: WireBytes::of(bytes),
-                name: Some("triage".into()),
-                max_decodes: Some(3),
-            }))
-            .await
-            .unwrap();
-        match answer_to(&mut reader, 2).await {
-            FromClient::Verb {
-                outcome: Some(outcome),
-                error: None,
-                ..
-            } => {
-                assert_eq!(outcome.exit_code, Some(0), "{outcome:?}");
-                let answer = outcome.answer.expect("an answer");
-                assert_eq!(
-                    (answer["name"].as_str(), answer["max_decodes"].as_u64()),
-                    (Some("triage"), Some(3))
-                );
-            }
-            other => panic!("{other:?}"),
-        }
-        write
-            .write_all(&frame_line(&ToClient::ReadLoop {
-                id: 3,
-                principal: person.clone(),
-                name: Some("triage".into()),
-            }))
-            .await
-            .unwrap();
-        match answer_to(&mut reader, 3).await {
-            FromClient::Loop {
-                laid: Some(laid), ..
-            } => {
-                assert_eq!(
-                    (laid.name.as_deref(), laid.max_decodes),
-                    (Some("triage"), Some(3))
-                );
-                assert_eq!(laid.sha256, sha);
-            }
-            other => panic!("{other:?}"),
-        }
-        write
-            .write_all(&frame_line(&ToClient::ListLoops {
-                id: 4,
-                principal: person.clone(),
-            }))
-            .await
-            .unwrap();
-        match answer_to(&mut reader, 4).await {
-            FromClient::Loop {
-                loops: Some(loops), ..
-            } => {
-                let names: Vec<&str> = loops.iter().map(|l| l.name.as_str()).collect();
-                assert!(names.contains(&"triage"), "{names:?}");
-            }
-            other => panic!("{other:?}"),
-        }
-        write
-            .write_all(&frame_line(&ToClient::RemoveLoop {
-                id: 5,
-                principal: person.clone(),
-                name: "triage".into(),
-            }))
-            .await
-            .unwrap();
-        match answer_to(&mut reader, 5).await {
-            FromClient::Verb {
-                outcome: Some(outcome),
-                error: None,
-                ..
-            } => {
-                assert_eq!(outcome.verb, "remove-loop");
-                assert_eq!(outcome.exit_code, Some(0), "{outcome:?}");
-                assert_eq!(outcome.answer.expect("an answer")["kind"], "loop_removed");
-            }
-            other => panic!("{other:?}"),
-        }
-        write
-            .write_all(&frame_line(&ToClient::ReadLoop {
-                id: 6,
-                principal: person.clone(),
-                name: Some("triage".into()),
-            }))
-            .await
-            .unwrap();
-        assert!(
-            matches!(
-                answer_to(&mut reader, 6).await,
-                FromClient::Loop { none: true, .. }
-            ),
-            "the read after the removal answers none"
-        );
+        other => panic!("{other:?}"),
     }
+    let bytes = b"loop = 1\n";
+    let sha = super::admin_service::sha256_hex(bytes);
+    write
+        .write_all(&frame_line(&ToClient::InstallLoop {
+            id: 2,
+            principal: person.clone(),
+            sha256: sha.clone(),
+            bytes: WireBytes::of(bytes),
+            name: Some("triage".into()),
+            max_decodes: Some(3),
+        }))
+        .await
+        .unwrap();
+    match answer_to(&mut reader, 2).await {
+        FromClient::Verb {
+            outcome: Some(outcome),
+            error: None,
+            ..
+        } => {
+            assert_eq!(outcome.exit_code, Some(0), "{outcome:?}");
+            let answer = outcome.answer.expect("an answer");
+            assert_eq!(
+                (answer["name"].as_str(), answer["max_decodes"].as_u64()),
+                (Some("triage"), Some(3))
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    write
+        .write_all(&frame_line(&ToClient::ReadLoop {
+            id: 3,
+            principal: person.clone(),
+            name: Some("triage".into()),
+        }))
+        .await
+        .unwrap();
+    match answer_to(&mut reader, 3).await {
+        FromClient::Loop {
+            laid: Some(laid), ..
+        } => {
+            assert_eq!(
+                (laid.name.as_deref(), laid.max_decodes),
+                (Some("triage"), Some(3))
+            );
+            assert_eq!(laid.sha256, sha);
+        }
+        other => panic!("{other:?}"),
+    }
+    write
+        .write_all(&frame_line(&ToClient::ListLoops {
+            id: 4,
+            principal: person.clone(),
+        }))
+        .await
+        .unwrap();
+    match answer_to(&mut reader, 4).await {
+        FromClient::Loop {
+            loops: Some(loops), ..
+        } => {
+            let names: Vec<&str> = loops.iter().map(|l| l.name.as_str()).collect();
+            assert!(names.contains(&"triage"), "{names:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+    write
+        .write_all(&frame_line(&ToClient::RemoveLoop {
+            id: 5,
+            principal: person.clone(),
+            name: "triage".into(),
+        }))
+        .await
+        .unwrap();
+    match answer_to(&mut reader, 5).await {
+        FromClient::Verb {
+            outcome: Some(outcome),
+            error: None,
+            ..
+        } => {
+            assert_eq!(outcome.verb, "remove-loop");
+            assert_eq!(outcome.exit_code, Some(0), "{outcome:?}");
+            assert_eq!(outcome.answer.expect("an answer")["kind"], "loop_removed");
+        }
+        other => panic!("{other:?}"),
+    }
+    write
+        .write_all(&frame_line(&ToClient::ReadLoop {
+            id: 6,
+            principal: person.clone(),
+            name: Some("triage".into()),
+        }))
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            answer_to(&mut reader, 6).await,
+            FromClient::Loop { none: true, .. }
+        ),
+        "the read after the removal answers none"
+    );
 }
 
 /// What one `grants` ask of a [`Faltering`] invoker comes to.
@@ -2430,8 +2212,7 @@ async fn a_grants_answer_of_nothing_is_said_in_the_hello() {
 }
 
 /// **Every hello of admin-con says `"door":false` and no `tail`**
-/// (`weaver-link-Spec` section 8), with an agent laid and with none, and
-/// whether the service holds the feed or not. A server of before this act
+/// (`weaver-link-Spec` section 8), with an agent laid and with none. A server of before this act
 /// takes a hello with no `tail` only where it says that the door is closed.
 /// It refuses an open door with no `tail`, and an admin hello that names no
 /// door, so an updated appliance would lose its connection.
@@ -2439,15 +2220,10 @@ async fn a_grants_answer_of_nothing_is_said_in_the_hello() {
 /// Perturbations: say the door open, or leave it out, and each row fails.
 #[tokio::test]
 async fn every_hello_says_the_door_closed_for_a_server_of_before() {
-    for (laid, speaks) in [
-        (true, super::admin_service::VERSION),
-        (true, 10),
-        (false, super::admin_service::VERSION),
-    ] {
+    for laid in [true, false] {
         let server = FakeServer::start().await;
         let trace = Trace::new();
         let invoker = Service::new(&["show"], "idle");
-        invoker.fake.with(|s| s.speaks = speaks);
         let mut cfg = prompt_config(&server, &trace);
         if !laid {
             cfg.admin_socket = None;
@@ -2457,7 +2233,7 @@ async fn every_hello_says_the_door_closed_for_a_server_of_before() {
             .await
             .expect("a hello");
         let hello = serde_json::to_value(&hello).unwrap();
-        let row = format!("laid {laid}, version {speaks}: {hello}");
+        let row = format!("laid {laid}: {hello}");
         assert_eq!(hello["door"], serde_json::json!(false), "{row}");
         assert!(hello.get("tail").is_none(), "{row}");
         drop(reader);

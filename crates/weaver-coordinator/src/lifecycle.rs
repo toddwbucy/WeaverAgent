@@ -102,7 +102,7 @@ enum Asked {
 /// is refused** (`weaver-coordinator-Spec` section 6.1, the operator's ruling of
 /// 2026-12-02): a line carrying `role`, of any value, from any dialer, is a
 /// refused turn naming the role, the system prompt entering state through
-/// admin's `seed` verb alone. An unknown member and a repeated member refuse
+/// admin's `install-state` verb alone. An unknown member and a repeated member refuse
 /// too. **The line decodes typed**, as the floor's `TurnRequest`, because a
 /// value's map collapses a repeated member to its last spelling. Every
 /// failure is the refused turn's reason, content the harness authors, never a

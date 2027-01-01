@@ -767,10 +767,10 @@ fn the_lays_line_names_what_it_wrote() {
 }
 
 /// **Each word of the install pair names its own line**, the same verb:
-/// `install-state` and its alias `seed` parse to their requests, are spelled
+/// `install-state` and `install-tables` parse to their requests, are spelled
 /// as typed in the records, and hold the invocation lock under their own
-/// word. Perturbation: spell the alias's word `install-state`, and the
-/// `seed` rows fail.
+/// word. `seed`, the word `install-state` had, is no verb. Perturbation:
+/// spell one word as the other, and its row fails.
 #[test]
 fn each_install_word_names_its_own_line() {
     use crate::prompt_seed::InstallWord;
@@ -781,7 +781,11 @@ fn each_install_word_names_its_own_line() {
             InstallWord::InstallState,
             HolderVerb::InstallState,
         ),
-        ("seed", InstallWord::Seed, HolderVerb::Seed),
+        (
+            "install-tables",
+            InstallWord::InstallTables,
+            HolderVerb::InstallTables,
+        ),
     ] {
         let request =
             crate::surface::parse_arguments([word.to_string(), "alpha".to_string()]).unwrap();
@@ -790,6 +794,8 @@ fn each_install_word_names_its_own_line() {
         assert_eq!(install.holder(), holder);
         assert_eq!(holder.spelled(), word);
     }
+    assert!(crate::surface::parse_arguments(["seed".to_string(), "alpha".to_string()]).is_err());
+    assert_eq!(HolderVerb::from_spelled("seed"), None);
     let request =
         crate::surface::parse_arguments(["lay-schema".to_string(), "alpha".to_string()]).unwrap();
     assert_eq!(

@@ -39,24 +39,12 @@ impl Client {
     }
 }
 
-fn opened(fx: &Fixture, version: u64) -> Client {
-    let mut client = fx.client();
-    client.send(&format!(
-        r#"{{"weaver_admin":{{"version":{version},"purpose":"control","agent":"a1"}}}}"#
-    ));
-    assert_eq!(
-        client.line(),
-        format!(r#"{{"open":{{"version":{version},"instance":"{INSTANCE}"}}}}"#)
-    );
-    client
-}
-
 /// The answer to a `run` ask once no run stands, so what the root program was
 /// given is whole.
 fn ended(fx: &Fixture) -> Value {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
-        let mut c = opened(fx, 13);
+        let mut c = fx.opened("control");
         c.send(RUN_ASK);
         let run = c.value();
         if run["run"]["standing"].as_array().unwrap().is_empty() {
@@ -74,24 +62,14 @@ fn given(fx: &Fixture) -> Vec<u8> {
 const ONE: &[u8] = b"{\"run\":{}}\n{\"frame\"";
 const TWO: &[u8] = b":1}\n{}\n";
 
-/// **The transcript's lines of version 13** (section 8.21's list): what the
+/// **The transcript's lines of a replay** (section 8.21's list): what the
 /// root program answers is the stand-in's, in the shapes `src/replay/tests.rs`
 /// and the coordinator's own tests hold.
 pub(super) fn transcript(fx: &Fixture, r: &mut Recorder) {
-    let mut old = fx.client();
-    r.ask("replay below version 13", &mut old, &opening_v11("control"));
-    r.answer("replay below version 13", &mut old);
-    r.ask("replay below version 13", &mut old, &ask(&members(&[ONE])));
-    r.answer("replay below version 13", &mut old);
     let mut c = fx.client();
-    let line = opening_v11("control").replace("11", "13");
-    r.ask("control at version 13", &mut c, &line);
-    r.answer("control at version 13", &mut c);
+    r.ask("replay", &mut c, &opening("control", "a1"));
+    r.answer("replay", &mut c);
     fx.put("granted", "show\nload\nunload\nreplay\n");
-    r.ask("grants at version 13", &mut c, r#"{"grants":{}}"#);
-    r.answer("grants at version 13", &mut c);
-    r.ask("run at version 13", &mut c, RUN_ASK);
-    r.answer("run at version 13", &mut c);
     let source = format!(r#"{{"session":"s-a1","run":"{RUN}","through":1}}"#);
     let run = "2026-12-30T05:02:41.870Z-a1-fedcba9876543210-replay";
     let mut replayed = |case: &str, members: &str, frames: &[&[u8]], answer: &str, code: u8| {
@@ -169,7 +147,7 @@ fn a_replay_crosses_frame_by_frame() {
     let fx = fixture("replay-whole");
     fx.put("granted", "replay\n");
     fx.put("run-replay", READS_ALL);
-    let mut c = opened(&fx, 13);
+    let mut c = fx.opened("control");
     c.send(&ask(&members(&[ONE, TWO])));
     assert_eq!(c.line(), r#"{"started":{"run":"0000000000000001"}}"#);
     c.frame(1, ONE);
@@ -208,7 +186,7 @@ fn frames_sent_ahead_wait_their_turn() {
     let fx = fixture("replay-ahead");
     fx.put("granted", "replay\n");
     fx.put("run-replay", READS_ALL);
-    let mut c = opened(&fx, 13);
+    let mut c = fx.opened("control");
     c.send(&ask(&members(&[ONE, TWO])));
     c.line();
     let mut both = Vec::new();
@@ -222,7 +200,7 @@ fn frames_sent_ahead_wait_their_turn() {
     assert_eq!(c.value()["ran"]["exit_code"], 0);
 
     fx.put("run-replay", &format!("{READS_ALL}sleep 0.3\n"));
-    let mut c = opened(&fx, 13);
+    let mut c = fx.opened("control");
     c.send(&ask(&members(&[ONE])));
     c.line();
     c.frame(1, ONE);
@@ -271,7 +249,7 @@ fn a_replays_line_is_judged_before_its_grant() {
         format!(r#"{{"replay":{{{good},"principal":{{"kind":"nobody"}}}}}}"#),
     ];
     for line in rows {
-        let mut c = opened(&fx, 13);
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{line}\n{refused}");
@@ -287,7 +265,7 @@ fn playing_on_is_the_root_programs_to_refuse() {
     let fx = fixture("replay-go-on");
     fx.put("granted", "replay\n");
     fx.put("run-replay", READS_ALL);
-    let mut c = opened(&fx, 13);
+    let mut c = fx.opened("control");
     c.send(&ask(&members(&[ONE]).replacen(
         "null",
         r#"{"tools":"off"}"#,
@@ -300,54 +278,17 @@ fn playing_on_is_the_root_programs_to_refuse() {
     assert!(String::from_utf8_lossy(&given(&fx)).contains(r#""go_on":{"tools":"off"},"#));
 }
 
-/// **`replay` is version 13's**, and version 12 is spoken by no one: its
-/// opening is refused as one past the last is, naming the versions there are.
-/// Below 13 the ask is unknown and the connection stands, a grants answer
-/// leaves the line out, and at 13 it names it last.
-#[test]
-fn the_replay_ask_is_version_13_s_alone() {
-    let fx = fixture("replay-version");
-    fx.put("granted", "show\nremove-loop\nreplay\n");
-    for version in [12, 15] {
-        let mut c = fx.client();
-        c.send(&format!(
-            r#"{{"weaver_admin":{{"version":{version},"purpose":"control","agent":"a1"}}}}"#
-        ));
-        let refused = c.value();
-        assert_eq!(word(&refused), "version_unknown", "{refused}");
-        assert_eq!(
-            refused["refused"]["versions"],
-            serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14])
-        );
-        assert!(c.closed());
-    }
-    let mut c = opened(&fx, 11);
-    c.send(&ask(&members(&[ONE])));
-    assert_eq!(word(&c.value()), "ask_unknown");
-    c.send(r#"{"grants":{}}"#);
-    assert_eq!(c.line(), r#"{"grants":{"verbs":["show","remove-loop"]}}"#);
-    let mut c = opened(&fx, 13);
-    c.send(r#"{"install_series":{"frames":1}}"#);
-    assert_eq!(word(&c.value()), "ask_unknown");
-    c.send(r#"{"grants":{}}"#);
-    assert_eq!(
-        c.line(),
-        r#"{"grants":{"verbs":["show","remove-loop","replay"]}}"#
-    );
-    assert!(!fx.argv().contains(&fx.run_line("replay")));
-}
-
 /// **A refusal before the start sends for no frame**, and the connection
 /// stands: no grant, and another run of the agent.
 #[test]
 fn a_replay_not_started_leaves_the_connection() {
     let fx = fixture("replay-refused");
-    let mut c = opened(&fx, 13);
+    let mut c = fx.opened("control");
     c.send(&ask(&members(&[ONE])));
     assert_eq!(word(&c.value()), "not_granted");
     fx.put("granted", "replay\nload\n");
     fx.put("run-load", "sleep 0.4\n");
-    let mut other = opened(&fx, 13);
+    let mut other = fx.opened("control");
     other.send(&verb_ask("load"));
     other.line();
     c.send(&ask(&members(&[ONE])));
@@ -407,7 +348,7 @@ fn a_wrong_or_late_frame_cuts_the_input() {
         let fx = fixture(&format!("replay-wrong-{n}"));
         fx.put("granted", "replay\n");
         fx.put("run-replay", READS_ALL);
-        let mut c = opened(&fx, 13);
+        let mut c = fx.opened("control");
         c.send(&ask(&members(&[ONE, TWO])));
         c.line();
         c.frame(1, ONE);
@@ -436,7 +377,7 @@ fn a_series_past_its_bound_is_cut() {
     fx.put("granted", "replay\n");
     fx.put("run-replay", READS_ALL);
     let frames = [ONE; 9];
-    let mut c = opened(&fx, 13);
+    let mut c = fx.opened("control");
     c.send(&ask(&members(&frames)));
     c.line();
     let mut last = Value::Null;
@@ -500,7 +441,7 @@ fn an_early_answer_stands_in_for_the_fed() {
             "read -r line\nsleep 0.3\nprintf '{\"kind\":\"replay_refused\",\"cause\":\"input\"}\\n'\nexit 1\n",
         );
         let large = vec![b'x'; 262_144];
-        let mut c = opened(&fx, 13);
+        let mut c = fx.opened("control");
         c.send(&ask(&members(&[&large, ONE])));
         c.line();
         let began = Instant::now();
@@ -534,7 +475,7 @@ fn a_connector_that_goes_ends_the_input() {
         });
         fx.put("granted", "replay\n");
         fx.put("run-replay", READS_ALL);
-        let mut c = opened(&fx, 13);
+        let mut c = fx.opened("control");
         c.send(&ask(&members(&[ONE, TWO])));
         c.line();
         let line = frame_line(1, ONE);
@@ -561,7 +502,7 @@ fn a_frame_not_taken_closes_the_connection() {
     fx.put("granted", "replay\n");
     fx.put("run-replay", "read -r line\nsleep 2\n");
     let large = vec![b'x'; 262_144];
-    let mut c = opened(&fx, 13);
+    let mut c = fx.opened("control");
     c.send(&ask(&members(&[&large])));
     c.line();
     let began = Instant::now();
@@ -571,67 +512,37 @@ fn a_frame_not_taken_closes_the_connection() {
     assert_eq!(ended(&fx)["ran"]["verb"], "replay");
 }
 
-/// **No ask of any version names a member twice** (section 8.2, #833): the
+/// **No ask names a member twice** (section 8.2, #833): the
 /// parse keeps the last of two, so a line with two values is refused before a
-/// grant is read, and the connection closes. One row for each ask that the
-/// versions before 9 brought; the later ones have their own tests.
+/// grant is read, and the connection closes. The control asks and the
+/// loops' have their own tests.
 ///
-/// Perturbation: look at the asks of version 9 on alone, and each row is read
-/// for its grant or answered.
+/// Perturbation: drop the look, and each row is read for its grant or
+/// answered.
 #[test]
-fn an_older_ask_naming_a_member_twice_is_malformed() {
+fn an_ask_naming_a_member_twice_is_malformed() {
     let fx = fixture("older-twice");
     fx.put("granted", "");
     let frame = format!(r#""length":3,"sha256":"{}""#, "a".repeat(64));
     let rows = [
-        (1, r#"{"run":{"a":1,"a":2}}"#.to_string()),
-        (1, r#"{"grants":{},"grants":{}}"#.into()),
-        (
-            1,
-            format!(r#"{{"verb":{{"verb":"show","verb":"unload",{SERVER}}}}}"#),
-        ),
-        (
-            1,
-            format!(r#"{{"verb":{{"verb":"show",{SERVER},{SERVER}}}}}"#),
-        ),
-        (
-            2,
-            format!(r#"{{"install_loop":{{{frame},"length":4,{SERVER}}}}}"#),
-        ),
-        (2, format!(r#"{{"loop":{{{SERVER},{SERVER}}}}}"#)),
-        (3, format!(r#"{{"gate_request":{{{SERVER},{SERVER}}}}}"#)),
-        (
-            3,
-            format!(r#"{{"gate_adopt":{{{frame},"length":4,{SERVER}}}}}"#),
-        ),
-        (
-            4,
-            format!(r#"{{"install_prompt":{{{frame},"length":4,{SERVER}}}}}"#),
-        ),
-        (4, format!(r#"{{"prompt":{{{SERVER},{SERVER}}}}}"#)),
-        (4, format!(r#"{{"save_points":{{{SERVER},{SERVER}}}}}"#)),
-        (
-            4,
-            format!(r#"{{"restore_named":{{"save_point":"a","save_point":"b",{SERVER}}}}}"#),
-        ),
-        (5, format!(r#"{{"check_model":{{{SERVER},{SERVER}}}}}"#)),
-        (
-            6,
-            format!(r#"{{"seed_state":{{{frame},"length":4,{SERVER}}}}}"#),
-        ),
-        (
-            8,
-            format!(r#"{{"install_state":{{{frame},"length":4,{SERVER}}}}}"#),
-        ),
-        (
-            8,
-            format!(
-                r#"{{"lay_schema":{{{frame},"version":1,"version":2,"origin":"o",{SERVER}}}}}"#
-            ),
-        ),
+        r#"{"run":{"a":1,"a":2}}"#.to_string(),
+        r#"{"grants":{},"grants":{}}"#.into(),
+        format!(r#"{{"verb":{{"verb":"show","verb":"unload",{SERVER}}}}}"#),
+        format!(r#"{{"verb":{{"verb":"show",{SERVER},{SERVER}}}}}"#),
+        format!(r#"{{"install_loop":{{{frame},"length":4,{SERVER}}}}}"#),
+        format!(r#"{{"loop":{{{SERVER},{SERVER}}}}}"#),
+        format!(r#"{{"gate_request":{{{SERVER},{SERVER}}}}}"#),
+        format!(r#"{{"gate_adopt":{{{frame},"length":4,{SERVER}}}}}"#),
+        format!(r#"{{"install_prompt":{{{frame},"length":4,{SERVER}}}}}"#),
+        format!(r#"{{"prompt":{{{SERVER},{SERVER}}}}}"#),
+        format!(r#"{{"save_points":{{{SERVER},{SERVER}}}}}"#),
+        format!(r#"{{"restore_named":{{"save_point":"a","save_point":"b",{SERVER}}}}}"#),
+        format!(r#"{{"check_model":{{{SERVER},{SERVER}}}}}"#),
+        format!(r#"{{"install_state":{{{frame},"length":4,{SERVER}}}}}"#),
+        format!(r#"{{"lay_schema":{{{frame},"version":1,"version":2,"origin":"o",{SERVER}}}}}"#),
     ];
-    for (version, line) in rows {
-        let mut c = opened(&fx, version);
+    for line in rows {
+        let mut c = fx.opened("control");
         c.send(&line);
         let refused = c.value();
         assert_eq!(word(&refused), "ask_malformed", "{line}\n{refused}");

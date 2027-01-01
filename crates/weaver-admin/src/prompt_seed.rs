@@ -1,4 +1,4 @@
-//! **`seed`, the system prompt entered into state**, per `weaver-admin-Spec`
+//! **`install-state`, the system prompt entered into state**, per `weaver-admin-Spec`
 //! section 4 (the prompt and the save points), on the operator's ruling of
 //! 2026-12-02: the frame on standard input judged, the agent judged, the locks
 //! taken and the room recovered as a load takes and recovers them, the copy
@@ -517,16 +517,14 @@ impl StateEntries {
     }
 }
 
-/// **The word an install was asked by**: `install-state`, or `seed`, its
-/// alias while the service speaks version 8 (`weaver-admin-Spec` section 4).
-/// The verb is one: the word names the line in the records, the lock's
-/// holder and the diagnostics, so each says which line ran.
+/// **The word an install was asked by** (`weaver-admin-Spec` section 4): it
+/// names the line in the records, the lock's holder and the diagnostics, so
+/// each says which line ran. `install-state` stands a `Seeding` run, and
 /// **`install-tables`** is the second verb that stands a `Seeding` run, in its
 /// tables form (`weaver-admin-operator-contract` section 8.18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InstallWord {
     InstallState,
-    Seed,
     InstallTables,
 }
 
@@ -535,7 +533,6 @@ impl InstallWord {
     pub(crate) fn spelled(self) -> &'static str {
         match self {
             InstallWord::InstallState => "install-state",
-            InstallWord::Seed => "seed",
             InstallWord::InstallTables => "install-tables",
         }
     }
@@ -544,13 +541,12 @@ impl InstallWord {
     pub(crate) fn holder(self) -> crate::verb_table::HolderVerb {
         match self {
             InstallWord::InstallState => crate::verb_table::HolderVerb::InstallState,
-            InstallWord::Seed => crate::verb_table::HolderVerb::Seed,
             InstallWord::InstallTables => crate::verb_table::HolderVerb::InstallTables,
         }
     }
 }
 
-/// The frame's causes as `seed` names them.
+/// The frame's causes as `install-state` names them.
 fn prompt_input(cause: crate::loop_folder::FrameFault) -> PromptInput {
     match cause {
         crate::loop_folder::FrameFault::Frame => PromptInput::Frame,
@@ -559,7 +555,7 @@ fn prompt_input(cause: crate::loop_folder::FrameFault) -> PromptInput {
     }
 }
 
-/// **`seed`**, per Spec section 4, steps 1 to 7. `laid` is set to the copy's
+/// **`install-state`**, per Spec section 4, steps 1 to 7. `laid` is set to the copy's
 /// digest and size once the copy stands, for the `admin.log` line, and under
 /// the state form `entries_laid` to the entries' digest and count with it.
 pub(crate) fn seed(

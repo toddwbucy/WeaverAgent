@@ -241,7 +241,7 @@ fn frame_line(line: &[u8], bound: u64) -> Option<(u64, String)> {
 }
 
 /// [`frame_line`] with what follows the digest named: `"}` for the one form,
-/// `","form":"state"}` for `seed`'s state form.
+/// `","form":"state"}` for `install-state`'s state form.
 pub(crate) fn frame_line_ending(line: &[u8], bound: u64, ending: &[u8]) -> Option<(u64, String)> {
     let (length, sha256, rest) = frame_head(line, bound)?;
     (rest == ending).then_some((length, sha256))
@@ -337,7 +337,7 @@ pub(crate) fn read_frame_within(
     .map(|(frame, ())| frame)
 }
 
-/// **Which of `seed`'s two forms a frame's line took** (`weaver-admin-Spec`
+/// **Which of `install-state`'s two forms a frame's line took** (`weaver-admin-Spec`
 /// section 4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SeedForm {
@@ -350,7 +350,7 @@ pub(crate) enum SeedForm {
     State,
 }
 
-/// **`seed`'s frame**, read as [`read_frame_within`] reads one, its line
+/// **`install-state`'s frame**, read as [`read_frame_within`] reads one, its line
 /// either form, each at its own bound (`weaver-admin-Spec` section 4).
 pub(crate) fn read_seed_frame(
     input: impl std::io::Read,
