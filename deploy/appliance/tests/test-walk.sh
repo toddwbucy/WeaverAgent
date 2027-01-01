@@ -411,7 +411,7 @@ cat >"$B/timeout" <<'TOEOF'
 # seconds and not a minute. The options and the signals are the walk's own. Each bound on a
 # look for the link's admission is noted in the world's file bounds, after its uptime.
 real=REAL_TIMEOUT
-case $* in *InvocationID*) read -r u _ <"$WALK_WORLD/root/proc/uptime" && echo "${u%.*} $1" >>"$WALK_WORLD/bounds" ;; esac
+case $* in *InvocationID* | *_SYSTEMD_INVOCATION_ID=*) read -r u _ <"$WALK_WORLD/root/proc/uptime" && echo "${u%.*} $1" >>"$WALK_WORLD/bounds" ;; esac
 [ -e "$WALK_WORLD/quick-bounds" ] || exec "$real" "$@"
 args=()
 while [ $# -gt 0 ]; do
