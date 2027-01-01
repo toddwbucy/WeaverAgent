@@ -22,9 +22,6 @@
 
 use std::io::Read;
 
-#[cfg(feature = "sqlite")]
-mod member;
-
 use weaver_state::save_point::{Room, SavePoint, schema_digest};
 use weaver_state::{
     Ask, Election, Restored, SavePointAnswer, Store, parse_ask, parse_distillate,
@@ -108,12 +105,7 @@ fn main() -> std::process::ExitCode {
         );
         return std::process::ExitCode::FAILURE;
     }
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    #[cfg(feature = "sqlite")]
-    if let Some(result) = member::dispatch(&arguments, FIRST_DOOR_FD, SAVE_POINT_FD) {
-        return result;
-    }
-    member_entry(arguments.into_iter(), FIRST_DOOR_FD, SAVE_POINT_FD)
+    member_entry(std::env::args().skip(1), FIRST_DOOR_FD, SAVE_POINT_FD)
 }
 
 fn missing_engine() -> weaver_state::CustodyFault {
