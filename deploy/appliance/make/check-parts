@@ -92,6 +92,18 @@ report() {
     fi
     M=() U=()
 }
+# look NAME WHAT TEXT AWK-ARG...: NAME is what awk answers on TEXT, nothing where nothing in it
+# matches. **A look that failed is not an empty answer**: WHAT then stands with what could not
+# be read, with the exit status, NAME is empty and look answers 1. What awk or bash said of it
+# goes to standard error as it is.
+look() {
+    local -n into=$1
+    local what=$2 text=$3 rc
+    shift 3
+    into=$(awk "$@" <<<"$text") && return 0
+    rc=$?; into=; U+=("$what, a look that ended with exit status $rc")
+    return 1
+}
 # said OUT STATUS: the first line a program said, trimmed and at most 200 characters, or
 # its exit status where it said nothing. A check whose program did not run names it so.
 said() {
@@ -807,18 +819,23 @@ if [ "$sel" = disabled ]; then
     line I13 waits "SELinux is off in its config, so the install loaded no module"
 elif ! rootonly I13 "the folder of SELinux's modules is root's alone"; then
     { compgen -G "$R$sm/[0-9]*/weaver/cil" >/dev/null && [ ! -e "$R$sm/disabled/weaver" ]; } || M+=("the SELinux module weaver, loaded")
-    want=$(awk '{ p = $1; gsub(/\\/, "", p) } p ~ /^\/opt\/weaver(-web)?\/bin\/[A-Za-z-]+$/ { split($NF, f, ":"); print f[3], p }' "$R$fc" 2>/dev/null)
+    # A list that does not stand names no label. One that stands and is not read names none to
+    # miss.
+    want= listed=1
+    [ ! -e "$R$fc" ] || want=$(awk '{ p = $1; gsub(/\\/, "", p) } p ~ /^\/opt\/weaver(-web)?\/bin\/[A-Za-z-]+$/ { split($NF, f, ":"); print f[3], p }' "$R$fc") \
+        || { listed=0; U+=("the labels of the loaded policy, a look that ended with exit status $?"); }
     have=$(labelled /opt/weaver) || U+=("every label under /opt/weaver, which could not be read whole")
     have+=$'\n'$(labelled /opt/weaver-web) || U+=("every label under /opt/weaver-web, which could not be read whole")
     for sp in weaver/bin/{worker,weaver-admin,weaver-gate,weaver-spu,weaver-state,weaver-loop-launch,weaver-admin-service,weaver-shell-con,busybox} weaver-web/bin/{gate-con,admin-con}; do
-        sw=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$want"); sh=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$have")
+        look sh "the label of /opt/$sp" "$have" -v p="/opt/$sp" '$2 == p { print $1; exit }'
+        [ "$listed" = 1 ] && look sw "the label for /opt/$sp in the loaded policy" "$want" -v p="/opt/$sp" '$2 == p { print $1; exit }' || continue
         if [ -z "$sw" ]; then M+=("a label for /opt/$sp in the loaded policy")
         elif [ -n "$sh" ] && [ "$sh" != "$sw" ]; then M+=("/opt/$sp with the label $sw, not $sh"); fi
     done
-    l=$(awk '$1 ~ /(tmp|unlabeled|user_home|default)_t$|^no-label$/ { print $2 " with the label " $1; exit }' <<<"$have")
+    look l "a label under /opt/weaver and /opt/weaver-web that is not of its place" "$have" '$1 ~ /(tmp|unlabeled|user_home|default)_t$|^no-label$/ { print $2 " with the label " $1; exit }'
     [ -z "$l" ] || M+=("every name under /opt/weaver and /opt/weaver-web with a label of its place, not $l")
     have=$(labelled /etc/weaver) || U+=("every label under /etc/weaver, which could not be read whole")
-    l=$(awk 'NF && $1 != "weaver_conf_t" { print $2 " with the label " $1; exit }' <<<"$have")
+    look l "a label under /etc/weaver that is not weaver_conf_t" "$have" 'NF && $1 != "weaver_conf_t" { print $2 " with the label " $1; exit }'
     [ -z "$l" ] || M+=("every name under /etc/weaver with the label weaver_conf_t, not $l")
     report I13
 fi

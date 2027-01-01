@@ -200,9 +200,14 @@ check_parts() {
         --description="Reading the parts as the job will" -E "MAKE_ROOT=$R" ${MAKE_SCRATCH+-E "MAKE_SCRATCH=$MAKE_SCRATCH"} \
         -- /usr/bin/bash "$HERE/check-parts" </dev/null 2>&1
 }
-# not_a_part OUT: the first line of check-parts's output that is not a part's line or the
-# last line, which is what a check-parts that stopped said
-not_a_part() { awk '!/^[A-Z0-9][A-Z0-9.]* +(ok|missing|not run|unread|last|waits)( |$)/ && !/^[0-9]+ missing, / && !/^Reading the machine under / && NF { print; exit }' <<<"$1"; }
+# beside PARTS: every line of check-parts's output that is not a part's line, its first or its
+# last. also_said PARTS says them where a part holds the run, since one may say why it does.
+beside() { awk '!/^[A-Z0-9][A-Z0-9.]* +(ok|missing|not run|unread|last|waits)( |$)/ && !/^[0-9]+ missing, / && !/^Reading the machine under / && NF { sub(/^[ \t]+/, ""); print substr($0, 1, 200) }' <<<"$1"; }
+also_said() {
+    local l
+    l=$(beside "$1")
+    [ -z "$l" ] || { say "check-parts also said:"; sed 's/^/  /' <<<"$l" | say_each; }
+}
 
 # parts_read KEEP: check-parts, and every missing part one of KEEP, which is the job's
 # parts before it starts and the cut's and seal's before the cut
@@ -212,9 +217,10 @@ parts_read() {
     [ -n "$(awk '$1 ~ /^2\.[0-9]+$/' <<<"$parts")" ] || refuse "check-parts gave no line for list 2$([ "$VERB" = job ] || echo ", read in the unit $READ_UNIT"). It said: $(said "$parts" "$rc")" "Run make/check-parts and read what it says."
     unread=$(awk '$2 == "unread" { print }' <<<"$parts")
     if [ -n "$unread" ]; then
-        say "Not finished. check-parts could not read these parts, since a program each needs is not on this machine:"
+        say "Not finished. check-parts could not read these parts:"
         sed 's/^/  /' <<<"$unread" | say_each
-        say "Install each program it names, then run finish-copy again."
+        also_said "$parts"
+        say "Install each program that a line names as not on this machine, then run finish-copy again."
         stop_here
     fi
     outside=$(awk -v keep=" $keep " '$2 == "missing" && index(keep, " " $1 " ") == 0 { print }' <<<"$parts")
@@ -222,15 +228,17 @@ parts_read() {
         if [ "$keep" = "$COPY_PARTS" ]; then
             say "Not finished. check-parts reads these parts as missing, and the job does not do them:"
             sed 's/^/  /' <<<"$outside" | say_each
+            also_said "$parts"
             say "Do each one on the build target, then make a new copy."
         else
             say "Not finished. Before the cut, check-parts reads these parts as missing, and neither the cut nor seal does them:"
             sed 's/^/  /' <<<"$outside" | say_each
+            also_said "$parts"
             say "See to each one, then run start again."
         fi
         stop_here
     fi
-    { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } || refuse "check-parts did not run to its end: $(said "$(not_a_part "$parts")" "$rc")" "Run make/check-parts and read what it says."
+    { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } || refuse "check-parts did not run to its end: $(said "$(beside "$parts")" "$rc")" "Run make/check-parts and read what it says."
     inside=$(awk -v keep=" $keep " '$2 == "missing" && index(keep, " " $1 " ") > 0 { printf "%s%s", s, $1; s = " " }' <<<"$parts")
     if [ "$keep" = "$COPY_PARTS" ]; then say "Every part stands but the copy's own: ${inside:-none is missing}."
     else say "Before the cut, every part stands but the cut's own and seal's: ${inside:-none is missing}."; fi

@@ -44,6 +44,14 @@ VERSION=$1 WA=$2 WW=$3
 [ "$(id -u)" = 0 ] || refuse "Seal runs only as root, since the MANIFEST reads every file." "Run it again as root."
 
 # ------------------------------------------------------------------ list 2
+# beside PARTS: every line of check-parts's output that is not a part's line, its first or its
+# last. also_said PARTS says them where a part holds the run, since one may say why it does.
+beside() { awk '!/^[A-Z0-9][A-Z0-9.]* +(ok|missing|not run|unread|last|waits)( |$)/ && !/^[0-9]+ missing, / && !/^Reading the machine under / && NF { sub(/^[ \t]+/, ""); print substr($0, 1, 200) }' <<<"$1"; }
+also_said() {
+    local l
+    l=$(beside "$1")
+    [ -z "$l" ] || { echo "check-parts also said:"; sed 's/^/  /' <<<"$l"; }
+}
 parts=$(MAKE_ROOT="$R" bash "$HERE/check-parts" 2>&1); rc=$?
 held=$(awk '$1 ~ /^2\.[0-9]+$/ && $2 != "ok" && $2 != "last" && $2 != "unread" { print }' <<<"$parts")
 unread=$(awk '$1 ~ /^2\.[0-9]+$/ && $2 == "unread" { print }' <<<"$parts")
@@ -55,19 +63,21 @@ fi
 # that is not a part's.
 if { [ "$rc" != 0 ] && [ "$rc" != 1 ] && [ "$rc" != 3 ]; } \
     || ! grep -qE '^[0-9]+ missing, [0-9]+ not run, [0-9]+ unread, [0-9]+ last\.$' <<<"$parts"; then
-    l=$(awk '!/^[A-Z0-9][A-Z0-9.]* +(ok|missing|not run|unread|last|waits)( |$)/ && !/^[0-9]+ missing, / && !/^Reading the machine under / && NF { sub(/^[ \t]+/, ""); print; exit }' <<<"$parts" | cut -c1-200)
+    l=$(beside "$parts" | sed -n 1p)
     refuse "check-parts did not run to its end: ${l:-it exited $rc and said nothing}" "Run make/check-parts and read what it says."
 fi
 if [ -n "$held" ]; then
     echo "Not sealed. These items of list 2 are not done:"
     sed 's/^/  /' <<<"$held"
+    also_said "$parts"
     echo "Do each one, then run seal again."
     exit 1
 fi
 if [ -n "$unread" ]; then
-    echo "Not sealed. check-parts could not read these items of list 2, since a program each needs is not on this machine:"
+    echo "Not sealed. check-parts could not read these items of list 2:"
     sed 's/^/  /' <<<"$unread"
-    echo "Install each program it names, then run seal again."
+    also_said "$parts"
+    echo "Install each program that a line names as not on this machine, then run seal again."
     exit 1
 fi
 
