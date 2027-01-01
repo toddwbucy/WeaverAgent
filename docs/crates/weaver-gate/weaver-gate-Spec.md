@@ -171,10 +171,8 @@ configuration file, per charter section 3, the gate instruction arriving over
 the seam instead, so no parser enters a process whose whole argument is that
 it holds little, which is the thinness the feature gate exists for, per
 `weaver-types-Spec` section 1. It is the charter's one floor link and the
-whole internal set. **`weaver-traits` is not taken.** It joined with the tool
-workflow's opening act as the tool contract's executor and left with the tool
-boundary ruling of 2026-08-18: the shell is this crate's own verb, dispatched
-with no table, so the trait has no consumer here, and
+whole internal set. **`weaver-traits` is not taken**:
+the shell is this crate's own verb, dispatched with no table, and
 `weaver-coordinator-gate-contract` section 7 draws nothing from it.
 `serde_json` encodes and decodes the seam's envelopes and touches no client
 byte, because the client's line is octets this crate must not read, per the

@@ -3,7 +3,6 @@
 //! conforms: traits-derive-set-pinned-by-doctest
 //! conforms: traits-no-default
 //! conforms: traits-non-exhaustive-pinned-by-doctest
-//! conforms: traits-tool-no-safety-classification
 //!
 //! The floor's shared vocabulary: provider-agnostic conversation content. Every
 //! type here is data, derives what data
@@ -60,24 +59,8 @@
 //!     }
 //! }
 //! ```
-//!
-//! The tool trait carries no safety classification
-//! (`traits-tool-no-safety-classification`), per `weaver-traits-PRD` section
-//! 3.1, which the tool workflow's chartering did not weaken. The previous
-//! form of this pin asserted that nothing answered to the trait's name while
-//! it was blocked, and promised this replacement when the workflow chartered
-//! it: the flagship judgment method of the prior tree must not exist, and
-//! the pin fires the day someone adds one.
-//!
-//! ```compile_fail,E0599
-//! fn judged(tool: &dyn weaver_traits::Tool) {
-//!     let _ = tool.invocation_properties("input");
-//! }
-//! ```
 
 mod message;
 mod provider;
-mod tool;
 
 pub use message::{ContentBlock, Message, Role, ToolCall, ToolResultBlock};
-pub use tool::{Tool, ToolFailure};
