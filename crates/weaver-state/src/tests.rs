@@ -2024,6 +2024,33 @@ fn a_recall_past_the_bound_answers_its_newest_turns() {
     }
 }
 
+/// **A turn that just fits is kept**, where keeping it takes a digit from the
+/// counts of what was left out: at every bound the answer fits it, and the same
+/// answer comes at the bound of its own length.
+///
+/// Perturbation: measure each turn with the counts from before it was kept, and
+/// the newest of ten turns is left out where it fits alone.
+#[test]
+fn a_recall_that_just_fits_keeps_its_last_turn() {
+    let events: Vec<weaver_state::RecalledEvent> = (1..=10)
+        .map(|at| weaver_state::RecalledEvent {
+            session: "s-1".into(),
+            run: "r-1".into(),
+            turn: Some(format!("t-{at}")),
+            kind: "message.user".into(),
+            sequence: at,
+            pairs: vec![("content".into(), "\"x\"".into())],
+        })
+        .collect();
+    let within = |bound| weaver_state::render_recall_within(&events, bound);
+    let least = within(0).len();
+    for bound in least..weaver_state::render_recall_answer(&events).len() {
+        let answer = within(bound);
+        assert!(answer.len() <= bound, "{bound}: {}", answer.len());
+        assert_eq!(within(answer.len()), answer, "{bound}");
+    }
+}
+
 /// Turns of two events, a question of the size named and a short reply.
 #[cfg(feature = "sqlite")]
 fn recall_cut(case: &str, sizes: &[usize], kept: &[&str], omitted: Option<u64>) {

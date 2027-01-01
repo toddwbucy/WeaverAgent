@@ -1434,6 +1434,12 @@ if [ "$MODE" = archive ]; then
   clear_unfinished "$DEST"
   say "the delegated door, shut for the snapshot"
   trap open_door EXIT
+  # bash runs a signal's trap once the move it waits for has returned, and with
+  # none it leaves at once, the rule still on its way aside.
+  for sig in HUP INT TERM; do
+    # shellcheck disable=SC2064
+    trap "exit $((128 + $(kill -l "$sig")))" "$sig"
+  done
   HELD=()
   for f in "${SUDO_RULES[@]}"; do
     case "${f##*/}" in .*) HELD+=("$f"); continue ;; esac
@@ -1443,6 +1449,7 @@ if [ "$MODE" = archive ]; then
     mv -T -- "$f" "$held" || die "cannot disable $f"
     plan "disabled $f"
   done
+  trap - HUP INT TERM
   SUDO_RULES=("${HELD[@]}")
   say "runs, asked again"
   query_runs
