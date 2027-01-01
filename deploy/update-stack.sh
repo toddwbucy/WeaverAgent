@@ -2049,7 +2049,8 @@ for agent in $AGENTS; do
     continue
   fi
   HELD_RULES+=("$held|$rule")
-  sudo mv -T -- "$rule" "$held" || rollback "cannot hold $rule as $held"
+  # A move that failed held nothing, so what stands held is another run's.
+  sudo mv -T -- "$rule" "$held" || { unset 'HELD_RULES[-1]'; rollback "cannot hold $rule as $held"; }
   printf '  %-12s held %s as %s\n' "$agent" "$rule" "$held"
 done
 # **Every agent is unloaded before any binary is replaced**: an agent left

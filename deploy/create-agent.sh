@@ -1508,7 +1508,9 @@ hold_rules() {
     stands=$(path_answer -e "/etc/sudoers.d/weaver-$agent") || return 1
     [ "$stands" = yes ] || continue
     HELD_RULES+=("$agent")
-    root mv -T -- "/etc/sudoers.d/weaver-$agent" "/etc/sudoers.d/.weaver-$agent.updating" || return 1
+    # A move that failed held nothing, so what stands held is another run's.
+    root mv -T -- "/etc/sudoers.d/weaver-$agent" "/etc/sudoers.d/.weaver-$agent.updating" \
+      || { unset 'HELD_RULES[-1]'; return 1; }
   done
 }
 # rules_back: every held rule to its name again, and the signals heard again. A

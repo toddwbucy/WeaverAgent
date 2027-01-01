@@ -7262,6 +7262,39 @@ esac
         self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "useradd"]], self.calls())
         self.assertEqual(held.read_text(), "held by a run that was killed\n")
 
+    def test_a_rule_that_another_run_holds_is_not_put_back(self):
+        """**A run puts back only the rules that it held itself** (the review of
+        #1153): of two runs at once, the one whose move finds the rule gone leaves
+        the other's held name as it stands, in create-agent.sh and update-stack.sh
+        alike. Perturbation: keep the agent registered after a move that failed,
+        and the other run's rule is back at its name."""
+        def cut(text, start, end):
+            at = text.index(start)
+            return text[at:text.index(end, at) + len(end)]
+        made = (DEPLOY / "create-agent.sh").read_text()
+        stack = (DEPLOY / "update-stack.sh").read_text()
+        # The other run's move lands just before this run's own.
+        other = ('moves=0; moved() { moves=$((moves + 1)); [ "$moves" -gt 1 ] || command mv -T -- "$1" "$2"; '
+                 'command mv -T -- "$1" "$2"; }\n')
+        create = (other + 'hear_signals() { :; }\npath_answer() { [ -e "$R$2" ] && echo yes || echo no; }\n'
+                  'root() { moved "$R$4" "$R$5"; }\nHELD_RULES=()\n'
+                  + cut(made, "hold_rules() {", "\n}\n") + cut(made, "rules_back() {", "\n}\n")
+                  + 'hold_rules one; code=$?; rules_back; exit "$code"\n')
+        update = (other + 'sudo() { if [ "$1" = mv ]; then moved "$4" "$5"; else "$@"; fi; }\n'
+                  'HELD_RULES=(); AGENTS=one; SUDOERS_D=$R/etc/sudoers.d\n'
+                  'rollback() { restore_rules; exit 1; }\n' + cut(stack, "restore_rules() {", "\n}\n")
+                  + cut(stack, 'for agent in $AGENTS; do\n  rule="$SUDOERS_D/weaver-$agent"', "\ndone\n"))
+        for script, body in (("create-agent.sh", create), ("update-stack.sh", update)):
+            with self.subTest(script=script):
+                place = self.root / script
+                rules = place / "etc" / "sudoers.d"
+                rules.mkdir(parents=True)
+                (rules / "weaver-one").write_text("the rule\n")
+                ran = subprocess.run(["bash", "-c", body], env={**os.environ, "R": str(place)},
+                                     capture_output=True, text=True)
+                self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                self.assertEqual([p.name for p in rules.iterdir()], [".weaver-one.updating"], ran.stdout + ran.stderr)
+
     def test_create_agent_starts_the_admin_units_once_its_accounts_stand(self):
         """**create-agent.sh starts the units the stack laid**, after the
         accounts they name are made and joined to the agent's groups, and
@@ -17082,6 +17115,29 @@ class ShellConTreeTests(unittest.TestCase):
         for at in (v2 / "liba.so", v3 / "liba.so", v2 / "private" / "libb.so", system / "libb.so",
                    v3 / "libc1.so", system / "libc1.so"):
             self.assertIn(f"read\t{at}\n", closure)
+
+    def test_a_folder_searched_by_a_variants_name_is_read_by_every_processor(self):
+        """**A RUNPATH that itself ends in a variant's folder is searched by its
+        name**, which the loader does with no look at the processor (the review of
+        #1153). So the oldest one takes the library there too, and finds that
+        library's own need. Perturbation: give a searched folder the level of its
+        name, and the oldest takes the next folder's, whose need is another."""
+        final = "/opt/weaver/lib/weaver-shell-con-python"
+        named = self.root / "host" / "glibc-hwcaps" / "x86-64-v3"
+        later, private = self.root / "later", self.root / "private"
+        newer = private / "glibc-hwcaps" / "x86-64-v3"
+        for folder in (named, later, newer):
+            folder.mkdir(parents=True)
+        (named / "liba.so").write_bytes(self.elf(needed=["libd.so"], runpath=str(private)))
+        for at in (later / "liba.so", private / "libd.so", newer / "libd.so"):
+            at.write_bytes(self.elf())
+        staged = self.staged_tree()
+        (staged / "bin" / "python3.10").write_bytes(self.elf(
+            needed=["liba.so"], interp=self.interp, runpath=f"{named}:{later}"))
+        closure = self.rt.compute_closure(str(staged), final, self.cache([]), defaults=[])
+        for at in (named / "liba.so", private / "libd.so", newer / "libd.so"):
+            self.assertIn(f"read\t{at}\n", closure)
+        self.assertNotIn(f"read\t{later}/liba.so\n", closure)
 
     def test_a_malformed_elf_file_in_the_tree_refuses_in_one_line(self):
         """**An ELF file the reader cannot read refuses, naming it**, rather
