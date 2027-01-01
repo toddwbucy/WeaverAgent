@@ -96,12 +96,12 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 libraries and the socket presentation, with each semantic domain in its own submodule.
 One submodule exists. The rows below are read from `crates/weaver-spu` rather than kept
 beside it: the modules under `src` other than the test modules, the family modules
-standing on one line here, with the build script and the kernels directory. The test
-targets are section 1.2's and are not repeated here. **Nothing holds this table to the
-tree**, and it drifted to two paths no file answered to and six unlisted modules before
-the reading of 2026-09-15. The walk that would catch the next drift belongs beside the
-fixture surface's own, which section 1.2 names, and is not bought here, so a reader
-wanting the rows current takes the walk rather than trusting them.
+standing on one line here, with the hardware record. The test targets are section 1.2's
+and are not repeated here. **Nothing holds this table to the tree**, and it drifted to
+two paths no file answered to and six unlisted modules before the reading of 2026-09-15.
+The walk that would catch the next drift belongs beside the fixture surface's own, which
+section 1.2 names, and is not bought here, so a reader wanting the rows current takes
+the walk rather than trusting them.
 
     src/lib.rs                  the module declarations, and the lib target the
                                 doctest instruments run under
@@ -143,23 +143,7 @@ wanting the rows current takes the walk rather than trusting them.
     src/decoder/native_pair.rs  the native forward sharded across two devices
     src/gpu/mod.rs              the device queries the admission judgment reads,
                                 compiled under `cuda` alone, section 3
-    build.rs                    the kernel compile, gated on `cuda`
-    kernels/transformer.cu      the salvaged kernels, section 10
-    kernels/PROVENANCE.md       what crossed and what has not
-
-**`kernels/transformer.cu` would owe a conformance header and the verbatim carry
-is what it would owe it under**, CUDA being a supported unit since the operator's
-ruling of 2026-09-17 and the header rule suspended until release since
-2026-09-27. **No act may write that header while the carry stands**, and the
-reason rather than the reading is what this row states: the file crosses verbatim
-under section 10's claim, `kernels/PROVENANCE.md` records the hash that makes the
-claim checkable, and an edit adding a header falsifies the very assertion the
-header would cite. That file carries the rest of it. The header the kernel does
-carry is the previous program's and resolves to nothing here, and which assertion
-the kernel should cite is a question for this Spec at the act that takes the
-kernels off the verbatim carry. The obligation is therefore reported rather than
-exempted, an exemption being a hole where a reading is an answer, and until release
-nothing reads its standing, the census that read it having retired on 2026-09-27.
+    HARDWARE.md                 which machines have run what
 
 **`src/bin/classify.rs` is a second `[[bin]]` target, and `spu-one-binary` above
 reads as one.** The manifest declares more than one, and section 11 states the
@@ -429,11 +413,10 @@ from: weaver-spu
 to: spu-no-runtime-no-logging-no-http
 ```
 
-**Feature gates are two and each names what it buys.** `cuda` compiles the
-kernels of section 10 and the native backend's device path. `gguf` compiles the
-llama.cpp backend. A build with neither compiles the channels, the residency
-bookkeeping, and the family libraries, which is what keeps the family surface
-testable on a machine with no device.
+**Feature gates are two and each names what it buys.** `cuda` compiles the native
+backend's device path. `gguf` compiles the llama.cpp backend. A build with neither
+compiles the channels, the residency bookkeeping, and the family libraries, which is
+what keeps the family surface testable on a machine with no device.
 
 ```graph
 node: spu-two-feature-gates
@@ -1372,7 +1355,7 @@ neither block. Its Open answer and its generations write `engine` and `device` a
 | Item | Native |
 |---|---|
 | `backend` | `"native"` |
-| build | The candle revision and its CUDA features, and the provenance of the crate's own kernels (`kernels/PROVENANCE.md`). |
+| build | The candle revision and its CUDA features, and the machines that ran it (`HARDWARE.md`). |
 | element type | BF16, a constant of the crate (`decoder/native.rs`). |
 | attention | The crate's own code, with an F32 softmax on the pair path. |
 | RoPE | `config.json`'s `rope_theta` and `max_position_embeddings`. A `context-capacity` past the second refuses at the load, before a device is opened, and so does a session's open. |
@@ -4565,24 +4548,8 @@ than a code fact.
   sequence 0 alone and the sequence count is set to 1 explicitly, and the two-card run of
   the same binding passes the device test.
 
-**The kernels cross verbatim and their tests cross with them.** The CUDA
-kernel set and its build script are carried unchanged, per the operator's
-ruling of 2026-08-02 and the carry rule's first door, and the golden fixtures
-that compare each kernel against a candle reference come with them, because a
-salvaged kernel with its comparison left behind is a kernel this program has
-not checked. Their provenance is the survey. **This one is review's by reach
-and not by election,** which is the rare case: what the fixtures assert about a
-kernel fires when the kernel drifts, and no suite can watch a comparison that
-was left behind, a test being unable to detect its own absence. Whether the
-comparisons crossed is therefore a fact about the carry that a reader
-establishes and a shell-con cannot.
-
-**A carried file may be edited afterwards where the edit is recorded** in
-`kernels/PROVENANCE.md`, with its commit, what it changed and the file's hash after it.
-The hash at the carry stays beside it.
-
 **Which invariant each claim serves, and why most serve none.** Fourteen `grounds`
-edges run from eleven of the eighty-seven: four to
+edges run from eleven of the eighty-six: four to
 `axiom-contract-is-a-complete-interface`, six to
 `axiom-floor-is-vocabulary-behavior-is-socket`, three to
 `axiom-harness-integrates-by-the-loop`, and one to `axiom-organ-and-submodule`.
@@ -4629,10 +4596,10 @@ for the first walk above, a writable handle to the agent's own record sitting in
 agent's model server, and the discipline it checks is the coordinator loop's at the fork
 rather than the loop's at a seam.
 
-**Seventy-eight claims grounding in no invariant is the expected result and not a gap**,
+**Seventy-five claims grounding in no invariant is the expected result and not a gap**,
 per Document Format section 4, and the ratio is low here for a structural reason
 rather than an unfinished one. The bulk of this document is decode mechanics,
-sampling, family libraries, kernels, device judgment, residency bookkeeping, and
+sampling, family libraries, device judgment, residency bookkeeping, and
 session monotonicity, and none of that is a question the five invariants ask. Much
 of what makes this crate correct is not an invariant question. The one claim a
 reader will look for and not find is `spu-nothing-retained-after-the-answer`, this
@@ -4641,76 +4608,67 @@ what proto-stateful means, and its section 5 declares five invariants that do no
 include it. An edge there would point at the nearest heading rather than at a
 reason.
 
-**Where the assertion records sit, and which of these bullets another crate
-declares.** The records are at the clauses that argue the claims, across
-sections 1 through 9 and the classify arm's section 11, rather than gathered
-here, per Document Format section 6:
-this section sorts by instrument and the arguments are elsewhere, so a block
-here would sit apart from the prose that earns it. Four are the exception and
-sit at the end of this section, being the claims argued only here: the fork
-seam's doctest, the path-taking loader's two pinned shapes, that same claim's
-general prohibition, and the kernels' comparisons. Eighty-seven records in
-all, the carrier act of 2026-11-12 retiring two that the carried values made
-false, the custody act of 2026-09-05 adding the artifact refusal's account and
-the definitions act of the same date the closing count's review record,
-the elections taking nodes because gate H1 would otherwise leave the largest
-decisions in this Spec untraceable. Four of these arrived with the
-re-feed act of 2026-08-31 without this count moving, that act's own
-oversight, and the column act of 2026-09-01 that recounts here adds three -
-the registry, the crossing, and the arrives-or-faults rule the review seat
-held it to - and moves one from review to perturbation, the unasked-vector
-watch its ground obliged it to buy. **The split this paragraph used to owe, this
-section's sorting against the elections outside it, is retired for a count that
-needs no reading.** It read thirty-one and twenty-nine against a total of sixty,
-was never brought forward, and by 2026-09-15 disagreed with the total three
-paragraphs above it: that sixty and the nineteen records it put since sum to
-seventy-nine where the crate then carried eighty-nine. It was never recoverable
-mechanically either, since which bullet here covers which record is a judgment and
-an election is a reading rather than a tag. Where each record is declared is a
-fact, and this is the count, each subsection counting to its section: nine in
-section 1, seven in section 2, eleven in section 3, eighteen in section 4, nine in
-section 5, seven in section 6, ten in section 7, two in section 7.5, three in
-section 8, two in section 8.5, three in section 9, four in this section, and two
-in section 11. **Sections 0 and 12 declare none and the zero is stated rather
-than left out**, section 0 saying what this document is and section 12 holding
-the open elections, so those thirteen are every section that declares a record
-and the sum is complete rather than right by coincidence.
+**Where the assertion records sit, and which of these bullets another crate declares.**
+The records are at the clauses that argue the claims, across sections 1 through 9 and
+the classify arm's section 11, rather than gathered here, per Document Format section 6:
+this section sorts by instrument and the arguments are elsewhere, so a block here would
+sit apart from the prose that earns it. Three are the exception and sit at the end of
+this section, being the claims argued only here: the fork seam's doctest, the
+path-taking loader's two pinned shapes, and that same claim's general prohibition.
+Eighty-six records in all, the act of 2027-01-01 retiring the kernels' comparisons with
+the kernels, the carrier act of 2026-11-12 retiring two that the carried values made
+false, the custody act of 2026-09-05 adding the artifact refusal's account and the
+definitions act of the same date the closing count's review record, the elections taking
+nodes because gate H1 would otherwise leave the largest decisions in this Spec
+untraceable. Four of these arrived with the re-feed act of 2026-08-31 without this count
+moving, that act's own oversight, and the column act of 2026-09-01 that recounts here
+adds three - the registry, the crossing, and the arrives-or-faults rule the review seat
+held it to - and moves one from review to perturbation, the unasked-vector watch its
+ground obliged it to buy. **The split this paragraph used to owe, this section's sorting
+against the elections outside it, is retired for a count that needs no reading.** It
+read thirty-one and twenty-nine against a total of sixty, was never brought forward, and
+by 2026-09-15 disagreed with the total three paragraphs above it: that sixty and the
+nineteen records it put since sum to seventy-nine where the crate then carried
+eighty-nine. It was never recoverable mechanically either, since which bullet here
+covers which record is a judgment and an election is a reading rather than a tag. Where
+each record is declared is a fact, and this is the count, each subsection counting to
+its section: nine in section 1, seven in section 2, eleven in section 3, eighteen in
+section 4, nine in section 5, seven in section 6, ten in section 7, two in section 7.5,
+three in section 8, two in section 8.5, three in section 9, three in this section, and
+two in section 11. **Sections 0 and 12 declare none and the zero is stated rather than
+left out**, section 0 saying what this document is and section 12 holding the open
+elections, so those thirteen are every section that declares a record and the sum is
+complete rather than right by coincidence.
 
-A divided claim's two halves both count with the sorting, per
-Document Format section 3, which is where the absence and width divisions of
-the operator's 2026-08-04 election count. Three of that section's are tagged
-for review and every other one of them carries a mechanical instrument: the
-loader's general prohibition, which is the review half of a split, the pairing
-half of section 6's absence claim, divided likewise, and the kernels'
-comparisons, which the paragraph above argues. **One bullet
+A divided claim's two halves both count with the sorting, per Document Format section 3,
+which is where the absence and width divisions of the operator's 2026-08-04 election
+count. Two of that section's are tagged for review and every other one of them carries a
+mechanical instrument: the loader's general prohibition, which is the review half of a
+split, and the pairing half of section 6's absence claim, divided likewise. **One bullet
 above is a claim another crate argues,** and carries no record here: the floor's
-exhaustive wire enums, which `weaver-types-Spec` section 4.2 declares. Eight
-more claims this Spec cites and another Spec argues are named where the sections
-use them and listed in section 0, and the shape behind all nine is that this
-crate holds neither the floor's definitions nor the fork that creates its
-channels.
+exhaustive wire enums, which `weaver-types-Spec` section 4.2 declares. Eight more claims
+this Spec cites and another Spec argues are named where the sections use them and listed
+in section 0, and the shape behind all nine is that this crate holds neither the floor's
+definitions nor the fork that creates its channels.
 
-**Thirty-one records carry `review` as of the definitions act of 2026-09-05,
-the closing count's record joining the thirty of the column act's recount, and what
-has moved off the tag is what needed neither hardware nor seam work, plus
-the one watch whose seam arrived.** The five that moved are
-the cheap refusals of section 3, the registry's refusal and the width refusal
-of section 5, the truncation fault of section 2, and the outbound parse of
-section 5, all of them reachable with a fixture and none of them touching a
-device. What
-remains on prose in the residency half is what reads a driver: the room and reach
-conditions of the admission judgment and the release's free-before-answer
-ordering. Those reach the driver through a seam a suite could double and this
-Spec does not introduce, so they are unbought for the seam rather than for the
-watch, and introducing that seam is a larger act than this one. Every `review`
-tag in this document states its ground at its own clause, and outside two
-cases the ground is that no instrument was bought rather than that none exists.
-The two exceptions say so where they sit: the absence of anything laid in for
-an operation type that does not exist, and the kernels' comparisons above.
-Section 7's unasked-vector watch stood third among them until the column act
-built its seam and bought it, as its ground obliged. What tag it carries since
-is recorded where that act's changes are, in the paragraph on where the records
-sit, and is not restated here.
+**Thirty records carry `review`: thirty-one as of the definitions act of 2026-09-05, the
+closing count's record joining the thirty of the column act's recount, less the kernels'
+comparisons, and what has moved off the tag is what needed neither hardware nor seam
+work, plus the one watch whose seam arrived.** The five that moved are the cheap
+refusals of section 3, the registry's refusal and the width refusal of section 5, the
+truncation fault of section 2, and the outbound parse of section 5, all of them
+reachable with a fixture and none of them touching a device. What remains on prose in
+the residency half is what reads a driver: the room and reach conditions of the
+admission judgment and the release's free-before-answer ordering. Those reach the driver
+through a seam a suite could double and this Spec does not introduce, so they are
+unbought for the seam rather than for the watch, and introducing that seam is a larger
+act than this one. Every `review` tag in this document states its ground at its own
+clause, and outside one case the ground is that no instrument was bought rather than
+that none exists. The exception says so where it sits: the absence of anything laid in
+for an operation type that does not exist. Section 7's unasked-vector watch stood beside
+it until the column act built its seam and bought it, as its ground obliged. What tag it
+carries since is recorded where that act's changes are, in the paragraph on where the
+records sit, and is not restated here.
 
 **The out-of-order refusal is stated and bought on both seams, per section 9,
 and this crate's side of the owing is discharged.** `weaver-types-Spec` section
@@ -4745,14 +4703,6 @@ tag: review
 edge: asserts
 from: weaver-spu
 to: spu-no-path-taking-loader
-
-node: spu-kernels-cross-with-their-fixtures
-kind: assertion
-tag: review
-
-edge: asserts
-from: weaver-spu
-to: spu-kernels-cross-with-their-fixtures
 ```
 
 ## 11. The classify submodule

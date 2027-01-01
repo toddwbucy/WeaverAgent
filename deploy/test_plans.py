@@ -11654,11 +11654,7 @@ esac
                   f"cccl_read || printf 'why = %s\\n' \"$CCCL_WHY\"")
         path = os.pathsep.join([str(bin_dir), str(self.root / "usr-local" / "cuda" / "bin")])
         self.log.unlink(missing_ok=True)
-        # weaver-spu's build script reads CUDA_PATH, else CUDA_ROOT, as the
-        # build guest sets the first to its toolkit.
-        base = {k: v for k, v in self.env.items() if k not in ("CUDA_PATH", "CUDA_ROOT")}
-        base["CUDA_PATH"] = str(self.root / "usr-local" / "cuda")
-        ran = subprocess.run([str(bin_dir / "bash"), "-c", script], env={**base, "PATH": path, **env},
+        ran = subprocess.run([str(bin_dir / "bash"), "-c", script], env={**self.env, "PATH": path, **env},
                              text=True, capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
@@ -11672,13 +11668,11 @@ esac
         header too, never the package. The first include directory of
         NVCC_PREPEND_FLAGS that holds the header wins, by any spelling nvcc
         reads and across lines; with none, the header is the toolkit's own
-        CCCL, beside the nvcc on PATH, and the SPU build's own include may
-        hold that same file. Perturbations: read no prepended flag and the
-        first case reads 3.3.4; read one directory per flag and the comma
+        CCCL, beside the nvcc on PATH. Perturbations: read no prepended flag and
+        the first case reads 3.3.4; read one directory per flag and the comma
         list reads 3.3.4; read the first line of the flags and the two-line
-        case reads 3.3.4; compare the build's include as spelled and its link
-        to the toolkit reads no version; ask pacman where it stands and the
-        last case reads 3.3.4-1."""
+        case reads 3.3.4; ask pacman where it stands and the last case reads
+        3.3.4-1."""
         cccl = self.toolkits()
         bare = self.root / "no-cccl-here"
         bare.mkdir()
@@ -11692,12 +11686,6 @@ esac
             with self.subTest(case=case):
                 facts = self.toolkit_tuple(NVCC_PREPEND_FLAGS=flags)
                 self.assertEqual(facts["cccl"], "3.2.1")
-        with self.subTest(case="the build's include links to the toolkit's"):
-            same = self.root / "cuda-same"
-            same.mkdir()
-            (same / "include").symlink_to(cccl["99.4"])
-            facts = self.toolkit_tuple(CUDA_PATH=str(same))
-            self.assertEqual(facts["cccl"], "3.3.4")
         with self.subTest(case="the toolkit's own"):
             facts = self.toolkit_tuple()
             self.assertEqual(facts["cccl"], "3.3.4")
@@ -11726,22 +11714,16 @@ esac
         (the build's own flags stand between it and the toolkit's), an
         include form the reader does not rank (a system include, options for
         the host compiler, an options file, a pre-included header, a quote),
-        an SPU build include that holds a CCCL of its own (the engine's
-        compile does not read it), a toolkit with no target for this host, a
+        a toolkit with no target for this host, a
         header whose CCCL_VERSION is not one decimal number or is defined
         twice, and no nvcc at all. Perturbations: skip relative directories,
         drop the appended flags' read, rank no other include form, rank an
-        options file or a pre-included header as no flag, drop the build
-        include's check, read whatever target sorts first, take any
+        options file or a pre-included header as no flag, read whatever
+        target sorts first, take any
         CCCL_VERSION value or the first of two, and that case reads a
         version."""
         cccl = self.toolkits()
         header = str((cccl["99.3"] / "cuda/std/__cccl/version.h").resolve())
-        # A CUDA 12 layout, its CCCL directly under include.
-        twelve = self.root / "cuda-99.2"
-        (twelve / "include" / "cuda" / "std" / "__cccl").mkdir(parents=True)
-        (twelve / "include" / "cuda" / "std" / "__cccl" / "version.h").write_text(
-            CCCL_HEADER.format(version=3001004))
         # An options file naming the older toolkit's CCCL, which nvcc reads.
         optf = self.root / "cccl.flags"
         optf.write_text(f"-I{cccl['99.3']}\n")
@@ -11775,10 +11757,6 @@ esac
                  "NVCC_PREPEND_FLAGS hold an include form"),
                 ("an appended quote", {"NVCC_APPEND_FLAGS": '-DFIXTURE="a b"'},
                  "NVCC_APPEND_FLAGS hold an include form"),
-                ("the build's own CCCL", {"CUDA_PATH": str(twelve)},
-                 f"the SPU build's include directory {twelve}/include holds a CCCL header that is not the toolkit's"),
-                ("a relative build include", {"CUDA_PATH": "relative-cuda"},
-                 "the SPU build's include directory relative-cuda/include is not an absolute path"),
                 *((f"a header whose CCCL_VERSION is {name}", {"NVCC_PREPEND_FLAGS": f"-I{d}"},
                    "defines no one CCCL_VERSION as a decimal number") for name, d in odd.items())):
             with self.subTest(case=case):
