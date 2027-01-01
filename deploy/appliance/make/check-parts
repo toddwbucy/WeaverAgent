@@ -823,7 +823,7 @@ elif ! rootonly I13 "the folder of SELinux's modules is root's alone"; then
     # miss.
     want= listed=1
     [ ! -e "$R$fc" ] || want=$(awk '{ p = $1; gsub(/\\/, "", p) } p ~ /^\/opt\/weaver(-web)?\/bin\/[A-Za-z-]+$/ { split($NF, f, ":"); print f[3], p }' "$R$fc") \
-        || { listed=0; U+=("the labels of the loaded policy, a look that ended with exit status $?"); }
+        || { U+=("the labels of the loaded policy, a look that ended with exit status $?"); listed=0; }
     have=$(labelled /opt/weaver) || U+=("every label under /opt/weaver, which could not be read whole")
     have+=$'\n'$(labelled /opt/weaver-web) || U+=("every label under /opt/weaver-web, which could not be read whole")
     for sp in weaver/bin/{worker,weaver-admin,weaver-gate,weaver-spu,weaver-state,weaver-loop-launch,weaver-admin-service,weaver-shell-con,busybox} weaver-web/bin/{gate-con,admin-con}; do

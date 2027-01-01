@@ -1100,7 +1100,7 @@ look-list|1|print f[3], p|the labels of the loaded policy
 look-has|1|p=/opt/weaver/bin/weaver-admin |the label of /opt/weaver/bin/weaver-admin
 look-wants|2|p=/opt/weaver/bin/weaver-admin |the label for /opt/weaver/bin/weaver-admin in the loaded policy
 look-place|1|no-label$|a label under /opt/weaver and /opt/weaver-web that is not of its place
-look-conf|1|weaver_conf_t|a label under /etc/weaver that is not weaver_conf_t
+look-conf|1|NF && $1 != "weaver_conf_t"|a label under /etc/weaver that is not weaver_conf_t
 X
 complete no-selinux; sed -i s/enforcing/disabled/ "$S/w/no-selinux/root/etc/selinux/config"
 rm -r "$S/w/no-selinux/root/var/lib/selinux"

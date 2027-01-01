@@ -429,7 +429,7 @@ for u in gate-con@@for u in gate-con@@check-parts F1 I6: no record of the connec
  "I13 does not say that the connectors' labels are unread@@$C_@@(labelled /opt/weaver-web) || U+=@@(labelled /opt/weaver-web) || :; true || U+=@@check-parts I13: labels under /opt/weaver-web not read whole"
  "I13 does not say that the settings' labels are unread@@$C_@@(labelled /etc/weaver) || U+=@@(labelled /etc/weaver) || :; true || U+=@@check-parts I13: labels under /etc/weaver not read whole"
  "a look that failed is an empty answer@@$C_@@U+=(\"\$what, a look that ended with exit status \$rc\")@@:@@check-parts I13: a look that failed: the label of"
- "the policy's list that is not read names no label@@$C_@@listed=0; U+=(\"the labels of@@listed=1; : (\"the labels of@@check-parts I13: a look that failed: the labels of"
+ "the policy's list that is not read names no label@@$C_@@exit status \$?\"); listed=0; }@@exit status \$?\"); U=(); listed=1; }@@check-parts I13: a look that failed: the labels of"
  "finish drops what check-parts said beside a part@@$F_@@    sed 's/^/  /' <<<\"\$held\"
     also_said \"\$parts\"@@    sed 's/^/  /' <<<\"\$held\"@@finish: what check-parts said beside a part"
  "I11 reads no unit file@@$C_@@for u in weaver-admin.socket weaver-admin.service; do
