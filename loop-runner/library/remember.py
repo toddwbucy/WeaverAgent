@@ -148,9 +148,10 @@ def said_in(content):
         return ""
     if not isinstance(blocks, list):
         return ""
-    return "\n".join(block["text"] for block in blocks
-                     if isinstance(block, dict) and block.get("type") == "text"
-                     and isinstance(block.get("text"), str) and not block["text"].startswith(MARK))
+    texts = [block["text"] for block in blocks
+             if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)]
+    # The person's line stands last, so there the mark is the person's own.
+    return "\n".join([text for text in texts[:-1] if not text.startswith(MARK)] + texts[-1:])
 
 
 def cut(text, room):
