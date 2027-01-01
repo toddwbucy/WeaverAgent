@@ -324,10 +324,10 @@ store keeps the history of what the loads seated and decides none of them, per
 `weaver-state-PRD` section 4.
 
 **The declaration has no table for the loop's settings.** A loop's choices stand in its
-own wire file. The `[state-management]` table that the operator's ruling of 2026-10-02
-on #58's sixth question gave the declaration was never built, and a declaration that
-carries a key under it refuses `UnknownField` under the unknown-key rule below, as every
-key no organ registered does.
+own wire file and in the decode cap laid beside it. The `[state-management]` table that
+the operator's ruling of 2026-10-02 on #58's sixth question gave the declaration was
+never built, and a declaration that carries the table refuses `UnknownField`, an empty
+one too, under the unknown-key rule below, as every key no organ registered does.
 
 **The declaration carries no identity**, on the operator's ruling of 2026-10-06 (#1).
 The decoder's section carries neither the inline `[[spu-instruction.decoder.identity]]`

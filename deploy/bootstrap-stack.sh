@@ -25,9 +25,10 @@
 # the set. It installs nothing, here or anywhere, and reads nothing of this
 # box's stack, so a build box that runs an agent writes one beside it. It
 # refuses a tree that is not a clean git checkout, since a set names one
-# commit. **A build box needs no card**: the engine's kernel build
-# compiles for a fixed list of architectures, candle's for the one
-# CUDA_COMPUTE_CAP names, and, where it is unset, for the card's own (#636).
+# commit. **A build box needs no card where CUDA_COMPUTE_CAP is set**: the
+# engine's kernel build compiles for a fixed list of architectures, candle's
+# for the one CUDA_COMPUTE_CAP names, and, where it is unset, for the card's
+# own (#636), so a box with neither stops at the build.
 # The driver's own library, which a box with no driver lacks, is the run
 # box's and never carried. The operator names the toolkit by the nvcc on PATH
 # and its host compiler by NVCC_CCBIN, as for any build.

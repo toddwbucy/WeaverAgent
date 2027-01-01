@@ -30,26 +30,30 @@ Nine crate papers on this site describe what the machine does. **Not one of them
 describes where an operator tells it what to do**, and that place is a single
 file.
 
-The nearest thing to it in ordinary experience is a springs-and-terminals
-electronics kit. The parts are fixed and someone else made them, the springs are
-where wires land, a handful of worked projects come in the book, and past those
-the board is yours. **This program supplies parts, springs, and a few worked
-examples. The loop is the wiring.** An agent runs one loop, a Python file in its loop
-folder. Where an operator wants a different answer from it, the operator changes that
-file or lays another.
+The nearest thing to it in ordinary experience is a springs-and-terminals electronics
+kit. The parts are fixed and someone else made them, the springs are where wires land, a
+handful of worked projects come in the book, and past those the board is yours. **This
+program supplies parts, springs, and a few worked examples. The loop is the wiring.** An
+agent runs one loop, a Python file in its loop folder. Up to eight may be laid there,
+each under a name, and a load runs the one named `default`, or the first by name where
+none has that name. Where an operator wants a different answer, the operator lays the
+changed file under the name that runs. A loop laid beside `default` under another name
+does nothing.
 
 ## The deployed loop is state management
 
 Every agentic loop is state management: it decides what reaches the model and when, and
 reconciles what happened with what is supposed to happen, turn by turn. That is the
 operator's ruling of 2026-10-02 on issue #1. **The loop is a Python file, and the
-operator lays it.** No loop ships with the stack, none is compiled into the worker, and a
-serving load of an agent with no loop laid is refused. Weaver Web lays the file through
-admin's `install-loop`, and so can an operator at a root shell. The loop runner,
+operator lays it.** No loop ships with the stack, none is compiled into the worker, and
+a serving load of an agent with no loop laid is refused. Weaver Web lays the file
+through admin's `install-loop`, and so can an operator at a root shell. The loop runner,
 `runner.py`, runs it in a process of its own, behind walls that the kernel holds: no
 write to any file, no network, and one socket, to the coordinator. The loop's opinions
-stand in its own file, and the `load` event names that file with its digest. Custody, the
-rebuild from the trace, and every state write passing through the tee are never settings.
+stand in its own file, and in the decode cap that is laid with it: how often the loop
+may ask the model in one turn. The `load` event names the file with its digest, and the
+cap. Custody, the rebuild from the trace, and every state write passing through the tee
+are never settings.
 
 The loop reaches the state member's store through the asks below. The store is a
 primitive with no opinion of its own: it holds what the agent's laid schema admits.
