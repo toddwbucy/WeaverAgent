@@ -917,7 +917,7 @@ existing outcomes unless they also produce a flow component failure. [FLOW-4, FL
 | Running | First failure latches, stop tap and decision permissions | Latched |
 | Latched | Cancel unconfirmed save, retain ledger, capture and pending author account | Reporting |
 | Reporting | Author fault/StateFlowFailed and one refused save_point for an unconfirmed pending capture through reserved entries where trace works | Interrupting |
-| Interrupting | Send ToolInterrupt{by:flow_failure}, await gate containment within halt deadline | Closing |
+| Interrupting | Send ToolInterrupt with the halt's own cause, which the act that builds the halt adds (`contract-amendments.md` section 4), await gate containment within halt deadline | Closing |
 | Closing | Close open turn Stopped/fault, answer caller stopped if reachable, lower gate | Releasing |
 | Releasing | Settle or abandon HARNESS-OPEN's owed account under its earlier bound before retiring the decode transport. Release SPU, close state, then author unload with end_reason component_failure | Draining |
 | Draining | Bounded trace drain, return ChannelFault::Closed | Failed worker exit |
@@ -950,7 +950,7 @@ not delay mandatory terminal work. An unavailable account does not delay expiry 
 clear the latch. [FLOW-3, FLOW-4, FLOW-5, PERSIST-6]
 
 ToolInterrupt is amended in types and coordinator-gate contract. A live gate reports
-FlowFailure only after containment. Fault retains its existing gate-death meaning and
+the halt's cause only after containment. Fault retains its existing gate-death meaning and
 indeterminate outcome. Neither is automatically rerunnable under the unload rule. The
 halt uses existing containment, not a second tool-execution clock. A missing trace
 report does not clear the latch. No snapshot, successful Left, or worker-written admin

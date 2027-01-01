@@ -2485,7 +2485,6 @@ pub enum KillCause {
     Clock,
     Cancel,
     Unload,
-    FlowFailure,
     Fault,
     Memory,
 }

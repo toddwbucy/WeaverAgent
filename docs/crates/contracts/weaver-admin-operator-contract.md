@@ -1856,7 +1856,7 @@ wire file, and any history of loops.
 - **A restore does not change the laid loops.** They stand in the agent's folder, not in
   state, so a save point restored runs with the loops laid at the next load.
 - **A route names a loop by this name** (`state-management-spec-15` VB-ROUTE), and a
-  load whose routes name a loop not laid is refused, naming the route. 
+  load whose routes name a loop not laid is refused, naming the route.
 - **The transcript holds these lines** (section 8.10): an `install_loop` naming
   `triage` answered `started` then a `ran` carrying `LoopInstalled`, a `loop` of
   `triage` answered `started` then its frame, a `loop` of a name not laid answered

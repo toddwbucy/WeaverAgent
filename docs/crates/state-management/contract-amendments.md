@@ -238,11 +238,11 @@ boundary. Spec 02 INPUT owns its reason text and wire representation. After a
 turn opened, its stopped answer names that run and turn under the existing grammar. The
 trace retains the failure reference. A broken gate cannot deliver an answer, so
 diagnosis remains the trace and run end. The gate's tool clock and containment remain.
-ToolInterrupt now carries unload or flow_failure. Every existing unload sender supplies
-unload explicitly, and a flow halt supplies flow_failure, returned as
-Killed{by:flow_failure} only after containment. Fault still means the gate died with no
-answer and the outcome is indeterminate. Before a terminal result is sent, flow_failure
-supersedes an unload interrupt's cause without restarting the deadline. A result already
+ToolInterrupt carries `by`, and unload is its one cause. **A flow halt has no cause on
+the wire**: nothing sent one, so it left on the operator's approval of 2027-01-01, and
+the act that builds a flow halt adds the cause it needs, in every document that names
+the causes. Fault still means the gate died with no
+answer and the outcome is indeterminate. A result already
 sent always stands. [FLOW-4, FLOW-5, GATE-1, COST-4]
 
 A refused input has no opened turn. For a bad shape the coordinator loop records

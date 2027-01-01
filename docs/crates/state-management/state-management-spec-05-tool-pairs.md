@@ -127,15 +127,13 @@ request. [PAIR-1, PAIR-3, STORE-2, October 18 R4]
 | Gate Killed by clock | failed, timeout | Whole Killed outcome with any partial attachment, never a successful return |
 | Gate Killed by cancel | failed, cancelled | Whole Killed outcome, existing stop rule decides delivery |
 | Gate Killed by unload | failed, unload | Whole Killed outcome, marked eligible for an explicit later re-ask |
-| Gate Killed by flow_failure | failed, flow_failure | Terminal trace account only after latch, no filing on the broken flow |
 | Gate Killed by memory | failed, memory | Whole Killed outcome with any partial attachment, never a successful return |
 | Coordinator loop closure Killed by fault | failed, gate_fault | Whole indeterminate outcome, never automatically retried |
 | Coordinator loop Refused because no tool grant | failed, not_granted | Whole coordinator loop refusal, no gate exchange, model grant preserved |
 | No dispatch due to pass purpose, plan break, round limit, stop, leave or absent gate | failed, not_dispatched with cause | No fabricated gate return, visible model notice where the turn continues |
 | Open pair found on load | failed, abandoned_at_load | No outcome or model turn, current trace event names loaded_from |
 
-PairFailure is externally tagged timeout:{}, cancelled:{}, unload:{}, flow_failure:{},
-memory:{}, gate_fault:{}, not_granted:{}, not_dispatched:{cause}, or
+PairFailure is externally tagged timeout:{}, cancelled:{}, unload:{}, memory:{}, gate_fault:{}, not_granted:{}, not_dispatched:{cause}, or
 abandoned_at_load:{}. The cause is pass_purpose, plan_break, round_limit, stop, unload
 or no_gate. Those are metadata codes, not text passed through the classifier. All
 non-null outcomes retain their exact received content. A partial attachment remains
@@ -454,7 +452,8 @@ implicit diagnostic fallback. [PAIR-1, SCOPE-1]
 Before any healthy save barrier, pending pair starts and terminals count among the owed
 items. A terminal not filed by its applicable blocking bound fails the flow, so no new
 save point is published. On a flow halt, stop decisions and contain the active tool
-under the foundation's FlowFailure rule. Record the outstanding pair states where the
+by its interrupt, whose cause the act that builds the halt adds
+(`contract-amendments.md` section 4). Record the outstanding pair states where the
 trace can carry them. Do not attempt a terminal store write or a halt dump through an
 already broken feed. Later boot repair closes pairs present in the last selected save
 point. [FLOW-4, FLOW-5, PAIR-4, October 18 R3, R4]

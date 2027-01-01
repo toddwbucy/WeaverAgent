@@ -350,7 +350,7 @@ impl<'a> Dial<'a> {
             // no partial, read through the same drain as any answer.
             Err(Unconnected::Ended(by)) => {
                 let outcome = ToolOutcome::Killed { partial: None, by };
-                return settled(outcome, supervision, Some(by), deadline);
+                return settled(outcome, supervision, deadline);
             }
         };
         let mut cause = None;
@@ -391,10 +391,8 @@ impl<'a> Dial<'a> {
             Err(Ended::Lost(why)) => return self.contain_loss(&id, &why, supervision, deadline),
         };
         // **Controls already readable are read before the answer is chosen**,
-        // as the shell's are, within the call's one deadline: an unload heard
-        // after an unload's cancel line may still name flow_failure.
-        settled(outcome, supervision, cause, deadline)
-            .map(|answer| ExecutionAnswer { files, ..answer })
+        // as the shell's are, within the call's one deadline.
+        settled(outcome, supervision, deadline).map(|answer| ExecutionAnswer { files, ..answer })
     }
 
     /// The save (section 8.2): its answer, or the loss.
@@ -686,14 +684,12 @@ impl<'a> Dial<'a> {
                     if cause.is_none() {
                         *cause = Some(by);
                         // **One cancel line, for any call** (contract section
-                        // 5): `cancel`, or `unload` for the unload's interrupt
-                        // and a flow failure alike. shell-con drops the one
-                        // for a call that starts no program.
+                        // 5): `cancel`, or `unload` for the unload's interrupt.
+                        // shell-con drops the one for a call that starts no
+                        // program.
                         sent = Some(cancel_word(by));
                         out.extend_from_slice(&cancel_line(id, by));
                         wait_until = wait_until.min(Instant::now() + answer_wait);
-                    } else if by == KillCause::FlowFailure && *cause == Some(KillCause::Unload) {
-                        *cause = Some(by);
                     }
                 }
                 Ok(None) => {}
@@ -806,7 +802,7 @@ fn gate_errored(id: &str, word: &'static str, detail: &str) -> ToolOutcome {
 }
 
 /// The cancel line: `cancel` for the caller's cancel, `unload` for the
-/// unload's interrupt and a flow failure alike.
+/// unload's interrupt.
 fn cancel_word(by: KillCause) -> &'static str {
     if by == KillCause::Cancel {
         "cancel"
@@ -1077,11 +1073,9 @@ pub(super) fn carried(
         }),
         "killed" => {
             // `by` is shell-con's, and a cancel's or an unload's word must be
-            // the cancel line this crate sent. An `unload` stays `Unload`
-            // here: [`upgrade`] alone names a flow failure, which the cancel
-            // line cannot carry, whether the coordinator loop named it before the line
-            // left or after. `memory` is shell-con's alone and stands whatever
-            // line was sent: the program ended before shell-con acted on it.
+            // the cancel line this crate sent. `memory` is shell-con's alone
+            // and stands whatever line was sent: the program ended before
+            // shell-con acted on it.
             let by = match (fields.value("by"), sent) {
                 (Some(serde_json::Value::String(by)), _) if by == "memory" => KillCause::Memory,
                 (Some(serde_json::Value::String(by)), _) if by == "clock" => KillCause::Clock,
@@ -1109,18 +1103,16 @@ pub(super) fn carried(
 }
 
 /// **The answer chosen after the controls already readable are drained**,
-/// within the call's one deadline, as the shell's is: the cause the call held
-/// may still become a flow failure there.
+/// within the call's one deadline, as the shell's is.
 fn settled(
     outcome: ToolOutcome,
     supervision: Supervision<'_>,
-    cause: Option<KillCause>,
     deadline: Instant,
 ) -> Result<ExecutionAnswer, Unanswered> {
-    match ContainmentSupervisor::new(supervision, Ok(cause), deadline).finish() {
-        Ok(by) => Ok(ExecutionAnswer {
+    match ContainmentSupervisor::new(supervision, Ok(None), deadline).finish() {
+        Ok(_) => Ok(ExecutionAnswer {
             files: None,
-            outcome: upgrade(outcome, by),
+            outcome,
             containment_deadline: Some(deadline),
             ends_gate: false,
         }),
@@ -1129,25 +1121,6 @@ fn settled(
             Err(Unanswered::DeliveryBound { exchange, answer })
         }
         Err(_) => unreachable!("finish answers a channel end, a delivery bound or a cause"),
-    }
-}
-
-/// A `killed` whose cause was an unload, upgraded where the coordinator loop named a
-/// flow failure, before the cancel line left or after: the one place the
-/// coordinator loop's own cause replaces shell-con's `unload`.
-fn upgrade(outcome: ToolOutcome, by: Option<KillCause>) -> ToolOutcome {
-    match (outcome, by) {
-        (
-            ToolOutcome::Killed {
-                partial,
-                by: KillCause::Unload,
-            },
-            Some(KillCause::FlowFailure),
-        ) => ToolOutcome::Killed {
-            partial,
-            by: KillCause::FlowFailure,
-        },
-        (outcome, _) => outcome,
     }
 }
 
