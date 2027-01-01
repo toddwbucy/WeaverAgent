@@ -28,6 +28,23 @@ pub const RUN_LOCK_FD: RawFd = 9;
 /// refuses, per section 3: `show`'s own bound, the dial's.
 const SHARED_HOLD_WAIT: Duration = Duration::from_secs(1);
 
+/// How long a taker waits for `show`'s shared hold: [`SHARED_HOLD_WAIT`], or what the
+/// test on this thread sets.
+fn shared_hold_wait() -> Duration {
+    #[cfg(test)]
+    if let Some(wait) = TEST_SHARED_HOLD_WAIT.get() {
+        return wait;
+    }
+    SHARED_HOLD_WAIT
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A longer wait, for a test whose reader may be late to let go on a busy machine.
+    pub(crate) static TEST_SHARED_HOLD_WAIT: std::cell::Cell<Option<Duration>> =
+        const { std::cell::Cell::new(None) };
+}
+
 /// How often the waits below look again.
 const POLL: Duration = Duration::from_millis(20);
 
@@ -254,7 +271,7 @@ pub fn take_invocation_lock_judged(
 ) -> Result<InvocationLock, TakeRefused> {
     let path = run_directory.join("admin.lock");
     let file = open_lock_file(&path).map_err(TakeRefused::Other)?;
-    let deadline = Instant::now() + SHARED_HOLD_WAIT;
+    let deadline = Instant::now() + shared_hold_wait();
     loop {
         let request = whole_file(nix::libc::F_WRLCK);
         // SAFETY: fcntl on a descriptor this frame owns, with a lock it built.
