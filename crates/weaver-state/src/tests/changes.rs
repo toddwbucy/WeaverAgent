@@ -345,6 +345,16 @@ fn files(scratch: &Scratch) -> Vec<String> {
     names
 }
 
+/// The changes files once the threads behind a save point are done: none of
+/// them is waited for by the answer.
+fn settles(scratch: &Scratch, expected: &[&str], what: &str) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while files(scratch) != expected && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(files(scratch), expected, "{what}");
+}
+
 /// **After a crash the state is the one of the last finished turn**
 /// (`weaver-state-Spec` section 3.1): a run that began with no save point ends
 /// in the middle of its third turn, and the next load holds the first two
@@ -490,7 +500,7 @@ fn a_save_point_begins_a_new_file_and_an_unload_leaves_none() {
     .expect("a snapshot");
     drain(&mut run, &turn("r-1", 2, 4));
     let digest = acknowledge(&mut run, 2);
-    assert_eq!(files(&scratch), ["changes-2"]);
+    settles(&scratch, &["changes-2"], "the older file went");
     let expected = holdings(run.store);
     crash(run);
 
@@ -603,7 +613,7 @@ fn a_file_that_follows_another_lands_nothing_and_an_install_writes_none() {
     drain(&mut install, &turn("r-2", 1, 1));
     assert_eq!(files(&scratch), ["changes-1"], "no file of its own");
     save(&mut install, 1);
-    assert!(files(&scratch).is_empty(), "its save point holds it all");
+    settles(&scratch, &[], "its save point holds it all");
 }
 
 /// **A damaged file, and a change that does not land again, refuse the load**

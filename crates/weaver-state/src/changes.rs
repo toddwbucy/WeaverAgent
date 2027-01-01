@@ -22,7 +22,7 @@
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
-use std::os::fd::{AsFd, BorrowedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::FileExt;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -211,52 +211,40 @@ impl ChangesWriter {
         Self::begin_through(room, name, follows, |file| file)
     }
 
+    /// [`ChangesWriter::begin`] on the writer's own thread: the changes queue
+    /// at once, and the first thing the thread does is to make the file. One
+    /// that cannot be made stops the writer, which says why.
+    fn begin_behind(
+        room: OwnedFd,
+        name: &str,
+        follows: Follows,
+    ) -> Result<ChangesWriter, ChangesFault> {
+        let theirs = name.to_string();
+        Self::stand(name, move |shared| {
+            match make(room.as_fd(), &theirs, follows) {
+                Ok(file) => write_out(shared, file, &theirs, HEADER_BYTES),
+                Err(fault) => {
+                    if let Ok(mut state) = shared.state.lock() {
+                        state.stop(fault.to_string());
+                    }
+                    shared.idle.notify_all();
+                }
+            }
+        })
+    }
+
     fn begin_through<D: Drive>(
         room: BorrowedFd<'_>,
         name: &str,
         follows: Follows,
         drive: impl FnOnce(File) -> D,
     ) -> Result<ChangesWriter, ChangesFault> {
-        checked_name(name)?;
-        let made = format!("{MADE}{name}");
-        // What a begin that was cut off left behind.
-        remove(room, &made)?;
-        let fd = nix::fcntl::openat(
-            room,
-            made.as_str(),
-            OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
-            Mode::S_IRUSR | Mode::S_IWUSR,
-        )
-        .map_err(|e| ChangesFault::new(name, format!("create: {e}")))?;
-        let mut file = File::from(fd);
-        let outcome = (|| {
-            Write::write_all(&mut file, &header(follows))
-                .map_err(|e| ChangesFault::new(name, format!("write header: {e}")))?;
-            #[cfg(test)]
-            waits_for_the_drive();
-            file.sync_all()
-                .map_err(|e| ChangesFault::new(name, format!("sync: {e}")))?;
-            // The link refuses a name that stands.
-            nix::unistd::linkat(
-                room,
-                made.as_str(),
-                room,
-                name,
-                nix::fcntl::AtFlags::empty(),
-            )
-            .map_err(|e| ChangesFault::new(name, format!("name: {e}")))?;
-            // The removal below syncs the room, the new name with it.
-            let started =
-                remove(room, &made).and_then(|()| Self::start(name, drive(file), HEADER_BYTES));
-            if started.is_err() {
-                let _ = remove(room, name);
-            }
-            started
-        })();
-        if outcome.is_err() {
-            let _ = remove(room, &made);
+        let file = make(room, name, follows)?;
+        let started = Self::start(name, drive(file), HEADER_BYTES);
+        if started.is_err() {
+            let _ = remove(room, name);
         }
-        outcome
+        started
     }
 
     /// Open a file that stands, cut it at `at` and go on adding there, so
@@ -295,6 +283,15 @@ impl ChangesWriter {
     }
 
     fn start(name: &str, drive: impl Drive, at: u64) -> Result<ChangesWriter, ChangesFault> {
+        let file_name = name.to_string();
+        Self::stand(name, move |shared| write_out(shared, drive, &file_name, at))
+    }
+
+    /// The queue, and the thread that empties it.
+    fn stand(
+        name: &str,
+        writes: impl FnOnce(&Shared) + Send + 'static,
+    ) -> Result<ChangesWriter, ChangesFault> {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 queue: VecDeque::new(),
@@ -308,10 +305,9 @@ impl ChangesWriter {
             idle: Condvar::new(),
         });
         let theirs = Arc::clone(&shared);
-        let file_name = name.to_string();
         let thread = std::thread::Builder::new()
             .name("state-changes".into())
-            .spawn(move || write_out(&theirs, drive, &file_name, at))
+            .spawn(move || writes(&theirs))
             .map_err(|e| ChangesFault::new(name, format!("start the writer: {e}")))?;
         Ok(ChangesWriter {
             name: name.to_string(),
@@ -442,6 +438,49 @@ impl Drop for ChangesWriter {
     fn drop(&mut self) {
         self.close(Closing::Abandon);
     }
+}
+
+/// Create the file, its header and its name on the drive.
+fn make(room: BorrowedFd<'_>, name: &str, follows: Follows) -> Result<File, ChangesFault> {
+    checked_name(name)?;
+    let made = format!("{MADE}{name}");
+    // What a begin that was cut off left behind.
+    remove(room, &made)?;
+    let fd = nix::fcntl::openat(
+        room,
+        made.as_str(),
+        OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+        Mode::S_IRUSR | Mode::S_IWUSR,
+    )
+    .map_err(|e| ChangesFault::new(name, format!("create: {e}")))?;
+    let mut file = File::from(fd);
+    let outcome = (|| {
+        Write::write_all(&mut file, &header(follows))
+            .map_err(|e| ChangesFault::new(name, format!("write header: {e}")))?;
+        #[cfg(test)]
+        waits_for_the_drive();
+        file.sync_all()
+            .map_err(|e| ChangesFault::new(name, format!("sync: {e}")))?;
+        // The link refuses a name that stands.
+        nix::unistd::linkat(
+            room,
+            made.as_str(),
+            room,
+            name,
+            nix::fcntl::AtFlags::empty(),
+        )
+        .map_err(|e| ChangesFault::new(name, format!("name: {e}")))?;
+        // This removal syncs the room, the new name with it.
+        let named = remove(room, &made);
+        if named.is_err() {
+            let _ = remove(room, name);
+        }
+        named
+    })();
+    if outcome.is_err() {
+        let _ = remove(room, &made);
+    }
+    outcome.map(|()| file)
 }
 
 /// The writer thread: take all that waits, write it in one go, sync once,
@@ -730,11 +769,12 @@ impl ChangesFile {
 }
 
 /// Remove the file and sync the room, so that it does not come back. A name
-/// that does not stand is already removed.
+/// that does not stand is already removed, and syncs nothing.
 pub fn remove(room: BorrowedFd<'_>, name: &str) -> Result<(), ChangesFault> {
     checked_name(name)?;
     match nix::unistd::unlinkat(room, name, nix::unistd::UnlinkatFlags::NoRemoveDir) {
-        Ok(()) | Err(Errno::ENOENT) => {}
+        Ok(()) => {}
+        Err(Errno::ENOENT) => return Ok(()),
         Err(e) => return Err(ChangesFault::new(name, format!("remove: {e}"))),
     }
     #[cfg(test)]
