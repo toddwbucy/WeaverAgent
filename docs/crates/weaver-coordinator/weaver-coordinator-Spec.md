@@ -3515,7 +3515,15 @@ seconds, leaving 10 for the trace's drain, the release and the reaps. **Those th
 share one deadline**, the lower's start plus the leave bound, 150 seconds, 270 where
 shell-con is granted (`leave_bound_ms`, one function of `weaver-types` that this crate
 and admin call), so they get whatever the lower and the legs left (the Planner's ruling
-of 2026-10-09); past it the drain stops waiting and the records still queued are
+of 2026-10-09). **A plain unload that interrupted a call spends none of this on the work
+that follows the call**: the lower's 10 seconds and the shared deadline both run from the
+lower's start, however long the turn's rest and the wind-down lasted, so the gate is
+there to save the files. Only where a force interrupted the call do both run from an
+interrupt, the force's own (`weaver-admin-Spec` section 6.1). An interrupted call that
+the gate has not answered 10 seconds after its first interrupt is closed `Killed { by:
+fault }`, and its late answer is read past: a plain unload's drain still waits for the
+gate's `GateQuiesced`. Past the deadline the drain
+stops waiting and the records still queued are
 forfeited, a `fault` naming them authored before `unload` where the writer's queue has
 room below `unload`'s reserved slot (`weaver-trace-Spec` section 7), `release.spu` reads
 `Unconfirmed`, and an organ not yet reaped is killed (`SIGKILL`), then reaped. **`Left`
