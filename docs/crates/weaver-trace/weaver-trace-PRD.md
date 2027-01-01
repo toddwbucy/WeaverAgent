@@ -639,7 +639,7 @@ settings are one more such fact**, on the operator's ruling of 2026-10-02 on iss
 the loop's opinions are the operator's to set in the loop's wire file, per
 `weaver-agent-PRD` section 5.5, so two records run under different settings are records
 of different loops. The digest of that file on the `load` event tells the two apart, and
-no member of its own carries a setting.
+the one setting that is not in the file, the decode cap, stands there beside it.
 
 **The store the member stands on is a third such fact, as of 2026-09-04.** Per
 `weaver-state-PRD` section 4 the engine is the deployment's election, changing only
