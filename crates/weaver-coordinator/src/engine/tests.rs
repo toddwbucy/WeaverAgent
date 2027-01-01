@@ -2927,54 +2927,58 @@ fn a_held_graceful_leave_still_marks_a_capacity_cut() {
     );
 }
 
-/// **A stop and a held leave never meet, so a directive's stop is never
-/// marked** (CodeRabbit on #713). The finding's case, a stop's `aborted`
-/// under a held leave's `Clean` close, cannot arise: a leave is held only
-/// while no stop is pending, and a stop is taken only while no leave is
-/// held. A stop heard first leaves the graceful leave after it refused
-/// `ActivityNotAtRest`, nothing held, and the turn closes stopped by the
-/// directive over a generation at capacity, with no marker. Should that
-/// exclusion ever lift, `cut_at_capacity_of` refuses an aborted turn on its
-/// own (the test below). Perturbation: hold a leave with a stop pending
-/// and the first assert fails.
+/// **A leave heard after a stop is held, never refused** (`weaver-admin-Spec`
+/// section 3, S3 x unload and x force-unload, which no pending stop excepts):
+/// the stop's caller may be gone, its turn still running. A plain leave
+/// leaves the turn to the stop, which the close names, and a force's turn is
+/// the unload's. Neither marks a capacity cut. Perturbations: refuse the
+/// leave while a stop is pending, or close the plain one clean, and a case
+/// fails.
 #[test]
-fn a_stop_then_a_leave_holds_nothing_and_marks_nothing() {
-    let (outcome, answer, close, held) = dial_mid_stream_ending(
-        vec![
-            weaver_types::LifecycleDirective::Stop {
-                cause: weaver_types::Cause { uid: 9 },
-            },
-            weaver_types::LifecycleDirective::Leave {
-                cause: weaver_types::Cause { uid: 7 },
-                forced: false,
-                rollback: false,
-            },
-        ],
-        true,
-        Finish::Stopped,
-        4096,
-    );
-    assert!(held.is_none(), "no leave is held behind a pending stop");
-    assert_eq!(
-        answer,
-        Some(weaver_types::Payload::Refusal(
-            weaver_types::LifecycleRefusal::ActivityNotAtRest
-        ))
-    );
-    assert!(outcome.aborted, "the stop ended the turn");
-    assert!(close.contains(r#""close":"stopped""#), "{close}");
-    assert!(close.contains(r#""reason":"directive""#), "{close}");
-    assert!(
-        !outcome.cut_at_capacity,
-        "a turn the stop ended is not marked"
-    );
+fn a_leave_after_a_stop_is_held_and_the_close_names_what_ended_the_turn() {
+    use crate::lifecycle_table::Leave;
+    for (forced, reason, uid, aborted) in
+        [(false, "directive", 9, true), (true, "unload", 7, false)]
+    {
+        let (outcome, answer, close, held) = dial_mid_stream_ending(
+            vec![
+                weaver_types::LifecycleDirective::Stop {
+                    cause: weaver_types::Cause { uid: 9 },
+                },
+                weaver_types::LifecycleDirective::Leave {
+                    cause: weaver_types::Cause { uid: 7 },
+                    forced,
+                    rollback: false,
+                },
+            ],
+            true,
+            Finish::Stopped,
+            4096,
+        );
+        assert!(answer.is_none(), "nothing is refused: {answer:?}");
+        let (progress, cause) = held.expect("the leave is held");
+        assert_eq!(cause, weaver_types::Cause { uid: 7 });
+        let directed = if forced {
+            Leave::Forced
+        } else {
+            Leave::Graceful
+        };
+        assert_eq!((progress.directed, progress.leave), (directed, directed));
+        assert!(close.contains(r#""close":"stopped""#), "{close}");
+        assert!(
+            close.contains(&format!(r#""reason":"{reason}""#)),
+            "{close}"
+        );
+        assert!(close.contains(&format!(r#""uid":{uid}"#)), "{close}");
+        assert_eq!(outcome.aborted, aborted);
+        assert!(!outcome.cut_at_capacity, "a stopped turn is not marked");
+    }
 }
 
 /// **The marker's test refuses a turn the stop directive ended, even over
-/// a clean close** (CodeRabbit on #713). A stop's `aborted` under a held
-/// leave's `Clean` close cannot arise today (the test above), so this holds
-/// the marker's own definition, should that exclusion ever lift, beside its
-/// other inputs. Perturbation: drop `!aborted` from `cut_at_capacity_of`
+/// a clean close** (CodeRabbit on #713). A stopped turn closes `Stopped`
+/// under a held leave too (the test above), so this holds the marker's own
+/// definition beside its other inputs. Perturbation: drop `!aborted` from `cut_at_capacity_of`
 /// and the first assert fails.
 #[test]
 fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
@@ -5415,10 +5419,10 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
             difference: None,
         };
         let mut stop = Some((
-            weaver_types::ExchangeId {
+            Some(weaver_types::ExchangeId {
                 opener: weaver_types::Opener::Admin,
                 ordinal: 9,
-            },
+            }),
             weaver_types::Cause { uid: 0 },
         ));
         let (aborted, clean) = ports
@@ -8030,6 +8034,134 @@ fn a_leave_heard_while_the_relay_waits_halts_only_where_forced() {
             assert_eq!(close["close"], "clean", "{close}");
             assert_eq!(closed.expect("the outcome").delivered, Delivered::Answer);
         }
+    }
+}
+
+/// **A leave heard after a stop, both while the relay waits**: a force makes
+/// the pass the unload's, its cause and its dialer's answer with it, and a
+/// plain leave leaves it to the stop. Perturbation: keep the stop's halt under
+/// the force, and the forced case fails.
+#[test]
+fn a_force_heard_after_a_stop_makes_the_waiting_pass_the_unloads() {
+    use std::os::fd::AsFd;
+    for (forced, reason, uid, halt, delivered) in [
+        (true, "unload", 7, Halt::Unload, Delivered::Unloaded),
+        (false, "directive", 9, Halt::Directive, Delivered::Nothing),
+    ] {
+        let heard = [
+            weaver_types::LifecycleDirective::Stop {
+                cause: weaver_types::Cause { uid: 9 },
+            },
+            weaver_types::LifecycleDirective::Leave {
+                cause: weaver_types::Cause { uid: 7 },
+                forced,
+                rollback: false,
+            },
+        ]
+        .map(weaver_types::Payload::Directive)
+        .to_vec();
+        let ((halted, decoded, closed), run) = with_pass_heard(vec![], heard, true, |ports| {
+            ports.open_pass("wait on me").expect("the pass opens");
+            let (near, _far) = silent_loop();
+            for _ in 0..2 {
+                ports.wait_loop(
+                    near.as_fd(),
+                    nix::poll::PollFlags::POLLIN,
+                    std::time::Instant::now() + std::time::Duration::from_secs(3),
+                );
+            }
+            (
+                ports.pass.as_ref().and_then(|pass| pass.halt),
+                ports.decode(user("one"), None, None, None),
+                ports.close_pass(PassEnd::Ended),
+            )
+        });
+        assert!(run.held.is_some(), "forced {forced}: the leave is held");
+        assert_eq!(halted, Some(halt), "forced {forced}");
+        assert!(
+            matches!(decoded, Decoded::Halted { halted, .. } if halted == halt),
+            "{decoded:?}"
+        );
+        let close = &run.of("turn.closed")[0]["payload"];
+        assert_eq!(close["reason"], reason, "{close}");
+        assert_eq!(close["cause"]["uid"], uid, "{close}");
+        let closed = closed.expect("the outcome");
+        assert_eq!(closed.delivered, delivered, "forced {forced}");
+        assert_eq!(closed.aborted, !forced);
+        assert!(run.directives.is_empty(), "{:?}", run.directives);
+    }
+}
+
+/// **A stop's answer goes to its own caller or to nobody.** Its connection
+/// goes with the leave that came on it, or closes, and the caller who dials
+/// next has asked something else. Perturbation: keep the stop's exchange
+/// through either, and that caller is handed the stop's answer.
+#[test]
+fn a_stop_whose_caller_is_gone_is_answered_to_nobody() {
+    use std::os::fd::AsFd;
+    for leaves in [true, false] {
+        let (answered, run) = with_pass_heard(vec![], vec![], true, |ports| {
+            let dial = |ports: &mut Ports<'_>| {
+                let (near, far) = crate::channel::OrganChannel::pair().expect("pair");
+                **ports.pending.as_mut().expect("the lent slot") = Some(near);
+                far.into_channel()
+            };
+            let send = |channel: &crate::channel::OrganChannel, ordinal, directive| {
+                channel
+                    .send(&weaver_types::OrganEnvelope {
+                        exchange: weaver_types::ExchangeId {
+                            opener: weaver_types::Opener::Admin,
+                            ordinal,
+                        },
+                        position: weaver_types::Position::Open,
+                        payload: weaver_types::Payload::Directive(directive),
+                    })
+                    .expect("the directive sends");
+            };
+            ports.open_pass("wait on me").expect("the pass opens");
+            let (near, _far) = silent_loop();
+            let wait = |ports: &mut Ports<'_>| {
+                ports.wait_loop(
+                    near.as_fd(),
+                    nix::poll::PollFlags::POLLIN,
+                    std::time::Instant::now() + std::time::Duration::from_secs(3),
+                )
+            };
+            let cause = weaver_types::Cause { uid: 9 };
+            let caller = dial(ports);
+            send(&caller, 9, weaver_types::LifecycleDirective::Stop { cause });
+            wait(ports);
+            if leaves {
+                let leave = weaver_types::LifecycleDirective::Leave {
+                    cause,
+                    forced: false,
+                    rollback: false,
+                };
+                send(&caller, 10, leave);
+            } else {
+                drop(caller);
+            }
+            wait(ports);
+            assert!(
+                ports.pending.as_ref().expect("the lent slot").is_none(),
+                "leaves {leaves}: the stop's connection is gone"
+            );
+            let next = dial(ports);
+            let closed = ports.close_pass(PassEnd::Ended).expect("the outcome");
+            let mut fds = [nix::poll::PollFd::new(
+                next.as_fd(),
+                nix::poll::PollFlags::POLLIN,
+            )];
+            let told = nix::poll::poll(&mut fds, nix::poll::PollTimeout::ZERO).expect("poll");
+            (closed.aborted, told)
+        });
+        assert_eq!(
+            answered,
+            (true, 0),
+            "leaves {leaves}: the stop ended it, and nobody is told"
+        );
+        let close = &run.of("turn.closed")[0]["payload"];
+        assert_eq!(close["cause"]["uid"], 9, "{close}");
     }
 }
 
