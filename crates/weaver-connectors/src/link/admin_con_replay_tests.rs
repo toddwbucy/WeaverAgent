@@ -42,11 +42,10 @@ fn person() -> Principal {
 }
 
 impl Rig {
-    async fn up(speaks: u64, grants: &[&str], waits: Waits) -> (Self, Link) {
+    async fn up(grants: &[&str], waits: Waits) -> (Self, Link) {
         let server = FakeServer::start().await;
         let trace = Trace::new();
         let service = Service::new(grants, "unloaded");
-        service.fake.with(|s| s.speaks = speaks);
         let mut config = prompt_config(&server, &trace);
         config.replay_waits = waits;
         let con = Running::start(config, service.clone());
@@ -178,7 +177,7 @@ impl Link {
 }
 
 fn lines() -> Vec<&'static str> {
-    admin_service::lines(13)
+    admin_service::lines()
 }
 
 /// **A stream crosses in parts and reaches the service byte for byte**: one of
@@ -190,7 +189,7 @@ fn lines() -> Vec<&'static str> {
 /// part before it is held; or join the parts in another order.
 #[tokio::test]
 async fn a_stream_crosses_in_parts() {
-    let (rig, mut link) = Rig::up(13, &lines(), Waits::default()).await;
+    let (rig, mut link) = Rig::up(&lines(), Waits::default()).await;
     assert!(link.capabilities.contains(&capability::REPLAY.to_owned()));
     let answer = json!({"kind": "replaying", "run": "r-9-replay", "turns": 7});
     rig.service
@@ -234,7 +233,7 @@ async fn a_stream_crosses_in_parts() {
 /// Perturbations: refuse every object; send the service `null`.
 #[tokio::test]
 async fn what_go_on_holds_reaches_the_service() {
-    let (rig, mut link) = Rig::up(13, &lines(), Waits::default()).await;
+    let (rig, mut link) = Rig::up(&lines(), Waits::default()).await;
     let refusal = json!({"kind": "replay_refused", "cause": "go_on"});
     rig.service
         .fake
@@ -266,7 +265,7 @@ async fn what_go_on_holds_reaches_the_service() {
 /// Perturbations: judge no member, or hold no permit.
 #[tokio::test]
 async fn an_ask_is_judged_before_any_part() {
-    let (rig, mut link) = Rig::up(13, &lines(), Waits::default()).await;
+    let (rig, mut link) = Rig::up(&lines(), Waits::default()).await;
     let bytes = b"a stream\n";
     let good = named(bytes);
     type Change = fn(&mut Named);
@@ -322,20 +321,18 @@ async fn an_ask_is_judged_before_any_part() {
     ));
 }
 
-/// **Without the line or the version there is no replay**: outside the
-/// ceiling, and below version 13 no capability either.
+/// **Without the line there is no replay**: the hello still states it, and
+/// the ask is outside the ceiling.
 #[tokio::test]
-async fn a_replay_needs_its_line_and_its_version() {
-    for (speaks, grants, states) in [(13, vec!["show"], true), (11, lines(), false)] {
-        let (rig, mut link) = Rig::up(speaks, &grants, Waits::default()).await;
-        for word in [capability::REPLAY, capability::PLAY_ON] {
-            let stated = link.capabilities.contains(&word.to_owned());
-            assert_eq!(stated, states, "{word}: {:?}", link.capabilities);
-        }
-        link.ask(1, &named(b"x")).await;
-        assert_eq!(link.fault(1).await.kind, VerbFault::OUTSIDE_CEILING);
-        assert_eq!(rig.asks(), 0);
+async fn a_replay_needs_its_line() {
+    let (rig, mut link) = Rig::up(&["show"], Waits::default()).await;
+    for word in [capability::REPLAY, capability::PLAY_ON] {
+        let stated = link.capabilities.contains(&word.to_owned());
+        assert!(stated, "{word}: {:?}", link.capabilities);
     }
+    link.ask(1, &named(b"x")).await;
+    assert_eq!(link.fault(1).await.kind, VerbFault::OUTSIDE_CEILING);
+    assert_eq!(rig.asks(), 0);
 }
 
 /// **A wrong or late part refuses the ask and drops what is held**: one out of
@@ -351,7 +348,7 @@ async fn a_wrong_or_late_part_refuses_the_ask() {
         part: Duration::from_millis(1500),
         parts: Duration::from_secs(60),
     };
-    let (rig, mut link) = Rig::up(13, &lines(), waits).await;
+    let (rig, mut link) = Rig::up(&lines(), waits).await;
     let bytes = stream(PART_BYTES + 9);
     let (first, last) = bytes.split_at(PART_BYTES);
     let part = |id, n, bytes: &[u8]| ToClient::ReplayPart {
@@ -411,7 +408,7 @@ async fn the_parts_have_one_bound_together() {
         part: Duration::from_secs(10),
         parts: Duration::from_millis(1200),
     };
-    let (_rig, mut link) = Rig::up(13, &lines(), waits).await;
+    let (_rig, mut link) = Rig::up(&lines(), waits).await;
     let bytes = stream(PART_BYTES + 9);
     link.ask(1, &named(&bytes)).await;
     link.held(1, 0).await;
@@ -427,7 +424,7 @@ async fn the_parts_have_one_bound_together() {
 /// Perturbation: queue it with no look, and it is held.
 #[tokio::test]
 async fn a_full_queue_refuses_the_last_part() {
-    let (rig, mut link) = Rig::up(13, &lines(), Waits::default()).await;
+    let (rig, mut link) = Rig::up(&lines(), Waits::default()).await;
     rig.service.slow("load", Duration::from_millis(1500));
     link.ask(1, &named(b"stream")).await;
     link.held(1, 0).await;
@@ -462,7 +459,7 @@ async fn a_full_queue_refuses_the_last_part() {
 /// with the link while the run stands.
 #[tokio::test]
 async fn a_cut_link_drops_the_parts_and_not_the_run() {
-    let (rig, mut link) = Rig::up(13, &lines(), Waits::default()).await;
+    let (rig, mut link) = Rig::up(&lines(), Waits::default()).await;
     let bytes = stream(PART_BYTES + 9);
     link.ask(1, &named(&bytes)).await;
     link.held(1, 0).await;
@@ -508,7 +505,7 @@ async fn a_cut_link_drops_the_parts_and_not_the_run() {
 /// that waits is. Perturbation: decline the waiting asks alone.
 #[tokio::test]
 async fn a_stop_answers_a_stream_that_is_collected() {
-    let (rig, mut link) = Rig::up(13, &lines(), Waits::default()).await;
+    let (rig, mut link) = Rig::up(&lines(), Waits::default()).await;
     link.ask(1, &named(b"stream")).await;
     link.held(1, 0).await;
     rig.con.stop.send_replace(true);

@@ -188,9 +188,9 @@ pub trait Invoker: Send + Sync + 'static {
         principal: &Principal,
     ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send;
     /// **Whether the hello states `loop`** (Spec 7.4, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 2. An invoker that
-    /// carries no loop says no, and is never sent either loop frame.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries no loop says no, and is never sent
+    /// either loop frame.
     fn speaks_loop(&self) -> bool {
         false
     }
@@ -223,9 +223,9 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `gate`** (Spec 7.4, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 3. An invoker that
-    /// carries no enrollment says no, and is never sent either gate frame.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries no enrollment says no, and is never
+    /// sent either gate frame.
     fn speaks_gate(&self) -> bool {
         false
     }
@@ -259,29 +259,26 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `prompt`** (Spec 7.4, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 4. An invoker that
-    /// carries no prompt says no, and is never sent any of its frames.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries no prompt says no, and is never sent
+    /// any of its frames.
     fn speaks_prompt(&self) -> bool {
         false
     }
     /// **Install the agent's system prompt** (Spec 7.4, 7.9), a verb ask by
-    /// `seed`, or by `install-state` at version 8, its bytes already checked
-    /// against `sha256` by admin-con. `moves` is whether the hello stated
-    /// `move`, so that its ceiling judged `install-state`: where it did not,
-    /// a connection that opens at 8 runs nothing. An invoker that carries no
-    /// prompt answers `not_started`.
+    /// `install-state` in everything, its bytes already checked against
+    /// `sha256` by admin-con. An invoker that carries no prompt answers
+    /// `not_started`.
     fn install_prompt(
         &self,
         _agent: &str,
         _sha256: &str,
         _bytes: &[u8],
-        _moves: bool,
         _principal: &Principal,
     ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
         std::future::ready(Err(VerbFault {
             kind: VerbFault::NOT_STARTED.into(),
-            message: "this invoker carries no prompt; seed did not run".into(),
+            message: "this invoker carries no prompt; install-state did not run".into(),
         }))
     }
     /// **Read the prompt the next load seats** (Spec 7.4), a read as
@@ -325,9 +322,8 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `check`** (Spec 7.4, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 5. An invoker that
-    /// carries no model's check says no.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries no model's check says no.
     fn speaks_check(&self) -> bool {
         false
     }
@@ -344,34 +340,10 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no model's check; check-model did not run".into(),
         }))
     }
-    /// **Whether the hello states `seed`** (Spec 7.5, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 6. An invoker that
-    /// carries no state seed says no, and is never sent its frame.
-    fn speaks_seed(&self) -> bool {
-        false
-    }
-    /// **Seed the agent's state** (Spec 7.5; the contract's section 8.14),
-    /// a verb ask by `seed` in everything, its frame already checked by
-    /// admin-con against `sha256` and the frame's rules. An invoker that
-    /// carries no state seed answers `not_started`.
-    fn seed_state(
-        &self,
-        _agent: &str,
-        _sha256: &str,
-        _bytes: &[u8],
-        _principal: &Principal,
-    ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
-        std::future::ready(Err(VerbFault {
-            kind: VerbFault::NOT_STARTED.into(),
-            message: "this invoker carries no state seed; seed did not run".into(),
-        }))
-    }
     /// **Whether the hello states `move`** (Spec 7.5, 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 8. An invoker that
-    /// carries neither the schema's lay nor the state's install says no, and
-    /// is never sent their frames; its `install_prompt` runs on `seed`.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries neither the schema's lay nor the
+    /// state's install says no, and is never sent their frames.
     fn speaks_move(&self) -> bool {
         false
     }
@@ -406,10 +378,9 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `hold`** (Spec 8): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 9. An invoker that
-    /// carries neither a held turn's answer nor the tables' install says
-    /// no, and is never sent their frames.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. An invoker that carries neither a held turn's answer nor the
+    /// tables' install says no, and is never sent their frames.
     fn speaks_hold(&self) -> bool {
         false
     }
@@ -449,9 +420,8 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `replay`** (`weaver-link-Spec` section 5.1):
-    /// read after [`Invoker::grants`], true only where the service the grants
-    /// were read from speaks the operator contract's version 13 and the
-    /// invoker carries a replay. One that says no is never sent the frames.
+    /// read after [`Invoker::grants`], true where the invoker asks a service,
+    /// which carries it. One that says no is never sent the frames.
     fn speaks_replay(&self) -> bool {
         false
     }
@@ -470,10 +440,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no replay; replay did not run".into(),
         }))
     }
-    /// **Whether the hello states `keep`** (`weaver-link-Spec` section 6):
-    /// read after [`Invoker::grants`], true only where the service the grants
-    /// were read from speaks the operator contract's version 14 and the
-    /// invoker carries the ask. One that says no is never sent the frame.
+    /// **Whether the hello states `keep`** (`weaver-link-Spec` section 6): read
+    /// after [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. One that says no is never sent the frame.
     fn speaks_keep(&self) -> bool {
         false
     }
@@ -492,10 +461,8 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `conversation`** (Spec 7.12): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 9 and the invoker
-    /// carries a channel's conversation. One that says no is never sent
-    /// the frame.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. One that says no is never sent the frame.
     fn speaks_conversation(&self) -> bool {
         false
     }
@@ -515,24 +482,23 @@ pub trait Invoker: Send + Sync + 'static {
         }))
     }
     /// **Whether the hello states `named`** (Spec 7.12): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 10. One that says
-    /// no is never sent a loop by name, the list or a removal.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it. One that says no is never sent a loop by name, the list or a
+    /// removal.
     fn speaks_named(&self) -> bool {
         false
     }
     /// **Whether the trace rides the feed** (Spec 7.11): read after
-    /// [`Invoker::grants`], true only where the service the grants were
-    /// read from speaks the operator contract's version 11, whose trace
-    /// connection is the feed.
+    /// [`Invoker::grants`], true where the invoker asks a service, which
+    /// carries it.
     fn speaks_feed(&self) -> bool {
         false
     }
     /// **The full-buffer setting and the buffer's size, set or read** (the
-    /// contract's section 8.5.4, version 11), on a control connection of
-    /// the invoker's own, outside the invocation slot: the service's answer
-    /// or its refusal, or a fault where neither came. An invoker that
-    /// carries no feed answers `not_started`.
+    /// contract's section 8.5.4), on a control connection of the invoker's own,
+    /// outside the invocation slot: the service's answer or its refusal, or a
+    /// fault where neither came. An invoker that carries no feed answers
+    /// `not_started`.
     fn trace_full(
         &self,
         _on_full: Option<OnFull>,
@@ -543,9 +509,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no feed; trace_full was not asked".into(),
         }))
     }
-    /// **Install a loop by name, with its cap** (the contract's section
-    /// 8.9, version 10), as [`Invoker::install_loop`] does `default`'s. An
-    /// invoker that carries no names answers `not_started`.
+    /// **Install a loop by name, with its cap** (the contract's section 8.9),
+    /// as [`Invoker::install_loop`] does `default`'s. An invoker that carries
+    /// no names answers `not_started`.
     fn install_named_loop(
         &self,
         _agent: &str,
@@ -573,9 +539,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no loop by name; read-loop did not run".into(),
         }))
     }
-    /// **List the laid loops** (the contract's section 8.9, version 10), a
-    /// read under `read-loop`'s grant. An invoker that carries no names
-    /// answers `not_started`.
+    /// **List the laid loops** (the contract's section 8.9), a read under
+    /// `read-loop`'s grant. An invoker that carries no names answers
+    /// `not_started`.
     fn list_loops(
         &self,
         _agent: &str,
@@ -586,9 +552,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no list of loops; read-loop did not run".into(),
         }))
     }
-    /// **Remove one laid loop** (the contract's section 8.9, version 10),
-    /// a verb ask by `remove-loop` in everything. An invoker that carries
-    /// no names answers `not_started`.
+    /// **Remove one laid loop** (the contract's section 8.9), a verb ask by
+    /// `remove-loop` in everything. An invoker that carries no names answers
+    /// `not_started`.
     fn remove_loop(
         &self,
         _agent: &str,
@@ -797,9 +763,9 @@ impl AdminConConfig {
 
     /// **The config alone, its key not read**: under `trust`, refusing one
     /// naming a retired member, one minted for the gate plane, one missing
-    /// a member, or a box fact that is not absolute: a box fact is never resolved against admin-con's
-    /// working directory. The staging tool checks a composed config by it,
-    /// whose key is not yet laid at `key_file`.
+    /// a member, or a box fact that is not absolute: a box fact is never
+    /// resolved against admin-con's working directory. The staging tool checks
+    /// a composed config by it, whose key is not yet laid at `key_file`.
     pub fn load_unkeyed(path: &Path, trust: &client::Trust) -> anyhow::Result<Self> {
         let content = client::read_trusted(path, client::Held::Config, trust)?;
         if let Ok(table) = content.parse::<toml::Table>()
@@ -894,9 +860,6 @@ pub const NO_AGENT_LAID: &str = "no agent is laid: the config names no admin_soc
 /// What one attempt prepared before its hello: the ceiling it declares.
 struct Prepared {
     ceiling: BTreeSet<String>,
-    /// Whether the hello stated `move`: the line an `install_prompt` is
-    /// admitted under follows it ([`admin_service::prompt_line`]).
-    moves: bool,
     /// Whether the hello stated `feed`: an agent is laid, and the trace
     /// rides the feed's door.
     feed: bool,
@@ -1036,7 +999,6 @@ pub async fn run<I: Invoker>(
                     gates: invoker.speaks_gate(),
                     prompts: invoker.speaks_prompt(),
                     checks: invoker.speaks_check(),
-                    seeds: invoker.speaks_seed(),
                     moves: invoker.speaks_move(),
                     holds: invoker.speaks_hold(),
                     conversations: invoker.speaks_conversation(),
@@ -1050,7 +1012,6 @@ pub async fn run<I: Invoker>(
                 // and the next number, which it does after the hello's answer.
                 shared.lock().await.prepared = Some(Prepared {
                     ceiling: ceiling.clone(),
-                    moves: speaks.moves,
                     feed: speaks.feed,
                 });
                 Ok(FromClient::Hello {
@@ -1060,14 +1021,9 @@ pub async fn run<I: Invoker>(
                     ceiling: Some(ceiling.into_iter().collect()),
                     // **Its hold ends at the landing of any `show` it
                     // served under it** (Spec 7.2), so a close's `show`
-                    // can be asked of it (Spec 8). **`loop` only where the
-                    // service the grants came from speaks version 2**
-                    // (Spec 7.4), read just after the grants, and `gate` where
-                    // it speaks version 3, and `prompt` where it speaks version
-                    // 4, `check` where it speaks 5, `seed` where it speaks
-                    // 6, `move` where it speaks 8 and `hold` where it speaks
-                    // 9; **`transfer` only where the models place stands**
-                    // (Spec 8.3).
+                    // can be asked of it (Spec 8). **A capability only where
+                    // the invoker carries it**, and `transfer` only where the
+                    // models place stands (Spec 8.3).
                     capabilities: Some(capabilities(speaks, offered.is_ok())),
                     no_transfer: offered.err().map(str::to_owned),
                     uid: None,
@@ -1226,9 +1182,6 @@ enum AskKind {
     InstallPrompt {
         sha256: String,
         bytes: Vec<u8>,
-        /// Whether the hello stated `move`, its ceiling judging
-        /// `install-state`.
-        moves: bool,
     },
     ReadPrompt,
     SavePoints,
@@ -1238,15 +1191,10 @@ enum AskKind {
     /// The model's check, asked in a `verb` frame and sent to the service
     /// as its own ask, `check_model`.
     CheckModel,
-    /// The agent's state seeded: the frame's digest and bytes, decoded and
-    /// checked against each other and the frame's rules when it came.
-    SeedState {
-        sha256: String,
-        bytes: Vec<u8>,
-    },
     /// The agent's schema laid, judged when the frame came.
     LaySchema(SchemaLay),
-    /// The agent's state installed: as a seed's, checked when it came.
+    /// The agent's state installed: the frame's digest and bytes, decoded
+    /// and checked against each other and the frame's rules when it came.
     InstallState {
         sha256: String,
         bytes: Vec<u8>,
@@ -1286,13 +1234,14 @@ const INSTALL_LOOP: &str = "install-loop";
 const GATE_REQUEST: &str = "gate-request";
 /// The line of a `gate_adopt`, which answers in a `verb` frame.
 const GATE_ADOPT: &str = "gate-adopt";
-/// The line of a `seed_state`, and of an `install_prompt` below version 8,
-/// each answered in a `verb` frame.
+/// **The link's word for the prompt's install**, which the server asks by its
+/// own frame and reads back in the `verb` frame that answers it. It is no line
+/// of the service: the install runs on [`INSTALL_STATE`].
 const SEED: &str = "seed";
 /// The line of a `lay_schema`, which answers in a `verb` frame.
 const LAY_SCHEMA: &str = "lay-schema";
-/// The line of an `install_state`, and of an `install_prompt` from version
-/// 8, each answered in a `verb` frame.
+/// The line of an `install_state` and of an `install_prompt`, each answered
+/// in a `verb` frame.
 pub(crate) const INSTALL_STATE: &str = "install-state";
 /// The lines of a `held_turn`, by its answer, each answered in a `verb`
 /// frame (the contract's section 8.17).
@@ -1341,10 +1290,6 @@ struct Asks {
     /// **Where a `trace_full` goes** (Spec 7.11): the worker's queue, on a
     /// connection whose hello stated `feed`.
     trace_full: Option<tokio::sync::mpsc::Sender<TraceFullAsk>>,
-    /// **The line an `install_prompt` runs on** on this connection, which
-    /// the ceiling must carry beside `seed`: `install-state` where the hello
-    /// stated `move`, `seed` where not (the contract's section 8.16).
-    prompt_line: &'static str,
     /// **A replay's stream as its parts come** (`weaver-link-Spec` section
     /// 5.3), this connection's alone, so it goes with it.
     collecting: Option<Collecting>,
@@ -1354,13 +1299,12 @@ struct Asks {
 }
 
 impl Asks {
-    fn new(moves: bool, replay_one: Arc<tokio::sync::Semaphore>, waits: replay::Waits) -> Self {
+    fn new(replay_one: Arc<tokio::sync::Semaphore>, waits: replay::Waits) -> Self {
         Self {
             waiting: VecDeque::new(),
             landed: Vec::new(),
             feed: Vec::new(),
             trace_full: None,
-            prompt_line: if moves { INSTALL_STATE } else { SEED },
             collecting: None,
             replay_one,
             replay_waits: waits,
@@ -1461,7 +1405,6 @@ async fn carry<I: Invoker>(
     };
     let Prepared {
         ceiling,
-        moves,
         feed: feeds,
     } = prepared;
     // **The feed's door** (Spec 7.11), none with no agent laid.
@@ -1469,7 +1412,7 @@ async fn carry<I: Invoker>(
         Some(socket) if feeds => Some(FeedDoor::new(socket.clone(), &opts.agent, opts.backoff)),
         _ => None,
     };
-    let mut queue = Asks::new(moves, opts.slot.replay.clone(), opts.replay_waits);
+    let mut queue = Asks::new(opts.slot.replay.clone(), opts.replay_waits);
     // **`trace_full` goes beside the slot** (Spec 7.11), on a connection
     // whose hello stated `feed`.
     let _trace_full = match (feeds, conn.sender()) {
@@ -1676,17 +1619,12 @@ async fn carry<I: Invoker>(
                                 .gate_adopt(&agent, &sha256, &bytes, &principal)
                                 .await
                                 .map(Done::Verb),
-                            // **Named `seed` to the server**, the server's line
-                            // for the prompt, though a service of version 8 runs
-                            // it on `install-state` and its `ran` names that line
-                            // (the contract's section 8.16). The answer's object
-                            // is carried untouched.
-                            AskKind::InstallPrompt {
-                                sha256,
-                                bytes,
-                                moves,
-                            } => invoker
-                                .install_prompt(&agent, &sha256, &bytes, moves, &principal)
+                            // **Named `seed` to the server**, the link's word
+                            // for the prompt's install, though its `ran` names
+                            // `install-state`. The answer's object is carried
+                            // untouched.
+                            AskKind::InstallPrompt { sha256, bytes } => invoker
+                                .install_prompt(&agent, &sha256, &bytes, &principal)
                                 .await
                                 .map(|mut outcome| {
                                     outcome.verb = SEED.to_owned();
@@ -1706,10 +1644,6 @@ async fn carry<I: Invoker>(
                                 .map(Done::Verb),
                             AskKind::CheckModel => invoker
                                 .check_model(&agent, &principal)
-                                .await
-                                .map(Done::Verb),
-                            AskKind::SeedState { sha256, bytes } => invoker
-                                .seed_state(&agent, &sha256, &bytes, &principal)
                                 .await
                                 .map(Done::Verb),
                             AskKind::LaySchema(lay) => invoker
@@ -1994,8 +1928,8 @@ fn answer(id: u64, verb: &str, invocation: Invocation, bound: Duration) -> FromC
                         sha256,
                         laid,
                         bytes: WireBytes::of(&bytes),
-                        name,
-                        max_decodes,
+                        name: Some(name),
+                        max_decodes: Some(max_decodes),
                     }),
                     false,
                     None,
@@ -2261,14 +2195,20 @@ async fn admit(
     principal: Principal,
     kind: AskKind,
 ) -> Option<Ended> {
-    let fault = if !ceiling.contains(&verb) {
+    // **A prompt's install runs on `install-state`**, the line the ceiling must
+    // carry (the contract's section 8.16); its answer names the link's word.
+    let line = match kind {
+        AskKind::InstallPrompt { .. } => INSTALL_STATE,
+        _ => verb.as_str(),
+    };
+    let fault = if !ceiling.contains(line) {
         tracing::error!(
-            "{agent}: the server asked {verb}, outside the declared ceiling; answered and not run"
+            "{agent}: the server asked {line}, outside the declared ceiling; answered and not run"
         );
         Some(VerbFault {
             kind: VerbFault::OUTSIDE_CEILING.into(),
             message: format!(
-                "{verb} is outside the ceiling admin-con declared ({})",
+                "{line} is outside the ceiling admin-con declared ({})",
                 if ceiling.is_empty() {
                     "empty".to_owned()
                 } else {
@@ -2306,14 +2246,12 @@ async fn admit(
     }
 }
 
-/// **What the service the grants came from speaks**, read just after them,
-/// each a capability word of the hello.
+/// **What the invoker serves**, each a capability word of the hello.
 struct Speaks {
     loops: bool,
     gates: bool,
     prompts: bool,
     checks: bool,
-    seeds: bool,
     moves: bool,
     holds: bool,
     conversations: bool,
@@ -2324,17 +2262,15 @@ struct Speaks {
 }
 
 /// **The capabilities admin-con's hello states** (Spec 8): `close_show`
-/// always, `transfer` where the models place stands (Spec 8.3), and a word for
-/// each thing [`Speaks`] holds, where the service speaks the version that
-/// brought it (Spec 7.4, 7.5; `weaver-link-Spec` section 5.1 for `replay` and
-/// section 6 for `keep`).
+/// always, `transfer` where the models place stands (Spec 8.3), and a word
+/// for each thing [`Speaks`] holds (Spec 7.4, 7.5; `weaver-link-Spec`
+/// section 5.1 for `replay` and section 6 for `keep`).
 fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     let Speaks {
         loops,
         gates,
         prompts,
         checks,
-        seeds,
         moves,
         holds,
         conversations,
@@ -2358,9 +2294,6 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     }
     if checks {
         names.push(capability::CHECK.to_owned());
-    }
-    if seeds {
-        names.push(capability::SEED.to_owned());
     }
     if moves {
         names.push(capability::MOVE.to_owned());
@@ -2813,33 +2746,6 @@ async fn handle(
                 }
             });
             match checked {
-                // **From version 8 the service runs it on `install-state`**
-                // and reads that line's grant (the contract's section
-                // 8.16), so the ceiling must carry that line too. The answer
-                // still names `seed`, the server's line for the prompt. Below
-                // 8 the line is `seed`, which `admit` judges with its own
-                // words.
-                Ok(_) if queue.prompt_line != SEED && !ceiling.contains(queue.prompt_line) => {
-                    let line = queue.prompt_line;
-                    tracing::error!(
-                        "{agent}: the server asked install_prompt, whose line {line} is outside the declared ceiling; answered and not run"
-                    );
-                    let fault = VerbFault {
-                        kind: VerbFault::OUTSIDE_CEILING.into(),
-                        message: format!(
-                            "seed, run on {line} at version 8, is outside the ceiling admin-con declared ({})",
-                            if ceiling.is_empty() {
-                                "empty".to_owned()
-                            } else {
-                                ceiling.iter().cloned().collect::<Vec<_>>().join(", ")
-                            }
-                        ),
-                    };
-                    conn.send(fault_frame(id, SEED, fault))
-                        .await
-                        .err()
-                        .map(Ended::Lost)
-                }
                 Ok(bytes) => {
                     admit(
                         conn,
@@ -2849,11 +2755,7 @@ async fn handle(
                         id,
                         SEED.to_owned(),
                         principal,
-                        AskKind::InstallPrompt {
-                            sha256,
-                            bytes,
-                            moves: queue.prompt_line == INSTALL_STATE,
-                        },
+                        AskKind::InstallPrompt { sha256, bytes },
                     )
                     .await
                 }
@@ -2864,57 +2766,7 @@ async fn handle(
                     let fault = VerbFault {
                         kind: VerbFault::NOT_STARTED.into(),
                         message: format!(
-                            "the install_prompt frame was malformed: {why}; seed did not run"
-                        ),
-                    };
-                    conn.send(fault_frame(id, SEED, fault))
-                        .await
-                        .err()
-                        .map(Ended::Lost)
-                }
-            }
-        }
-        Incoming::Frame(ToClient::SeedState {
-            id,
-            principal,
-            sha256,
-            bytes,
-        }) => {
-            // **Checked as the contract has a connector check a seed** (Spec
-            // 7.5; the contract's section 8.14): bytes that do not decode,
-            // do not match the digest, or are not a frame of the seed's
-            // shape and bounds (`admin_service::check_seed`) are the
-            // server's defect, answered `not_started` and never written to
-            // the service.
-            let checked = bytes.decode().map_err(String::from).and_then(|bytes| {
-                if crate::link::admin_service::sha256_hex(&bytes) != sha256 {
-                    Err("its bytes are not the digest it names".to_owned())
-                } else {
-                    crate::link::admin_service::check_seed(&bytes).map(|_| bytes)
-                }
-            });
-            match checked {
-                Ok(bytes) => {
-                    admit(
-                        conn,
-                        queue,
-                        ceiling,
-                        agent,
-                        id,
-                        SEED.to_owned(),
-                        principal,
-                        AskKind::SeedState { sha256, bytes },
-                    )
-                    .await
-                }
-                Err(why) => {
-                    tracing::error!(
-                        "{agent}: the server's seed_state was malformed ({why}); answered and not run"
-                    );
-                    let fault = VerbFault {
-                        kind: VerbFault::NOT_STARTED.into(),
-                        message: format!(
-                            "the seed_state frame was malformed: {why}; seed did not run"
+                            "the install_prompt frame was malformed: {why}; install-state did not run"
                         ),
                     };
                     conn.send(fault_frame(id, SEED, fault))
@@ -2980,8 +2832,8 @@ async fn handle(
             sha256,
             bytes,
         }) => {
-            // **Checked as a seed is** (Spec 7.5; the contract's section
-            // 8.16, `seed_state` renamed): the digest and the frame's shape
+            // **Checked as the contract has a connector check a state** (Spec
+            // 7.5; the contract's section 8.16): the digest and the frame's shape
             // and bounds. A table's rows are judged against the laid schema
             // by the server before it sends and by the root program after.
             let checked = bytes.decode().map_err(String::from).and_then(|bytes| {
@@ -3179,8 +3031,7 @@ async fn handle(
         // **The loops by name, their list and a removal** (Spec 7.12):
         // queued as the server sent them. A name or a cap out of the
         // contract's grammar is the server's defect, answered `not_started`
-        // by the invoker before a connection opens, as is any of them asked
-        // of a service below version 10.
+        // by the invoker before a connection opens.
         Incoming::Frame(ToClient::ListLoops { id, principal }) => {
             admit(
                 conn,

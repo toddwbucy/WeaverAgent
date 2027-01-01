@@ -457,34 +457,32 @@ list of agents exists to consult. 2. **Read and validate the agent's configurati
 file.** A file that is absent, that is missing a required field, or that leaves the
 model binding's artifact unnamed fails the load before any process exists. Whether the
 artifact it names resolves is the SPU's to answer at admission, per section 4.3. **The
-file is the operator's**, on the operator's ruling of
-2026-10-02: it is read as data from the operator's own directory for the agent, which
-the root names and which must be closed to every principal but the operator, the uid the
-root's `operator` key names, the agent's uids above all. The load reads no system
-prompt: the prompt is state, entered through the `install-state` verb (`seed` renamed on
-2026-12-11) on the operator's ruling of
-2026-12-02, and reaches the agent only as the identity prefix every load seats from what
-the state member holds. What names a program admin
-starts stays in the root. 3. **Verify the boundary the operator wrote.** The OS identity
-resolves, the home directory exists with the expected ownership and modes, and the
-territory is root-owned and not searchable by the agent uid. Any failure refuses.
-Nothing here is repaired, and nothing here is built. 4. **Resolve the session and
-connect the sink.** Admin decides which session is being loaded, a decision the
-coordinator loop is structurally unable to make because it never learns a path, and
-connects the record's intake, a connection to the weaver-admin service's socket under
-the purpose `intake`, which the service admits from root alone (`weaver-admin-Spec`
-section 5). No run starts without its custodian, so a load with no service standing
-refuses. The descriptor is obtained here, under root, the role's principal, which is
-what lets the worker write a stream its uid could not open.
+file is the operator's**, on the operator's ruling of 2026-10-02: it is read as data
+from the operator's own directory for the agent, which the root names and which must be
+closed to every principal but the operator, the uid the root's `operator` key names, the
+agent's uids above all. The load reads no system prompt: the prompt is state, entered
+through the `install-state` verb on the operator's ruling of 2026-12-02, and reaches the
+agent only as the identity prefix every load seats from what the state member holds.
+What names a program admin starts stays in the root. 3. **Verify the boundary the
+operator wrote.** The OS identity resolves, the home directory exists with the expected
+ownership and modes, and the territory is root-owned and not searchable by the agent
+uid. Any failure refuses. Nothing here is repaired, and nothing here is built. 4.
+**Resolve the session and connect the sink.** Admin decides which session is being
+loaded, a decision the coordinator loop is structurally unable to make because it never
+learns a path, and connects the record's intake, a connection to the weaver-admin
+service's socket under the purpose `intake`, which the service admits from root alone
+(`weaver-admin-Spec` section 5). No run starts without its custodian, so a load with no
+service standing refuses. The descriptor is obtained here, under root, the role's
+principal, which is what lets the worker write a stream its uid could not open.
 Close-on-exec is not admin's to confer on a passed descriptor and is the coordinator
 loop's obligation at the receive, per the contract. 5. **Run the start step, which
 starts the worker under the agent's own account.** Root does what the transient unit
 did, on the operator's ruling of 2026-10-03 on #50: under its invocation lock, having
 taken the run lock before it forks anything, it makes the agent's runtime directory with
-its owner and mode, stands the state member, and forks the worker, each child
-holding the run lock it inherits, and the worker's child takes a new session, drops to
-the agent's uid and group, and executes with no new privileges. The worker starts bare
-of the sink, its first act being to bind the coordination socket of section 6 inside its
+its owner and mode, stands the state member, and forks the worker, each child holding
+the run lock it inherits, and the worker's child takes a new session, drops to the
+agent's uid and group, and executes with no new privileges. The worker starts bare of
+the sink, its first act being to bind the coordination socket of section 6 inside its
 runtime directory and listen, and the sink crosses at step 6 as before. **Bare states
 what no descriptor crosses and says nothing about arguments.** A worker cannot bind a
 name it was never told, and the organ binaries it forks at enter are a provisioning fact
@@ -508,20 +506,21 @@ The directive carries the session identity, the run ordinal, the kind of the bin
 the trace descriptor, the state channel's end where the member stands, the model
 binding, and, where the kind declares a Gate, the gate instruction, per the contract.
 The descriptors ride inside the directive over the coordination channel as `SCM_RIGHTS`
-ancillary payload, per `weaver-coordinator-PRD` section 5, one for the sink and a second for
-the state end where the leg stands, its absence the leg not standing and never a refused
-load, so the worker receives handles and never a path and accepts them close-on-exec at
-its one receive site. Everything after the directive and before the answer is the
-coordinator loop's: it stands up an empty working structure, authors its `load` event,
-which is the record of admin's contact and the origin of the run's monotonic clock, asks
-the SPU to admit the model, and starts Gate last where the kind declares one, so no work
-arrives before the interior can serve it. Admin holds no channel to either organ, per
-section 6, so what admin receives is one answer aggregating the fan-out, ready or a
-refusal naming where it stopped. 7. **Publish loaded and idle.** Only now, and only on a
-ready aggregate. A partial load is never published as loaded, and the published state is
-idle rather than active. Publishing is the invocation's answer and the log's entry, and
-the standing fact behind both is the run lock: whether the run stands between
-invocations is a question the kernel answers, held by no map of admin's.
+ancillary payload, per `weaver-coordinator-PRD` section 5, one for the sink and a second
+for the state end where the leg stands, its absence the leg not standing and never a
+refused load, so the worker receives handles and never a path and accepts them
+close-on-exec at its one receive site. Everything after the directive and before the
+answer is the coordinator loop's: it stands up an empty working structure, authors its
+`load` event, which is the record of admin's contact and the origin of the run's
+monotonic clock, asks the SPU to admit the model, and starts Gate last where the kind
+declares one, so no work arrives before the interior can serve it. Admin holds no
+channel to either organ, per section 6, so what admin receives is one answer aggregating
+the fan-out, ready or a refusal naming where it stopped. 7. **Publish loaded and idle.**
+Only now, and only on a ready aggregate. A partial load is never published as loaded,
+and the published state is idle rather than active. Publishing is the invocation's
+answer and the log's entry, and the standing fact behind both is the run lock: whether
+the run stands between invocations is a question the kernel answers, held by no map of
+admin's.
 
 Step 6 is the one ask in the sequence, and a refusal at any point inside it enters
 the rollback of section 5 carrying the name of the step that refused. A device

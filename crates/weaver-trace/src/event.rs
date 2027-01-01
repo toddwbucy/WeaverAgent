@@ -1292,7 +1292,7 @@ pub struct RecallAccount {
     pub count: Option<u64>,
     /// The digest of each message the open seated, in seating order: sha256
     /// hex over the UTF-8 bytes of the message's text blocks joined in order,
-    /// so a prompt `seed` entered, one message of one text block, is
+    /// so a prompt `install-state` entered, one message of one text block, is
     /// named by the sha256 of its text. Carried on the identity ask's recall
     /// alone, the load's record of what it seated, per section 3's recall
     /// clause on the operator's ruling of 2026-11-18 (#617). Absent on the

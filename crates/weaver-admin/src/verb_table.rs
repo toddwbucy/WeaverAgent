@@ -49,13 +49,10 @@ pub enum HolderVerb {
     /// config under the lock (`weaver-admin-Spec` section 4).
     GateRequest,
     GateAdopt,
-    /// `seed`, `install-state`'s alias, which records its own word.
-    Seed,
     /// `check-model`, which reads the declared base as root with the agent
     /// down (`weaver-admin-Spec` section 4, the model's check at pairing).
     CheckModel,
-    /// `install-state`, `seed` renamed, which stands one `Seeding` run; `seed`
-    /// above is its alias's word.
+    /// `install-state`, which stands one `Seeding` run.
     InstallState,
     /// `lay-schema`, which lays the schema file and writes the declaration's
     /// key under both locks (`weaver-admin-Spec` section 4, the schema, laid).
@@ -92,7 +89,6 @@ impl HolderVerb {
             HolderVerb::RemoveLoop => "remove-loop",
             HolderVerb::GateRequest => "gate-request",
             HolderVerb::GateAdopt => "gate-adopt",
-            HolderVerb::Seed => "seed",
             HolderVerb::CheckModel => "check-model",
             HolderVerb::InstallState => "install-state",
             HolderVerb::LaySchema => "lay-schema",
@@ -120,7 +116,6 @@ impl HolderVerb {
             "remove-loop" => HolderVerb::RemoveLoop,
             "gate-request" => HolderVerb::GateRequest,
             "gate-adopt" => HolderVerb::GateAdopt,
-            "seed" => HolderVerb::Seed,
             "check-model" => HolderVerb::CheckModel,
             "install-state" => HolderVerb::InstallState,
             "lay-schema" => HolderVerb::LaySchema,
@@ -258,7 +253,6 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::RemoveLoop
             | HolderVerb::GateRequest
             | HolderVerb::GateAdopt
-            | HolderVerb::Seed
             | HolderVerb::CheckModel
             | HolderVerb::InstallState
             | HolderVerb::LaySchema

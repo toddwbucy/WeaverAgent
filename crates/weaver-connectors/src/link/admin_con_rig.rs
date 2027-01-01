@@ -113,20 +113,6 @@ impl Invoker for Service {
         self.invoker.speaks_check()
     }
 
-    fn speaks_seed(&self) -> bool {
-        self.invoker.speaks_seed()
-    }
-
-    async fn seed_state(
-        &self,
-        agent: &str,
-        sha256: &str,
-        bytes: &[u8],
-        principal: &Principal,
-    ) -> Result<VerbOutcome, VerbFault> {
-        Invoker::seed_state(&self.invoker, agent, sha256, bytes, principal).await
-    }
-
     fn speaks_move(&self) -> bool {
         self.invoker.speaks_move()
     }
@@ -280,10 +266,9 @@ impl Invoker for Service {
         agent: &str,
         sha256: &str,
         bytes: &[u8],
-        moves: bool,
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
-        Invoker::install_prompt(&self.invoker, agent, sha256, bytes, moves, principal).await
+        Invoker::install_prompt(&self.invoker, agent, sha256, bytes, principal).await
     }
 
     async fn read_prompt(

@@ -21,9 +21,7 @@
 //! **One control connection per ask**: the hello's `grants`, each verb,
 //! and each `run` poll after a drop open their own, so at most three stand
 //! at once, under the service's eight. A verb holds its connection until
-//! its final line. A step down to an older version holds a second one while
-//! it asks the higher version again, so each of the three may be two for
-//! that long.
+//! its final line.
 //!
 //! **Every refusal before a start is `not_started`** (nothing ran), the
 //! message naming the service's word, and a word that names admin-con's
@@ -50,25 +48,10 @@
 //! and the slot is held until the run ends. A `show` is never listed as
 //! standing or kept as ended, so a dropped `show` is `unknown` at once.
 //!
-//! **The version, and the fall back below it** (Spec 7.2, 7.8, 7.9, 8.2):
-//! every control connection opens at `VERSION`, 14. A service that speaks an
-//! earlier one alone refuses `version_unknown` naming the versions it
-//! speaks; admin-con then opens at the highest of them below 14 but 12, which
-//! it does not speak, asks 14 once more, and where that is refused too keeps
-//! opening at the lower one for as long as the service holds the same
-//! `instance`, the start it opened under. The second ask is there because a
-//! refusal names no instance. A connection whose `instance` is another is a
-//! restarted service, which may speak 14, so the next opening asks 14 again.
-//! From 7 a final line carries the run's time, which below 7 none does. At
-//! 14 the grants name twenty-five lines, `keep-save-points` last, and at 13
-//! twenty-four, `replay` last. At 8 they name eighteen, the sixteen,
-//! `lay-schema` and
-//! `install-state`, and a prompt's install runs on `install-state`; at 7, 6
-//! and 5 the sixteen, the fifteen and `check-model`; at 4 the fifteen, the
-//! twelve and `seed`, `read-prompt` and `list-save-points`; at 3 the twelve, the ten and `gate-request` and
-//! `gate-adopt`; at 2 the ten, the eight and `install-loop` and `read-loop`;
-//! at 1 the eight. **An ask a connection's version does not carry is never
-//! sent**: it is `not_started`, naming the version, with nothing written.
+//! **The version** (`weaver-admin-operator-contract` section 8.2): every
+//! control connection opens at `VERSION`, the one this connector speaks. A
+//! service that refuses it `version_unknown` is of another install, and the
+//! refusal stands as it came: nothing is asked of it at another version.
 //!
 //! **Gate-con's enrollment** (`gate_request`, `gate_adopt`; the contract's
 //! section 8.11) is two verb asks in everything, `gate_adopt` carrying the
@@ -83,19 +66,20 @@
 //! checked against the header's digest before anything goes to the server.
 //!
 //! **The prompt and a previous state** (the contract's section 8.12) follow
-//! the loop's two: `install_prompt` is a verb ask by `seed`, from version 8
-//! by `install-state`, in everything,
-//! its bytes checked against the digest the server named before a byte is
-//! written; `prompt` is a read as `loop` is, answered by the prompt and its
-//! bytes, `none`, `unkept` or `unknown`; `save_points` is a read as `show`
-//! is, answered by `ran`, so it takes no baseline and a drop is `unknown`;
-//! and `restore_named` is a verb ask by `restore` in everything, its save
-//! point checked against the contract's shape before it is sent.
+//! the loop's two: `install_prompt` is a verb ask by `install-state` in
+//! everything, its bytes checked against the digest the server named before
+//! a byte is written; `prompt` is a read as `loop` is, answered by the
+//! prompt and its bytes, `none`, `unkept` or `unknown`; `save_points` is a
+//! read as `show` is, answered by `ran`, so it takes no baseline and a drop
+//! is `unknown`; and `restore_named` is a verb ask by `restore` in
+//! everything, its save point checked against the contract's shape before
+//! it is sent.
 //!
-//! **The agent's state, seeded** (the contract's section 8.14) is a verb ask
-//! by `seed` in everything, as `install_prompt` is: `seed_state` carrying
-//! the seed's frame, its digest and its rules checked before a byte is
-//! written, as the contract has a connector check them.
+//! **The agent's state, installed** (the contract's section 8.16) is a verb
+//! ask by `install-state` in everything, as `install_prompt` is:
+//! `install_state` carrying the state's frame, its digest and its rules
+//! checked before a byte is written, as the contract has a connector check
+//! them.
 //!
 //! **The model's check at pairing** (the contract's section 8.13) is a verb
 //! ask by `check-model` in everything, `check_model` carrying nothing beside
@@ -107,18 +91,16 @@
 use crate::link::admin_con::{INSTALL_STATE, Invoker, TraceFullBack};
 use crate::link::admin_service::seconds;
 use crate::link::admin_service::{
-    self, ANSWER_WAIT, Ask, CHECK_VERSION, ControlLine, DEFAULT_LOOP, FIRST_VERSION, Final,
-    GATE_ANSWER_BOUND, GATE_VERSION, HOLD_VERSION, HeldAnswer, KEEP_VERSION, KeepAsk, LOOP_BOUND,
-    LOOP_VERSION, LineError, ListedLoop, LoopAnswer, MAX_DECODES, MOVE_VERSION, NAMED_VERSION,
-    Opened, PROMPT_BOUND, PROMPT_VERSION, PromptAnswer, Purpose, REPLAY_VERSION, Refused,
-    RunAnswer, SEED_VERSION, UNSPOKEN, VERSION, word,
+    self, ANSWER_WAIT, Ask, ControlLine, DEFAULT_LOOP, Final, GATE_ANSWER_BOUND, HeldAnswer,
+    KeepAsk, LOOP_BOUND, LineError, ListedLoop, LoopAnswer, MAX_DECODES, Opened, PROMPT_BOUND,
+    PromptAnswer, Purpose, Refused, RunAnswer, word,
 };
 use crate::link::entries::Entries;
 use crate::link::frames::{Principal, TraceFullRefused, VerbFault, VerbOutcome};
 use crate::link::replay;
 use crate::link::schema_lay::SchemaLay;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 /// **How often a `run` is asked after a drop**, the brief's cadence.
@@ -213,37 +195,14 @@ pub(crate) fn service_failure(word: &str, message: String) -> (String, String) {
     )
 }
 
-/// **A run's time, where the service named both members** (version 7): a
-/// line naming one alone is read as naming none.
-fn took(started_ms: Option<u64>, elapsed_ms: Option<u64>) -> Option<crate::link::frames::Took> {
-    Some(crate::link::frames::Took {
-        started_ms: started_ms?,
-        elapsed_ms: elapsed_ms?,
-    })
-}
-
-/// **A read's fault as its message says it**: the read's own words, and
-/// at version 7 how long it ran first, as a verb's fault says it.
+/// **A read's fault as its message says it**: how long it ran first, then the
+/// read's own words, as a verb's fault says it.
 fn read_fault_said(verb: &str, f: &admin_service::Fault) -> String {
-    match took(f.started_ms, f.elapsed_ms) {
-        Some(t) => format!(
-            "{verb} ran {} and ended with no answer to read: {}",
-            seconds(t.elapsed_ms),
-            f.detail
-        ),
-        None => format!("{verb} ended with no answer to read: {}", f.detail),
-    }
-}
-
-/// **What the invoker knows of the versions the service speaks.**
-#[derive(Debug, Default)]
-struct Versions {
-    /// The `instance` that opened below `VERSION` with `VERSION` refused
-    /// after it, and the version it opened at: opened at that one while the
-    /// service holds that instance.
-    below: Option<(String, u64)>,
-    /// The version the last connection opened at.
-    opened: Option<u64>,
+    format!(
+        "{verb} ran {} and ended with no answer to read: {}",
+        seconds(f.elapsed_ms),
+        f.detail
+    )
 }
 
 /// **A loop read back** (Spec 7.4): the bytes laid with their digest and
@@ -251,22 +210,21 @@ struct Versions {
 /// says why a load would refuse.
 #[derive(Debug, Clone)]
 pub enum LoopRead {
-    /// The loop laid; at version 10 its name and cap as its header named
-    /// them (section 8.9), none below it.
+    /// The loop laid, its name and cap as its header named them (section 8.9).
     Laid {
         sha256: String,
         laid: String,
         bytes: Vec<u8>,
-        name: Option<String>,
-        max_decodes: Option<u64>,
+        name: String,
+        max_decodes: u64,
     },
     None,
     Refused(VerbOutcome),
 }
 
-/// **The laid loops listed** (the contract's section 8.9, version 10):
-/// every loop by name, digest, byte count, `laid` and cap, in name order,
-/// or the root program's refusal.
+/// **The laid loops listed** (the contract's section 8.9): every loop by
+/// name, digest, byte count, `laid` and cap, in name order, or the root
+/// program's refusal.
 #[derive(Debug, Clone)]
 pub enum LoopsRead {
     Listed(Vec<ListedLoop>),
@@ -310,7 +268,6 @@ pub struct ServiceInvoker {
     /// `unknown`, the slot freed.
     verb_bound: Duration,
     entries: Arc<OnceLock<Entries>>,
-    versions: Arc<Mutex<Versions>>,
     /// The poll's cadence: `POLL`, settable in code so a test can reach it.
     pub poll: Duration,
     /// **How long a read waits for each line of the service's answer**:
@@ -351,9 +308,6 @@ enum Sent<'a> {
     InstallPrompt {
         sha256: &'a str,
         bytes: &'a [u8],
-        /// Whether the hello stated `move`, its ceiling judging
-        /// `install-state`.
-        moves: bool,
         principal: &'a Principal,
     },
     SavePoints(&'a Principal),
@@ -362,11 +316,6 @@ enum Sent<'a> {
         principal: &'a Principal,
     },
     CheckModel(&'a Principal),
-    SeedState {
-        sha256: &'a str,
-        bytes: &'a [u8],
-        principal: &'a Principal,
-    },
     LaySchema {
         lay: &'a SchemaLay,
         principal: &'a Principal,
@@ -395,40 +344,6 @@ enum Sent<'a> {
     },
 }
 
-impl Sent<'_> {
-    /// The version the ask needs, and what an older one does not carry.
-    fn needs(&self) -> Option<(u64, &'static str)> {
-        match self {
-            Sent::Verb(_) => None,
-            // **A loop other than `default`, or a cap, is version 10's**
-            // (section 8.9): below it an install lays `default` at 8.
-            Sent::InstallLoop {
-                name, max_decodes, ..
-            } if *name != DEFAULT_LOOP || max_decodes.is_some() => {
-                Some((NAMED_VERSION, "no loop by name and no cap"))
-            }
-            Sent::InstallLoop { .. } => Some((LOOP_VERSION, "no loop")),
-            Sent::RemoveLoop { .. } => Some((NAMED_VERSION, "no loop's removal")),
-            Sent::SetConversation { .. } => Some((HOLD_VERSION, "no channel's conversation")),
-            Sent::GateRequest(_) | Sent::GateAdopt { .. } => {
-                Some((GATE_VERSION, "no gate-con enrollment"))
-            }
-            Sent::InstallPrompt { .. } => Some((PROMPT_VERSION, "no prompt")),
-            Sent::SavePoints(_) | Sent::RestoreNamed { .. } => {
-                Some((PROMPT_VERSION, "no save points by name"))
-            }
-            Sent::CheckModel(_) => Some((CHECK_VERSION, "no model's check")),
-            Sent::SeedState { .. } => Some((SEED_VERSION, "no state seed")),
-            Sent::LaySchema { .. } => Some((MOVE_VERSION, "no schema lay")),
-            Sent::InstallState { .. } => Some((MOVE_VERSION, "no state install")),
-            Sent::HeldTurn { .. } => Some((HOLD_VERSION, "no held turn's answer")),
-            Sent::InstallTables { .. } => Some((HOLD_VERSION, "no tables' install")),
-            Sent::Replay { .. } => Some((REPLAY_VERSION, "no replay")),
-            Sent::KeepSavePoints { .. } => Some((KEEP_VERSION, "no save points kept")),
-        }
-    }
-}
-
 impl std::fmt::Debug for ServiceInvoker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ServiceInvoker")
@@ -448,10 +363,6 @@ struct Dropped {
     instance: String,
     /// What the service held just before the verb's ask.
     baseline: Baseline,
-    /// **The line a prompt's install ran on**, read from the verb's own
-    /// connection, which follows the version it opened at (the contract's
-    /// section 8.16); none for any other verb, whose line is its own.
-    line: Option<&'static str>,
 }
 
 /// **The service's runs just before a verb's ask**, from a `run` on the
@@ -505,26 +416,9 @@ impl ServiceInvoker {
             agent: agent.to_owned(),
             verb_bound,
             entries: Arc::new(OnceLock::new()),
-            versions: Arc::new(Mutex::new(Versions::default())),
             poll: POLL,
             line_wait: ANSWER_WAIT,
         }
-    }
-
-    /// **The version the last control connection opened at**, `None` before
-    /// any: 2 where the service speaks the loop, 1 where it speaks the eight
-    /// verbs alone (Spec 7.4).
-    pub fn version(&self) -> Option<u64> {
-        self.versions.lock().unwrap().opened
-    }
-
-    /// **As after a service of `instance` refused `VERSION` and opened at
-    /// `version`**: the invoker opens at `version` while that instance
-    /// answers. A test's seam, for a server whose transcript holds a later
-    /// version's opening.
-    #[cfg(any(test, feature = "stand-ins"))]
-    pub fn opens_below(&self, instance: &str, version: u64) {
-        self.versions.lock().unwrap().below = Some((instance.to_owned(), version));
     }
 
     /// A connector failure entry, where the entries are attached.
@@ -541,87 +435,9 @@ impl ServiceInvoker {
         self.entry(&kind, message);
     }
 
-    /// Open a control connection at `version`.
-    async fn open_at(&self, version: u64) -> Result<Opened, admin_service::OpenError> {
-        let opened = admin_service::open(
-            &self.socket,
-            Purpose::Control,
-            &self.agent,
-            version,
-            ANSWER_WAIT,
-        )
-        .await;
-        if let Ok(Opened::Open(conn)) = &opened {
-            self.versions.lock().unwrap().opened = Some(conn.version);
-        }
-        opened
-    }
-
-    /// **Open a control connection**, at `VERSION`, or at the highest
-    /// version below it that a service speaking no later one names (the
-    /// module's note).
+    /// Open a control connection.
     pub(super) async fn control(&self) -> Result<Opened, admin_service::OpenError> {
-        let below = self.versions.lock().unwrap().below.clone();
-        if let Some((instance, version)) = below {
-            match self.open_at(version).await? {
-                Opened::Open(conn) if conn.instance == instance => return Ok(Opened::Open(conn)),
-                // **Another start**: it may speak `VERSION`.
-                Opened::Open(_) => self.versions.lock().unwrap().below = None,
-                // **Another start that speaks less**: the version kept is
-                // past it, so the opening goes again from `VERSION` and steps
-                // down to the highest it names, as a first opening does.
-                Opened::Refused(refusal) if refusal.word == word::VERSION_UNKNOWN => {
-                    self.versions.lock().unwrap().below = None
-                }
-                refused => return Ok(refused),
-            }
-        }
-        match self.open_at(VERSION).await? {
-            Opened::Refused(refusal) if refusal.word == word::VERSION_UNKNOWN => {
-                // **The highest version it names below this connector's**,
-                // where it names none at or past it; a list naming none
-                // this connector speaks is the refusal as it stands.
-                let Some(version) = refusal.versions.as_ref().and_then(|v| {
-                    (!v.contains(&VERSION))
-                        .then(|| {
-                            v.iter()
-                                .copied()
-                                .filter(|v| (FIRST_VERSION..VERSION).contains(v) && *v != UNSPOKEN)
-                                .max()
-                        })
-                        .flatten()
-                }) else {
-                    return Ok(Opened::Refused(refusal));
-                };
-                let conn = match self.open_at(version).await? {
-                    Opened::Open(conn) => conn,
-                    refused => return Ok(refused),
-                };
-                // **The refusal named no instance**, and the service may
-                // have been replaced before this one opened, so `VERSION`
-                // is asked once more: only a refusal that comes after the
-                // open is one to keep it by. A replacement after the open is
-                // another `instance`, which the next opening sees.
-                match self.open_at(VERSION).await {
-                    Ok(Opened::Refused(again)) if again.word == word::VERSION_UNKNOWN => {
-                        tracing::info!(
-                            "{}: the service speaks up to version {version}; asking its lines alone while it holds instance {}",
-                            self.agent,
-                            conn.instance
-                        );
-                        self.versions.lock().unwrap().below =
-                            Some((conn.instance.clone(), version));
-                    }
-                    // The service that answers now speaks `VERSION`.
-                    Ok(newer @ Opened::Open(_)) => return Ok(newer),
-                    // Nothing was said of `VERSION`, so nothing is kept and
-                    // the next opening asks again.
-                    _ => {}
-                }
-                Ok(Opened::Open(conn))
-            }
-            opened => Ok(opened),
-        }
+        admin_service::open(&self.socket, Purpose::Control, &self.agent, ANSWER_WAIT).await
     }
 
     /// **A refusal of the verb before its start**: `not_granted` and `busy`
@@ -677,7 +493,10 @@ impl ServiceInvoker {
                     );
                 }
                 Ok(VerbOutcome {
-                    took: took(ran.started_ms, ran.elapsed_ms),
+                    took: Some(crate::link::frames::Took {
+                        started_ms: ran.started_ms,
+                        elapsed_ms: ran.elapsed_ms,
+                    }),
                     verb: ran.verb,
                     agent: agent.to_owned(),
                     exit_code: Some(ran.exit_code),
@@ -686,23 +505,11 @@ impl ServiceInvoker {
                     stderr: Some(ran.stderr).filter(|s| !s.is_empty()),
                 })
             }
-            // **A fault's time is said in its message** (version 7), which
-            // the page shows whole: a fault carries no answer to set it
-            // beside.
+            // **A fault's time is said in its message**, which the page shows
+            // whole: a fault carries no answer to set it beside.
             Final::Fault(f) => Err(VerbFault {
                 kind: VerbFault::FAULT.into(),
-                message: match took(f.started_ms, f.elapsed_ms) {
-                    Some(t) => format!(
-                        "{} ran {} and ended with no answer to read: {}; read the next show",
-                        f.verb,
-                        seconds(t.elapsed_ms),
-                        f.detail
-                    ),
-                    None => format!(
-                        "{} ran and ended with no answer to read: {}; read the next show",
-                        f.verb, f.detail
-                    ),
-                },
+                message: format!("{}; read the next show", read_fault_said(&f.verb, &f)),
             }),
         }
     }
@@ -736,36 +543,6 @@ impl ServiceInvoker {
                 return Ok(Err(not_started(message)));
             }
         };
-        if let Some((needs, carries)) = sent.needs()
-            && conn.version < needs
-        {
-            return Ok(Err(not_started(format!(
-                "the service speaks version {}, which carries {carries}; {verb} did not run",
-                conn.version
-            ))));
-        }
-        // **A prompt's install runs on the line of the version this
-        // connection opened at** (the contract's section 8.16), which a
-        // restarted service may have moved since the grants were read; a
-        // drop is then read by that line.
-        let line = match &sent {
-            Sent::InstallPrompt { .. } => Some(admin_service::prompt_line(conn.version)),
-            _ => None,
-        };
-        // **A line the hello's ceiling did not judge is never run**: a hello
-        // of a service below 8 declared no `install-state`, so a prompt's
-        // install on a connection the upgraded service opens at 8 is refused
-        // here, before a byte is written, until admin-con's next hello judges
-        // the line.
-        if let Sent::InstallPrompt { moves: false, .. } = &sent
-            && line == Some(INSTALL_STATE)
-        {
-            return Ok(Err(not_started(format!(
-                "the service now opens at version {}, where the prompt's install runs on {INSTALL_STATE}, a line the ceiling admin-con declared at its hello does not carry; seed did not run, and the line is judged at admin-con's next hello",
-                conn.version
-            ))));
-        }
-        let verb: &str = line.unwrap_or(verb);
         // **The baseline**, on the verb's own connection, before its ask:
         // nothing is asked yet, so any failure here is `not_started`.
         let baseline = if READS.contains(&verb) {
@@ -808,7 +585,6 @@ impl ServiceInvoker {
             run: None,
             instance: conn.instance.clone(),
             baseline,
-            line,
         };
         // **A listing and a `show` are reads**, as the prompt's is: each of
         // their lines within `line_wait`, so a service that stops answering
@@ -856,14 +632,11 @@ impl ServiceInvoker {
                 bytes,
                 principal,
             } => {
-                // **The loop is named from version 10** (section 8.9);
-                // below it the ask names neither, and lays `default`.
-                let named = conn.version >= NAMED_VERSION;
                 let ask = Ask::InstallLoop {
                     length: bytes.len() as u64,
                     sha256: sha256.to_owned(),
-                    name: named.then(|| name.to_owned()),
-                    max_decodes: max_decodes.filter(|_| named),
+                    name: name.to_owned(),
+                    max_decodes,
                     principal: principal.clone(),
                 };
                 conn.ask_with_bytes(&ask, bytes).await
@@ -946,18 +719,6 @@ impl ServiceInvoker {
                     principal: principal.clone(),
                 })
                 .await
-            }
-            Sent::SeedState {
-                sha256,
-                bytes,
-                principal,
-            } => {
-                let ask = Ask::SeedState {
-                    length: bytes.len() as u64,
-                    sha256: sha256.to_owned(),
-                    principal: principal.clone(),
-                };
-                conn.ask_with_bytes(&ask, bytes).await
             }
             Sent::LaySchema { lay, principal } => {
                 let ask = Ask::LaySchema {
@@ -1190,14 +951,13 @@ impl ServiceInvoker {
 
 impl ServiceInvoker {
     /// **The loop in** (Spec 7.4): `bytes`, whose digest the server named as
-    /// `sha256`, to the service's `install_loop`. Checked first, before a
-    /// byte is written: a length outside 1 to `LOOP_BOUND`, or bytes whose
-    /// digest is not `sha256`, is `not_started` with nothing sent. Then it is
-    /// a verb ask by `install-loop` in everything, to its final line, its
-    /// refusal before its start, or after a drop what the `run` answer says.
-    /// The wire file's text goes to the service and to no log line. It
-    /// lays the loop [`DEFAULT_LOOP`] at its default cap, at every version
-    /// (section 8.9).
+    /// `sha256`, to the service's `install_loop`. Checked first, before a byte
+    /// is written: a length outside 1 to `LOOP_BOUND`, or bytes whose digest is
+    /// not `sha256`, is `not_started` with nothing sent. Then it is a verb ask
+    /// by `install-loop` in everything, to its final line, its refusal before
+    /// its start, or after a drop what the `run` answer says. The wire file's
+    /// text goes to the service and to no log line. It lays the loop
+    /// [`DEFAULT_LOOP`] at its default cap (section 8.9).
     pub async fn install_loop(
         &self,
         agent: &str,
@@ -1209,14 +969,12 @@ impl ServiceInvoker {
             .await
     }
 
-    /// **A loop in by name** (the contract's section 8.9, version 10): as
+    /// **A loop in by name** (the contract's section 8.9): as
     /// [`ServiceInvoker::install_loop`], the loop `name` with the cap
     /// `max_decodes`, or 8 where it is `None`. A name outside the loop
     /// grammar (`admin_service::is_loop_name`, `wires` refused) or a cap
     /// outside 1 to 63 is the server's defect, `not_started` with nothing
     /// sent, since the service's `ask_malformed` would close the connection.
-    /// A loop other than `default`, or a cap, asked of a service below 10 is
-    /// `not_started` too: it would lay `default` at 8.
     pub async fn install_named_loop(
         &self,
         agent: &str,
@@ -1342,8 +1100,8 @@ impl ServiceInvoker {
         }
     }
 
-    /// **The loop read back** (Spec 7.4): the loop [`DEFAULT_LOOP`]'s, at
-    /// every version ([`ServiceInvoker::read_named_loop`]).
+    /// **The loop read back** (Spec 7.4): the loop [`DEFAULT_LOOP`]'s
+    /// ([`ServiceInvoker::read_named_loop`]).
     pub async fn read_loop(
         &self,
         agent: &str,
@@ -1352,59 +1110,40 @@ impl ServiceInvoker {
         self.read_named_loop(agent, DEFAULT_LOOP, principal).await
     }
 
-    /// **A read's control connection** (sections 8.9 and 8.12): opened, at
-    /// `needs` or later, or the fault that says the read did not run.
-    async fn read_connection(
-        &self,
-        verb: &str,
-        needs: u64,
-        carries: &str,
-    ) -> Result<admin_service::Connection, VerbFault> {
+    /// **A read's control connection** (sections 8.9 and 8.12): opened, or the
+    /// fault that says the read did not run.
+    async fn read_connection(&self, verb: &str) -> Result<admin_service::Connection, VerbFault> {
         let fault = |kind: &str, message: String| VerbFault {
             kind: kind.into(),
             message,
         };
-        let conn = match self.control().await {
-            Ok(Opened::Open(conn)) => conn,
-            Ok(Opened::Refused(refusal)) => return Err(self.refused_before_start(verb, &refusal)),
-            Err(admin_service::OpenError::Late) => {
-                return Err(fault(
-                    VerbFault::NOT_STARTED,
-                    format!(
-                        "the service's socket answered no opening within {ANSWER_WAIT:?}; {verb} did not run"
-                    ),
-                ));
-            }
+        match self.control().await {
+            Ok(Opened::Open(conn)) => Ok(conn),
+            Ok(Opened::Refused(refusal)) => Err(self.refused_before_start(verb, &refusal)),
+            Err(admin_service::OpenError::Late) => Err(fault(
+                VerbFault::NOT_STARTED,
+                format!(
+                    "the service's socket answered no opening within {ANSWER_WAIT:?}; {verb} did not run"
+                ),
+            )),
             Err(e) => {
                 let message =
                     format!("the service's socket did not open ({e}); {verb} did not run");
                 self.entry("service_unreachable", message.clone());
-                return Err(fault(VerbFault::NOT_STARTED, message));
+                Err(fault(VerbFault::NOT_STARTED, message))
             }
-        };
-        if conn.version < needs {
-            return Err(fault(
-                VerbFault::NOT_STARTED,
-                format!(
-                    "the service speaks version {}, which carries {carries}; {verb} did not run",
-                    conn.version
-                ),
-            ));
         }
-        Ok(conn)
     }
 
-    /// **One loop read back by name** (Spec 7.4; the contract's section
-    /// 8.9): the service's `loop`, a read as `show` is, naming `name` from
-    /// version 10. Its bytes are read exactly to the header's count and
-    /// checked against the header's digest: a short count, a byte past it,
-    /// a digest that differs, or a header naming another loop than the one
-    /// asked or a cap outside 1 to 63 is admin-con's `fault`, and nothing of
-    /// them goes on. A loop other than `default` asked of a service below 10
-    /// is `not_started`. A refusal before its start is as a verb's; a drop
-    /// is `unknown`, since a read is never listed as standing. A line that
-    /// does not parse, or past its bound, is `fault`: a read changes
-    /// nothing, so its outcome is known.
+    /// **One loop read back by name** (Spec 7.4; the contract's section 8.9):
+    /// the service's `loop`, a read as `show` is, naming `name`. Its bytes are
+    /// read exactly to the header's count and checked against the header's
+    /// digest: a short count, a byte past it, a digest that differs, or a
+    /// header naming another loop than the one asked or a cap outside 1 to 63
+    /// is admin-con's `fault`, and nothing of them goes on. A refusal before
+    /// its start is as a verb's; a drop is `unknown`, since a read is never
+    /// listed as standing. A line that does not parse, or past its bound, is
+    /// `fault`: a read changes nothing, so its outcome is known.
     pub async fn read_named_loop(
         &self,
         agent: &str,
@@ -1432,15 +1171,9 @@ impl ServiceInvoker {
             ));
         }
         tracing::info!("{agent}: asking the service {VERB} of the loop {name}, for {principal:?}");
-        let (needs, carries) = if name == DEFAULT_LOOP {
-            (LOOP_VERSION, "no loop")
-        } else {
-            (NAMED_VERSION, "no loop by name")
-        };
-        let mut conn = self.read_connection(VERB, needs, carries).await?;
-        let version = conn.version;
+        let mut conn = self.read_connection(VERB).await?;
         let ask = Ask::Loop {
-            name: (version >= NAMED_VERSION).then(|| name.to_owned()),
+            name: name.to_owned(),
             principal: principal.clone(),
         };
         if conn.ask(&ask).await.is_err() {
@@ -1472,7 +1205,7 @@ impl ServiceInvoker {
                         self.entry("service_malformed", message.clone());
                         Err(fault(VerbFault::FAULT, message))
                     };
-                    let length = match header.judge_at(version, name) {
+                    let length = match header.judge_for(name) {
                         Ok(length) => length,
                         Err(why) => return mine(format!("frames nothing: {why}")),
                     };
@@ -1534,14 +1267,13 @@ impl ServiceInvoker {
         }
     }
 
-    /// **The laid loops listed** (Spec 7.4; the contract's section 8.9,
-    /// version 10): the service's `loops`, a read under `read-loop`'s grant
-    /// as `loop` is, answered by every laid loop in name order. A list of
-    /// more than 8, out of name order, or of a loop outside the contract's
-    /// shapes (`admin_service::judge_loops`) is admin-con's `fault`, and
-    /// nothing of it goes on. A service below 10 is `not_started`. A refusal
-    /// before its start is as a verb's; a drop is `unknown`, and a line that
-    /// cannot be read is `fault`, as a loop's read has them.
+    /// **The laid loops listed** (Spec 7.4; the contract's section 8.9): the
+    /// service's `loops`, a read under `read-loop`'s grant as `loop` is,
+    /// answered by every laid loop in name order. A list of more than 8, out of
+    /// name order, or of a loop outside the contract's shapes
+    /// (`admin_service::judge_loops`) is admin-con's `fault`, and nothing of it
+    /// goes on. A refusal before its start is as a verb's; a drop is `unknown`,
+    /// and a line that cannot be read is `fault`, as a loop's read has them.
     pub async fn list_loops(
         &self,
         agent: &str,
@@ -1561,9 +1293,7 @@ impl ServiceInvoker {
             ))
         };
         tracing::info!("{agent}: asking the service loops, for {principal:?}");
-        let mut conn = self
-            .read_connection(VERB, NAMED_VERSION, "no list of the loops")
-            .await?;
+        let mut conn = self.read_connection(VERB).await?;
         let ask = Ask::Loops {
             principal: principal.clone(),
         };
@@ -1628,14 +1358,13 @@ impl ServiceInvoker {
         }
     }
 
-    /// **One laid loop removed** (Spec 7.4; the contract's section 8.9,
-    /// version 10): the service's `remove_loop`, a verb ask by
-    /// `remove-loop` in everything, its drop table included. A name outside
-    /// the loop grammar (`wires` refused) is the server's defect,
-    /// `not_started` with nothing sent; a service below 10 is `not_started`.
-    /// The answer is the root program's object as it came: `loop_removed`
-    /// naming the loop, or `no_loop`, or a refusal, which admin-con carries
-    /// and never parses.
+    /// **One laid loop removed** (Spec 7.4; the contract's section 8.9): the
+    /// service's `remove_loop`, a verb ask by `remove-loop` in everything, its
+    /// drop table included. A name outside the loop grammar (`wires` refused)
+    /// is the server's defect, `not_started` with nothing sent; a service below
+    /// 10 is `not_started`. The answer is the root program's object as it came:
+    /// `loop_removed` naming the loop, or `no_loop`, or a refusal, which
+    /// admin-con carries and never parses.
     pub async fn remove_loop(
         &self,
         agent: &str,
@@ -1661,7 +1390,7 @@ impl ServiceInvoker {
     }
 
     /// **A channel's conversation set** (Spec 7.4; the contract's section
-    /// 8.19, version 9): the service's `set_conversation`, a verb ask by
+    /// 8.19): the service's `set_conversation`, a verb ask by
     /// `set-conversation` in everything, its drop table included. A channel
     /// past 2^53 - 1, or a conversation outside 1 to 64 bytes of ASCII
     /// letters, digits, `.`, `_` and `-`, is the server's defect,
@@ -1703,13 +1432,12 @@ impl ServiceInvoker {
         }
     }
 
-    /// **The save points kept, asked** (the contract's section 8.22, version
-    /// 14): the service's `keep_save_points`, a verb ask by
-    /// `keep-save-points` in everything, its drop table included. A value out
-    /// of its shape is the server's defect, `not_started` with nothing sent.
-    /// The answer is the root program's object as it came: `save_points_kept`,
-    /// `save_point_not_here` or `keep_refused`, which admin-con carries and
-    /// never parses.
+    /// **The save points kept, asked** (the contract's section 8.22): the
+    /// service's `keep_save_points`, a verb ask by `keep-save-points` in
+    /// everything, its drop table included. A value out of its shape is the
+    /// server's defect, `not_started` with nothing sent. The answer is the root
+    /// program's object as it came: `save_points_kept`, `save_point_not_here`
+    /// or `keep_refused`, which admin-con carries and never parses.
     pub async fn keep_save_points(
         &self,
         agent: &str,
@@ -1737,12 +1465,11 @@ impl ServiceInvoker {
 
 impl ServiceInvoker {
     /// **The full-buffer setting and the buffer's size** (Spec 7.11; the
-    /// contract's section 8.5.4): one control connection, opened for this
-    /// ask alone, at version 11, one `trace_full` line and its answer. It
-    /// takes no invocation slot and runs no root line, so it goes while a
-    /// verb holds the slot. A service that opens below 11 is not asked; a
-    /// line written and not answered is `unknown`, since the service may
-    /// have applied it. admin-con bounds the whole.
+    /// contract's section 8.5.4): one control connection, opened for this ask
+    /// alone, one `trace_full` line and its answer. It takes no invocation slot
+    /// and runs no root line, so it goes while a verb holds the slot. A line
+    /// written and not answered is `unknown`, since the service may have
+    /// applied it. admin-con bounds the whole.
     pub async fn trace_full(
         &self,
         on_full: Option<admin_service::OnFull>,
@@ -1770,16 +1497,6 @@ impl ServiceInvoker {
                 ));
             }
         };
-        if conn.version < admin_service::FEED_VERSION {
-            return Err(fault(
-                VerbFault::NOT_STARTED,
-                format!(
-                    "the service opened at version {}, below {}; trace_full was not asked",
-                    conn.version,
-                    admin_service::FEED_VERSION
-                ),
-            ));
-        }
         if let Err(e) = conn.ask(&Ask::TraceFull { on_full, buffer }).await {
             return Err(fault(
                 VerbFault::UNKNOWN,
@@ -1826,24 +1543,19 @@ impl ServiceInvoker {
 
     /// **The agent's system prompt in** (Spec 7.4; the contract's section
     /// 8.12): `bytes`, whose digest the server named as `sha256`, to the
-    /// service's `install_prompt`. Checked first, before a byte is written:
-    /// a length outside 1 to `PROMPT_BOUND`, or bytes whose digest is not
+    /// service's `install_prompt`. Checked first, before a byte is written: a
+    /// length outside 1 to `PROMPT_BOUND`, or bytes whose digest is not
     /// `sha256`, is `not_started` with nothing sent. Then it is a verb ask by
-    /// `seed` in everything. The root program judges the text; the prompt's
-    /// text goes to the service and to no log line.
+    /// `install-state` in everything. The root program judges the text; the
+    /// prompt's text goes to the service and to no log line.
     pub async fn install_prompt(
         &self,
         agent: &str,
         sha256: &str,
         bytes: &[u8],
-        moves: bool,
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
-        // **Its line is `install-state` from version 8** (the contract's
-        // section 8.16), `seed` before it: named here by the version the
-        // grants were read at, and asked and read after a drop by the version
-        // its own connection opened at (`ask_verb`).
-        let verb = admin_service::prompt_line(self.version().unwrap_or(FIRST_VERSION));
+        const VERB: &str = INSTALL_STATE;
         let refuse = |message: String| {
             Err(VerbFault {
                 kind: VerbFault::NOT_STARTED.into(),
@@ -1852,80 +1564,21 @@ impl ServiceInvoker {
         };
         if !(1..=PROMPT_BOUND).contains(&bytes.len()) {
             return refuse(format!(
-                "a prompt of {} bytes is outside 1 to {PROMPT_BOUND}; {verb} was not asked and did not run",
+                "a prompt of {} bytes is outside 1 to {PROMPT_BOUND}; {VERB} was not asked and did not run",
                 bytes.len()
             ));
         }
         let digest = admin_service::sha256_hex(bytes);
         if digest != sha256 {
             return refuse(format!(
-                "the prompt's digest is {digest}, not the {sha256} the server named; {verb} was not asked and did not run"
+                "the prompt's digest is {digest}, not the {sha256} the server named; {VERB} was not asked and did not run"
             ));
         }
         tracing::info!(
-            "{agent}: asking the service {verb}, {} bytes of sha256 {sha256}, for {principal:?}",
+            "{agent}: asking the service {VERB}, {} bytes of sha256 {sha256}, for {principal:?}",
             bytes.len()
         );
         let sent = Sent::InstallPrompt {
-            sha256,
-            bytes,
-            moves,
-            principal,
-        };
-        match self.ask_verb(agent, verb, sent).await {
-            Ok(done) => done,
-            Err(dropped) => {
-                {
-                    let line = dropped.line.unwrap_or(verb);
-                    self.after_drop(agent, line, dropped)
-                }
-                .await
-            }
-        }
-    }
-
-    /// **The agent's state, seeded** (Spec 7.5; the contract's section
-    /// 8.14): `bytes`, the seed's frame whose digest the server named as
-    /// `sha256`, to the service's `seed_state`. Checked first, before a byte
-    /// is written, as a connector checks a seed before it sends: bytes whose
-    /// digest is not `sha256`, or a frame outside its shape and bounds
-    /// (`admin_service::check_seed`), are `not_started` with nothing sent.
-    /// Then it is a verb ask by `seed` in everything. The root program
-    /// judges the frame again; its text goes to the service and to no log
-    /// line.
-    pub async fn seed_state(
-        &self,
-        agent: &str,
-        sha256: &str,
-        bytes: &[u8],
-        principal: &Principal,
-    ) -> Result<VerbOutcome, VerbFault> {
-        const VERB: &str = "seed";
-        let refuse = |message: String| {
-            Err(VerbFault {
-                kind: VerbFault::NOT_STARTED.into(),
-                message,
-            })
-        };
-        let digest = admin_service::sha256_hex(bytes);
-        if digest != sha256 {
-            return refuse(format!(
-                "the seed's digest is {digest}, not the {sha256} the server named; {VERB} was not asked and did not run"
-            ));
-        }
-        let entries = match admin_service::check_seed(bytes) {
-            Ok(frame) => frame.entries.len(),
-            Err(why) => {
-                return refuse(format!(
-                    "the seed's frame is refused: {why}; {VERB} was not asked and did not run"
-                ));
-            }
-        };
-        tracing::info!(
-            "{agent}: asking the service seed_state, {} bytes of sha256 {sha256} carrying {entries} entries, for {principal:?}",
-            bytes.len()
-        );
-        let sent = Sent::SeedState {
             sha256,
             bytes,
             principal,
@@ -1962,10 +1615,13 @@ impl ServiceInvoker {
     }
 
     /// **The agent's state, installed** (Spec 7.5; the contract's section
-    /// 8.16): `seed_state` renamed, run on `install-state`, and checked as
-    /// a seed is before a byte is written (`admin_service::check_seed`). A
-    /// table's rows are judged against the laid schema by the server before
-    /// it sends and by the root program after; admin-con holds no schema.
+    /// 8.16): `bytes`, whose digest the server named as `sha256`, to the
+    /// service's `install_state`, a verb ask by `install-state` in everything.
+    /// Bytes whose digest is not `sha256`, or that are not a state's frame
+    /// (`admin_service::check_seed`), are `not_started` with nothing sent, and
+    /// its text goes to no log line. A table's rows are judged against the laid
+    /// schema by the server before it sends and by the root program after;
+    /// admin-con holds no schema.
     pub async fn install_state(
         &self,
         agent: &str,
@@ -2263,15 +1919,6 @@ impl ServiceInvoker {
                 return Err(fault(VerbFault::NOT_STARTED, message));
             }
         };
-        if conn.version < PROMPT_VERSION {
-            return Err(fault(
-                VerbFault::NOT_STARTED,
-                format!(
-                    "the service speaks version {}, which carries no prompt; {VERB} did not run",
-                    conn.version
-                ),
-            ));
-        }
         let ask = Ask::Prompt {
             principal: principal.clone(),
         };
@@ -2382,29 +2029,22 @@ impl Invoker for ServiceInvoker {
         let _ = self.entries.set(entries.clone());
     }
 
-    /// **`loop` is stated where the grants' connection opened at version
-    /// 2 or later** (Spec 7.4): the hello reads this just after the grants,
-    /// on the version that connection opened at.
+    // **Every capability is stated**: the hello is made only once the grants
+    // were read, on a connection of the one version, which carries each.
     fn speaks_loop(&self) -> bool {
-        self.version().is_some_and(|v| v >= LOOP_VERSION)
+        true
     }
 
-    /// **`gate` is stated where the grants' connection opened at version 3**
-    /// (Spec 7.4, the contract's section 8.11), read as `loop` is.
     fn speaks_gate(&self) -> bool {
-        self.version().is_some_and(|v| v >= GATE_VERSION)
+        true
     }
 
-    /// **`prompt` is stated where the grants' connection opened at version
-    /// 4** (Spec 7.4, the contract's section 8.12), read as `loop` is.
     fn speaks_prompt(&self) -> bool {
-        self.version().is_some_and(|v| v >= PROMPT_VERSION)
+        true
     }
 
-    /// **`check` is stated where the grants' connection opened at version
-    /// 5** (Spec 7.4, the contract's section 8.13), read as `loop` is.
     fn speaks_check(&self) -> bool {
-        self.version().is_some_and(|v| v >= CHECK_VERSION)
+        true
     }
 
     async fn check_model(
@@ -2415,26 +2055,8 @@ impl Invoker for ServiceInvoker {
         ServiceInvoker::check_model(self, agent, principal).await
     }
 
-    /// **`seed` is stated where the grants' connection opened at version
-    /// 6** (Spec 7.5, the contract's section 8.14), read as `loop` is.
-    fn speaks_seed(&self) -> bool {
-        self.version().is_some_and(|v| v >= SEED_VERSION)
-    }
-
-    async fn seed_state(
-        &self,
-        agent: &str,
-        sha256: &str,
-        bytes: &[u8],
-        principal: &Principal,
-    ) -> Result<VerbOutcome, VerbFault> {
-        ServiceInvoker::seed_state(self, agent, sha256, bytes, principal).await
-    }
-
-    /// **`move` is stated where the grants' connection opened at version
-    /// 8** (Spec 7.5, the contract's section 8.16), read as `seed` is.
     fn speaks_move(&self) -> bool {
-        self.version().is_some_and(|v| v >= MOVE_VERSION)
+        true
     }
 
     async fn lay_schema(
@@ -2456,16 +2078,12 @@ impl Invoker for ServiceInvoker {
         ServiceInvoker::install_state(self, agent, sha256, bytes, principal).await
     }
 
-    /// **`hold` is stated where the grants' connection opened at version
-    /// 9** (the contract's sections 8.17 and 8.18), read as `move` is.
     fn speaks_hold(&self) -> bool {
-        self.version().is_some_and(|v| v >= HOLD_VERSION)
+        true
     }
 
-    /// **`replay` is stated where the grants' connection opened at version
-    /// 13** (`weaver-link-Spec` section 5.1), read as `move` is.
     fn speaks_replay(&self) -> bool {
-        self.version().is_some_and(|v| v >= REPLAY_VERSION)
+        true
     }
 
     async fn replay(
@@ -2478,10 +2096,8 @@ impl Invoker for ServiceInvoker {
         ServiceInvoker::replay(self, agent, named, bytes, principal).await
     }
 
-    /// **`keep` is stated where the grants' connection opened at version
-    /// 14** (the contract's section 8.22), read as `replay` is.
     fn speaks_keep(&self) -> bool {
-        self.version().is_some_and(|v| v >= KEEP_VERSION)
+        true
     }
 
     async fn keep_save_points(
@@ -2493,10 +2109,8 @@ impl Invoker for ServiceInvoker {
         ServiceInvoker::keep_save_points(self, agent, asked, principal).await
     }
 
-    /// **`conversation` is stated beside `hold`** (the contract's section
-    /// 8.19, version 9), read as `hold` is.
     fn speaks_conversation(&self) -> bool {
-        self.speaks_hold()
+        true
     }
 
     async fn set_conversation(
@@ -2509,17 +2123,12 @@ impl Invoker for ServiceInvoker {
         ServiceInvoker::set_conversation(self, agent, channel, conversation, principal).await
     }
 
-    /// **`named` is stated where the grants' connection opened at version
-    /// 10** (the contract's section 8.9), read as `hold` is.
     fn speaks_named(&self) -> bool {
-        self.version().is_some_and(|v| v >= NAMED_VERSION)
+        true
     }
 
-    /// **`feed` is stated where the grants' connection opened at version
-    /// 11** (the contract's section 8.5), read as `named` is.
     fn speaks_feed(&self) -> bool {
-        self.version()
-            .is_some_and(|v| v >= admin_service::FEED_VERSION)
+        true
     }
 
     async fn trace_full(
@@ -2591,10 +2200,9 @@ impl Invoker for ServiceInvoker {
         agent: &str,
         sha256: &str,
         bytes: &[u8],
-        moves: bool,
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
-        ServiceInvoker::install_prompt(self, agent, sha256, bytes, moves, principal).await
+        ServiceInvoker::install_prompt(self, agent, sha256, bytes, principal).await
     }
 
     async fn read_prompt(
@@ -2668,7 +2276,7 @@ impl Invoker for ServiceInvoker {
             ),
         };
         conn.ask(&Ask::Grants {}).await?;
-        let lines = admin_service::lines(conn.version);
+        let lines = admin_service::lines();
         match conn.next_control().await? {
             Some(ControlLine::Grants { verbs }) => {
                 let (known, other): (Vec<String>, Vec<String>) =

@@ -3801,7 +3801,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertFalse(any("psql" in c or "systemctl" in c for c in calls), calls)
         self.assertTrue(any(c[:12] == look_as("weaver-m1", "-x", "")[:12] for c in calls))
         self.assert_rule(["show", "validate", "load", "unload", "stop", "save-point", "restore", "force-unload",
-                          "read-loop", "install-loop", "gate-request", "gate-adopt", "seed", "read-prompt",
+                          "read-loop", "install-loop", "gate-request", "gate-adopt", "read-prompt",
                           "list-save-points", "check-model", "lay-schema", "install-state",
                           "release-turn", "refuse-turn", "install-tables", "set-conversation",
                           "remove-loop", "replay", "keep-save-points"])
@@ -4142,21 +4142,20 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_the_connector_role_chooses_the_rules_lines(self):
         # weaver-admin-Spec section 2: the observer's rule grants `show`,
         # `read-loop`, `read-prompt` and `list-save-points`, the operator's
-        # adds the twenty-one that change the agent, lay or remove its loop or
+        # adds the twenty that change the agent, lay or remove its loop or
         # its schema, enroll its gate-con, install its state or its tables,
         # check its model, answer a held turn, set a channel's conversation,
         # replay a run or set the save points it keeps as root, each a fixed
         # line (the operator contract sections 2, 8.9, 8.11, 8.12, 8.13, 8.16
-        # to 8.19, 8.21 and 8.22, twenty-five in all). An observer is never
-        # granted `seed`, `install-state`, `lay-schema`, `check-model`,
+        # to 8.19, 8.21 and 8.22, twenty-four in all). An observer is never
+        # granted `install-state`, `lay-schema`, `check-model`,
         # `remove-loop`, `replay`, `keep-save-points` or any of version 9's
         # four. Perturbation: ignore --connector-role and the observer gets all
-        # twenty-five.
+        # twenty-four.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--connector-role", "observer", "--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_rule(["show", "read-loop", "read-prompt", "list-save-points"])
-        self.assertNotIn(" seed m1", self.rule.read_text())
         self.assertNotIn(" check-model m1", self.rule.read_text())
         self.assertNotIn(" install-state m1", self.rule.read_text())
         self.assertNotIn(" lay-schema m1", self.rule.read_text())
@@ -27290,9 +27289,11 @@ class PromptTrialTests(unittest.TestCase):
                          ["grants", "loop", "install_prompt"])
 
     def test_an_older_agents_grants_stop_the_trial_naming_the_recreation(self):
-        # An agent made before version 8 holds `seed` and no install-state
-        # line: the trial stops before any run.
-        self.grants = ["show", "load", "restore", "read-loop", "seed", "read-prompt",
+        # An agent made before `install-state` holds the operator's `load` and
+        # no install-state line: the trial stops before any run. Perturbation:
+        # judge an observer by the install-state line alone, and this agent
+        # is called an observer's.
+        self.grants = ["show", "load", "restore", "read-loop", "read-prompt",
                        "list-save-points"]
         rc, out = self.service_trial()
         self.assertEqual(rc, 1, out)

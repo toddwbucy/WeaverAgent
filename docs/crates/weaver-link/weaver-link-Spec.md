@@ -205,14 +205,14 @@ finds no gate. The server lets a person write once `show` has the `outcome` `cer
 
 ### 5.8 What the tests hold
 
-The tests prove each: the capability stated at version 13 and not below;
-an ask refused before any part, for the ceiling, for a member out of its range and for a
-second replay; a stream of one part and one of three, handed to the service byte for
-byte in the contract's frames; a part out of order, one of the wrong size, one that is
-no base64 and one late, each answered `not_started` with nothing sent to the service; a
-wrong digest the same; a `go_on` that is an object carried to the service as it was
-sent; a link cut between two parts and one cut while the ask runs; a `show` answered
-between two parts; and admin's `replaying` and one `replay_refused` carried untouched.
+The tests prove each: the capability stated; an ask refused before any part, for the
+ceiling, for a member out of its range and for a second replay; a stream of one part and
+one of three, handed to the service byte for byte in the contract's frames; a part out
+of order, one of the wrong size, one that is no base64 and one late, each answered
+`not_started` with nothing sent to the service; a wrong digest the same; a `go_on` that
+is an object carried to the service as it was sent; a link cut between two parts and one
+cut while the ask runs; a `show` answered between two parts; and admin's `replaying` and
+one `replay_refused` carried untouched.
 
 ## 6. The save points kept, from a page
 
@@ -244,9 +244,8 @@ stands. A frame whose member is of another type, or whose mark holds a member mo
 less than the two, does not parse, and the link takes it as it takes any other frame
 that does not.
 
-The tests prove each: the capability stated at version 14 and not below; each of the
-three forms carried to the service and answered; none, two and a value out of shape
-answered with nothing sent; and a service of version 13 opened at 13 and sent no ask.
+The tests prove each: the capability stated; each of the three forms carried to the
+service and answered; none, two and a value out of shape answered with nothing sent.
 
 ## 7. The names on a line at the gate
 

@@ -1,6 +1,6 @@
 //! **Several loops, by name, as they cross** (`weaver-admin-Spec` section 4,
-//! several loops, by name; `weaver-admin-operator-contract` section 8.9,
-//! version 10): a laid loop's name and decode cap, the one line `read-loop`
+//! several loops, by name; `weaver-admin-operator-contract` section 8.9):
+//! a laid loop's name and decode cap, the one line `read-loop`
 //! reads on standard input, the list it answers, and each laid loop the
 //! serving enter carries. Each is judged here once, so admin's root lines,
 //! the service and the enter read one grammar.
@@ -24,10 +24,8 @@ pub const CONSULTS_DEFAULT: u8 = 8;
 /// **The largest decode cap a loop may declare.**
 pub const DECODES_MAX: u8 = 63;
 
-/// **The name an unnamed ask reads as** (the planning seat's answer of
-/// 2026-12-17): on a connection below version 10, `install_loop` and `loop`
-/// carry no name and answer as for this one, and the composer of a load names
-/// this loop where it is laid.
+/// **The name of the loop that a load composes first**: the composer names this
+/// loop where it is laid, and the first laid one where not.
 pub const DEFAULT_NAME: &str = "default";
 
 /// **The most bytes `read-loop`'s input holds**, its newline included.

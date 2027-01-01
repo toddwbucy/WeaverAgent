@@ -1,11 +1,10 @@
 //! **The trace's feed, admin-con's client of it** (Spec 7.11;
-//! `weaver-admin-operator-contract` section 8.5 at version 11). admin-con
-//! opens a `trace` connection on the service's socket at version 11, the
-//! service answers `open` naming its instance, admin-con sends `from`, and
-//! the service sends the agent's feed: numbered, chained lines, a `gone`
-//! where the number asked is below the oldest it holds, and an `idle` while
-//! nothing is sent. admin-con reports `taken` for lines the
-//! server has stored.
+//! `weaver-admin-operator-contract` section 8.5). admin-con opens a `trace`
+//! connection on the service's socket, the service answers `open` naming
+//! its instance, admin-con sends `from`, and the service sends the agent's
+//! feed: numbered, chained lines, a `gone` where the number asked is below
+//! the oldest it holds, and an `idle` while nothing is sent. admin-con
+//! reports `taken` for lines the server has stored.
 //!
 //! **The bytes are the record** (contract section 8.5.1): a line is handed
 //! on as the bytes the service sent, without its newline, never parsed and
@@ -14,7 +13,7 @@
 //! **The shapes are re-declared here, never linked**: this crate links none
 //! of the agent's crates.
 
-use crate::link::admin_service::{self, ANSWER_WAIT, FEED_VERSION, Opened, Purpose};
+use crate::link::admin_service::{self, ANSWER_WAIT, Opened, Purpose};
 use crate::link::frames::FEED_LINE_BOUND;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -38,7 +37,7 @@ const CONTROL_BOUND: usize = 4096;
 
 /// What an opening came to.
 pub enum Dial {
-    /// The service answered `open` at version 11: the feed follows `from`.
+    /// The service answered `open`: the feed follows `from`.
     Open(Box<Feed>),
     /// **The service refused the opening** with one of its words (contract
     /// section 8.2): the door is closed.
@@ -47,9 +46,9 @@ pub enum Dial {
     Closed(String),
 }
 
-/// **Open a trace connection naming `agent` at version 11.**
+/// **Open a trace connection naming `agent`.**
 pub async fn dial(socket: &Path, agent: &str) -> Dial {
-    match admin_service::open(socket, Purpose::Trace, agent, FEED_VERSION, ANSWER_WAIT).await {
+    match admin_service::open(socket, Purpose::Trace, agent, ANSWER_WAIT).await {
         Ok(Opened::Open(connection)) => {
             let instance = connection.instance.clone();
             Dial::Open(Box::new(Feed {

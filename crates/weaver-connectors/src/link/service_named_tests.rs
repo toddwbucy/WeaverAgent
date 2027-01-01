@@ -2,11 +2,10 @@
 //!
 //! **A channel's conversation and the loops by name through admin-con's
 //! invoker** (`weaver-admin-operator-contract` sections 8.3, 8.9 and 8.19,
-//! as the contract stands at WeaverAgent main `1d869a61`): `set_conversation`
-//! at version 9, and at version 10 `install_loop` and `loop` naming the
-//! loop, `loops` and `remove_loop`, each against the fake service, carried
-//! as sent and answered as the root program wrote it; each checked before a
-//! byte is sent; a service below the version sent none; and the fake's
+//! as the contract stands at WeaverAgent main `1d869a61`): `set_conversation`,
+//! `install_loop` and `loop` naming the loop, `loops` and `remove_loop`,
+//! each against the fake service, carried as sent and answered as the root
+//! program wrote it; each checked before a byte is sent; and the fake's
 //! refusal of a line naming a member twice.
 
 use super::admin_con::Invoker;
@@ -38,10 +37,10 @@ fn invoker(fake: &FakeService) -> ServiceInvoker {
     invoker
 }
 
-/// **One raw line on a control connection opened at `version`**, and the
-/// first line the fake answers.
-async fn raw(fake: &FakeService, version: u64, line: &str) -> String {
-    let opened = admin_service::open(&fake.socket, Purpose::Control, AGENT, version, SOON).await;
+/// **One raw line on a control connection**, and the first line the fake
+/// answers.
+async fn raw(fake: &FakeService, line: &str) -> String {
+    let opened = admin_service::open(&fake.socket, Purpose::Control, AGENT, SOON).await;
     let Ok(admin_service::Opened::Open(connection)) = opened else {
         panic!("the opening was not answered open: {opened:?}");
     };
@@ -59,10 +58,10 @@ async fn raw(fake: &FakeService, version: u64, line: &str) -> String {
     answer
 }
 
-/// Writes `sent` on a control connection opened at `version` and answers
-/// the first line naming `needle`, of at most four.
-async fn raw_until(fake: &FakeService, version: u64, sent: &[u8], needle: &str) -> String {
-    let opened = admin_service::open(&fake.socket, Purpose::Control, AGENT, version, SOON).await;
+/// Writes `sent` on a control connection and answers the first line naming
+/// `needle`, of at most four.
+async fn raw_until(fake: &FakeService, sent: &[u8], needle: &str) -> String {
+    let opened = admin_service::open(&fake.socket, Purpose::Control, AGENT, SOON).await;
     let Ok(admin_service::Opened::Open(connection)) = opened else {
         panic!("the opening was not answered open: {opened:?}");
     };
@@ -98,7 +97,7 @@ async fn install(
 /// contract's grammar** (sections 8.9 and 8.19): a name of 1 to 64 bytes of
 /// `a` to `z`, `0` to `9` and `-`, never `wires`; a conversation of 1 to 64
 /// bytes of ASCII letters, digits, `.`, `_` and `-`. A cleared conversation
-/// is said `null`, and an install or a read below version 10 names no loop.
+/// is said `null`.
 ///
 /// Perturbation (measured 2026-12-18): let `is_loop_name` take `wires`,
 /// and it fails.
@@ -124,14 +123,6 @@ fn the_loop_name_and_the_conversation_are_judged_by_the_grammar() {
     assert_eq!(
         cleared,
         b"{\"set_conversation\":{\"channel\":3,\"conversation\":null,\"principal\":{\"kind\":\"server\"}}}\n"
-    );
-    let unnamed = admin_service::to_line(&admin_service::Ask::Loop {
-        name: None,
-        principal: Principal::Server,
-    });
-    assert_eq!(
-        unnamed,
-        b"{\"loop\":{\"principal\":{\"kind\":\"server\"}}}\n"
     );
 }
 
@@ -171,23 +162,21 @@ fn a_list_of_the_loops_is_judged_by_its_shape() {
     }
 }
 
-/// **The fake lays loops by name at version 10** (section 8.9): an install
-/// names its loop and cap and lays that loop alone, a ninth name is refused
-/// `count`, a read names the loop asked with its cap, the list is in name
-/// order, and a removal answers `loop_removed` or `no_loop`; the fake
-/// records each name and cap and each removal. A list's members beside the
-/// principal are not read.
+/// **The fake lays loops by name** (section 8.9): an install names its loop
+/// and cap and lays that loop alone, a ninth name is refused `count`, a
+/// read names the loop asked with its cap, the list is in name order, and a
+/// removal answers `loop_removed` or `no_loop`; the fake records each name
+/// and cap and each removal. A list's members beside the principal are not
+/// read.
 ///
-/// Perturbation (measured 2026-12-18): send the install's cap below version
-/// 10 alone, and the install's answer names a cap of 8, not 3; let the
-/// fake refuse a list's member beside the principal, and the list naming
-/// `since` is refused.
+/// Perturbation: send the install without its cap, and the install's answer
+/// names a cap of 8, not 3; let the fake refuse a list's member beside the
+/// principal, and the list naming `since` is refused.
 #[tokio::test]
 async fn the_loops_are_laid_read_listed_and_removed_by_name() {
-    let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let invoker = invoker(&fake);
     let done = install(&invoker, "triage", Some(3)).await.unwrap();
-    assert_eq!(invoker.version(), Some(10));
     assert_eq!(
         done.answer,
         Some(json!({
@@ -263,7 +252,6 @@ async fn the_loops_are_laid_read_listed_and_removed_by_name() {
     // reads none: a raw line, checking the fake alone.
     let answer = raw_until(
         &fake,
-        10,
         b"{\"loops\":{\"principal\":{\"kind\":\"server\"},\"since\":1}}\n",
         "\"loops\"",
     )
@@ -275,19 +263,14 @@ async fn the_loops_are_laid_read_listed_and_removed_by_name() {
 /// 8.9): the invoker answers `not_started` before it opens a connection, for
 /// an install, a read and a removal alike, since the service's
 /// `ask_malformed` closes the connection; and the fake refuses such a line
-/// `ask_malformed` as the service does. Below version 10 the fake reads
-/// neither member, as the service does: an install naming `triage` and a
-/// cap lays `default` at 8, and a read naming `triage` answers `default`.
-/// **The invoker's half is the client's own code; the raw lines after it
-/// check the fake alone.**
+/// `ask_malformed` as the service does. **The invoker's half is the client's
+/// own code; the raw lines after it check the fake alone.**
 ///
 /// Perturbation (measured 2026-12-18): drop the invoker's name check from
-/// the removal, and the fake is asked and refuses `wires` `ask_malformed`;
-/// let the fake refuse a name, or a cap, below 10, and the install naming
-/// `triage` at 9 is refused.
+/// the removal, and the fake is asked and refuses `wires` `ask_malformed`.
 #[tokio::test]
 async fn a_loop_name_or_cap_outside_the_grammar_is_sent_nothing() {
-    let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let invoker = invoker(&fake);
     for (name, cap) in [
         ("TRIAGE", None),
@@ -324,103 +307,10 @@ async fn a_loop_name_or_cap_outside_the_grammar_is_sent_nothing() {
         r#"{"loop":{"name":"TRIAGE","principal":{"kind":"server"}}}"#,
         r#"{"loop":{"principal":{"kind":"server"}}}"#,
     ] {
-        let answer = raw(&fake, 10, line).await;
+        let answer = raw(&fake, line).await;
         assert!(answer.contains(word::ASK_MALFORMED), "{line}: {answer}");
     }
     assert!(fake.with(|s| s.removals.is_empty()));
-    // Below 10 the service reads neither a loop's name nor its cap, and acts
-    // on `default` at the default cap (WeaverAgent's service at `1d869a61`).
-    let mut sent = admin_service::to_line(&json!({"install_loop": {
-        "length": WIRES.len(), "sha256": sha256_hex(WIRES), "name": "triage",
-        "max_decodes": 3, "principal": {"kind": "server"}}}));
-    sent.extend_from_slice(WIRES);
-    let answer = raw_until(&fake, 9, &sent, "loop_installed").await;
-    assert!(!answer.contains("triage"), "{answer}");
-    fake.with(|s| {
-        assert_eq!(s.loops.keys().collect::<Vec<_>>(), ["default"]);
-        assert_eq!(s.loops["default"].max_decodes, 8);
-    });
-    let answer = raw_until(
-        &fake,
-        9,
-        b"{\"loop\":{\"name\":\"triage\",\"principal\":{\"kind\":\"server\"}}}\n",
-        "\"loop\"",
-    )
-    .await;
-    assert!(
-        answer.contains(&sha256_hex(WIRES)),
-        "a read naming triage at 9: {answer}"
-    );
-    assert!(!answer.contains("triage"), "{answer}");
-}
-
-/// **A service of version 9 names no loop** (section 8.9): an install and a
-/// read are `default`'s, the ask naming no loop and no cap; a loop other
-/// than `default`, a cap, the list and a removal are `not_started` naming
-/// the version; and a header naming a loop on that connection is a fault,
-/// since version 9's frame names none.
-///
-/// Perturbation (measured 2026-12-18): drop `Sent::needs`'s arm for a
-/// named install, and the install of `triage` asked of the version 9
-/// service lays `default`.
-#[tokio::test]
-async fn a_version_9_service_names_no_loop() {
-    let fake = FakeService::start(&admin_service::lines(9), "unloaded");
-    fake.with(|s| s.speaks = 9);
-    let invoker = invoker(&fake);
-    let done = install(&invoker, "default", None).await.unwrap();
-    assert_eq!(invoker.version(), Some(9));
-    assert_eq!(done.answer.unwrap()["kind"], "loop_installed");
-    assert_eq!(
-        fake.with(|s| s.installs_named.clone()),
-        [("default".to_owned(), None)]
-    );
-    for (name, cap) in [("triage", None), ("default", Some(3))] {
-        let fault = install(&invoker, name, cap).await.unwrap_err();
-        assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-        assert!(fault.message.contains("speaks version 9"), "{fault:?}");
-    }
-    let read = tokio::time::timeout(SOON, invoker.read_loop(AGENT, &Principal::Server))
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(matches!(read, LoopRead::Laid { .. }), "{read:?}");
-    let fault = tokio::time::timeout(
-        SOON,
-        invoker.read_named_loop(AGENT, "triage", &Principal::Server),
-    )
-    .await
-    .unwrap()
-    .unwrap_err();
-    assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-    let fault = tokio::time::timeout(SOON, invoker.list_loops(AGENT, &Principal::Server))
-        .await
-        .unwrap()
-        .unwrap_err();
-    assert!(fault.message.contains("speaks version 9"), "{fault:?}");
-    let fault = tokio::time::timeout(
-        SOON,
-        invoker.remove_loop(AGENT, "default", &Principal::Server),
-    )
-    .await
-    .unwrap()
-    .unwrap_err();
-    assert!(fault.message.contains("speaks version 9"), "{fault:?}");
-    assert!(fake.with(|s| s.removals.is_empty()));
-    let named = format!(
-        "{{\"loop\":{{\"length\":{},\"sha256\":\"{}\",\"laid\":\"2026-12-01T03:00:00Z\",\"name\":\"default\",\"max_decodes\":8}}}}\n",
-        WIRES.len(),
-        sha256_hex(WIRES)
-    );
-    let mut frame = named.into_bytes();
-    frame.extend_from_slice(WIRES);
-    fake.script(Script::of(Some("read-loop"), Act::LoopRaw(frame)));
-    let fault = tokio::time::timeout(SOON, invoker.read_loop(AGENT, &Principal::Server))
-        .await
-        .unwrap()
-        .unwrap_err();
-    assert_eq!(fault.kind, VerbFault::FAULT, "{fault:?}");
-    assert!(fault.message.contains("version 9"), "{fault:?}");
 }
 
 /// **A read's header naming another loop, and a list out of its shape, are
@@ -430,7 +320,7 @@ async fn a_version_9_service_names_no_loop() {
 /// asked, and the frame of `other` is carried as `triage`'s.
 #[tokio::test]
 async fn a_header_naming_another_loop_or_a_list_out_of_shape_is_a_fault() {
-    let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let invoker = invoker(&fake);
     let frame = |name: &str, cap: u64| {
         let mut out = format!(
@@ -509,7 +399,7 @@ fn kinds(entries: &Entries) -> Vec<String> {
 #[tokio::test]
 async fn an_unreadable_line_on_a_loops_read_is_a_fault() {
     for (raw, says) in unreadable_lines() {
-        let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+        let fake = FakeService::start(&admin_service::lines(), "unloaded");
         let (invoker, entries) = invoker_with_entries(&fake);
         fake.script(Script::of(Some("read-loop"), Act::LoopRaw(raw)));
         let fault = tokio::time::timeout(
@@ -533,7 +423,7 @@ async fn an_unreadable_line_on_a_loops_read_is_a_fault() {
 #[tokio::test]
 async fn an_unreadable_line_on_the_loops_list_is_a_fault() {
     for (raw, says) in unreadable_lines() {
-        let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+        let fake = FakeService::start(&admin_service::lines(), "unloaded");
         let (invoker, entries) = invoker_with_entries(&fake);
         fake.script(Script::of(Some("read-loop"), Act::LoopRaw(raw)));
         let fault = tokio::time::timeout(SOON, invoker.list_loops(AGENT, &Principal::Server))
@@ -555,7 +445,7 @@ async fn an_unreadable_line_on_the_loops_list_is_a_fault() {
 #[tokio::test]
 async fn a_line_cut_short_or_a_lost_connection_on_a_read_is_unknown() {
     for raw in [b"{\"loops\":[".to_vec(), Vec::new()] {
-        let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+        let fake = FakeService::start(&admin_service::lines(), "unloaded");
         let (invoker, entries) = invoker_with_entries(&fake);
         fake.script(Script::of(Some("read-loop"), Act::LoopRaw(raw.clone())));
         fake.script(Script::of(Some("read-loop"), Act::LoopRaw(raw.clone())));
@@ -593,7 +483,7 @@ async fn a_line_cut_short_or_a_lost_connection_on_a_read_is_unknown() {
 /// and the service grants it and removes the loop.
 #[tokio::test]
 async fn a_removal_is_asked_on_its_own_line() {
-    let lines: Vec<&str> = admin_service::lines(10)
+    let lines: Vec<&str> = admin_service::lines()
         .into_iter()
         .filter(|l| *l != "remove-loop")
         .collect();
@@ -615,15 +505,14 @@ async fn a_removal_is_asked_on_its_own_line() {
 /// ask by `set-conversation`, the channel and the conversation reaching the
 /// service as sent, `None` as `null`, answered `conversation_kept` naming
 /// the `at` the service holds; a channel past 2^53 - 1 or a conversation
-/// outside the grammar is `not_started` with nothing sent; a service of
-/// version 8 is sent none; and a grant without the line refuses it
-/// `not_granted`.
+/// outside the grammar is `not_started` with nothing sent; and a grant
+/// without the line refuses it `not_granted`.
 ///
 /// Perturbation (measured 2026-12-18): drop the invoker's conversation
 /// check, and the fake is asked `c 1` and refuses it `ask_malformed`.
 #[tokio::test]
 async fn a_channels_conversation_is_carried_as_sent() {
-    let fake = FakeService::start(&admin_service::lines(10), "loaded");
+    let fake = FakeService::start(&admin_service::lines(), "loaded");
     let invoker = invoker(&fake);
     let set = |channel: u64, conversation: Option<&'static str>| {
         let invoker = invoker.clone();
@@ -671,7 +560,7 @@ async fn a_channels_conversation_is_carried_as_sent() {
     );
     fake.with(|s| {
         s.granted = Some(
-            admin_service::lines(10)
+            admin_service::lines()
                 .into_iter()
                 .filter(|l| *l != "set-conversation")
                 .map(str::to_owned)
@@ -680,24 +569,13 @@ async fn a_channels_conversation_is_carried_as_sent() {
     });
     let fault = set(1, Some("c-2")).await.unwrap_err();
     assert_eq!(fault.kind, VerbFault::NOT_GRANTED, "{fault:?}");
-
-    let at8 = FakeService::start(&admin_service::lines(8), "loaded");
-    at8.with(|s| s.speaks = 8);
-    let old = self::invoker(&at8);
-    let fault = tokio::time::timeout(SOON, old.set_conversation(AGENT, 1, Some("c-2"), &person()))
-        .await
-        .unwrap()
-        .unwrap_err();
-    assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-    assert!(fault.message.contains("speaks version 8"), "{fault:?}");
-    assert!(at8.with(|s| s.conversations.is_empty()));
 }
 
 /// **A line naming a member twice is malformed** (section 8.2): for
-/// `held_turn`, `install_tables` and `set_conversation` from version 9 and
-/// the four loop asks at version 10, the fake refuses it `ask_malformed`
-/// and takes nothing, so `{"name":"evil","name":"triage"}` never reads as
-/// `triage`; the same line with each member once is taken.
+/// `held_turn`, `install_tables`, `set_conversation` and the four loop
+/// asks, the fake refuses it `ask_malformed` and takes nothing, so
+/// `{"name":"evil","name":"triage"}` never reads as `triage`; the same line
+/// with each member once is taken.
 ///
 /// **This checks the fake alone**: raw lines the client's types cannot say.
 ///
@@ -705,7 +583,7 @@ async fn a_channels_conversation_is_carried_as_sent() {
 /// test, and the removal naming `evil` then `triage` is taken.
 #[tokio::test]
 async fn a_line_naming_a_member_twice_is_malformed() {
-    let fake = FakeService::start(&admin_service::lines(10), "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let invoker = invoker(&fake);
     install(&invoker, "triage", None).await.unwrap();
     let sha = sha256_hex(WIRES);
@@ -728,7 +606,7 @@ async fn a_line_naming_a_member_twice_is_malformed() {
             r#"{{"install_tables":{{"length":15,"sha256":"{sha}","sha256":"{sha}",{server}}}}}"#
         ),
     ] {
-        let answer = raw(&fake, 10, &line).await;
+        let answer = raw(&fake, &line).await;
         assert!(answer.contains(word::ASK_MALFORMED), "{line}: {answer}");
         assert!(answer.contains("twice"), "{line}: {answer}");
     }
@@ -739,7 +617,6 @@ async fn a_line_naming_a_member_twice_is_malformed() {
     assert_eq!(fake.with(|s| s.installs.len()), 1);
     let answer = raw(
         &fake,
-        10,
         &format!(r#"{{"remove_loop":{{"name":"triage",{server}}}}}"#),
     )
     .await;

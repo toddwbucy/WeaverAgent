@@ -202,7 +202,7 @@ fn read_line(stream: &mut UnixStream, deadline: Instant) -> Result<Vec<u8>, Unop
     }
 }
 
-/// The answer judged: `{"open":{"version":11,"instance":"<16 hex>"}}` opens,
+/// The answer judged: `{"open":{"version":14,"instance":"<16 hex>"}}` opens,
 /// `{"refused":{"word":...}}` refuses naming the word, and nothing else is
 /// an answer.
 fn judge(line: &[u8]) -> Result<(), Unopened> {

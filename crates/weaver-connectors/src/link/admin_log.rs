@@ -150,7 +150,7 @@ pub fn follow(
                 return;
             }
             let opened = tokio::select! {
-                opened = admin_service::open(&socket, Purpose::Log, &agent, admin_service::VERSION, ANSWER_WAIT) => opened,
+                opened = admin_service::open(&socket, Purpose::Log, &agent, ANSWER_WAIT) => opened,
                 _ = shutdown.changed() => return,
             };
             let mut at_once = false;

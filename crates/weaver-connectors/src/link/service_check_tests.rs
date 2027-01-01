@@ -2,9 +2,8 @@
 //!
 //! **The model's check at pairing through admin-con's invoker** (Spec 7.4;
 //! `weaver-admin-operator-contract` section 8.13, as WeaverAgent #750 merged
-//! it, main `29021b0f`): `check_model` against the fake service at version 5,
-//! each answer carried as admin wrote it, and a version 4 service, which is
-//! never sent it.
+//! it, main `29021b0f`): `check_model` against the fake service each
+//! answer carried as admin wrote it.
 
 use super::admin_con::Invoker;
 use super::admin_service::{self, Refused, word};
@@ -19,26 +18,6 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 const AGENT: &str = "karl";
-
-/// The sixteen lines a version 5 service may grant, in the grants' order.
-const SIXTEEN: [&str; 16] = [
-    "show",
-    "validate",
-    "load",
-    "unload",
-    "stop",
-    "save-point",
-    "restore",
-    "force-unload",
-    "install-loop",
-    "read-loop",
-    "gate-request",
-    "gate-adopt",
-    "seed",
-    "read-prompt",
-    "list-save-points",
-    "check-model",
-];
 
 fn person() -> Principal {
     Principal::Person {
@@ -70,32 +49,12 @@ async fn check(invoker: &ServiceInvoker) -> Result<VerbOutcome, VerbFault> {
         .expect("the check was answered in time")
 }
 
-/// **Version 5 names sixteen lines** (the contract's sections 8.3 and
-/// 8.13): the fifteen of version 4, then `check-model`, which no earlier
-/// version names.
-///
-/// Perturbation (measured 2026-12-10): leave `CHECK_LINES` out of
-/// `admin_service::lines`, and version 5 names fifteen.
-#[test]
-fn version_5_names_sixteen_lines() {
-    assert_eq!(admin_service::VERSION, 14);
-    assert_eq!(admin_service::CHECK_VERSION, 5);
-    assert_eq!(admin_service::lines(5), SIXTEEN.to_vec());
-    for older in 1..5 {
-        assert!(
-            !admin_service::lines(older).contains(&"check-model"),
-            "version {older}"
-        );
-    }
-    assert_eq!(admin_service::lines(4).len(), 15);
-}
-
 /// **The model's check is carried as admin answered it** (Spec 7.4; the
-/// contract's section 8.13): at version 5 the grants name sixteen lines and
-/// the invoker states `check`; the check is a verb ask by `check-model`,
-/// its own ask on the socket, answered by `ran`. `model_checked` at exit 0
-/// and each refusal at exit 1, `model_mismatch` on either check,
-/// `model_unread`, `chat_form_untested`, `agent_running`, `invocation_in_flight`,
+/// contract's section 8.13): the grants name every line and the invoker
+/// states `check`; the check is a verb ask by `check-model`, its own ask on
+/// the socket, answered by `ran`. `model_checked` at exit 0 and each
+/// refusal at exit 1, `model_mismatch` on either check, `model_unread`,
+/// `chat_form_untested`, `agent_running`, `invocation_in_flight`,
 /// `config_invalid` and `no_such_agent`, reach the caller as the root
 /// program wrote them, admin-con parsing no refusal class of admin's. The
 /// principal reaches the service with each, and nothing raises an entry.
@@ -105,10 +64,9 @@ fn version_5_names_sixteen_lines() {
 /// of the nine.
 #[tokio::test]
 async fn the_models_check_is_carried_as_admin_answered() {
-    let fake = FakeService::start(&SIXTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let (invoker, entries) = invoker(&fake);
-    assert_eq!(invoker.grants().await.unwrap(), SIXTEEN);
-    assert_eq!(invoker.version(), Some(10));
+    assert_eq!(invoker.grants().await.unwrap(), admin_service::lines());
     assert!(Invoker::speaks_check(&invoker));
 
     let done = check(&invoker).await.unwrap();
@@ -154,34 +112,6 @@ async fn the_models_check_is_carried_as_admin_answered() {
     assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
 }
 
-/// **A version 4 service is sent no check** (Spec 7.4): the invoker opens
-/// at 5, is refused, and opens at 4; the check is then `not_started`
-/// naming the version, nothing of it reaches the service, the grants name
-/// fifteen lines and the invoker states no `check`.
-///
-/// Perturbation (measured 2026-12-10): drop `Sent::needs`'s arm for the
-/// check, and its line reaches the version 4 service, which refuses it
-/// `ask_unknown`.
-#[tokio::test]
-async fn a_version_4_service_is_sent_no_check() {
-    let fake = FakeService::start(&SIXTEEN[..15], "unloaded");
-    fake.with(|s| s.speaks = 4);
-    let (invoker, entries) = invoker(&fake);
-    assert_eq!(invoker.grants().await.unwrap(), &SIXTEEN[..15]);
-    let fault = check(&invoker).await.unwrap_err();
-    assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-    assert!(fault.message.contains("speaks version 4"), "{fault:?}");
-    assert_eq!(invoker.version(), Some(4));
-    assert!(!Invoker::speaks_check(&invoker));
-    assert_eq!(
-        fake.with(|s| s.asked.clone())[..2],
-        [admin_service::VERSION, 4]
-    );
-    assert_eq!(fake.with(|s| s.checks), 0);
-    assert!(fake.with(|s| s.ran.is_empty()), "nothing ran");
-    assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
-}
-
 /// **The check's refusals before a start, and its fault, are a verb's**:
 /// a grant read again at the ask is `not_granted`, a run standing is
 /// `busy`, a scripted `grant_unread` is `not_started`, and a root program
@@ -191,7 +121,7 @@ async fn a_version_4_service_is_sent_no_check() {
 /// `unknown`, and the `not_granted` is read `unknown`.
 #[tokio::test]
 async fn the_checks_refusals_and_fault_are_a_verbs() {
-    let fake = FakeService::start(&SIXTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let (invoker, entries) = invoker(&fake);
 
     fake.with(|s| s.granted = Some(vec!["show".into()]));

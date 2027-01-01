@@ -61,7 +61,6 @@ pub fn to_client_name(frame: &ToClient) -> &'static str {
         ToClient::GateRequest { .. } => "gate_request",
         ToClient::GateAdopt { .. } => "gate_adopt",
         ToClient::InstallPrompt { .. } => "install_prompt",
-        ToClient::SeedState { .. } => "seed_state",
         ToClient::LaySchema { .. } => "lay_schema",
         ToClient::InstallState { .. } => "install_state",
         ToClient::HeldTurn { .. } => "held_turn",
@@ -99,83 +98,54 @@ pub mod capability {
     /// hold, so a close's `show` met during an opening never holds it.
     pub const CLOSE_SHOW: &str = "close_show";
     /// **The connector takes the `install_loop` and `read_loop` frames**
-    /// (Spec 7.4, 8), stated only where its service opened at the operator
-    /// contract's version 2, so a connector whose service speaks version 1
-    /// is never sent either.
+    /// (Spec 7.4, 8).
     pub const LOOP: &str = "loop";
     /// **The connector takes the `gate_request` and `gate_adopt` frames**
-    /// (Spec 7.4, 8), stated only where its service opened at the operator
-    /// contract's version 3 (its section 8.11), so a connector whose service
-    /// speaks an earlier one is never sent either.
+    /// (Spec 7.4, 8; the operator contract's section 8.11).
     pub const GATE: &str = "gate";
     /// **The connector takes the `install_prompt`, `read_prompt` and
     /// `restore_named` frames, and `list-save-points` in a `verb` frame**
-    /// (Spec 7.4, 8), stated only where its service opened at the operator
-    /// contract's version 4 (its section 8.12), so a connector whose service
-    /// speaks an earlier one is never sent any of them.
+    /// (Spec 7.4, 8; the operator contract's section 8.12).
     pub const PROMPT: &str = "prompt";
     /// **The connector carries `check-model` to its service's own ask**
-    /// (Spec 7.4, 8): stated only where its service opened at the operator
-    /// contract's version 5 (its section 8.13). The ask rides a `verb` frame
-    /// and the ceiling names its line only at version 5 too.
+    /// (Spec 7.4, 8; the operator contract's section 8.13). The ask rides a
+    /// `verb` frame.
     pub const CHECK: &str = "check";
-    /// **The connector takes the `seed_state` frame** (Spec 7.5, 8): stated
-    /// only where its service opened at the operator contract's version 6
-    /// (its section 8.14), so a connector whose service speaks an earlier
-    /// one is never sent it. Its line is `seed`, as `install_prompt`'s is.
-    pub const SEED: &str = "seed";
     /// **The connector takes the `lay_schema` and `install_state` frames**
-    /// (Spec 7.5, 8): stated only where its service opened at the operator
-    /// contract's version 8 (its section 8.16), so a connector whose service
-    /// speaks an earlier one is never sent either. Their lines are
-    /// `lay-schema` and `install-state`, and such a connector runs an
-    /// `install_prompt` on `install-state` too.
+    /// (Spec 7.5, 8; the operator contract's section 8.16). Their lines are
+    /// `lay-schema` and `install-state`, and `install_prompt` runs on
+    /// `install-state` too.
     pub const MOVE: &str = "move";
     /// **The connector takes the `held_turn` and `install_tables` frames**
-    /// (Spec 8): stated only where its service opened at the operator
-    /// contract's version 9 (its sections 8.17 and 8.18), so a connector
-    /// whose service speaks an earlier one is never sent either. Their lines
+    /// (Spec 8; the operator contract's sections 8.17 and 8.18). Their lines
     /// are `release-turn` or `refuse-turn`, by the answer, and
     /// `install-tables`.
     pub const HOLD: &str = "hold";
-    /// **The connector takes the `set_conversation` frame** (Spec 7.12):
-    /// stated only where its service opened at the operator contract's
-    /// version 9 (its section 8.19), beside [`HOLD`], so a connector whose
-    /// service speaks an earlier one, or one built before the frame, is
-    /// never sent it. Its line is `set-conversation`.
+    /// **The connector takes the `set_conversation` frame** (Spec 7.12;
+    /// the operator contract's section 8.19). Its line is `set-conversation`.
     pub const CONVERSATION: &str = "conversation";
-    /// **The connector takes the loops by name** (Spec 7.12): an
-    /// `install_loop` or a `read_loop` naming a loop or a cap, and the
-    /// `list_loops` and `remove_loop` frames, stated only where its service
-    /// opened at the operator contract's version 10 (its section 8.9), so a
-    /// connector whose service speaks an earlier one, or one built before
-    /// the names, is never sent a name it would drop. The lines are
-    /// `install-loop`, `read-loop` and `remove-loop`.
+    /// **The connector takes the loops by name** (Spec 7.12): an `install_loop`
+    /// or a `read_loop` naming a loop or a cap, and the `list_loops` and
+    /// `remove_loop` frames (the operator contract's section 8.9). The lines
+    /// are `install-loop`, `read-loop` and `remove-loop`.
     pub const NAMED: &str = "named";
     /// **admin-con copies a transfer's files into the models place its
     /// config names** (Spec 8.3): stated only where `models_dir` stands as a
     /// directory admin-con's own user owns, reached without a link.
     pub const TRANSFER: &str = "transfer";
-    /// **The connector carries the trace's feed** (Spec 7.11): stated only
-    /// where its service opened at the operator contract's version 11 (its
-    /// section 8.5), so the server names the feed's next line and takes the
-    /// `feed_*` frames from it alone; a connector below it relays the trace
-    /// as section 7.2 has it.
+    /// **The connector carries the trace's feed** (Spec 7.11; the operator
+    /// contract's section 8.5): the server names the feed's next line and takes
+    /// the `feed_*` frames from it.
     pub const FEED: &str = "feed";
     /// **The connector takes the `replay` and `replay_part` frames**
-    /// (`weaver-link-Spec` section 5): stated only where its service opened
-    /// at the operator contract's version 13 (its section 8.21), so a
-    /// connector whose service speaks an earlier one is never sent either.
-    /// The line is `replay`.
+    /// (`weaver-link-Spec` section 5; the operator contract's section 8.21). The
+    /// line is `replay`.
     pub const REPLAY: &str = "replay";
     /// **The `replay` frame's `go_on` may be an object** (`weaver-link-Spec`
-    /// section 5.7): stated with `replay`, since the contract's version 13
-    /// holds both.
+    /// section 5.7): stated with `replay`.
     pub const PLAY_ON: &str = "play_on";
     /// **The connector takes the `keep_save_points` frame**
-    /// (`weaver-link-Spec` section 6): stated only where its service opened
-    /// at the operator contract's version 14 (its section 8.22), so a
-    /// connector whose service speaks an earlier one is never sent it. Its
+    /// (`weaver-link-Spec` section 6; the operator contract's section 8.22). Its
     /// line is `keep-save-points`.
     pub const KEEP: &str = "keep";
     /// **On the gate plane: the agent's gate takes `conversation`, `person`
@@ -290,8 +260,8 @@ pub struct KeptPrompt {
     pub bytes: WireBytes,
 }
 
-/// **A prompt held whose copy is not kept** (Spec 7.4): entered before the
-/// operator contract's version 4, named by its digest and its save point.
+/// **A prompt held whose copy is not kept** (Spec 7.4): entered before
+/// `install-state` kept one, named by its digest and its save point.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnkeptPrompt {
@@ -507,10 +477,10 @@ pub struct VerbOutcome {
     /// The raw answer, kept when it did not parse so nothing is swallowed.
     pub raw_stdout: Option<String>,
     pub stderr: Option<String>,
-    /// **The run's time, beside the answer and never in it**, where the
-    /// service named it (its version 7, `ran`'s `started_ms` and
-    /// `elapsed_ms`). Absent from an older admin-con or service, and skipped
-    /// when absent, so either side reads the other's frame.
+    /// **The run's time, beside the answer and never in it**, where the service
+    /// named it (`ran`'s `started_ms` and `elapsed_ms`). Absent from an older
+    /// admin-con, and skipped when absent, so either side reads the other's
+    /// frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub took: Option<Took>,
 }
@@ -764,7 +734,7 @@ pub enum FromClient {
     /// exactly one of three: the service's `answer`; its `refused`, with
     /// the ceiling a `buffer_refused` names; or admin-con's own fault, where
     /// no answer came within admin-con's `TRACE_FULL_BOUND`,
-    /// its queue was full, or its service speaks below version 11.
+    /// or its queue was full.
     TraceFull {
         id: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1021,13 +991,13 @@ pub enum ToClient {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
     },
-    /// **The laid loops, listed** (Spec 7.12; the contract's section 8.9,
-    /// version 10): sent only to an admin-con that stated
+    /// **The laid loops, listed** (Spec 7.12; the contract's section 8.9):
+    /// sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `read-loop`, the
     /// list's line; answered by a `loop` frame carrying `loops`.
     ListLoops { id: u64, principal: Principal },
-    /// **One laid loop, removed** (Spec 7.12; the contract's section 8.9,
-    /// version 10): sent only to an admin-con that stated
+    /// **One laid loop, removed** (Spec 7.12; the contract's section 8.9):
+    /// sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `remove-loop`; the
     /// name is of 8.9's grammar, `wires` reserved. Answered by a `verb`
     /// frame.
@@ -1037,7 +1007,7 @@ pub enum ToClient {
         name: String,
     },
     /// **A channel's conversation, set or cleared** (Spec 7.12; the
-    /// contract's section 8.19, version 9): sent only to an admin-con that
+    /// contract's section 8.19): sent only to an admin-con that
     /// stated [`capability::CONVERSATION`] and whose ceiling carries
     /// `set-conversation`. The channel is a `routes` row's position, 0 to
     /// 2^53 - 1; the conversation is 1 to 64 bytes of ASCII letters,
@@ -1080,24 +1050,14 @@ pub enum ToClient {
         sha256: String,
         bytes: WireBytes,
     },
-    /// **The agent's system prompt, to install** (Spec 7.4): sent only to
-    /// an admin-con that stated `prompt` and whose ceiling carries `seed`.
-    /// The bytes are the prompt's UTF-8 text in base64, at most 32,768
-    /// decoded (`admin_service::PROMPT_BOUND`), which admin-con checks against `sha256` before it writes
-    /// one to the service; answered by a `verb` frame.
+    /// **The agent's system prompt, to install** (Spec 7.4): sent only to an
+    /// admin-con that stated `prompt` and whose ceiling carries
+    /// `install-state`. Its answer names `seed`, the link's word for the
+    /// prompt's install. The bytes are the prompt's UTF-8 text in base64, at
+    /// most 32,768 decoded (`admin_service::PROMPT_BOUND`), which admin-con
+    /// checks against `sha256` before it writes one to the service; answered by
+    /// a `verb` frame.
     InstallPrompt {
-        id: u64,
-        principal: Principal,
-        sha256: String,
-        bytes: WireBytes,
-    },
-    /// **The agent's state, seeded** (Spec 7.5): sent only to an admin-con
-    /// that stated `seed` and whose ceiling carries `seed`. The bytes are
-    /// the seed's frame (`state_value::seed_frame`: the system prompt and
-    /// every entry) in base64, at most 262,144 decoded, which admin-con
-    /// checks against `sha256` and the frame's rules before it writes one
-    /// to the service; answered by a `verb` frame.
-    SeedState {
         id: u64,
         principal: Principal,
         sha256: String,
@@ -1118,11 +1078,13 @@ pub enum ToClient {
         origin: String,
         bytes: WireBytes,
     },
-    /// **The agent's state, installed** (Spec 7.5): `seed_state` renamed,
-    /// sent only to an admin-con that stated `move` and whose ceiling
-    /// carries `install-state`. The bytes are the seed's frame, a table's
-    /// rows an entry under the table's name, checked as a seed's; answered
-    /// by a `verb` frame.
+    /// **The agent's state, installed** (Spec 7.5): sent only to an admin-con
+    /// that stated `move` and whose ceiling carries `install-state`. The bytes
+    /// are its frame (`state_value::seed_frame`: the system prompt and every
+    /// entry, a table's rows an entry under the table's name) in base64, at
+    /// most 262,144 decoded, which admin-con checks against `sha256` and the
+    /// frame's rules before it writes one to the service; answered by a `verb`
+    /// frame.
     InstallState {
         id: u64,
         principal: Principal,

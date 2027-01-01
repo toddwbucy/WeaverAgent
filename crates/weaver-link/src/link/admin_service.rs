@@ -9,57 +9,25 @@
 //! conforms: web-a-held-turns-answer-and-the-tables-are-carried-at-version-9
 //! conforms: web-a-channels-conversation-and-the-named-loops-are-carried-at-version-10
 //!
-//! Version 14, the save points an agent keeps (section 8.22), is the newest
-//! the connector opens at.
-//!
 //! **admin-con's client of the weaver-admin service's socket** (Spec 7.2,
-//! 7.4), per `weaver-admin-operator-contract` section 8 at WeaverAgent's
-//! commit `b3ab595b`, the merge of `toddwbucy/WeaverAgent#733`: the
-//! connector asks the service which lines are granted, to run a verb, to
-//! install the agent's loop or read it back, to install the agent's system
-//! prompt or read it back, for the save points and to name one for the next
-//! load, to check the model at pairing, to seed the agent's state, for the
-//! trace from a position, and for the admin log's lines, and invokes nothing
-//! itself. Version 5, the model's check, is read from section 8.13 as
-//! WeaverAgent's #750 merged it (WeaverAgent main `29021b0f`); version 6,
-//! the widened seed, from section 8.14 as WeaverAgent's #762 merged it
-//! (WeaverAgent main `8d4b9556`); version 8, the schema laid and the state
-//! installed, from section 8.16 as WeaverAgent's #783 merged it (WeaverAgent
-//! main `d9cb3b35`); version 9, a held turn released or refused and the
-//! fixed tables installed alone, from sections 8.17 and 8.18 as WeaverAgent's
-//! #809 merged them (WeaverAgent main `f459becb`); a channel's conversation
-//! (section 8.19) and version 10, the loops by name, listed and removed
-//! (sections 8.3 and 8.9), as WeaverAgent's #821 and #834 merged them and
-//! as the contract stands at WeaverAgent main `1d869a61`.
+//! 7.4), per `weaver-admin-operator-contract` section 8: the connector asks
+//! the service which lines are granted, to run a verb, to install the agent's
+//! loops, its schema, its state and its tables, to read a loop or the prompt
+//! back, for the save points and to name one for the next load, to check the
+//! model at pairing, to answer a held turn, to replay a run, for the agent's
+//! feed, and for the admin log's lines, and invokes nothing itself.
 //!
-//! **Each connection opens at a version the caller names**: version 14,
-//! which adds `keep_save_points` (section 8.22); version 13, which adds
-//! `replay` (section 8.21); version 11,
-//! which streams the trace as the agent's feed and adds `trace_full`
-//! (section 8.5); version 10,
-//! which names the loop an `install_loop`, a `loop` or a `remove_loop` acts
-//! on and adds `loops` and `remove_loop` (section 8.9); version 9,
-//! which adds `held_turn`, `install_tables` and `set_conversation` (the
-//! contract's sections 8.17, 8.18 and 8.19); version 8,
-//! which adds `lay_schema` and `install_state` (the contract's section
-//! 8.16); version 7, which puts the run's time on its final lines; version 6,
-//! which adds `seed_state` (the contract's section 8.14); version 5,
-//! which adds `check_model` (section 8.13); version 4,
-//! which adds `install_prompt`, `prompt`, `save_points` and `restore_named`
-//! (section 8.12); version 3, which adds `gate_request` and
-//! `gate_adopt` (section 8.11); version 2, which adds `install_loop` and
-//! `loop` (section 8.9); or version 1, the eight verbs alone, for a service
-//! that speaks no later one (Spec 7.4). The connection keeps the version it
-//! opened at.
+//! **One version is spoken** (section 8.2), [`VERSION`], in every opening:
+//! the service and its connector come in one install, so the connector steps
+//! down to no older service.
 //!
-//! **A loop's, a prompt's, a seed's, a schema's and the tables' bytes travel
-//! raw beside their line** (sections 8.9, 8.12, 8.14, 8.16 and 8.18): an
-//! `install_loop`, `install_prompt`, `seed_state`, `lay_schema`,
-//! `install_state` or `install_tables` line
-//! naming `length` and `sha256`, then exactly `length`
-//! bytes, written within `BYTES_WAIT`; a
-//! `loop` or `prompt` answer's header, then exactly the bytes it names, read
-//! within `BYTES_WAIT` and no more.
+//! **A loop's, a prompt's, a state's, a schema's and the tables' bytes
+//! travel raw beside their line** (sections 8.9, 8.12, 8.16 and 8.18): an
+//! `install_loop`, `install_prompt`, `lay_schema`, `install_state` or
+//! `install_tables` line naming `length` and `sha256`, then exactly
+//! `length` bytes, written within `BYTES_WAIT`; a `loop` or `prompt`
+//! answer's header, then exactly the bytes it names, read within
+//! `BYTES_WAIT` and no more.
 //!
 //! **The framing is the contract's** (its section 8.2): every message is one
 //! JSON object on one line ending in a newline, externally tagged, its one
@@ -89,85 +57,13 @@ use std::time::Duration;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
-/// **The contract version this connector opens at** (section 8.2): 14, the
-/// save points an agent keeps (section 8.22, [`KEEP_VERSION`]), beside a
-/// replay (section 8.21, [`REPLAY_VERSION`]), beside version 11's, the trace
-/// streamed to Weaver Web as the agent's feed (section 8.5,
-/// [`FEED_VERSION`]), beside the loops by name, listed and removed (section
-/// 8.9), a held turn released or refused (section 8.17), the fixed tables
-/// installed alone (section 8.18), a channel's conversation set (section
-/// 8.19), the schema laid and the state installed, a run's time on its final
-/// line, the widened seed, the model's check at pairing, the prompt and a
-/// previous state, gate-con's enrollment and the loop. **`seed` stays among
-/// the lines at 14** (Spec 7.11: its removal is a later version's), and this
-/// connector sends a `seed_state` to any service from [`SEED_VERSION`]. On a
-/// control connection 11 adds `trace_full` and no line.
+/// **The contract version this connector opens at** (section 8.2), which the
+/// service of the same install speaks.
 pub const VERSION: u64 = 14;
 
-/// **The version this connector does not speak below [`VERSION`]**: 12, the
-/// install in a series (the contract's section 8.20), whose code is to come.
-/// A service that speaks it and not [`VERSION`] is opened at the next below.
-pub const UNSPOKEN: u64 = 12;
-
-/// **The version that carries a replay** (section 8.21): `replay`, by the
-/// line of that name, its frames after its `started`.
-pub const REPLAY_VERSION: u64 = 13;
-
-/// **The version that carries the save points kept** (the contract's section
-/// 8.22): `keep_save_points`, by the line `keep-save-points`.
-pub const KEEP_VERSION: u64 = 14;
-
-/// **The version of the trace's feed** (section 8.5): a `trace` opening at it
-/// is the feed's exchange, and one below it is refused `relay_unreachable` by
-/// a service that speaks it.
-pub const FEED_VERSION: u64 = 11;
-
-/// **The version that names the loop** (section 8.9): an `install_loop`,
-/// a `loop` and a `remove_loop` name the loop they act on, `install_loop` a
-/// cap beside it, and `loops` lists the laid loops. Below it, an
-/// `install_loop` and a `loop` are the loop [`DEFAULT_LOOP`]'s.
-pub const NAMED_VERSION: u64 = 10;
-
-/// **The version that carries a held turn's answer, the tables' install
-/// and a channel's conversation** (sections 8.17, 8.18 and 8.19):
-/// `held_turn`, by the lines `release-turn` and `refuse-turn`,
-/// `install_tables`, by `install-tables`, and `set_conversation`, by
-/// `set-conversation`.
-pub const HOLD_VERSION: u64 = 9;
-
-/// **The version that carries the schema laid and the state installed**
-/// (section 8.16): `lay_schema` and `install_state`, the lines `lay-schema`
-/// and `install-state`, and `install_prompt` run on `install-state`.
-pub const MOVE_VERSION: u64 = 8;
-
-/// **The version whose final lines carry the run's time**: `ran` and
-/// `fault` name `started_ms` and `elapsed_ms` after `verb`, and a `run`
-/// answer's `ended` is rendered at the asking connection's version, so a
-/// connection opened before 7 reads neither (WeaverAgent's #771, merged
-/// 2026-12-12). A `refused` line carries neither at any version.
-pub const TIMED_VERSION: u64 = 7;
-
-/// **The version that carries the widened seed** (section 8.14): the
-/// agent's system prompt and its state's entries in one `seed_state`.
-pub const SEED_VERSION: u64 = 6;
-
-/// **The version that carries the model's check at pairing** (section
-/// 8.13).
-pub const CHECK_VERSION: u64 = 5;
-
-/// **The version that carries the prompt and the save points** (section
-/// 8.12).
-pub const PROMPT_VERSION: u64 = 4;
-
-/// **The version that carries gate-con's enrollment** (section 8.11).
-pub const GATE_VERSION: u64 = 3;
-
-/// **The version that carries the loop in and out** (section 8.9).
-pub const LOOP_VERSION: u64 = 2;
-
-/// **The version a service that speaks no later one is opened at**: the
-/// eight verbs alone (Spec 7.4).
-pub const FIRST_VERSION: u64 = 1;
+/// **The lowest version either side of the socket still speaks** (section
+/// 8.2), which moves only by an act of its own.
+pub const LOWEST_VERSION: u64 = 14;
 
 /// **The longest answer a `gate_adopt` frame carries**, 64 KiB, the bound
 /// `gate-con adopt` reads its answer within (section 8.11).
@@ -250,8 +146,8 @@ pub fn check_prompt(text: &str) -> Result<usize, PromptUnfit> {
     Ok(carried)
 }
 
-/// **A seed's frame the server may send, or admin-con carry** (section
-/// 8.14): of the frame's shape and bounds (`state_value::seed_frame`), its
+/// **A state's frame the server may send, or admin-con carry** (section
+/// 8.16): of the frame's shape and bounds (`state_value::seed_frame`), its
 /// prompt by the install's rule ([`check_prompt`]). The frame read, or the
 /// first sentence it fails.
 pub fn check_seed(bytes: &[u8]) -> Result<crate::state_value::SeedFrame, String> {
@@ -335,7 +231,6 @@ pub mod word {
     pub const PURPOSE_UNKNOWN: &str = "purpose_unknown";
     pub const NAME_REFUSED: &str = "name_refused";
     pub const LOG_UNREAD: &str = "log_unread";
-    pub const RELAY_UNREACHABLE: &str = "relay_unreachable";
     pub const FULL: &str = "full";
     pub const ASK_UNKNOWN: &str = "ask_unknown";
     pub const ASK_MALFORMED: &str = "ask_malformed";
@@ -366,31 +261,29 @@ pub mod word {
     ];
 }
 
-/// **The two lines version 2 adds** (section 8.9), in the order a grants
-/// answer lists them after the eight.
+/// **The loop's two lines** (section 8.9), in the order a grants answer
+/// lists them after the eight.
 pub const LOOP_LINES: [&str; 2] = ["install-loop", "read-loop"];
 
-/// **The two lines version 3 adds** (section 8.11), in the order a grants
-/// answer lists them after the ten.
+/// **Gate-con's two lines** (section 8.11), listed after the loop's.
 pub const GATE_LINES: [&str; 2] = ["gate-request", "gate-adopt"];
 
-/// **The three lines version 4 adds** (section 8.12), in the order a grants
-/// answer lists them after the twelve. `restore_named` is asked by
+/// **The two reads of section 8.12**, listed after gate-con's. An
+/// `install_prompt` is asked by `install-state`, and a `restore_named` by
 /// `restore`, which stands among the eight.
-pub const PROMPT_LINES: [&str; 3] = ["seed", "read-prompt", "list-save-points"];
+pub const PROMPT_LINES: [&str; 2] = ["read-prompt", "list-save-points"];
 
-/// **The one line version 5 adds** (section 8.13), listed after the
-/// fifteen: `check_model` is asked by it.
+/// **The model's check's line** (section 8.13), listed after the prompt's:
+/// `check_model` is asked by it.
 pub const CHECK_LINES: [&str; 1] = ["check-model"];
 
-/// **The two lines version 8 adds** (section 8.16), listed after the
-/// sixteen: `lay_schema` is asked by the first, `install_state` by the
-/// second, and `install_prompt` too at version 8.
+/// **The two lines of section 8.16**, listed after the check's: `lay_schema`
+/// is asked by the first, `install_state` and `install_prompt` by the second.
 pub const MOVE_LINES: [&str; 2] = ["lay-schema", "install-state"];
 
-/// **The four lines version 9 adds** (sections 8.17, 8.18 and 8.19),
-/// listed after the eighteen: a held turn's two answers, then the tables'
-/// install, then a channel's conversation.
+/// **The four lines of sections 8.17, 8.18 and 8.19**, listed after the
+/// state's: a held turn's two answers, then the tables' install, then a
+/// channel's conversation.
 pub const HOLD_LINES: [&str; 4] = [
     "release-turn",
     "refuse-turn",
@@ -398,15 +291,15 @@ pub const HOLD_LINES: [&str; 4] = [
     "set-conversation",
 ];
 
-/// **The one line version 10 adds** (section 8.9), the twenty-third:
+/// **The loop's removal's line** (section 8.9), listed after those four:
 /// `remove_loop` is asked by it. `loops` is read under `read-loop`'s grant.
 pub const NAMED_LINES: [&str; 1] = ["remove-loop"];
 
-/// **The line version 13 adds to the grants** (section 8.21).
+/// **The replay's line** (section 8.21), listed after the removal's.
 pub const REPLAY_LINES: [&str; 1] = ["replay"];
 
-/// **The line version 14 adds to the grants** (section 8.22), the
-/// twenty-fifth.
+/// **The save points kept's line** (section 8.22), the last of a grants
+/// answer's twenty-four.
 pub const KEEP_LINES: [&str; 1] = ["keep-save-points"];
 
 /// **The largest number of save points to keep** (section 8.22).
@@ -477,8 +370,8 @@ fn is_mark_owner(owner: &str) -> bool {
         })
 }
 
-/// **The loop an ask below version 10 acts on** (section 8.9), and the one
-/// this connector names at version 10 where the server named none.
+/// **The loop this connector names where the server named none** (section
+/// 8.9).
 pub const DEFAULT_LOOP: &str = "default";
 
 /// **The name no loop takes** (section 8.9): the retired layout's one wire
@@ -588,57 +481,20 @@ pub const SCHEMA_BOUND: usize = crate::schema_file::FILE_BOUND;
 /// printable ASCII (section 8.16; `[state-schema]`'s rule).
 pub const ORIGIN_BOUND: usize = 255;
 
-/// **The lines a grants answer may name at `version`**: the eight, at 2 the
-/// two of the loop after them, at 3 the two of gate-con's enrollment after
-/// those, at 4 the three of the prompt and the save points after those, at
-/// 5 the model's check after those, sixteen in all (section 8.3), at 8
-/// the schema's lay and the state's install after those, eighteen, at 9 a
-/// held turn's two answers, the tables' install and a channel's
-/// conversation after those, twenty-two, at 10 the loop's removal after
-/// those, twenty-three, at 13 the replay, twenty-four, and at 14 the save
-/// points kept, twenty-five. Versions 6 and 7 add no line: `seed_state` is
-/// asked by `seed` (section 8.14).
-pub fn lines(version: u64) -> Vec<&'static str> {
+/// **The lines a grants answer may name**, twenty-four, in its order (section
+/// 8.3): the eight verbs, then the root line of each other ask.
+pub fn lines() -> Vec<&'static str> {
     let mut lines = VERBS.to_vec();
-    if version >= LOOP_VERSION {
-        lines.extend(LOOP_LINES);
-    }
-    if version >= GATE_VERSION {
-        lines.extend(GATE_LINES);
-    }
-    if version >= PROMPT_VERSION {
-        lines.extend(PROMPT_LINES);
-    }
-    if version >= CHECK_VERSION {
-        lines.extend(CHECK_LINES);
-    }
-    if version >= MOVE_VERSION {
-        lines.extend(MOVE_LINES);
-    }
-    if version >= HOLD_VERSION {
-        lines.extend(HOLD_LINES);
-    }
-    if version >= NAMED_VERSION {
-        lines.extend(NAMED_LINES);
-    }
-    if version >= REPLAY_VERSION {
-        lines.extend(REPLAY_LINES);
-    }
-    if version >= KEEP_VERSION {
-        lines.extend(KEEP_LINES);
-    }
+    lines.extend(LOOP_LINES);
+    lines.extend(GATE_LINES);
+    lines.extend(PROMPT_LINES);
+    lines.extend(CHECK_LINES);
+    lines.extend(MOVE_LINES);
+    lines.extend(HOLD_LINES);
+    lines.extend(NAMED_LINES);
+    lines.extend(REPLAY_LINES);
+    lines.extend(KEEP_LINES);
     lines
-}
-
-/// **The line an `install_prompt` runs at `version`** (section 8.16):
-/// `install-state` from version 8, `seed` before it. Its grant is that
-/// line's, and a standing run of it is listed under that line.
-pub fn prompt_line(version: u64) -> &'static str {
-    if version >= MOVE_VERSION {
-        "install-state"
-    } else {
-        "seed"
-    }
 }
 
 /// **A schema the server may send, or admin-con carry** (section 8.16): 1
@@ -746,103 +602,87 @@ pub enum Ask {
         principal: Principal,
     },
     Run {},
-    /// **The full-buffer setting and the buffer's size, set or read**
-    /// (section 8.5.4), at version 11: either member, both or neither, the
-    /// last a read. No grant names it and it runs no root line.
+    /// **The full-buffer setting and the buffer's size, set or read** (section
+    /// 8.5.4): either member, both or neither, the last a read. No grant names
+    /// it and it runs no root line.
     TraceFull {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on_full: Option<OnFull>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         buffer: Option<u64>,
     },
-    /// **The loop in** (section 8.9), at version 2: the line, then exactly
-    /// `length` raw bytes whose digest is `sha256`. From version 10 it names
-    /// the loop, and a cap where the server named one; below, neither.
+    /// **The loop in** (section 8.9): the line, then exactly `length` raw bytes
+    /// whose digest is `sha256`. It names the loop, and a cap where the server
+    /// named one.
     InstallLoop {
         length: u64,
         sha256: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        name: Option<String>,
+        name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_decodes: Option<u64>,
         principal: Principal,
     },
-    /// **The loop read back** (section 8.9), at version 2. From version 10
-    /// it names the loop; below, it reads [`DEFAULT_LOOP`].
+    /// **The loop read back** (section 8.9). It names the loop.
     Loop {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        name: Option<String>,
+        name: String,
         principal: Principal,
     },
-    /// **The laid loops listed** (section 8.9), at version 10: a read
-    /// under `read-loop`'s grant, answered by a `loops` line.
+    /// **The laid loops listed** (section 8.9): a read under `read-loop`'s
+    /// grant, answered by a `loops` line.
     Loops {
         principal: Principal,
     },
-    /// **One laid loop removed** (section 8.9), at version 10: a verb ask
-    /// by `remove-loop`.
+    /// **One laid loop removed** (section 8.9): a verb ask by `remove-loop`.
     RemoveLoop {
         name: String,
         principal: Principal,
     },
-    /// **Gate-con's key and certificate request made** (section 8.11), at
-    /// version 3.
+    /// **Gate-con's key and certificate request made** (section 8.11).
     GateRequest {
         principal: Principal,
     },
-    /// **The console's answer adopted into gate-con's config** (section
-    /// 8.11), at version 3: the line, then exactly `length` raw bytes whose
-    /// digest is `sha256`.
+    /// **The console's answer adopted into gate-con's config** (section 8.11):
+    /// the line, then exactly `length` raw bytes whose digest is `sha256`.
     GateAdopt {
         length: u64,
         sha256: String,
         principal: Principal,
     },
-    /// **The agent's system prompt in** (section 8.12), at version 4: the
-    /// line, then exactly `length` raw bytes, the prompt's UTF-8 text, whose
-    /// digest is `sha256`. A verb ask by `seed`.
+    /// **The agent's system prompt in** (section 8.12): the line, then exactly
+    /// `length` raw bytes, the prompt's UTF-8 text, whose digest is `sha256`. A
+    /// verb ask by `install-state` (section 8.16).
     InstallPrompt {
         length: u64,
         sha256: String,
         principal: Principal,
     },
-    /// **The prompt the next load seats, read back** (section 8.12), at
-    /// version 4. A read by `read-prompt`.
+    /// **The prompt the next load seats, read back** (section 8.12). A read by
+    /// `read-prompt`.
     Prompt {
         principal: Principal,
     },
-    /// **The save points a load can restore** (section 8.12), at version 4.
-    /// A read by `list-save-points`, answered by `ran`.
+    /// **The save points a load can restore** (section 8.12). A read by
+    /// `list-save-points`, answered by `ran`.
     SavePoints {
         principal: Principal,
     },
-    /// **The save point the next load restores, named** (section 8.12), at
-    /// version 4: a published name or a 64-hex digest. A verb ask by
-    /// `restore`.
+    /// **The save point the next load restores, named** (section 8.12): a
+    /// published name or a 64-hex digest. A verb ask by `restore`.
     RestoreNamed {
         save_point: String,
         principal: Principal,
     },
-    /// **The model's check at pairing** (section 8.13), at version 5: the
-    /// root program confirms the serving decode binding's base against its
-    /// declared `file-type` and `sha256`, one full read of the base. A verb
-    /// ask by `check-model`, answered by `ran`; nothing beside the line.
+    /// **The model's check at pairing** (section 8.13): the root program
+    /// confirms the serving decode binding's base against its declared
+    /// `file-type` and `sha256`, one full read of the base. A verb ask by
+    /// `check-model`, answered by `ran`; nothing beside the line.
     CheckModel {
         principal: Principal,
     },
-    /// **The agent's state, seeded** (section 8.14), at version 6: the
-    /// line, then exactly `length` raw bytes, one JSON object of the system
-    /// prompt and the entries (`state_value::seed_frame`), whose digest is
-    /// `sha256`. A verb ask by `seed`, as `install_prompt` is.
-    SeedState {
-        length: u64,
-        sha256: String,
-        principal: Principal,
-    },
-    /// **The agent's schema laid** (section 8.16), at version 8: the line,
-    /// then exactly `length` raw bytes, the schema file as the server wrote
-    /// it, whose digest is `sha256`, with the server's `version` for it and
-    /// its `origin`. A verb ask by `lay-schema`.
+    /// **The agent's schema laid** (section 8.16): the line, then exactly
+    /// `length` raw bytes, the schema file as the server wrote it, whose digest
+    /// is `sha256`, with the server's `version` for it and its `origin`. A verb
+    /// ask by `lay-schema`.
     LaySchema {
         length: u64,
         sha256: String,
@@ -850,38 +690,37 @@ pub enum Ask {
         origin: String,
         principal: Principal,
     },
-    /// **The agent's state installed** (section 8.16), at version 8:
-    /// `seed_state` renamed, its frame the same (`state_value::seed_frame`),
-    /// a table's rows an entry under the table's name. A verb ask by
-    /// `install-state`.
+    /// **The agent's state installed** (section 8.16): the line, then exactly
+    /// `length` raw bytes, one JSON object of the system prompt and the entries
+    /// (`state_value::seed_frame`), a table's rows an entry under the table's
+    /// name. A verb ask by `install-state`.
     InstallState {
         length: u64,
         sha256: String,
         principal: Principal,
     },
-    /// **A held turn released or refused** (section 8.17), at version 9:
-    /// the answer, and the run and turn the trace's `Held` record names. A
-    /// verb ask by `release-turn` or `refuse-turn`, by its answer; nothing
-    /// beside the line.
+    /// **A held turn released or refused** (section 8.17): the answer, and the
+    /// run and turn the trace's `Held` record names. A verb ask by
+    /// `release-turn` or `refuse-turn`, by its answer; nothing beside the line.
     HeldTurn {
         answer: HeldAnswer,
         run: String,
         turn: String,
         principal: Principal,
     },
-    /// **The fixed tables installed alone** (section 8.18), at version 9:
-    /// the line, then exactly `length` raw bytes, one JSON object of one
-    /// member, `entries` ([`check_tables`]), whose digest is `sha256`. A
-    /// verb ask by `install-tables`.
+    /// **The fixed tables installed alone** (section 8.18): the line, then
+    /// exactly `length` raw bytes, one JSON object of one member, `entries`
+    /// ([`check_tables`]), whose digest is `sha256`. A verb ask by
+    /// `install-tables`.
     InstallTables {
         length: u64,
         sha256: String,
         principal: Principal,
     },
-    /// **A finished run replayed** (section 8.21), at version 13: the line
-    /// alone, then `frames` frames, each a `{"frame":...}` line and its bytes,
-    /// the first after `started` and each later one after the `fed` before
-    /// it. A verb ask by `replay`.
+    /// **A finished run replayed** (section 8.21): the line alone, then
+    /// `frames` frames, each a `{"frame":...}` line and its bytes, the first
+    /// after `started` and each later one after the `fed` before it. A verb ask
+    /// by `replay`.
     Replay {
         source: crate::link::replay::Source,
         session: String,
@@ -892,18 +731,17 @@ pub enum Ask {
         sha256: String,
         principal: Principal,
     },
-    /// **A channel's conversation set** (section 8.19), at version 9: the
-    /// channel, a `routes` row's `position`, and the conversation, or
-    /// `null` to clear it. A verb ask by `set-conversation`; nothing beside
-    /// the line.
+    /// **A channel's conversation set** (section 8.19): the channel, a `routes`
+    /// row's `position`, and the conversation, or `null` to clear it. A verb
+    /// ask by `set-conversation`; nothing beside the line.
     SetConversation {
         channel: u64,
         conversation: Option<String>,
         principal: Principal,
     },
-    /// **The save points an agent keeps** (section 8.22), at version 14: the
-    /// number to keep, a mark put or a mark taken off, one of the three. A
-    /// verb ask by `keep-save-points`; nothing beside the line.
+    /// **The save points an agent keeps** (section 8.22): the number to keep, a
+    /// mark put or a mark taken off, one of the three. A verb ask by
+    /// `keep-save-points`; nothing beside the line.
     KeepSavePoints {
         #[serde(flatten)]
         asked: KeepAsk,
@@ -937,18 +775,16 @@ pub struct LoopNone {
 }
 
 /// **A `loop` answer's header** (section 8.9): the bytes that follow, their
-/// digest, and when the wire file was laid, in UTC to the second; from
-/// version 10 the loop's name and its decode cap after them.
+/// digest, and when the wire file was laid, in UTC to the second, then
+/// the loop's name and its decode cap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoopHeader {
     pub length: u64,
     pub sha256: String,
     pub laid: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_decodes: Option<u64>,
+    pub name: String,
+    pub max_decodes: u64,
 }
 
 /// **One laid loop as `loops` lists it** (section 8.9): its name, digest,
@@ -1042,8 +878,8 @@ pub struct Unkept {
     pub save_point: String,
 }
 
-/// `{"unkept":{...}}`: the save point holds a prompt entered before
-/// version 4, whose copy is not kept, so no bytes follow (section 8.12).
+/// `{"unkept":{...}}`: the save point holds a prompt whose copy is not
+/// kept, so no bytes follow (section 8.12).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PromptUnkept {
@@ -1160,30 +996,21 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 impl LoopHeader {
-    /// **A header that frames bytes for the loop `name`, read at
-    /// `version`** (section 8.9): [`LoopHeader::judge`], and from version 10
-    /// the loop asked by name and a cap within [`MAX_DECODES`]; below it,
-    /// neither, as the service sends an older connection's frame.
-    pub fn judge_at(&self, version: u64, name: &str) -> Result<usize, String> {
+    /// **A header that frames bytes for the loop `name`** (section 8.9):
+    /// [`LoopHeader::judge`], the loop asked by name, and a cap within
+    /// [`MAX_DECODES`].
+    pub fn judge_for(&self, name: &str) -> Result<usize, String> {
         let length = self.judge()?;
-        if version >= NAMED_VERSION {
-            if self.name.as_deref() != Some(name) {
-                return Err(format!(
-                    "the header names the loop {:?}, not the {name} asked",
-                    self.name
-                ));
-            }
-            match self.max_decodes {
-                Some(cap) if MAX_DECODES.contains(&cap) => {}
-                other => {
-                    return Err(format!(
-                        "the header's max_decodes {other:?} is not within 1 to 63"
-                    ));
-                }
-            }
-        } else if self.name.is_some() || self.max_decodes.is_some() {
+        if self.name != name {
             return Err(format!(
-                "the header names a loop or a cap, which version {version} does not carry"
+                "the header names the loop {:?}, not the {name} asked",
+                self.name
+            ));
+        }
+        if !MAX_DECODES.contains(&self.max_decodes) {
+            return Err(format!(
+                "the header's max_decodes {} is not within 1 to 63",
+                self.max_decodes
             ));
         }
         Ok(length)
@@ -1217,13 +1044,10 @@ impl LoopHeader {
 pub struct Ran {
     pub run: String,
     pub verb: String,
-    /// When the root program started, Unix milliseconds, at version 7 or
-    /// later ([`TIMED_VERSION`]).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started_ms: Option<u64>,
-    /// How long the run took, milliseconds, at version 7 or later.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub elapsed_ms: Option<u64>,
+    /// When the root program started, Unix milliseconds (section 8.15).
+    pub started_ms: u64,
+    /// How long the run took, milliseconds.
+    pub elapsed_ms: u64,
     pub exit_code: i32,
     pub answer: serde_json::Value,
     #[serde(default)]
@@ -1239,11 +1063,9 @@ pub struct Fault {
     pub run: String,
     pub verb: String,
     /// As [`Ran::started_ms`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started_ms: Option<u64>,
+    pub started_ms: u64,
     /// As [`Ran::elapsed_ms`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub elapsed_ms: Option<u64>,
+    pub elapsed_ms: u64,
     #[serde(default)]
     pub detail: String,
 }
@@ -1309,10 +1131,10 @@ pub enum ControlLine {
     Fault(Fault),
     Run(RunAnswer),
     Loop(LoopAnswer),
-    /// **The laid loops** (section 8.9), at version 10.
+    /// **The laid loops** (section 8.9).
     Loops(Vec<ListedLoop>),
     Prompt(PromptAnswer),
-    /// **What stands for the agent** (section 8.5.4), at version 11.
+    /// **What stands for the agent** (section 8.5.4).
     TraceFull(TraceFull),
     Refused(Refused),
 }
@@ -1643,11 +1465,9 @@ pub struct Connection {
     /// The service's start, as its `open` named it (section 8.4).
     pub instance: String,
     pub purpose: Purpose,
-    /// The version the connection opened at, which its `open` named.
-    pub version: u64,
 }
 
-/// **Open a connection for `purpose` on `agent` at `version`**: one opening
+/// **Open a connection for `purpose` on `agent`** at [`VERSION`]: one opening
 /// line, then one answer within `wait`, read at `OPENING_BOUND`. The connect
 /// itself counts against the same wait. An `open` naming another version
 /// than the one asked is malformed.
@@ -1655,13 +1475,11 @@ pub async fn open(
     socket: &Path,
     purpose: Purpose,
     agent: &str,
-    version: u64,
     wait: Duration,
 ) -> Result<Opened, OpenError> {
-    let asked = version;
     let opening = to_line(&OpeningLine {
         weaver_admin: OpeningBody {
-            version: asked,
+            version: VERSION,
             purpose,
             agent: agent.to_owned(),
         },
@@ -1697,9 +1515,9 @@ pub async fn open(
     };
     match serde_json::from_slice::<OpeningAnswer>(&line) {
         Ok(OpeningAnswer::Open { version, instance }) => {
-            if version != asked {
+            if version != VERSION {
                 return Err(OpenError::Malformed(format!(
-                    "the service opened version {version}, not the {asked} asked"
+                    "the service opened version {version}, not the {VERSION} asked"
                 )));
             }
             if !is_id(&instance) {
@@ -1712,7 +1530,6 @@ pub async fn open(
                 reader,
                 instance,
                 purpose,
-                version,
             }))
         }
         Ok(OpeningAnswer::Refused(refused)) => Ok(Opened::Refused(refused)),
