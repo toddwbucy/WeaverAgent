@@ -847,7 +847,9 @@ section 7 and does not exist until it merges there.
   the frame that did not fit, its line feed counted. The ask waits up to ten minutes for
   a seal, so silence there reads as a driver that never sealed. It is an answer: the
   seam stands, the replay reads no event, and the coordinator loop authors no `recall`.
-  No part of the events crosses.
+  No part of the events crosses. **Where the coordinator loop gave the ask up, the late
+  answer is still read to this bound and dropped by its number**, though the ask that
+  waits then holds its own answer to one mebibyte.
 - **Custody whole.** What arrived is held, organized, and attributable by its
   envelope, and nothing that arrived is judged, ranked, or discarded by any
   policy of the custodian's own. Retention is total across runs and sessions in the
@@ -903,8 +905,9 @@ finds the tee lost or the seam dead (`weaver-coordinator-Spec` section 4).
 
 **The state member writes each distillate that landed to a changes file in its room
 while the agent runs**, on the operator's approval of 2026-12-29, and no sender and no
-ask waits for that write, but once for each file, while it is made. After a crash the
-load lands the file over the save point it follows, up to the last finished turn
+ask waits for that write. The answer of `restored` alone waits, for the making of the
+run's first file. After a crash the load lands the file over the save point it follows,
+up to the last finished turn
 (`weaver-state-Spec` section 3.1). That narrows the loss above.
 
 **A malformed distillate is the sender's defect.** State refuses it by

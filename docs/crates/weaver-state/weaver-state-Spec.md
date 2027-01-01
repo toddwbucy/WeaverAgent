@@ -1067,7 +1067,7 @@ the same.
 The invariants, in every state:
 
 - Nothing in the agent waits for the writer. The answer of `restored` waits for the
-  making of the run's first file, and one change for that of each later one.
+  making of the run's first file, and nothing waits for that of a later one.
 - The drive is never read during a turn.
 - The file holds changes in the order they landed, with no hole, and never the whole
   state.
