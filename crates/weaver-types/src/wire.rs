@@ -3628,6 +3628,10 @@ pub enum FaultCase {
     /// 2026-12-28): the tee was lost, or the state seam died. The run serves
     /// on, no later save point is taken, and the harness says so once a run.
     StateLost,
+    /// The state member's answer to one ask did not fit in one frame, per
+    /// `weaver-types-Spec` section 4: its account names the ask, the answer's
+    /// size and the bound. The member lives and the run serves on.
+    StateAnswerPastBound,
 }
 
 #[cfg(test)]

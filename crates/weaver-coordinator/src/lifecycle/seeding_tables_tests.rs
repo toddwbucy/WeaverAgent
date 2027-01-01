@@ -351,3 +351,14 @@ fn a_tables_form_run_whose_identity_goes_unanswered_refuses() {
         seeded.member
     );
 }
+
+/// **The same where the identity does not fit, and the record says its size.**
+/// Perturbation: refuse without the fault, and the record does not say why.
+#[test]
+fn a_tables_form_run_whose_identity_is_past_the_bound_says_so() {
+    let form = canonical(NINE);
+    let seeded = install(tables_payload(&form, 9), &form, ReadBack::RestoredPastBound);
+    assert_eq!(seeded.refusal, Some(LifecycleRefusal::DescriptorsUnusable));
+    assert_eq!(kinds(&seeded.events), ["load", "fault", "unload"]);
+    assert_eq!(super::past_bound_faults(&seeded.events), 1);
+}

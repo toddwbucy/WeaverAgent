@@ -3365,6 +3365,7 @@ pub enum FaultCase {
     LoopBroken,
     LoopNotStarted,
     StateLost,
+    StateAnswerPastBound,
 }
 ```
 
@@ -3380,6 +3381,14 @@ tell. Where the tee stands and the state seam died, `lost` is `"seam"` and
 `first_missing` is `null`: what landed is not known. The line is turnless and stands
 only between two turns or in the leave, so turns before it may be short in state
 already.
+
+**`StateAnswerPastBound` is the fault the coordinator loop authors where the state
+member's answer does not fit in one frame** (`weaver-coordinator-state-contract` section
+3). The payload is
+`{"case":"state_answer_past_bound","account":{"organ":"state","ask":"shape","bytes":1048577,"bound":1048576}}`.
+The member lives and the run serves on: the ask alone has no answer. It carries the
+turn of the pass that asked, and none at the enter, where the `identity` ask's refuses
+the load.
 
 **`LoopBroken` is the fault the relay authors where a pass breaks**, on the operator's
 ruling of 2026-12-02: its account is the break's reason line of

@@ -1586,6 +1586,13 @@ is named, and the replay port's answer is the source session from its first even
 last, so `returned` names those two and `count` says how many answered, never a list as
 long as the session. The contents are already in the record under those identities, and
 a reader grouping by turn reads the turn from the account without a second lookup.
+**`omitted` says what a bounded answer left out for its size**, `{"turns":n,"events":n}`:
+the `recall` verb's answer carries the newest whole turns that fit one frame
+(`weaver-coordinator-state-contract` section 2), and the member stands only where older
+ones did not. `returned` names what came back and nothing else, so it can be empty with
+`omitted` beside it, and that is a newest turn too large and not an empty session. The
+`identity` verb never carries `omitted`, since a prompt is seated whole or the load
+refuses, and neither does `replay`, whose answer past its bound is no recall.
 
 **The identity ask's recall names what the load seated, by digest**, on the operator's
 ruling of 2026-11-18 (#617) that what a load writes names the prompt it seated. Beside
@@ -1623,7 +1630,8 @@ the enter's asks precede the first turn. **A loop's recall carries its pass's tu
 since the operator's ruling of 2026-12-02, as a loop's flush does (the clause on
 `flush` and `recall` below).
 **Only an answered ask is a recall.** A seam that refused or died answered nothing, and
-that fact is the `refusal` event's or the fault's under the rule that what a seam
+that fact is the `refusal` event's or the fault's (`state_answer_past_bound` where the
+answer did not fit) under the rule that what a seam
 refused is in the record, so the kind never carries an empty account standing for a
 miss. The grants ask returns a surface and no events and is not a recall.
 
@@ -3519,6 +3527,8 @@ the fact exists.
   watched to fail when the pairing row or the port check is dropped, and the coordinator
   loop authors one at the enter's asks and one per loop recall, watched to fail when the
   authoring is removed at either site.
+- A recall that left turns out for its size names how many, per section 3: watched to
+  fail when `omitted` is dropped at the authoring.
 - Every answered ask of a pass authors one `loop.ask` inside its turn, after the port's
   events and before the return, per section 3: watched to fail when the event is
   dropped, authored before the port's events, or authored for `end` or `refuse`, and a

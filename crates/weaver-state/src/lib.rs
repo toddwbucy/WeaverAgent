@@ -20,7 +20,6 @@ pub mod typed;
 pub use filter::{
     FILTER_OUTCOME_BOUND, RULE_ROW_BOUND, RULE_TABLES_BOUND, RuleHolding, RuleLanding, RuleRefusal,
 };
-pub use store::render_replay_past_bound;
 pub use store::{
     AppendOutcome, Ask, CustodyFault, Distillate, Election, FillInput, HeldWrite, ImageFacts,
     ORIGINS, PrepareAnswer, PreparedChange, ProvenAppend, ProvenCopy, ProvenQuery, ProvenRule,
@@ -31,3 +30,4 @@ pub use store::{
     render_read_answer, render_recall_answer, render_replay_answer, render_restored_answer,
     render_shape_answer, render_snapshot_answer,
 };
+pub use store::{render_past_bound, render_recall_within};

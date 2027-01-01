@@ -275,6 +275,9 @@ impl Author {
     /// open, is [`Self::author_identity_recall`]'s, and [`TurnAsk`] has no
     /// variant for it.
     ///
+    /// `omitted` is what the member left out for the answer's size, on a
+    /// recall of the `recall` verb alone.
+    ///
     /// `turn` is the pass's where a loop asked inside one, per
     /// `weaver-trace-Spec` section 3, and `None` for the replay port.
     pub fn author_recall(
@@ -283,13 +286,12 @@ impl Author {
         ask: TurnAsk,
         last_turns: Option<u64>,
         answered: &[crate::state::Recalled],
+        omitted: Option<weaver_trace::RecallOmitted>,
         turn: Option<&TurnKey>,
     ) -> Result<Sequence, RecordFailure> {
-        self.author_account(
-            recorder,
-            recall_account(ask.verb(), last_turns, answered),
-            turn,
-        )
+        let mut account = recall_account(ask.verb(), last_turns, answered);
+        account.omitted = omitted;
+        self.author_account(recorder, account, turn)
     }
 
     /// **Authors the `loop.ask` of one answered ask**, per `weaver-trace-Spec`
@@ -429,6 +431,36 @@ impl Author {
         account.seated = seated.map(crate::state::seated_digests);
         // The enter's identity recall is turnless.
         self.author_account(recorder, account, None)
+    }
+
+    /// **Authors the fault of an answer that did not fit**, where the seam's
+    /// last ask met one: the ask, the answer's size and the bound. The member
+    /// lives, so this is no `state_lost`.
+    pub(crate) fn author_past_bound(
+        &self,
+        recorder: &mut Record,
+        seam: Option<&mut crate::state::StateSeam>,
+        turn: Option<&TurnKey>,
+    ) {
+        let Some(past) = seam.and_then(crate::state::StateSeam::take_past_bound) else {
+            return;
+        };
+        let account = serde_json::json!({
+            "organ": "state",
+            "ask": past.ask,
+            "bytes": past.bytes,
+            "bound": past.bound,
+        });
+        // Latched on a failure (#116).
+        let _ = self.author_fault(
+            recorder,
+            Subsystem::Coordinator,
+            turn,
+            &harness_report(
+                weaver_types::FaultCase::StateAnswerPastBound,
+                &account.to_string(),
+            ),
+        );
     }
 
     fn author_account(
@@ -737,5 +769,6 @@ pub(crate) fn recall_account(
         returned,
         count,
         seated: None,
+        omitted: None,
     }
 }

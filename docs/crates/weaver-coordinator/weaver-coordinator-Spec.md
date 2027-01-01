@@ -1955,7 +1955,9 @@ condition that persists is one condition.
 **A state that stopped is said once a run**, on the operator's approval of 2026-12-28.
 Two things stop it: the tee is lost, so nothing later reaches the state member, or the
 state seam died on an ask that was not sent, not answered in time or answered outside
-its form, so nothing more is asked. The run serves on either way, and every later save
+its form, so nothing more is asked. An ask whose answer does not fit is none of these:
+the member answers its size, the seam stands, and the `fault` is
+`state_answer_past_bound`. The run serves on either way, and every later save
 point refuses (section 6). So this crate authors one turnless `fault` naming
 `StateLost`, its account as `weaver-types-Spec` section 4 spells it: after the first
 serving turn's close that finds it so, the `state.filtered` record coming first where a
@@ -2908,7 +2910,9 @@ summarize, or drop in a rebuilt context is the calling loop's, per the three-way
 division of `weaver-state-PRD` section 2. **An answered recall reaches the record as a
 `recall` event before the loop holds it**, as of 2026-09-26 per `weaver-trace-Spec`
 section 3, naming the ask and every returned event by identity, and a recall the
-recorder will not take answers nothing, the flush's rule. **Once the tee is lost it
+recorder will not take answers nothing, the flush's rule. **Where older turns did not
+fit, the event counts them in `omitted`**, and where the newest turn alone did not, the
+loop gets nothing and the event says why. **Once the tee is lost it
 answers nothing without asking**, as the read and the query do, on the operator's
 approval of 2026-12-28: the holdings stopped growing there, so a member that still
 answers would give a conversation without its newest turns as the whole of it. The

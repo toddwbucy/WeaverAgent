@@ -276,7 +276,14 @@ each with its envelope whole and its elected pairs beside it - the distillate's
 own shape served back - so what returns is exactly what the election kept, no
 more recallable than it was distillable. Ordering is custody's organizing licence and
 every judgment about what to keep, summarize, or drop in the rebuilt context is the
-loop's. **The choice of the message kinds is a loop opinion custody holds for now**, per
+loop's. **An answer that would pass section 3's bound carries the newest whole turns
+that fit**, and beside `events` the member `omitted`,
+`{"turns":n,"events":n}`, which counts the older turns and events left out. The cut
+stops at the first turn that does not fit, so nothing is missing between two turns that
+came, and an event of no turn counts as a turn of its own. Where everything fits
+`omitted` is absent. **An empty list with `omitted` is not an empty session**: the
+newest turn alone did not fit. Only an empty list without it says that the session holds
+no message. **The choice of the message kinds is a loop opinion custody holds for now**, per
 the operator's ruling of 2026-10-02: it stays custody's until an act moves it, under
 section 7, and so does the identity ask's newest-run rule below.
 
@@ -777,10 +784,14 @@ section 7 and does not exist until it merges there.
   coordinator loop's own bound is a missing answer, treated as the dead peer of
   section 5, and the turn proceeds without the fact.
 - **One answer frame, but the `replay` answer, is bounded at one mebibyte, 1048576
-  octets, at both ends.** The custodian renders no answer frame past it and answers
-  nothing in its place, per section 4, and the coordinator loop reads none past it,
-  retiring the seam, so an answer that would pass it is the missing answer at both ends
-  by the same number. Each end holds the number as its own constant (`weaver-state`'s
+  octets, at both ends.** The custodian sends no answer frame past it. **In its place it
+  answers the size**, `{"answer":{"<ask>":{"past-bound":{"bytes":n,"bound":n}}}}`,
+  `bytes` the octets of the frame that did not fit, its line feed counted. The ask then
+  has no answer, and the seam stands: the member lives, and the next ask is answered. The
+  coordinator loop records it as a `fault` `state_answer_past_bound`
+  (`weaver-types-Spec` section 4), at each ask whose answer can grow past the bound. A
+  `recall` is cut instead, by section 2. The coordinator loop reads no frame past the
+  bound, retiring the seam. Each end holds the number as its own constant (`weaver-state`'s
   `ANSWER_BOUND`, `weaver-coordinator`'s `ANSWER_BOUND_BYTES`), each under a watch
   naming this clause, since neither crate sees the other's. **The coordinator loop
   spends the bound where an answer would grow past it at the coordinator loop's own
@@ -792,8 +803,9 @@ section 7 and does not exist until it merges there.
   the custodian's count, the variable members exact and the envelope's fixed text and
   the frame's own allowed for above (#93 holds the exact measure as a cost with no
   correctness bearing); the other asks are bounded by their own definitions, `recall` by
-  `last-turns`, `read` by the bound on a written value, `query` by the bound on its
-  answer, and `shape`, `grants`, `snapshot`, `restored` and `behind` by their shapes.
+  section 2's cut, `read` by the bound on a written value, `query` by the bound on its
+  answer, and `grants`, `snapshot`, `restored` and `behind` by their shapes. A `shape`
+  grows with the session's runs, so it can pass the bound in a session of very many.
 
 ## 4. What state owes
 
@@ -940,7 +952,7 @@ events landed, and the shape ask answered with exactly the runs and counts
 the record shows for the session, in first-seen order. The recall ask is
 testable the same way: the answer's events are exactly the elected
 message-kind rows, in landing order, bounded to the named turn count where
-one was given, byte-faithful to what the tee carried in. The answered-against
+one was given and by section 2's cut, byte-faithful to what the tee carried in. The answered-against
 clause is testable in time: asks interleaved with distillates, each answer
 holding every count the stream carried before its ask and nothing sent
 after it. The serve half of the dead-peer clause is testable by asking with
