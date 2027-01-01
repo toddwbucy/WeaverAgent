@@ -264,9 +264,10 @@ read<TAB><absolute path>
   is the folder of the file that carries it, as the placed tree will hold it. A search
   folder offers a name where it, or one of its `glibc-hwcaps` folders, holds a 64-bit
   little-endian ELF file of the interpreter's machine, and the loader passes over any
-  other file. Every file offered for the name is named, each cache entry for it
-  included, since the loader picks among the `glibc-hwcaps` variants by the CPU it runs
-  on. A library found inside the tree is walked and named in no row.
+  other file. **The walk is made once for each level of CPU that has a `glibc-hwcaps`
+  folder, and once for the rest, and the rows of all are joined**: the loader takes the
+  highest variant that its CPU runs, and each variant finds its own needs its own way. A
+  library found inside the tree is walked and named in no row.
   The interpreter and every file it reaches are of one machine, x86_64 or aarch64. A
   name it cannot resolve, and an ELF file it cannot read, refuse the install. **So does
   one ELF file of another machine, or a 32-bit one, anywhere in the tree**, a test
@@ -342,8 +343,8 @@ read<TAB><absolute path>
   - A `dlopen` an extension module makes is walked as if from the interpreter. Where
     the interpreter's `libpython` is a shared library and the call is its, glibc
     searches `libpython`'s `RPATH` too.
-  - A name a folder or the cache offers only in a `glibc-hwcaps` variant is taken as
-    found. On a CPU below that variant's level glibc goes on searching.
+  - A name that only a `glibc-hwcaps` variant offers, in every folder and the cache, is
+    taken as found. On a CPU below that variant's level the file does not load.
   - A file's `DF_1_NODEFLIB` flag is not read. glibc searches no default folder for a
     file that carries it.
   The acceptance test of contract section 9 is the proof of the closure over each.
