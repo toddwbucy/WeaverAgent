@@ -171,6 +171,12 @@ window or imply successful cleanup. [CLASS-8, PERSIST-6, GATE-1]
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
+**ADMIN-SEED is a first design, and no code of it stands.** The code went with the first
+serving path on the operator's approval of 2027-01-01. `weaver-admin-Spec` section 4 and
+`weaver-admin-operator-contract` section 8.12 stand in its place: a new prompt replaces
+the old, the agent is not made anew for it, and the verb reads its standard input alone.
+What follows is kept as the design that it was.
+
 **ADMIN-SEED.** Add `seed <agent>` to surface.rs::Request, the main.rs dispatcher,
 verb_table.rs::Verb and verb_table.rs::HolderVerb, reached over admin-con's
 `install_prompt` ask (`weaver-admin-operator-contract` version 4) or from a root shell.

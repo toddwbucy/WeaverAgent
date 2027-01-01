@@ -683,7 +683,6 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
         LifecycleAnswer::State {
             state,
             load,
-            plan,
             constituents,
             replay: Some(standing),
             changes,
@@ -696,7 +695,6 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
             let mut rendered = serde_json::to_value(LifecycleAnswer::State {
                 state: state.clone(),
                 load: load.clone(),
-                plan: plan.clone(),
                 constituents: constituents.clone(),
                 replay: Some(standing.clone()),
                 changes: changes.clone(),
@@ -2546,7 +2544,6 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
     let mut standing = Standing::default();
     match run_load(config, agent, &mut standing, None, &mut None) {
         Ok(()) => Ok(LifecycleAnswer::State {
-            plan: None,
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),
@@ -4343,7 +4340,6 @@ fn show_then<T>(
         VerbAction::ShowUnloaded => unloaded_by_ladder(config)?,
         VerbAction::ShowWorkersWord => match seen {
             Seen::RunLockHeld(WorkerSeen::Idle) => LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load,
                 constituents: constituents(&run_directory),
@@ -4351,7 +4347,6 @@ fn show_then<T>(
                 changes,
             },
             Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Active,
                 load,
                 constituents: constituents(&run_directory),
@@ -5073,7 +5068,6 @@ fn verb_of(forced: bool) -> &'static str {
 /// The answer an unload gives where the run has ended.
 fn unloaded_answer() -> LifecycleAnswer {
     LifecycleAnswer::State {
-        plan: None,
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),

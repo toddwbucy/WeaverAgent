@@ -19,9 +19,12 @@ name remains weaver-state. The operator deferred its rename to pre-release on
 
 The document merge does not activate a replacement serving path. The previous complete
 implementation and contracts apply until FOUNDATION-TRANSITION's qualified code cutover.
-Each affected section names that boundary. Production artifacts, measured values and
-implementation instruments remain the obligations recorded by the Specs. Approval and
-merge of the specifications precede their implementation.
+Each affected section names that boundary. The first code of the replacement path, which
+no agent ran, was removed on the operator's approval of 2027-01-01, and commit
+fa8758089429d08bba62f4209891d3bda238a615 is the last that holds all of it. Production
+artifacts, measured values and implementation instruments remain the obligations
+recorded by the Specs. Approval and merge of the specifications precede their
+implementation.
 
 ## PRD and Specs
 

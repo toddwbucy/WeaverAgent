@@ -30,7 +30,6 @@
 //! use weaver_types::{LifecycleAnswer, LifecycleDirective, LifecycleRefusal};
 //! fn directive_name(d: &LifecycleDirective) -> &'static str {
 //!     match d {
-//!         LifecycleDirective::PlanUpdate { .. } => "plan_update",
 //!         LifecycleDirective::Enter { .. } => "enter",
 //!         LifecycleDirective::Leave { .. } => "leave",
 //!         LifecycleDirective::Stop { .. } => "stop",
@@ -55,7 +54,6 @@
 //! }
 //! fn answer_name(a: &LifecycleAnswer) -> &'static str {
 //!     match a {
-//!         LifecycleAnswer::PlanUpdated { .. } => "plan_updated",
 //!         LifecycleAnswer::Ready => "ready",
 //!         LifecycleAnswer::Left { .. } => "left",
 //!         LifecycleAnswer::SavePointTaken { .. } => "save_point_taken",
@@ -98,9 +96,6 @@
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
 //!     match r {
-//!         LifecycleRefusal::StateManagementInvalid { .. } => "state_management_invalid",
-//!         LifecycleRefusal::StatePersistenceInvalid { .. } => "state_persistence_invalid",
-//!         LifecycleRefusal::PlanUpdateRefused { .. } => "plan_update_refused",
 //!         LifecycleRefusal::Unauthorized => "unauthorized",
 //!         LifecycleRefusal::Malformed => "malformed",
 //!         LifecycleRefusal::NoSuchAgent => "no_such_agent",
@@ -155,7 +150,6 @@ mod identity;
 pub mod kept;
 pub mod laid_loop;
 pub mod replay_stream;
-pub mod state_flow;
 pub mod strict;
 mod tool_text;
 mod wire;
@@ -203,7 +197,7 @@ pub use wire::{
     DifferenceText, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId,
     FILES_BOUND_MS, FILES_LINE_BOUND, FORM_ABSENT, FORM_CONFLICT, FaultCase, FaultReport,
     FilesOutcome, FilesWord, Finish, GateCause, Generation, HandedActs, HeldPrompt, HoldAnswer,
-    HoldInput, InputRefusal, InvalidUtf8, KeepInput, KillCause, LINE_RUN_BOUND, LOOP_EXIT_BOUND_MS,
+    HoldInput, InvalidUtf8, KeepInput, KillCause, LINE_RUN_BOUND, LOOP_EXIT_BOUND_MS,
     LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS,
     LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
     LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck,
