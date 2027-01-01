@@ -47,7 +47,8 @@ positionally, and nothing writes back to what is under examination.
 
 ## 2. The walk
 
-The operator sequences three acts, and the loop is the third:
+The operator starts three acts, the second while the first still waits, and the loop is
+the third:
 
 1. **Load the diagnostic agent.** The declaration admin loads arrives
    already derived, step 2's first half having run before this one, per
@@ -77,8 +78,10 @@ The operator sequences three acts, and the loop is the third:
    readers' elections, and a distinct diagnostic destination. The
    derived declaration and the explicitly diagnostic preload name that same
    destination, while the source facts stay record-derived. Derivation runs before step
-   one and the preload after it - one act of the driver's, bracketing the
-   load. **What the diagnostic election
+   one. **The preload runs beside step one's load and never after it**: the
+   load answers only when the door is sealed (`weaver-coordinator-Spec`
+   section 6.1), so an operator who waited for the load before the preload
+   would hold both until the load refuses at its bound. **What the diagnostic election
    holds is `weaver-analysis-Spec` section 3's**, composed from what this
    loop reads, and what follows sketches its shape rather than fixing the
    set: the message kinds, `model.request` for each turn's rendered
