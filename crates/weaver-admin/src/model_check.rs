@@ -328,13 +328,14 @@ fn raise_open_files() {
 }
 
 /// A point of the check that the instruments change an entry at.
-enum At<'a> {
+enum At {
     /// The path's every directory was judged, and its object is not yet open.
     Judged,
     /// The last digest is read, and no directory is listed again yet.
     Digested,
-    /// This directory was listed again, and the next one not yet.
-    Relisted(&'a Path),
+    /// One directory was listed again, and the next one not yet. The
+    /// artifact's own is the first.
+    Relisted,
 }
 
 /// [`check`], with `watch` run at each [`At`].
@@ -342,7 +343,7 @@ fn check_watched(
     binding: &ModelBinding,
     roots: &Roots,
     account: &Account,
-    watch: &mut dyn FnMut(At<'_>),
+    watch: &mut dyn FnMut(At),
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let Admitted {
         digest,
@@ -695,7 +696,7 @@ struct Walk<'a> {
     files: Vec<ArtifactFile>,
     /// The directories the walk listed, the artifact's first.
     directories: Vec<Directory>,
-    watch: &'a mut dyn FnMut(At<'_>),
+    watch: &'a mut dyn FnMut(At),
 }
 
 impl Walk<'_> {
@@ -979,7 +980,7 @@ impl Walk<'_> {
             if let Some(name) = before.symmetric_difference(&after).next() {
                 return Err(unread(&path.join(name), Reason::Changed));
             }
-            (self.watch)(At::Relisted(&directory.relative));
+            (self.watch)(At::Relisted);
         }
         Ok(())
     }

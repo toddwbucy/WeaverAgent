@@ -660,7 +660,7 @@ fn a_sidecar_added_after_the_listing_refuses_changed() {
     fixture.write("dir/model.safetensors", &model);
     let directory = fixture.root.join("dir");
     let added = directory.join("added.json");
-    let mut add = |at: At<'_>| {
+    let mut add = |at: At| {
         if let At::Digested = at {
             std::fs::write(&added, b"late").unwrap();
         }
@@ -686,7 +686,7 @@ fn a_file_replaced_under_its_name_refuses_replaced() {
     let bytes = gguf(Some(32), None);
     let artifact = fixture.write("base.gguf", &bytes);
     let swap = fixture.write("swap.gguf", &bytes);
-    let mut replace = |at: At<'_>| {
+    let mut replace = |at: At| {
         if let At::Digested = at {
             std::fs::rename(&swap, &artifact).unwrap();
         }
@@ -715,9 +715,8 @@ fn a_sidecar_added_between_two_relistings_refuses_changed() {
     fixture.write("dir/more/side.json", b"{}");
     let directory = fixture.root.join("dir");
     let added = directory.join("added.json");
-    let mut add = |at: At<'_>| {
-        if let At::Relisted(relative) = at
-            && relative == Path::new("dir")
+    let mut add = |at: At| {
+        if let At::Relisted = at
             && !added.exists()
         {
             std::fs::write(&added, b"late").unwrap();
@@ -749,7 +748,7 @@ fn a_directory_changed_after_its_judgment_is_not_followed() {
     let open = fixture.root.join("open");
     std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
     let (a, aside) = (fixture.root.join("a"), fixture.root.join("aside"));
-    let mut swap = |at: At<'_>| {
+    let mut swap = |at: At| {
         if let At::Judged = at {
             std::fs::rename(&a, &aside).unwrap();
             std::fs::rename(&open, &a).unwrap();
