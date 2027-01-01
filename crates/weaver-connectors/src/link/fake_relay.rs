@@ -203,7 +203,9 @@ fn complete_length(file: &std::fs::File, size: u64) -> u64 {
     while end > 0 {
         let start = end.saturating_sub(CHUNK as u64);
         let mut buf = vec![0u8; (end - start) as usize];
-        file.read_exact_at(&mut buf, start).unwrap();
+        // A file that shrank since `size` was read gives fewer bytes, and
+        // the rest of the buffer holds no newline.
+        let _ = file.read_at(&mut buf, start).unwrap();
         if let Some(i) = buf.iter().rposition(|&b| b == b'\n') {
             return start + i as u64 + 1;
         }
@@ -337,7 +339,8 @@ async fn serve(
             // rest of a line that did.
             let take = match buf.iter().rposition(|&b| b == b'\n') {
                 Some(last) => Some(last + 1),
-                None if n == CHUNK || mid_line => Some(n),
+                // No byte read, the file shrunk meanwhile, takes nothing.
+                None if n == CHUNK || (mid_line && n > 0) => Some(n),
                 None => None,
             };
             if let Some(take) = take {
@@ -378,3 +381,6 @@ async fn serve(
         tokio::time::sleep(TICK).await;
     }
 }
+
+#[cfg(test)]
+mod tests;

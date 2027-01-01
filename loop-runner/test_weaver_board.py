@@ -475,6 +475,7 @@ for name, sampling in [("an empty object", {}), ("a member besides the two", {"t
                        ("a list", [1]), ("a temperature of -0.0", {"temperature": -0.0}),
                        ("a negative temperature", {"temperature": -1}),
                        ("a temperature past the f32 range", {"temperature": 1e39}),
+                       ("a temperature past every double", {"temperature": 10 ** 400}),
                        ("an infinite temperature", {"temperature": float("inf")}),
                        ("a NaN temperature", {"temperature": float("nan")}),
                        ("a temperature that is a string", {"temperature": "1"}),

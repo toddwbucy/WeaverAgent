@@ -384,10 +384,10 @@ async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace()
     let _ = stop.send(true);
     let finished = tokio::time::timeout(GRACE * 2, task).await;
     let took = started.elapsed();
-    assert!(
-        finished.is_ok(),
-        "the stop was still waiting after {took:?}"
-    );
+    finished
+        .unwrap_or_else(|_| panic!("the stop was still waiting after {took:?}"))
+        .expect("the connector's task ended in a panic")
+        .expect("the connector ended in an error");
     assert!(
         took <= GRACE + Duration::from_millis(500),
         "the stop took {took:?}, past the {:?} grace",
@@ -580,10 +580,10 @@ async fn a_stop_during_an_opening_that_waits_on_its_read_returns_within_the_grac
     let _ = stop.send(true);
     let finished = tokio::time::timeout(GRACE * 3, task).await;
     let took = started.elapsed();
-    assert!(
-        finished.is_ok(),
-        "the stop was still waiting after {took:?}"
-    );
+    finished
+        .unwrap_or_else(|_| panic!("the stop was still waiting after {took:?}"))
+        .expect("the connector's task ended in a panic")
+        .expect("the connector ended in an error");
     assert!(
         took < GRACE,
         "the stop took {took:?}, past the {:?} grace",

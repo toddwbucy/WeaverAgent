@@ -83,7 +83,16 @@ fn walk_to_last(path: &Path) -> anyhow::Result<(Dir, &OsStr)> {
 /// a link with or without a trailing slash. `None` where nothing stands
 /// there.
 pub fn stat_place(path: &Path) -> anyhow::Result<Option<libc::stat>> {
-    let (parent, last) = walk_to_last(path)?;
+    let (parent, last) = match walk_to_last(path) {
+        Ok(walked) => walked,
+        Err(e)
+            if e.downcast_ref::<io::Error>()
+                .is_some_and(|e| e.kind() == io::ErrorKind::NotFound) =>
+        {
+            return Ok(None);
+        }
+        Err(e) => return Err(e),
+    };
     let c = c_name(last)?;
     // SAFETY: an all-zero `stat` is a valid value of the plain C struct,
     // which `fstatat` overwrites.

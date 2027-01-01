@@ -122,18 +122,22 @@ fn the_trust_rule_refuses_another_owner_another_group_and_a_wider_mode() {
     let dir = folder(t.path(), "f", 0o750);
     let ours = Trust::connector();
 
-    // Root's rule, read of a config the connector's own uid owns.
-    let config = file(&dir, "admin-con.toml", "config", 0o600);
-    let root = Trust {
-        owner: 0,
-        group: ours.group,
-    };
-    let why = refused(&config, Held::Config, &root);
-    assert!(
-        why.contains(&format!("is owned by uid {}", ours.owner))
-            && why.contains("a connector's config and key are root's"),
-        "{why}"
-    );
+    // Root's rule, read of a config the connector's own uid owns. Run as
+    // root, that uid is the rule's own, so the case is skipped.
+    // SAFETY: geteuid takes nothing and cannot fail.
+    if unsafe { libc::geteuid() } != 0 {
+        let config = file(&dir, "admin-con.toml", "config", 0o600);
+        let root = Trust {
+            owner: 0,
+            group: ours.group,
+        };
+        let why = refused(&config, Held::Config, &root);
+        assert!(
+            why.contains(&format!("is owned by uid {}", ours.owner))
+                && why.contains("a connector's config and key are root's"),
+            "{why}"
+        );
+    }
 
     // A group not the connector's.
     let key = file(&dir, "admin-con.key", "key", 0o640);
