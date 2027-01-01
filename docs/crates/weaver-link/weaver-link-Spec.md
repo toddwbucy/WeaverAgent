@@ -54,12 +54,12 @@ member may hold and what admin answers are section 8.21 of
 
 ### 5.1 The word in the hello
 
-**admin-con states the capability `replay`** only where its service opened at the
-contract's version 13. The server offers a replay where the hello has both this word and
-the line `replay` in its ceiling. The word says that admin-con and the service know the
-ask, and the line says that the operator's rule grants it. Where the word is absent,
-the server sends no frame of this section, and the page says that the appliance does not
-take a replay yet.
+**admin-con states the capability `replay`.** Its service opens at the contract's
+version 14 alone, which knows the ask. The server offers a replay where the hello has
+both this word and the line `replay` in its ceiling. The word says that admin-con and
+the service know the ask, and the line says that the operator's rule grants it. Where
+the word is absent, the server sends no frame of this section, and the page says that
+the appliance does not take a replay yet.
 
 **Playing on has a word of its own, `play_on`** (section 5.7). admin-con states it with
 `replay`. Where it is absent, the server sends `go_on` as `null` alone.
@@ -221,9 +221,8 @@ Weaver Web asks admin-con to say how many save points an agent keeps, and which 
 marked to stay. What each value may hold and what admin answers are section 8.22 of the
 contract.
 
-**admin-con states the capability `keep`** only where its service opened at the
-contract's version 14. The server sends the frame where the hello has both this word and
-the line `keep-save-points` in its ceiling.
+**admin-con states the capability `keep`**, on the same ground. The server sends the
+frame where the hello has both this word and the line `keep-save-points` in its ceiling.
 
 **The frame is `keep_save_points`.** It holds `id`, `principal` and exactly one of
 `keep`, `mark` and `unmark`. `keep` is the number to keep, 1 to 1000. `mark` and

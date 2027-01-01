@@ -899,7 +899,7 @@ admitted, and the member is bounded by the rule's gids, one per `group` route,
 whatever a peer holds; the line's octets are as opaque as before. Every `system` line
 is refused, from every dialer, on the operator's ruling of 2026-12-02, the system
 prompt entering
-state through admin's `seed` verb (`weaver-admin-Spec`).
+state through admin's `install-state` verb (`weaver-admin-Spec`).
 **A frame is bounded at the delimiter, and the scan
 reads nothing.** The world contract fixes the framing as delimiter and octets, never
 fields, so this crate scans an accepted connection's bytes for the delimiter and what
@@ -963,8 +963,8 @@ and no larger bound can. The ruling gave up the margin the earlier election
 of 32 kibibytes kept so that a system prompt's line fit this door; that reason
 retired with the seeding line, and the bound stands as the envelope's exact
 capacity. **No system prompt passes this door**: on the operator's ruling of
-2026-12-02 the prompt enters state through admin's `seed` verb, which reads it
-on standard input (`weaver-admin-Spec`), and every `system` line is refused,
+2026-12-02 the prompt enters state through admin's `install-state` verb, which
+reads it on standard input (`weaver-admin-Spec`), and every `system` line is refused,
 so the bound carries the outside world's turns alone. The bound is inclusive:
 a line of exactly the bound's
 octets followed by its delimiter is legal, and the connection closes when more
@@ -2142,7 +2142,7 @@ crate, so none needs a delegated scope. Each is confirmed by the removal named:
 - **The read hears the channel**: a stand-in streaming whitespace is cancelled and
   answers. It fails where the channel is read only while no byte of the answer has come.
 - **The connect is bounded**: a shell-con whose backlog is full is lost within the wait,
-  and fails where the connect blocks. A cancel, an unload or a flow failure heard while
+  and fails where the connect blocks. A cancel or an unload heard while
   it retries ends the call `Killed` by that cause with no partial, and fails where the
   retry does not read the channel.
 - **A raise with the grant and its cgroup at 5 installs the dial**: through the

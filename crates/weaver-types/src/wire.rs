@@ -217,8 +217,8 @@ pub enum Payload {
     ToolFiles(String),
     /// Cancel the open execution at the continue position.
     ToolCancel,
-    /// Interrupt the open execution for unload or a failed state flow. The
-    /// gate accepts only those two causes and answers after containment.
+    /// Interrupt the open execution for an unload. The gate accepts that
+    /// cause alone and answers after containment.
     ToolInterrupt {
         by: KillCause,
     },
@@ -709,9 +709,9 @@ pub enum LifecycleAnswer {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         load: Option<Box<LoadFacts>>,
         /// **The run's constituent processes**, every pid holding the run
-        /// lock's description, the worker, the state member and the relay,
-        /// which `show` adds from the holder scan the escalation already runs,
-        /// per toddwbucy/WeaverWeb#15, so a caller can check that each sits
+        /// lock's description, the worker and the state member, which `show`
+        /// adds from the holder scan the escalation already runs, per
+        /// toddwbucy/WeaverWeb#15, so a caller can check that each sits
         /// in its own containment. Admin's fact and never the harness's: the
         /// harness answers the observation without it, and it is absent where
         /// no run holds the lock.

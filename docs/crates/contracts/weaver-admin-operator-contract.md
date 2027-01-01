@@ -1739,7 +1739,7 @@ and `sha256`, then exactly `length` raw bytes.
 **`loop`**:
 
 ```json
-{"loop":{"principal":{"kind":"server"}}}
+{"loop":{"name":"triage","principal":{"kind":"server"}}}
 ```
 
 - **It is a verb ask by the verb `read-loop`, as `show` is.** Its grant is read in the
@@ -1751,7 +1751,7 @@ and `sha256`, then exactly `length` raw bytes.
   header and exactly the bytes the header names. The service then sends the frame:
 
   ```json
-  {"loop":{"length":5120,"sha256":"<64 hex>","laid":"2026-11-29T23:30:00Z"}}
+  {"loop":{"length":5120,"sha256":"<64 hex>","laid":"2026-11-29T23:30:00Z","name":"triage","max_decodes":3}}
   ```
 
   then the bytes.

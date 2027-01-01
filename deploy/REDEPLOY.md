@@ -421,7 +421,12 @@ sudo visudo -f /etc/sudoers.d/weaver-<name>
 sudo -n -l -U weaver-admin | grep -c 'weaver-admin replay <name>'    # 1
 ```
 
-`keep-save-points` is added the same way, with its own name in place of `replay`.
+`keep-save-points` is added the same way, with its own name in place of `replay`, and so
+is `install-state` for an operator's agent made before 2026-12-12. Until its rule has that
+line, the service refuses `install_prompt` and `install_state` with `not_granted`, so
+Weaver Web can give the agent no prompt and no state. A rule with the line
+`/opt/weaver/bin/weaver-admin seed <name>` keeps it to no effect, since admin knows that
+verb no more, and it may be taken out. An observer's rule takes none of the three.
 `visudo` checks the file before it replaces it. An agent that is taken down and made
 again needs none of this.
 

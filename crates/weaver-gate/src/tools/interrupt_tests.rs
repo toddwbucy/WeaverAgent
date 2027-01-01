@@ -204,12 +204,20 @@ fn an_unload_interrupt_returns_only_after_real_containment() {
     );
 }
 
+/// Every cause of a kill but the unload's, which alone an interrupt names.
+const NO_INTERRUPTS_CAUSE: [KillCause; 4] = [
+    KillCause::Clock,
+    KillCause::Cancel,
+    KillCause::Fault,
+    KillCause::Memory,
+];
+
 /// An invalid typed cause is never proof that a call was contained by that
 /// cause. The seam fault is delivered only after the same cleanup path.
 #[test]
 #[ignore = "runs a shell: needs a delegated cgroup scope"]
 fn invalid_interrupt_cause_faults_only_after_real_containment() {
-    for by in [KillCause::Clock, KillCause::Cancel, KillCause::Fault] {
+    for by in NO_INTERRUPTS_CAUSE {
         let result = interrupted_execution(Some(by), &[], "sleep 5");
         assert!(
             matches!(result, Err(Unanswered::Channel(ChannelFault::Undecodable))),
@@ -240,7 +248,7 @@ fn supervision_accepts_only_the_unload_as_an_interrupts_cause() {
         let mut reader = Supervision::new(&gate, &exchange);
         assert_eq!(reader.wait(Duration::ZERO), Ok(Some(by)));
     }
-    for by in [KillCause::Clock, KillCause::Cancel, KillCause::Fault] {
+    for by in NO_INTERRUPTS_CAUSE {
         let (gate, harness) = pair();
         let exchange = exchange();
         interrupt(&harness, by);
@@ -306,6 +314,7 @@ fn containment_drains_all_queued_controls_and_changes_no_cause() {
             Instant::now() + Duration::from_secs(1),
         );
         assert_eq!(supervisor.finish().unwrap(), initial);
+        assert_no_peer_answer(&gate);
     }
 }
 

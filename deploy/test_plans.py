@@ -27205,14 +27205,14 @@ class PromptTrialTests(unittest.TestCase):
                     if tag == "grants":
                         send(self.grants_answer or {"grants": {"verbs": self.grants}})
                         continue
+                    if tag == "loop" and "name" not in ask[tag]:
+                        send({"refused": {"word": "ask_malformed", "detail": "the loop's name is not one"}})
+                        return
                     send({"started": {"run": "0000000000000001"}})
-                    if tag == "loop":
-                        wires = b"RECALL_TURNS = 4\n"
-                        if self.loop_laid:
-                            send({"loop": {"length": len(wires), "sha256": "0" * 64,
-                                           "laid": "2026-12-04T00:00:00Z"}}, wires)
-                        else:
-                            send({"loop": {"none": {}}})
+                    if tag == "loops":
+                        send({"loops": [{"name": "default", "sha256": "0" * 64, "bytes": 17,
+                                         "laid": "2026-12-04T00:00:00Z", "max_decodes": 8}]
+                              if self.loop_laid else []})
                     elif tag == "install_prompt":
                         self.fed = reader.read(ask[tag]["length"])
                         send({"ran": {"verb": "install-state", "exit_code": self.seed_exit,
@@ -27265,7 +27265,7 @@ class PromptTrialTests(unittest.TestCase):
         self.assertEqual(self.asks[0], {"weaver_admin": {"version": 14, "purpose": "control",
                                                          "agent": "a1"}})
         self.assertEqual([next(iter(a)) for a in self.asks[1:]],
-                         ["grants", "loop", "install_prompt", "prompt", "save_points",
+                         ["grants", "loops", "install_prompt", "prompt", "save_points",
                           "restore_named", "prompt", "verb"])
         install = self.asks[3]["install_prompt"]
         self.assertEqual((install["length"], install["sha256"]), (len(self.PROMPT), self.sha))
@@ -27286,9 +27286,9 @@ class PromptTrialTests(unittest.TestCase):
         self.assertIn("FAIL install-state refused at exit 1", out)
         self.assertNotIn("PASS 2", out)
         self.assertEqual([next(iter(a)) for a in self.asks[1:]],
-                         ["grants", "loop", "install_prompt"])
+                         ["grants", "loops", "install_prompt"])
 
-    def test_an_older_agents_grants_stop_the_trial_naming_the_recreation(self):
+    def test_an_older_agents_grants_stop_the_trial_naming_the_line_to_add(self):
         # An agent made before `install-state` holds the operator's `load` and
         # no install-state line: the trial stops before any run. Perturbation:
         # judge an observer by the install-state line alone, and this agent
@@ -27298,7 +27298,7 @@ class PromptTrialTests(unittest.TestCase):
         rc, out = self.service_trial()
         self.assertEqual(rc, 1, out)
         self.assertIn("FAIL 1: the grants lack install-state", out)
-        self.assertIn("is recreated", out)
+        self.assertIn("deploy/REDEPLOY.md section 3 adds a line", out)
         self.assertEqual([next(iter(a)) for a in self.asks[1:]], ["grants"])
 
     def test_the_trial_changes_nothing_it_cannot_finish(self):
@@ -27307,7 +27307,7 @@ class PromptTrialTests(unittest.TestCase):
         # laid stops the trial, so no save point is published that the load
         # then refuses. Perturbations: drop the loop read, and the no-loop
         # row seeds; read a refused grants answer as an empty list, and its
-        # row says to recreate.
+        # row says to add a line.
         rows = [
             (lambda: setattr(self, "grants", ["show", "read-loop", "read-prompt",
                                                "list-save-points"]),
@@ -27316,7 +27316,7 @@ class PromptTrialTests(unittest.TestCase):
                              {"refused": {"word": "grants_unread", "detail": "late"}}),
              "the grants were not read", ["grants"], True),
             (lambda: setattr(self, "loop_laid", False),
-             "no loop is laid", ["grants", "loop"], False),
+             "no loop is laid", ["grants", "loops"], False),
         ]
         for arrange, said, asked, granted_shortfall in rows:
             self.setUp()
@@ -27325,7 +27325,7 @@ class PromptTrialTests(unittest.TestCase):
             self.assertEqual(rc, 1, out)
             self.assertIn(said, out)
             if granted_shortfall:
-                self.assertNotIn("recreated", out)
+                self.assertNotIn("REDEPLOY", out)
             self.assertEqual([next(iter(a)) for a in self.asks[1:]], asked, out)
 
     def test_an_answer_of_another_shape_is_a_fail_line(self):

@@ -125,8 +125,7 @@ class Admission(live.Row):
         conn = self.dial(purpose="trace")
         conn.send(wire.opening(VERSION + 1, "trace", AGENT1))
         body = self.refused(conn, "version_unknown")
-        self.assertIn(VERSION, body["versions"])
-        self.assertEqual(max(body["versions"]), VERSION)
+        self.assertEqual(body["versions"], [VERSION])
         self.ends(conn)
 
     def test_A09_opening_malformed_shapes(self):

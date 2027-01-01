@@ -13,10 +13,11 @@ the prompt on standard input, and the script passes as `-c` text, since the
 connector's account need not read the checkout. In order, each step stopping
 the trial where it fails:
 
-  1. the grants name the six lines it runs, and `loop` finds a loop laid,
-     before anything changes: an agent made before version 8 holds no
-     `install-state` line and is recreated, an observer's rule holds none
-     either, and an install on an agent with no loop would publish a save point its load then refuses;
+  1. the grants name the six lines it runs, and `loops` lists a loop laid,
+     before anything changes: an older agent's rule may hold no
+     `install-state` line, which REDEPLOY.md shows how to add, an observer's
+     rule holds none either, and an install on an agent with no loop would
+     publish a save point its load then refuses;
   2. `install_prompt` runs `install-state`, answered `prompt_seeded` naming
      this prompt's sha256 and byte count: **the first check**, that it lets go
      of its run lock before the leave waits for it (weaver-admin-Spec section
@@ -138,15 +139,16 @@ def service(agent, prompt, path):
     granted = answered["grants"].get("verbs", [])
     missing = [line for line in NEEDED if line not in granted]
     if missing:
-        why = "an agent made before version 8 holds no install-state line, and is recreated"
+        why = "an agent's rule is written once, and deploy/REDEPLOY.md section 3 adds a line to an older one"
         if "read-prompt" in granted and "load" not in granted:
             why = "an observer's rule never grants install-state: the trial needs an operator's rule"
         raise Failed(f"1: the grants lack {', '.join(missing)} ({granted}); {why}")
-    final, _ = c.run({"loop": {"principal": PRINCIPAL}})
-    laid = final.get("loop")
-    if not isinstance(laid, dict) or not isinstance(laid.get("length"), int):
-        raise Failed(f"1: no loop is laid, so the load would refuse after the install: {final}")
-    c.bytes(laid["length"])
+    final, _ = c.run({"loops": {"principal": PRINCIPAL}})
+    laid = final.get("loops")
+    if not isinstance(laid, list):
+        raise Failed(f"1: the laid loops were not read: {final}")
+    if not laid:
+        raise Failed("1: no loop is laid, so the load would refuse after the install")
     say(f"PASS 1: the grants name {', '.join(NEEDED)}, and a loop is laid")
     final, took = c.run({"install_prompt": {"length": len(prompt), "sha256": sha,
                                             "principal": PRINCIPAL}}, prompt)

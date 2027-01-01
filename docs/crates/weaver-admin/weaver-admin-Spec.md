@@ -2739,8 +2739,10 @@ row the operator's first Install state carries (gate-con's uid and the agent's l
 
 **The verb was named `seed` before**, and the word is gone from the command line and
 from the rule (the operator's approval of 2027-01-01). A line of `admin.log` or a record
-written under it stays, and every reader takes it. The binding is named `Seeding`, and
-the answers `PromptSeeded` and `StateSeeded`.
+written under it stays, and the readers of both take it. The reader of the invocation
+lock does not: a live holder named `seed` is an admin of before, and an ask beside it is
+refused `InvocationInFlight`, as beside any holder whose verb is not known (section 3).
+The binding is named `Seeding`, and the answers `PromptSeeded` and `StateSeeded`.
 
 **`install-state` enters the system prompt into state**, on the operator's ruling of
 2026-12-02 that every administrative task goes through admin-con, the prompt included,

@@ -121,7 +121,7 @@ fn parse_line(frame: &weaver_types::TurnFrame) -> Result<Asked, String> {
         // reason that quoted it whole could render the close past the organ
         // envelope on the way back to the gate.
         return Err(format!(
-            "a request carries no role, the system prompt entering state through admin's seed alone, and this one carries {}",
+            "a request carries no role, the system prompt entering state through admin's install-state alone, and this one carries {}",
             weaver_types::echoed(&role.to_string())
         ));
     }

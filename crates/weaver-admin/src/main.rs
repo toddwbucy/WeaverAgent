@@ -4321,7 +4321,7 @@ fn show_then<T>(
     ) = see_run(config)?;
     // **The constituents are read after the run lock, so an empty read is
     // read against the lock again** (Codex on #126, round 4): the last
-    // member or relay can let go during the observation's failed dial, and
+    // member can let go during the observation's failed dial, and
     // `InTransition` naming nothing over a run that is down would be false.
     // The lock free, the run is down, rung (iv); still held, something holds
     // it that the inventory does not list, and `InTransition` naming none is

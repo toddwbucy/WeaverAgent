@@ -174,7 +174,7 @@ pub enum AdminView {
     /// entered, its load killed in S1, outside the envelope.
     NeverEntered,
     /// The lock free, the run lock held and no socket: S8b, the worker gone
-    /// and a member or relay still standing.
+    /// and a member still standing.
     WorkerGone,
 }
 
