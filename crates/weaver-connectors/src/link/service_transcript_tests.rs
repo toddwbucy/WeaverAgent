@@ -538,9 +538,10 @@ async fn the_invoker_reads_the_recorded_agent_unknown() {
     );
 }
 
-/// **admin-con's invoker speaks a replay**: against the same
-/// server, a stream of one frame goes out as its line, the frame's line and its bytes,
-/// each the transcript's, and `agent_running` comes back as admin wrote it.
+/// **admin-con's invoker speaks a replay**: against the same server, a
+/// stream of one frame goes out as its line, the frame's line and its
+/// bytes, each the transcript's, and `agent_running` comes back as admin
+/// wrote it.
 ///
 /// Perturbation: order the frame's members by name, and the server holds no
 /// such line, closes, and the stray is named.

@@ -70,19 +70,19 @@ exists and the coordinator loop consumes the elections it carries.
 
 **The system prompt is state and not a declaration's text or a file it names, on the
 operator's ruling of 2026-10-06 (#1)**, which supersedes the ruling of 2026-10-02 that
-made it a file. The declaration says how the agent is built and state says who it is:
-on the operator's ruling of 2026-12-02 the prompt enters state through admin's `seed`
-verb, which reads it on standard input while the agent is unloaded and stands one run
-under the `Seeding` binding with no gate raised, the state member holds it, and every
-later load seats what the member answers. Admin-con reaches the verb through
-`weaver-admin-operator-contract` version 4's `install_prompt` ask, and an operator at
-the box runs the same root line, per `weaver-admin-Spec`. A load's enter carries no
-prompt in bytes or by digest. The declaration's grammar carries no identity key, both
-earlier forms refusing by name, per `weaver-types-Spec` section 2, and every `system`
-line through the gate is refused, from every dialer. **Every agent has a state member to
-hold it** (the operator's ruling of 2026-12-02): the prompt is state and state is never
-a flat file, so the store engine `none` retires, per `weaver-types-Spec` section 2, and
-no agent is left without a way to take a prompt.
+made it a file. The declaration says how the agent is built and state says who it is: on
+the operator's ruling of 2026-12-02 the prompt enters state through admin's
+`install-state` verb, which reads it on standard input while the agent is unloaded and
+stands one run under the `Seeding` binding with no gate raised, the state member holds
+it, and every later load seats what the member answers. Admin-con reaches the verb
+through `weaver-admin-operator-contract` version 4's `install_prompt` ask, and an
+operator at the box runs the same root line, per `weaver-admin-Spec`. A load's enter
+carries no prompt in bytes or by digest. The declaration's grammar carries no identity
+key, both earlier forms refusing by name, per `weaver-types-Spec` section 2, and every
+`system` line through the gate is refused, from every dialer. **Every agent has a state
+member to hold it** (the operator's ruling of 2026-12-02): the prompt is state and state
+is never a flat file, so the store engine `none` retires, per `weaver-types-Spec`
+section 2, and no agent is left without a way to take a prompt.
 
 **Validation divides by binding time, per the operator's ruling of 2026-08-02.** The
 compiler verifies the frozen half at build, an immutable binary needing no load-time

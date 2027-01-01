@@ -76,12 +76,12 @@ async fn tables(
 
 /// **A held turn's answer is carried as sent and answered as the root
 /// program wrote it** (the contract's section 8.17): the invoker states
-/// `hold` and the grants name every line; a release is a
-/// verb ask by `release-turn` and a refusal by `refuse-turn`, each naming
-/// the run and turn sent, answered by `ran` with `turn_released` or
-/// `turn_refused` naming them. A second answer for the same turn, which
-/// admin answers `not_held` at exit 1, is carried as it came. The
-/// principal reaches the service, and nothing raises an entry.
+/// `hold` and the grants name every line; a release is a verb ask by
+/// `release-turn` and a refusal by `refuse-turn`, each naming the run and
+/// turn sent, answered by `ran` with `turn_released` or `turn_refused`
+/// naming them. A second answer for the same turn, which admin answers
+/// `not_held` at exit 1, is carried as it came. The principal reaches the
+/// service, and nothing raises an entry.
 ///
 /// Perturbation (measured 2026-12-16): run a release on `refuse-turn`'s
 /// line, and the fake records and answers the refusal.

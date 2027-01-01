@@ -9,11 +9,11 @@ use super::feed_rig::*;
 use super::frames::FEED_LINE_BOUND;
 use super::tests::SOON;
 
-/// **Every recorded trace connection the service opened
-/// reads through the client as it was sent**: each line's bytes exactly,
-/// its newline left off, and each `idle`, `gone` and refusal as itself. The
-/// rows' own sends after `from` are theirs; the fake answers as the service
-/// did whatever the client sends.
+/// **Every recorded trace connection the service opened reads through the
+/// client as it was sent**: each line's bytes exactly, its newline left
+/// off, and each `idle`, `gone` and refusal as itself. The rows' own sends
+/// after `from` are theirs; the fake answers as the service did whatever
+/// the client sends.
 ///
 /// **The recordings are of version 11**, and the feed's form is the same at
 /// 14, so the number in the `open` is turned to the client's own and every

@@ -38,8 +38,8 @@ fn frame(
 /// standing. Where the grants lack `keep-save-points` the frame is
 /// `outside_ceiling` and the service is sent nothing.
 ///
-/// Perturbations: take the first of two, lay
-/// a mark where one is to be lifted, or leave the line out of those a `verb` frame may not name.
+/// Perturbations: take the first of two, lay a mark where one is to be
+/// lifted, or leave the line out of those a `verb` frame may not name.
 #[tokio::test]
 async fn admin_con_carries_the_keep_frame() {
     for granted in [false, true] {

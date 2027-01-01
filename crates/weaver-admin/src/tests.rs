@@ -4546,14 +4546,15 @@ fn a_refused_seed_conclusion_says_where_its_save_point_stands() {
     );
 }
 
-/// **`install-state`'s leave lets go of the run lock first** (Spec section 4, step
-/// 6): the start step's standing holds the run lock, as it does once the
-/// `Seeding` run stands, and the stand-in worker reads whether the lock is
-/// still held when the leave reaches it, answering the graceful `Left` with
-/// the room's save point where it is free and a standing refusal where it is
-/// held, so a kept lock fails here without the escalation, which would find
-/// no holder but this process. Perturbation: keep the standing through the
-/// leave, and the worker finds the lock held and the leave refuses.
+/// **`install-state`'s leave lets go of the run lock first** (Spec section
+/// 4, step 6): the start step's standing holds the run lock, as it does
+/// once the `Seeding` run stands, and the stand-in worker reads whether the
+/// lock is still held when the leave reaches it, answering the graceful
+/// `Left` with the room's save point where it is free and a standing
+/// refusal where it is held, so a kept lock fails here without the
+/// escalation, which would find no holder but this process. Perturbation:
+/// keep the standing through the leave, and the worker finds the lock held
+/// and the leave refuses.
 #[test]
 fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
     let (config, report, base) = territory_with_one_room_file("seed-leave-lets-go");
@@ -7786,15 +7787,15 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
     );
 }
 
-/// **`install-state` is the loop judgment's one exception** (Spec section 4, step 2,
-/// the planning seat's answer of 2026-12-04): the same declaration, its
-/// agent's folder standing with no `loop/`, refuses `ConfigInvalid` naming
-/// `loop` as a load's inventory, and passes as `install-state`'s, which becomes the
-/// `Seeding` binding with the prompt and carries no loop. It drives the
-/// inventory's last judgment, the one the two verbs differ in: the room's
-/// inventory before it needs the member's account, which a test box does not
-/// carry. Skipped, naming why, where the scratch's own ancestors cannot be
-/// vouched for. Perturbation:
+/// **`install-state` is the loop judgment's one exception** (Spec section
+/// 4, step 2, the planning seat's answer of 2026-12-04): the same
+/// declaration, its agent's folder standing with no `loop/`, refuses
+/// `ConfigInvalid` naming `loop` as a load's inventory, and passes as
+/// `install-state`'s, which becomes the `Seeding` binding with the prompt
+/// and carries no loop. It drives the inventory's last judgment, the one
+/// the two verbs differ in: the room's inventory before it needs the
+/// member's account, which a test box does not carry. Skipped, naming why,
+/// where the scratch's own ancestors cannot be vouched for. Perturbation:
 /// judge the loop before the binding becomes `Seeding`, and the seed case
 /// refuses naming `loop`.
 #[test]
@@ -9113,14 +9114,15 @@ fn a_state_forms_enter_is_judged_at_its_widest_entries() {
     assert_eq!(with(0) - prompt_form, member.len());
 }
 
-/// **A declaration whose session carries the enter past one envelope refuses
-/// `frame` before any lock, with nothing laid** (#743, Spec section 4, step
-/// 2): the grammar does not bound the session's name, which the enter
-/// carries, so `judge_seeding`, which `install-state` calls before the invocation lock
-/// and again on the inventory taken under the run lock, answers
-/// `PromptRefused` naming `frame` for a prompt within its bound under a
-/// session of 64 KiB, writes nothing, and passes the same prompt under a short
-/// session. Perturbation: drop the render check, and the long row passes.
+/// **A declaration whose session carries the enter past one envelope
+/// refuses `frame` before any lock, with nothing laid** (#743, Spec section
+/// 4, step 2): the grammar does not bound the session's name, which the
+/// enter carries, so `judge_seeding`, which `install-state` calls before
+/// the invocation lock and again on the inventory taken under the run lock,
+/// answers `PromptRefused` naming `frame` for a prompt within its bound
+/// under a session of 64 KiB, writes nothing, and passes the same prompt
+/// under a short session. Perturbation: drop the render check, and the long
+/// row passes.
 #[test]
 fn a_declaration_whose_session_carries_the_enter_past_one_envelope_refuses_frame() {
     let (mut config, _base) = log_config("seed-enter-past");
@@ -9269,12 +9271,13 @@ fn the_enter_names_the_laid_schema_the_inventory_judged() {
 }
 
 /// **The seed's judgment makes the rows judgment** (the planning seat's
-/// review of #795, Spec section 4, step 2): `judge_seeding`, which `install-state`
-/// calls before the invocation lock and the load again on the inventory
-/// taken under the run lock, refuses `PromptRefused` naming `entries` for an
-/// entry keyed by template 1's table that is not its rows, with no lock file
-/// made and nothing laid, and passes rows that are. Perturbation: drop the
-/// rows judgment from `judge_seeding`, and the string passes.
+/// review of #795, Spec section 4, step 2): `judge_seeding`, which
+/// `install-state` calls before the invocation lock and the load again on
+/// the inventory taken under the run lock, refuses `PromptRefused` naming
+/// `entries` for an entry keyed by template 1's table that is not its rows,
+/// with no lock file made and nothing laid, and passes rows that are.
+/// Perturbation: drop the rows judgment from `judge_seeding`, and the
+/// string passes.
 #[test]
 fn the_seeds_judgment_judges_a_declared_tables_rows() {
     let (mut config, _base) = log_config("seed-rows");
@@ -9544,9 +9547,10 @@ fn check_model_parses_as_its_line_alone() {
 }
 
 /// **Only an `unload`'s graceful leave signals shell-con** (Spec 6.1, the
-/// shell-con's signal, on the operator's approval of 2026-12-21): its grace is
-/// shell-con's own 15 s bound; a forced leave, though its conclusion is
-/// logged as `unload`'s, and `force-unload` and `install-state` take the kill alone.
+/// shell-con's signal, on the operator's approval of 2026-12-21): its grace
+/// is shell-con's own 15 s bound; a forced leave, though its conclusion is
+/// logged as `unload`'s, and `force-unload` and `install-state` take the
+/// kill alone.
 ///
 /// Perturbation: grant a grace to every verb, and `force-unload`'s
 /// assertion fails; key it on the verb alone, and the forced leave's does.

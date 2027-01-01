@@ -1,5 +1,5 @@
-//! **What the feed's tests stand on**: a fake service and the
-//! lines it holds.
+//! **What the feed's tests stand on**: a fake service and the lines it
+//! holds.
 
 use super::admin_service::VERSION;
 use super::fake_feed::Served;

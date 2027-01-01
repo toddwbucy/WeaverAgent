@@ -21,14 +21,13 @@
 //! the service and its connector come in one install, so the connector steps
 //! down to no older service.
 //!
-//! **A loop's, a prompt's, a state's, a schema's and the tables' bytes travel
-//! raw beside their line** (sections 8.9, 8.12, 8.16 and 8.18): an
-//! `install_loop`, `install_prompt`, `lay_schema`,
-//! `install_state` or `install_tables` line
-//! naming `length` and `sha256`, then exactly `length`
-//! bytes, written within `BYTES_WAIT`; a
-//! `loop` or `prompt` answer's header, then exactly the bytes it names, read
-//! within `BYTES_WAIT` and no more.
+//! **A loop's, a prompt's, a state's, a schema's and the tables' bytes
+//! travel raw beside their line** (sections 8.9, 8.12, 8.16 and 8.18): an
+//! `install_loop`, `install_prompt`, `lay_schema`, `install_state` or
+//! `install_tables` line naming `length` and `sha256`, then exactly
+//! `length` bytes, written within `BYTES_WAIT`; a `loop` or `prompt`
+//! answer's header, then exactly the bytes it names, read within
+//! `BYTES_WAIT` and no more.
 //!
 //! **The framing is the contract's** (its section 8.2): every message is one
 //! JSON object on one line ending in a newline, externally tagged, its one
@@ -232,7 +231,6 @@ pub mod word {
     pub const PURPOSE_UNKNOWN: &str = "purpose_unknown";
     pub const NAME_REFUSED: &str = "name_refused";
     pub const LOG_UNREAD: &str = "log_unread";
-    pub const RELAY_UNREACHABLE: &str = "relay_unreachable";
     pub const FULL: &str = "full";
     pub const ASK_UNKNOWN: &str = "ask_unknown";
     pub const ASK_MALFORMED: &str = "ask_malformed";
@@ -284,8 +282,8 @@ pub const CHECK_LINES: [&str; 1] = ["check-model"];
 pub const MOVE_LINES: [&str; 2] = ["lay-schema", "install-state"];
 
 /// **The four lines of sections 8.17, 8.18 and 8.19**, listed after the
-/// state's: a held turn's two answers, then the tables'
-/// install, then a channel's conversation.
+/// state's: a held turn's two answers, then the tables' install, then a
+/// channel's conversation.
 pub const HOLD_LINES: [&str; 4] = [
     "release-turn",
     "refuse-turn",
@@ -604,18 +602,18 @@ pub enum Ask {
         principal: Principal,
     },
     Run {},
-    /// **The full-buffer setting and the buffer's size, set or read**
-    /// (section 8.5.4): either member, both or neither, the
-    /// last a read. No grant names it and it runs no root line.
+    /// **The full-buffer setting and the buffer's size, set or read** (section
+    /// 8.5.4): either member, both or neither, the last a read. No grant names
+    /// it and it runs no root line.
     TraceFull {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on_full: Option<OnFull>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         buffer: Option<u64>,
     },
-    /// **The loop in** (section 8.9): the line, then exactly
-    /// `length` raw bytes whose digest is `sha256`. It names the
-    /// loop, and a cap where the server named one.
+    /// **The loop in** (section 8.9): the line, then exactly `length` raw bytes
+    /// whose digest is `sha256`. It names the loop, and a cap where the server
+    /// named one.
     InstallLoop {
         length: u64,
         sha256: String,
@@ -624,19 +622,17 @@ pub enum Ask {
         max_decodes: Option<u64>,
         principal: Principal,
     },
-    /// **The loop read back** (section 8.9). It names the
-    /// loop.
+    /// **The loop read back** (section 8.9). It names the loop.
     Loop {
         name: String,
         principal: Principal,
     },
-    /// **The laid loops listed** (section 8.9): a read
-    /// under `read-loop`'s grant, answered by a `loops` line.
+    /// **The laid loops listed** (section 8.9): a read under `read-loop`'s
+    /// grant, answered by a `loops` line.
     Loops {
         principal: Principal,
     },
-    /// **One laid loop removed** (section 8.9): a verb ask
-    /// by `remove-loop`.
+    /// **One laid loop removed** (section 8.9): a verb ask by `remove-loop`.
     RemoveLoop {
         name: String,
         principal: Principal,
@@ -645,48 +641,48 @@ pub enum Ask {
     GateRequest {
         principal: Principal,
     },
-    /// **The console's answer adopted into gate-con's config** (section
-    /// 8.11): the line, then exactly `length` raw bytes whose
-    /// digest is `sha256`.
+    /// **The console's answer adopted into gate-con's config** (section 8.11):
+    /// the line, then exactly `length` raw bytes whose digest is `sha256`.
     GateAdopt {
         length: u64,
         sha256: String,
         principal: Principal,
     },
-    /// **The agent's system prompt in** (section 8.12): the
-    /// line, then exactly `length` raw bytes, the prompt's UTF-8 text, whose
-    /// digest is `sha256`. A verb ask by `install-state` (section 8.16).
+    /// **The agent's system prompt in** (section 8.12): the line, then exactly
+    /// `length` raw bytes, the prompt's UTF-8 text, whose digest is `sha256`. A
+    /// verb ask by `install-state` (section 8.16).
     InstallPrompt {
         length: u64,
         sha256: String,
         principal: Principal,
     },
-    /// **The prompt the next load seats, read back** (section 8.12). A read by `read-prompt`.
+    /// **The prompt the next load seats, read back** (section 8.12). A read by
+    /// `read-prompt`.
     Prompt {
         principal: Principal,
     },
-    /// **The save points a load can restore** (section 8.12).
-    /// A read by `list-save-points`, answered by `ran`.
+    /// **The save points a load can restore** (section 8.12). A read by
+    /// `list-save-points`, answered by `ran`.
     SavePoints {
         principal: Principal,
     },
-    /// **The save point the next load restores, named** (section 8.12): a published name or a 64-hex digest. A verb ask by
-    /// `restore`.
+    /// **The save point the next load restores, named** (section 8.12): a
+    /// published name or a 64-hex digest. A verb ask by `restore`.
     RestoreNamed {
         save_point: String,
         principal: Principal,
     },
-    /// **The model's check at pairing** (section 8.13): the
-    /// root program confirms the serving decode binding's base against its
-    /// declared `file-type` and `sha256`, one full read of the base. A verb
-    /// ask by `check-model`, answered by `ran`; nothing beside the line.
+    /// **The model's check at pairing** (section 8.13): the root program
+    /// confirms the serving decode binding's base against its declared
+    /// `file-type` and `sha256`, one full read of the base. A verb ask by
+    /// `check-model`, answered by `ran`; nothing beside the line.
     CheckModel {
         principal: Principal,
     },
-    /// **The agent's schema laid** (section 8.16): the line,
-    /// then exactly `length` raw bytes, the schema file as the server wrote
-    /// it, whose digest is `sha256`, with the server's `version` for it and
-    /// its `origin`. A verb ask by `lay-schema`.
+    /// **The agent's schema laid** (section 8.16): the line, then exactly
+    /// `length` raw bytes, the schema file as the server wrote it, whose digest
+    /// is `sha256`, with the server's `version` for it and its `origin`. A verb
+    /// ask by `lay-schema`.
     LaySchema {
         length: u64,
         sha256: String,
@@ -695,38 +691,36 @@ pub enum Ask {
         principal: Principal,
     },
     /// **The agent's state installed** (section 8.16): the line, then exactly
-    /// `length` raw bytes, one JSON object of the system prompt and the
-    /// entries (`state_value::seed_frame`),
-    /// a table's rows an entry under the table's name. A verb ask by
-    /// `install-state`.
+    /// `length` raw bytes, one JSON object of the system prompt and the entries
+    /// (`state_value::seed_frame`), a table's rows an entry under the table's
+    /// name. A verb ask by `install-state`.
     InstallState {
         length: u64,
         sha256: String,
         principal: Principal,
     },
-    /// **A held turn released or refused** (section 8.17):
-    /// the answer, and the run and turn the trace's `Held` record names. A
-    /// verb ask by `release-turn` or `refuse-turn`, by its answer; nothing
-    /// beside the line.
+    /// **A held turn released or refused** (section 8.17): the answer, and the
+    /// run and turn the trace's `Held` record names. A verb ask by
+    /// `release-turn` or `refuse-turn`, by its answer; nothing beside the line.
     HeldTurn {
         answer: HeldAnswer,
         run: String,
         turn: String,
         principal: Principal,
     },
-    /// **The fixed tables installed alone** (section 8.18):
-    /// the line, then exactly `length` raw bytes, one JSON object of one
-    /// member, `entries` ([`check_tables`]), whose digest is `sha256`. A
-    /// verb ask by `install-tables`.
+    /// **The fixed tables installed alone** (section 8.18): the line, then
+    /// exactly `length` raw bytes, one JSON object of one member, `entries`
+    /// ([`check_tables`]), whose digest is `sha256`. A verb ask by
+    /// `install-tables`.
     InstallTables {
         length: u64,
         sha256: String,
         principal: Principal,
     },
-    /// **A finished run replayed** (section 8.21): the line
-    /// alone, then `frames` frames, each a `{"frame":...}` line and its bytes,
-    /// the first after `started` and each later one after the `fed` before
-    /// it. A verb ask by `replay`.
+    /// **A finished run replayed** (section 8.21): the line alone, then
+    /// `frames` frames, each a `{"frame":...}` line and its bytes, the first
+    /// after `started` and each later one after the `fed` before it. A verb ask
+    /// by `replay`.
     Replay {
         source: crate::link::replay::Source,
         session: String,
@@ -737,18 +731,17 @@ pub enum Ask {
         sha256: String,
         principal: Principal,
     },
-    /// **A channel's conversation set** (section 8.19): the
-    /// channel, a `routes` row's `position`, and the conversation, or
-    /// `null` to clear it. A verb ask by `set-conversation`; nothing beside
-    /// the line.
+    /// **A channel's conversation set** (section 8.19): the channel, a `routes`
+    /// row's `position`, and the conversation, or `null` to clear it. A verb
+    /// ask by `set-conversation`; nothing beside the line.
     SetConversation {
         channel: u64,
         conversation: Option<String>,
         principal: Principal,
     },
-    /// **The save points an agent keeps** (section 8.22): the
-    /// number to keep, a mark put or a mark taken off, one of the three. A
-    /// verb ask by `keep-save-points`; nothing beside the line.
+    /// **The save points an agent keeps** (section 8.22): the number to keep, a
+    /// mark put or a mark taken off, one of the three. A verb ask by
+    /// `keep-save-points`; nothing beside the line.
     KeepSavePoints {
         #[serde(flatten)]
         asked: KeepAsk,
@@ -885,8 +878,8 @@ pub struct Unkept {
     pub save_point: String,
 }
 
-/// `{"unkept":{...}}`: the save point holds a prompt whose copy
-/// is not kept, so no bytes follow (section 8.12).
+/// `{"unkept":{...}}`: the save point holds a prompt whose copy is not
+/// kept, so no bytes follow (section 8.12).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PromptUnkept {
@@ -1051,8 +1044,7 @@ impl LoopHeader {
 pub struct Ran {
     pub run: String,
     pub verb: String,
-    /// When the root program started, Unix milliseconds
-    /// (section 8.15).
+    /// When the root program started, Unix milliseconds (section 8.15).
     pub started_ms: u64,
     /// How long the run took, milliseconds.
     pub elapsed_ms: u64,

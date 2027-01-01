@@ -26,22 +26,22 @@
 //!   newest log connection replacing the older;
 //! - refuse an opening of any version but the one it speaks
 //!   `version_unknown`, naming it;
-//! - take an `install_loop` and its bytes within its wait,
-//!   judge the digest as the root program does, and lay the loop; answer a
-//!   `loop` with the laid loop and its header, with none, or with raw bytes
-//!   a test scripts, a header that disagrees with what follows it included;
-//! - answer a `gate_request` by making a key and its request
-//!   with this repository's own `request` in a temporary folder, and a
-//!   `gate_adopt` and its bytes by this repository's own `adopt` against
-//!   the request it kept, laying the config with a `gate_socket` line, so a
-//!   test drives the console's answer through the command that reads it on
-//!   the box. It answers `gate_enrolled` once a config stands and
-//!   `gate_not_requested` with no request, as the root lines do;
-//! - take an `install_prompt` and its bytes within its wait,
-//!   judge the digest and the text as the root program does, and keep the
-//!   prompt under a new save point (`prompt_seeded`, or `prompt_refused`
-//!   naming `digest` or `encoding`); answer a `prompt` with the prompt kept
-//!   and its bytes, `none`, `unkept` or `unknown` as it holds, or with raw
+//! - take an `install_loop` and its bytes within its wait, judge the digest
+//!   as the root program does, and lay the loop; answer a `loop` with the
+//!   laid loop and its header, with none, or with raw bytes a test scripts,
+//!   a header that disagrees with what follows it included;
+//! - answer a `gate_request` by making a key and its request with this
+//!   repository's own `request` in a temporary folder, and a `gate_adopt`
+//!   and its bytes by this repository's own `adopt` against the request it
+//!   kept, laying the config with a `gate_socket` line, so a test drives
+//!   the console's answer through the command that reads it on the box. It
+//!   answers `gate_enrolled` once a config stands and `gate_not_requested`
+//!   with no request, as the root lines do;
+//! - take an `install_prompt` and its bytes within its wait, judge the
+//!   digest and the text as the root program does, and keep the prompt
+//!   under a new save point (`prompt_seeded`, or `prompt_refused` naming
+//!   `digest` or `encoding`); answer a `prompt` with the prompt kept and
+//!   its bytes, `none`, `unkept` or `unknown` as it holds, or with raw
 //!   bytes a test scripts; answer `save_points` with the listing it holds;
 //!   and take a `restore_named`, recording the name, naming a listed and
 //!   loadable save point (`restore_named`) or refusing `restore_unnamed`;
@@ -56,48 +56,45 @@
 //!   each entry's key, digest and length in the order sent, the prompt kept
 //!   for the next load, or exit 1 `prompt_refused` naming `digest` or
 //!   `entries`;
-//! - take a `held_turn`, recording the line it ran and the
-//!   run and turn it carried, and answer it with `started` and
-//!   `turn_released` or `turn_refused` naming them, or a refusal a test
-//!   scripts by the line (`not_held` among them), refusing one whose `turn`
-//!   is not a string `ask_malformed`; and take an `install_tables` and its
-//!   bytes within its wait, keeping them, judging the digest as the root
-//!   program does: exit 0 `tables_installed` naming the digest, the length
-//!   and the save point published, or exit 1 `tables_refused` naming
-//!   `digest` (WeaverAgent #809, merged, main `f459becb`); and take a
-//!   `set_conversation`, recording the channel and the conversation it
-//!   carried, and answer it with `started` and `conversation_kept` naming
-//!   them and the `at` it holds, refusing one whose conversation is not
-//!   `null` or of the grammar `ask_malformed` (section 8.19);
-//! - take a `keep_save_points` (section 8.22), recording
-//!   what it was asked, and keep a number and marks: answer `started` and
-//!   `save_points_kept` naming both, `save_point_not_here` for a mark on a
-//!   digest its listed save points lack, `keep_refused` naming `count` for a
-//!   mark past the hundredth, and refuse a value out of its shape
-//!   `ask_malformed`. Its `list-save-points` answer names `keep` and
-//!   each line's `marks`;
-//! - lay loops by name (section 8.9): take an
-//!   `install_loop` naming a loop and a cap, recording the name, the cap
-//!   and the bytes, and lay it, a ninth name refused `loop_refused` naming
-//!   `count`; answer a `loop` naming a loop with its frame naming it or
-//!   none, a `loops` with every laid loop in name order, and a
-//!   `remove_loop` with `loop_removed` or `no_loop`, recording the name;
-//!   and refuse a name out of the grammar `ask_malformed`. Every
-//!   ask names its loop;
+//! - take a `held_turn`, recording the line it ran and the run and turn it
+//!   carried, and answer it with `started` and `turn_released` or
+//!   `turn_refused` naming them, or a refusal a test scripts by the line
+//!   (`not_held` among them), refusing one whose `turn` is not a string
+//!   `ask_malformed`; and take an `install_tables` and its bytes within its
+//!   wait, keeping them, judging the digest as the root program does: exit
+//!   0 `tables_installed` naming the digest, the length and the save point
+//!   published, or exit 1 `tables_refused` naming `digest` (WeaverAgent
+//!   #809, merged, main `f459becb`); and take a `set_conversation`,
+//!   recording the channel and the conversation it carried, and answer it
+//!   with `started` and `conversation_kept` naming them and the `at` it
+//!   holds, refusing one whose conversation is not `null` or of the grammar
+//!   `ask_malformed` (section 8.19);
+//! - take a `keep_save_points` (section 8.22), recording what it was asked,
+//!   and keep a number and marks: answer `started` and `save_points_kept`
+//!   naming both, `save_point_not_here` for a mark on a digest its listed
+//!   save points lack, `keep_refused` naming `count` for a mark past the
+//!   hundredth, and refuse a value out of its shape `ask_malformed`. Its
+//!   `list-save-points` answer names `keep` and each line's `marks`;
+//! - lay loops by name (section 8.9): take an `install_loop` naming a loop
+//!   and a cap, recording the name, the cap and the bytes, and lay it, a
+//!   ninth name refused `loop_refused` naming `count`; answer a `loop`
+//!   naming a loop with its frame naming it or none, a `loops` with every
+//!   laid loop in name order, and a `remove_loop` with `loop_removed` or
+//!   `no_loop`, recording the name; and refuse a name out of the grammar
+//!   `ask_malformed`. Every ask names its loop;
 //! - refuse `ask_malformed` a line naming a member twice, for `held_turn`,
 //!   `install_tables`, `set_conversation`, `keep_save_points` and the four
-//!   loop asks (section 8.2), so a repeated member never
-//!   reads as its last;
+//!   loop asks (section 8.2), so a repeated member never reads as its last;
 //! - mirror two of the laying's refusals as WeaverAgent's act S15-B states
 //!   them at its act-branch commit `ea274ae2` (section 8.16, B4 #830 and B8
-//!   #829): a `lay_schema` of a file
-//!   declaring no `routes` exits 1 `schema_refused` naming `routes`, as the
-//!   line's `"routes":"required"` asks; and against the schema laid, an
-//!   `install_state` whose row of a
-//!   table an append or a prepared write names holds an `origin` other than `operator`, or whose `routes`
-//!   holds a 17th `group` row, exits 1 `tables_refused` naming `check`, the
-//!   table, the row and the check (`origin` with its column). Every other
-//!   check, and a lay's `query.<n>`, is a script's.
+//!   #829): a `lay_schema` of a file declaring no `routes` exits 1
+//!   `schema_refused` naming `routes`, as the line's `"routes":"required"`
+//!   asks; and against the schema laid, an `install_state` whose row of a
+//!   table an append or a prepared write names holds an `origin` other than
+//!   `operator`, or whose `routes` holds a 17th `group` row, exits 1
+//!   `tables_refused` naming `check`, the table, the row and the check
+//!   (`origin` with its column). Every other check, and a lay's
+//!   `query.<n>`, is a script's.
 //!
 //! **It serves one agent**: the name its first opening names, judged by the
 //! rule; an opening naming another is refused `name_refused`. Its runs, its
@@ -153,16 +150,14 @@ pub enum Act {
         name: String,
         max_decodes: u64,
     },
-    /// The loop `name` read back: the laid loop's header and bytes, naming
-    /// it and its cap, or none. What an
-    /// unscripted `loop` answers.
+    /// The loop `name` read back: the laid loop's header and bytes, naming it
+    /// and its cap, or none. What an unscripted `loop` answers.
     ReadLoop { name: String },
-    /// Every laid loop in name order: what an unscripted
-    /// `loops` answers.
+    /// Every laid loop in name order: what an unscripted `loops` answers.
     ListLoops,
-    /// **One laid loop removed**: exit 0 `loop_removed`
-    /// naming it, or `no_loop` where none of the name is laid. What an
-    /// unscripted `remove_loop` answers.
+    /// **One laid loop removed**: exit 0 `loop_removed` naming it, or `no_loop`
+    /// where none of the name is laid. What an unscripted `remove_loop`
+    /// answers.
     RemoveLoop { name: String },
     /// **A channel's conversation kept** (section 8.19): exit 0
     /// `conversation_kept` naming the channel, the conversation and the
@@ -179,7 +174,7 @@ pub enum Act {
     /// close: a header and bytes that disagree with it.
     LoopRaw(Vec<u8>),
     /// The prompt's install, the bytes and the digest its ask named: what an
-    /// unscripted `seed` answers.
+    /// unscripted `install-state` answers.
     Seed { bytes: Vec<u8>, sha256: String },
     /// The prompt read back as the fake holds it: what an unscripted
     /// `read-prompt` answers.
@@ -368,13 +363,13 @@ pub struct State {
     pub runs: Vec<String>,
     /// The one agent the fake serves, named by its first opening.
     pub agent: Option<String>,
-    /// **The trace connections' recorded answers** (contract
-    /// section 8.5.3), one taken by each opening in order; with none queued
-    /// a connection is answered as an agent with no feed yet: `open`, then
-    /// `idle` naming line 1 at [`State::feed_idle`].
+    /// **The trace connections' recorded answers** (contract section 8.5.3),
+    /// one taken by each opening in order; with none queued a connection is
+    /// answered as an agent with no feed yet: `open`, then `idle` naming line 1
+    /// at [`State::feed_idle`].
     pub feeds: VecDeque<crate::link::fake_feed::Served>,
-    /// Every line a connector sent on a trace connection,
-    /// each with the connection's count from 1.
+    /// Every line a connector sent on a trace connection, each with the
+    /// connection's count from 1.
     pub feed_heard: Vec<(u64, Vec<u8>)>,
     /// **Lines a test queues after the recorded ones**, written on the
     /// trace connection standing within 20 ms, as a worker writes while
@@ -459,8 +454,7 @@ pub struct State {
     pub check: (i32, serde_json::Value),
     /// How many `check_model` asks the fake took.
     pub checks: u64,
-    /// The bytes of every `seed_state` and `install_state` whose bytes all
-    /// arrived, in order.
+    /// The bytes of every `install_state` whose bytes all arrived, in order.
     pub seeds: Vec<Vec<u8>>,
     /// The bytes of every `lay_schema` whose bytes all arrived, in order.
     pub lays: Vec<Vec<u8>>,
@@ -486,16 +480,16 @@ pub struct State {
     pub replay_cut: Option<u64>,
 }
 
-/// **Two of the root program's checks of a laying, mirrored** (section
-/// 8.16 at WeaverAgent's `ea274ae2`): against the schema laid, each entry
-/// keyed by a table's name read as its rows; a row of a table some named
-/// append names whose `origin` is not `operator` refuses check `origin`
-/// naming its column, the tables in the file's order, and then a 17th
-/// `group` row of `routes` refuses check `group_routes`. Every other check
-/// is a script's. The fake sends no parts, so a row's place is its index.
-/// As the root program judges them. **First,
-/// an entry of a table a rule names refuses `prompt_refused` naming
-/// `entries`**, an empty array included, its sentence on standard error.
+/// **Two of the root program's checks of a laying, mirrored** (section 8.16
+/// at WeaverAgent's `ea274ae2`): against the schema laid, each entry keyed
+/// by a table's name read as its rows; a row of a table some named append
+/// names whose `origin` is not `operator` refuses check `origin` naming its
+/// column, the tables in the file's order, and then a 17th `group` row of
+/// `routes` refuses check `group_routes`. Every other check is a script's.
+/// The fake sends no parts, so a row's place is its index. As the root
+/// program judges them. **First, an entry of a table a rule names refuses
+/// `prompt_refused` naming `entries`**, an empty array included, its
+/// sentence on standard error.
 fn laying_refused(
     s: &State,
     frame: &crate::state_value::SeedFrame,
@@ -2184,10 +2178,10 @@ async fn run(
         .await;
         return;
     }
-    // **The root program starts**, and the run's time with it:
-    // one wall-clock reading is the standing run's `started_ms` and the
-    // final line's, and `elapsed_ms` runs from it, so a run held before its
-    // start counts none of the wait.
+    // **The root program starts**, and the run's time with it: one wall-clock
+    // reading is the standing run's `started_ms` and the final line's, and
+    // `elapsed_ms` runs from it, so a run held before its start counts none of
+    // the wait.
     let started_ms = now_ms();
     let began = std::time::Instant::now();
     {
@@ -2539,11 +2533,10 @@ async fn run(
                 version: schema_version,
                 origin,
             } => {
-                // **The root program's lay** (section 8.16): the digest,
-                // then the grammar, then `routes`, which the frame asks
-                // for; nothing laid lays
-                // it, the same laid again answers `again`, and any other
-                // refuses `laid`.
+                // **The root program's lay** (section 8.16): the digest, then
+                // the grammar, then `routes`, which the frame asks for; nothing
+                // laid lays it, the same laid again answers `again`, and any
+                // other refuses `laid`.
                 let digest = admin_service::sha256_hex(&bytes);
                 let parsed = crate::schema_file::parse(&bytes);
                 let (exit_code, answer) = if digest != sha256 {
@@ -2857,7 +2850,8 @@ fn keep_points(s: &mut State, asked: admin_service::KeepAsk) -> (i32, serde_json
     )
 }
 
-/// **The listing as `list-save-points` answers it**, with the number kept and each line's `marks`, its owners (section 8.22).
+/// **The listing as `list-save-points` answers it**, with the number kept
+/// and each line's `marks`, its owners (section 8.22).
 fn listing(s: &State) -> serde_json::Value {
     let mut listing = s.save_points.clone();
     if let Some(lines) = listing["lines"].as_array_mut() {
@@ -2976,9 +2970,9 @@ fn gate_adopt(s: &State, bytes: &[u8], sha256: &str) -> (i32, serde_json::Value)
     )
 }
 
-/// **A trace connection** (contract section 8.5.3): `open`,
-/// then `from` within 10 seconds, then the recorded lines, or `idle` while
-/// none is queued; every line the connector sends is recorded.
+/// **A trace connection** (contract section 8.5.3): `open`, then `from`
+/// within 10 seconds, then the recorded lines, or `idle` while none is
+/// queued; every line the connector sends is recorded.
 async fn trace(reader: BufReader<UnixStream>, state: Arc<Mutex<State>>) {
     let (served, count, idle) = {
         let mut s = state.lock().unwrap();

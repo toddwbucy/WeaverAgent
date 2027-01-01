@@ -494,10 +494,10 @@ pub trait Invoker: Send + Sync + 'static {
         false
     }
     /// **The full-buffer setting and the buffer's size, set or read** (the
-    /// contract's section 8.5.4), on a control connection of
-    /// the invoker's own, outside the invocation slot: the service's answer
-    /// or its refusal, or a fault where neither came. An invoker that
-    /// carries no feed answers `not_started`.
+    /// contract's section 8.5.4), on a control connection of the invoker's own,
+    /// outside the invocation slot: the service's answer or its refusal, or a
+    /// fault where neither came. An invoker that carries no feed answers
+    /// `not_started`.
     fn trace_full(
         &self,
         _on_full: Option<OnFull>,
@@ -508,9 +508,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no feed; trace_full was not asked".into(),
         }))
     }
-    /// **Install a loop by name, with its cap** (the contract's section
-    /// 8.9), as [`Invoker::install_loop`] does `default`'s. An
-    /// invoker that carries no names answers `not_started`.
+    /// **Install a loop by name, with its cap** (the contract's section 8.9),
+    /// as [`Invoker::install_loop`] does `default`'s. An invoker that carries
+    /// no names answers `not_started`.
     fn install_named_loop(
         &self,
         _agent: &str,
@@ -538,9 +538,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no loop by name; read-loop did not run".into(),
         }))
     }
-    /// **List the laid loops** (the contract's section 8.9), a
-    /// read under `read-loop`'s grant. An invoker that carries no names
-    /// answers `not_started`.
+    /// **List the laid loops** (the contract's section 8.9), a read under
+    /// `read-loop`'s grant. An invoker that carries no names answers
+    /// `not_started`.
     fn list_loops(
         &self,
         _agent: &str,
@@ -551,9 +551,9 @@ pub trait Invoker: Send + Sync + 'static {
             message: "this invoker carries no list of loops; read-loop did not run".into(),
         }))
     }
-    /// **Remove one laid loop** (the contract's section 8.9),
-    /// a verb ask by `remove-loop` in everything. An invoker that carries
-    /// no names answers `not_started`.
+    /// **Remove one laid loop** (the contract's section 8.9), a verb ask by
+    /// `remove-loop` in everything. An invoker that carries no names answers
+    /// `not_started`.
     fn remove_loop(
         &self,
         _agent: &str,
@@ -762,9 +762,9 @@ impl AdminConConfig {
 
     /// **The config alone, its key not read**: under `trust`, refusing one
     /// naming a retired member, one minted for the gate plane, one missing
-    /// a member, or a box fact that is not absolute: a box fact is never resolved against admin-con's
-    /// working directory. The staging tool checks a composed config by it,
-    /// whose key is not yet laid at `key_file`.
+    /// a member, or a box fact that is not absolute: a box fact is never
+    /// resolved against admin-con's working directory. The staging tool checks
+    /// a composed config by it, whose key is not yet laid at `key_file`.
     pub fn load_unkeyed(path: &Path, trust: &client::Trust) -> anyhow::Result<Self> {
         let content = client::read_trusted(path, client::Held::Config, trust)?;
         if let Ok(table) = content.parse::<toml::Table>()
@@ -2236,8 +2236,7 @@ async fn admit(
     }
 }
 
-/// **What the service the grants came from speaks**, read just after them,
-/// each a capability word of the hello.
+/// **What the invoker serves**, each a capability word of the hello.
 struct Speaks {
     loops: bool,
     gates: bool,
@@ -2253,10 +2252,9 @@ struct Speaks {
 }
 
 /// **The capabilities admin-con's hello states** (Spec 8): `close_show`
-/// always, `transfer` where the models place stands (Spec 8.3), and a word for
-/// each thing [`Speaks`] holds, where the service speaks the version that
-/// brought it (Spec 7.4, 7.5; `weaver-link-Spec` section 5.1 for `replay` and
-/// section 6 for `keep`).
+/// always, `transfer` where the models place stands (Spec 8.3), and a word
+/// for each thing [`Speaks`] holds (Spec 7.4, 7.5; `weaver-link-Spec`
+/// section 5.1 for `replay` and section 6 for `keep`).
 fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     let Speaks {
         loops,

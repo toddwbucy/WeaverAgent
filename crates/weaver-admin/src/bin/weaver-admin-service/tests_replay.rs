@@ -512,10 +512,10 @@ fn a_frame_not_taken_closes_the_connection() {
     assert_eq!(ended(&fx)["ran"]["verb"], "replay");
 }
 
-/// **No ask names a member twice** (section 8.2, #833): the
-/// parse keeps the last of two, so a line with two values is refused before a
-/// grant is read, and the connection closes. The control asks and the
-/// loops' have their own tests.
+/// **No ask names a member twice** (section 8.2, #833): the parse keeps the
+/// last of two, so a line with two values is refused before a grant is
+/// read, and the connection closes. The control asks and the loops' have
+/// their own tests.
 ///
 /// Perturbation: drop the look, and each row is read for its grant or
 /// answered.

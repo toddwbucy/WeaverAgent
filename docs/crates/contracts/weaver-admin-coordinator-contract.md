@@ -251,15 +251,14 @@ save point alone.
 
 **The `Seeding` binding**, on the operator's ruling of 2026-12-02. A third kind beside
 serving and diagnostic, which admin's `install-state` verb stands, and its tables form
-`install-tables` (below), `seed` renamed on the operator's ruling of 2026-12-11 and kept
-as its alias while the service speaks version 8 or later (`weaver-admin-Spec` sections 4
-and 6). The binding keeps its name. **A prompt-form or state-form enter** carries the
-prompt's text, the bytes `install-state` judged, the laid schema as every serving enter
-carries it (below), and no gate instruction, no SPU instruction, no loop and no lineage:
-the run restores no save point and seats nothing, so the new prompt replaces the old.
-The tables form (below) names a lineage and carries no prompt, and every form carries no
-gate instruction, no SPU instruction and no loop. The coordinator loop authors `load`,
-enters the text as one turnless `message.system` through the identity door, and answers
+`install-tables` (below) (`weaver-admin-Spec` sections 4 and 6). The binding keeps its
+name. **A prompt-form or state-form enter** carries the prompt's text, the bytes
+`install-state` judged, the laid schema as every serving enter carries it (below), and
+no gate instruction, no SPU instruction, no loop and no lineage: the run restores no
+save point and seats nothing, so the new prompt replaces the old. The tables form
+(below) names a lineage and carries no prompt, and every form carries no gate
+instruction, no SPU instruction and no loop. The coordinator loop authors `load`, enters
+the text as one turnless `message.system` through the identity door, and answers
 `Ready`. Admin then directs the clean leave at once. The coordinator loop answers `Left`
 with the save point taken, as a serving leave with no turn and no wind-down does, and
 its `prompt` is the text's sha256. **A state-form install's enter also names its

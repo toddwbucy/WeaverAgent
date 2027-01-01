@@ -112,8 +112,8 @@ async fn a_state_is_carried_as_sent_and_answered_as_admin_wrote_it() {
 /// one naming a key twice, and one whose prompt holds a control character
 /// are each `not_started`, nothing reaching the service.
 ///
-/// Perturbation: drop the frame's check in `install_state`, and the null value reaches the service, which refuses it
-/// naming `entries`.
+/// Perturbation: drop the frame's check in `install_state`, and the null
+/// value reaches the service, which refuses it naming `entries`.
 #[tokio::test]
 async fn a_state_is_checked_before_a_byte_is_sent() {
     let fake = FakeService::start(&admin_service::lines(), "unloaded");

@@ -77,7 +77,7 @@ import time
 import feed
 import fixture
 
-VERSION = 11
+VERSION = 14
 CEILING = 67108864
 MIN_BUFFER = 33554432
 MAX_CEILING = 1073741824

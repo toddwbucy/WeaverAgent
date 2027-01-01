@@ -1795,11 +1795,11 @@ that differs:
   some of them and not all refuses `BadValue` naming `table`. A refusal carries its kind
   and its field and no message, so it does not name the table missing. A file with none
   of them reads, and its loops' lookups find no row.
-- **The parse does not refuse a file that declares no `routes`.** Every schema laid
-  from version 9 declares it (`state-management-spec-15` VB-ROUTE), but a laid file is
+- **The parse does not refuse a file that declares no `routes`.** Every schema the
+  service lays declares it (`state-management-spec-15` VB-ROUTE), but a laid file is
   parsed at every inventory, and a file laid without `routes` must still read so that
   its agent can be replaced as a new one. Admin's `lay-schema` refuses such a file
-  where its frame asks for `routes`, on a connection of version 9, and a serving
+  where its frame asks for `routes`, as the service's does, and a serving
   inventory refuses it once D1 lands, each naming `routes` (`weaver-admin-Spec` section
   4). The floor holds that judgement too, so both read it alike:
   `SchemaFile::declares_routes`.
@@ -2818,8 +2818,7 @@ gate-con's enrollment (`weaver-admin-Spec` section 4, gate-con's enrollment, and
 system prompt and a previous state through admin (`weaver-admin-Spec` section 4, the
 prompt and the save points, and `weaver-admin-operator-contract` section 8.12), on the
 operator's ruling of 2026-12-02. The three new command lines add no directive:
-`install-state`'s run, the verb that act named `seed` (`weaver-admin-Spec` section 4,
-`install-state` is `seed` renamed), receives the ordinary `Enter`, under the `Seeding`
+`install-state`'s run receives the ordinary `Enter`, under the `Seeding`
 binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
 - **`PromptSeeded`** answers `install-state`'s prompt form: the prompt's `sha256` and
   byte count, and the save point its run published.
@@ -2958,9 +2957,8 @@ laid in the agent's territory (`weaver-admin-Spec` section 4, the schema, laid, 
 `weaver-admin-operator-contract` section 8.16), on the operator's rulings of 2026-12-11
 that the agent owns its schema and that a changed schema is a new agent. Its command
 line, `lay-schema`, adds no directive: it stands no run, reaches no worker, and admin
-answers it itself. `install-state` adds no answer: it answers as the verb the prompt act
-named `seed` answers, above (`weaver-admin-Spec` section 4, `install-state` is `seed`
-renamed).
+answers it itself. `install-state` adds no answer here: it answers as the prompt act
+states, above.
 - **`SchemaLaid`** answers `lay-schema`, `schema_laid` on the wire: the `sha256` and the
   byte count (`bytes`) of the file as laid, the `version` and `origin` the frame named,
   which the declaration's `[state-schema]` now names beside the `sha256` (section 2.1),
@@ -3731,8 +3729,7 @@ is retained for rollback, per `weaver-coordinator-Spec` sections 6 and 6.1.1. Of
 where it is not, or `LoopsListed` where the list is asked, `remove-loop` `LoopRemoved`
 or `NoLoop`, `gate-request` `GateRequest`,
 `gate-adopt` `GateAdopted`, `install-state` `PromptSeeded`, `StateSeeded` or
-`StateInstalled`, and its
-alias `seed` the same, `lay-schema` `SchemaLaid`, `read-prompt` `PromptHeld`,
+`StateInstalled`, `lay-schema` `SchemaLaid`, `read-prompt` `PromptHeld`,
 `NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points` `SavePoints`,
 `keep-save-points` `SavePointsKept` or `SavePointNotHere`, and
 `check-model` `ModelChecked`, per `weaver-admin-Spec` section 4. A before-load refusal

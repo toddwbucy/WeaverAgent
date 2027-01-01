@@ -1099,10 +1099,9 @@ async fn admin_con_asks_the_models_check_under_its_own_bound() {
 /// **admin-con carries the state's install** (Spec 7.7, 8; the contract's
 /// section 8.16): its hello states `move`; an `install_state` frame reaches
 /// the service as its own ask, the frame's bytes exactly, answered
-/// `state_seeded` in a `verb` frame;
-/// a frame whose bytes are not the digest it names, or whose frame is not
-/// of the state's rules, is answered `not_started` as malformed, nothing of
-/// it reaching the service.
+/// `state_seeded` in a `verb` frame; a frame whose bytes are not the digest
+/// it names, or whose frame is not of the state's rules, is answered
+/// `not_started` as malformed, nothing of it reaching the service.
 ///
 /// Perturbation (measured 2026-12-11): drop the frame's rule at admin-con's
 /// intake, and the frame whose value is null reaches the invoker, which
@@ -2212,10 +2211,11 @@ async fn a_grants_answer_of_nothing_is_said_in_the_hello() {
 }
 
 /// **Every hello of admin-con says `"door":false` and no `tail`**
-/// (`weaver-link-Spec` section 8), with an agent laid and with none. A server of before this act
-/// takes a hello with no `tail` only where it says that the door is closed.
-/// It refuses an open door with no `tail`, and an admin hello that names no
-/// door, so an updated appliance would lose its connection.
+/// (`weaver-link-Spec` section 8), with an agent laid and with none. A
+/// server of before this act takes a hello with no `tail` only where it
+/// says that the door is closed. It refuses an open door with no `tail`,
+/// and an admin hello that names no door, so an updated appliance would
+/// lose its connection.
 ///
 /// Perturbations: say the door open, or leave it out, and each row fails.
 #[tokio::test]

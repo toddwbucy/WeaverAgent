@@ -1024,10 +1024,10 @@ fn judge_trace_line(line: &[u8]) -> Option<Line> {
     }
 }
 
-/// **The trace exchange** (section 8.5.3): `open` at
-/// once, the newest connection replacing the older, `from` within its bound,
-/// then the feed from the number named while the connector's `from` and
-/// `taken` lines are read.
+/// **The trace exchange** (section 8.5.3): `open` at once, the newest
+/// connection replacing the older, `from` within its bound, then the feed
+/// from the number named while the connector's `from` and `taken` lines are
+/// read.
 pub(super) fn trace(
     service: &Arc<Service>,
     mut stream: UnixStream,

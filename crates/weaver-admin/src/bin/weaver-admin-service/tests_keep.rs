@@ -21,8 +21,9 @@ fn mark(word: &str, letter: &str) -> String {
     )
 }
 
-/// **The transcript's lines of the save points kept** (section 8.22): what the root
-/// program answers is the stand-in's, in the shapes the floor's tests hold.
+/// **The transcript's lines of the save points kept** (section 8.22): what
+/// the root program answers is the stand-in's, in the shapes the floor's
+/// tests hold.
 pub(super) fn transcript(fx: &Fixture, r: &mut Recorder) {
     let mut c = fx.opened("control");
     fx.put(

@@ -1,12 +1,13 @@
-//! **`install-state`, the system prompt entered into state**, per `weaver-admin-Spec`
-//! section 4 (the prompt and the save points), on the operator's ruling of
-//! 2026-12-02: the frame on standard input judged, the agent judged, the locks
-//! taken and the room recovered as a load takes and recovers them, the copy
-//! laid in `prompts/`, one run stood under the `Seeding` binding with no gate,
-//! no SPU and no loop, its clean leave published, and `PromptSeeded`. Under
-//! the state form (the operator's ruling of 2026-12-10) the frame's object
-//! carries the prompt and named entries, the run writes each entry and reads
-//! it back, and the answer is `StateSeeded`.
+//! **`install-state`, the system prompt entered into state**, per
+//! `weaver-admin-Spec` section 4 (the prompt and the save points), on the
+//! operator's ruling of 2026-12-02: the frame on standard input judged, the
+//! agent judged, the locks taken and the room recovered as a load takes and
+//! recovers them, the copy laid in `prompts/`, one run stood under the
+//! `Seeding` binding with no gate, no SPU and no loop, its clean leave
+//! published, and `PromptSeeded`. Under the state form (the operator's
+//! ruling of 2026-12-10) the frame's object carries the prompt and named
+//! entries, the run writes each entry and reads it back, and the answer is
+//! `StateSeeded`.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -555,9 +556,10 @@ fn prompt_input(cause: crate::loop_folder::FrameFault) -> PromptInput {
     }
 }
 
-/// **`install-state`**, per Spec section 4, steps 1 to 7. `laid` is set to the copy's
-/// digest and size once the copy stands, for the `admin.log` line, and under
-/// the state form `entries_laid` to the entries' digest and count with it.
+/// **`install-state`**, per Spec section 4, steps 1 to 7. `laid` is set to
+/// the copy's digest and size once the copy stands, for the `admin.log`
+/// line, and under the state form `entries_laid` to the entries' digest and
+/// count with it.
 pub(crate) fn seed(
     config: &ServiceConfig,
     agent: &AgentName,

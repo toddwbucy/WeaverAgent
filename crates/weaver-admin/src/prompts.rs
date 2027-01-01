@@ -3,9 +3,10 @@
 //! manifest makes the next load seat, per `weaver-admin-Spec` sections 4 and 9.
 //!
 //! `prompts/` is `root:weaver-<agent>-admin 0750` and each copy in it,
-//! `prompts/<sha256>`, is `0640`, judged as `save-points/` and a published save
-//! point are. This crate alone writes it (`install-state`, under the invocation lock)
-//! and reads it (`read-prompt`). A read takes no lock and writes nothing.
+//! `prompts/<sha256>`, is `0640`, judged as `save-points/` and a published
+//! save point are. This crate alone writes it (`install-state`, under the
+//! invocation lock) and reads it (`read-prompt`). A read takes no lock and
+//! writes nothing.
 
 use std::io::Read as _;
 use std::os::fd::{AsFd, BorrowedFd};
@@ -24,10 +25,10 @@ pub const PROMPTS: &str = "prompts";
 /// so no copy this crate lays is past it.
 pub const PROMPT_BOUND: u64 = weaver_types::PROMPT_ESCAPED_BOUND as u64;
 
-/// **A kept copy's bytes as read**: at most 262144, the frame `install-state` admitted
-/// before #743, so a copy an earlier build kept still reads back
-/// (`weaver-admin-operator-contract` section 8.12's `prompt`) though no seed
-/// lays one past [`PROMPT_BOUND`] now.
+/// **A kept copy's bytes as read**: at most 262144, the frame
+/// `install-state` admitted before #743, so a copy an earlier build kept
+/// still reads back (`weaver-admin-operator-contract` section 8.12's
+/// `prompt`) though no seed lays one past [`PROMPT_BOUND`] now.
 pub const PROMPT_READ_BOUND: u64 = 262_144;
 
 /// What `prompts/` keeps of one digest.
@@ -209,15 +210,16 @@ const PROMPTS_PARTIAL: &str = ".prompts.partial";
 /// killed `install-state` may leave and the next one removes under the lock.
 const PARTIAL: &str = ".partial";
 
-/// **`install-state`'s step 4, the copy laid**, per `weaver-admin-Spec` section 4,
-/// under the invocation lock its caller holds: `prompts/` made where it does
-/// not stand, under a temporary name given `file_owner`'s uid and group and
-/// mode `0750` and then renamed into place, and judged; a copy
-/// of `sha256` already standing judged by its bytes and kept; otherwise the
-/// bytes written to a temporary file, given their owner, group and `0640`,
-/// synced, renamed into place and the directory synced, as `install-loop`
-/// lays the wire file; then the copy judged again by [`read_kept`]. A
-/// failure refuses `BoundaryUnverified`, naming why on standard error.
+/// **`install-state`'s step 4, the copy laid**, per `weaver-admin-Spec`
+/// section 4, under the invocation lock its caller holds: `prompts/` made
+/// where it does not stand, under a temporary name given `file_owner`'s uid
+/// and group and mode `0750` and then renamed into place, and judged; a
+/// copy of `sha256` already standing judged by its bytes and kept;
+/// otherwise the bytes written to a temporary file, given their owner,
+/// group and `0640`, synced, renamed into place and the directory synced,
+/// as `install-loop` lays the wire file; then the copy judged again by
+/// [`read_kept`]. A failure refuses `BoundaryUnverified`, naming why on
+/// standard error.
 pub fn lay_copy(
     territory: BorrowedFd<'_>,
     file_owner: (u32, u32),
@@ -288,9 +290,10 @@ pub fn lay_copy(
     };
     // **A copy of the same digest already standing is judged and kept**: its
     // name is its digest, so bytes that judge are these bytes. A name that
-    // stands is no proof its entry survives a crash, as an earlier `install-state`
-    // may have refused between its rename and its sync, so `prompts/` and
-    // the territory are synced before the copy is taken as laid.
+    // stands is no proof its entry survives a crash, as an earlier
+    // `install-state` may have refused between its rename and its sync, so
+    // `prompts/` and the territory are synced before the copy is taken as
+    // laid.
     if let Kept::Held(_) = read_kept(territory, file_owner, sha256)? {
         nix::unistd::fsync(directory.as_fd()).map_err(|e| refuse(format!("is not synced: {e}")))?;
         nix::unistd::fsync(territory)

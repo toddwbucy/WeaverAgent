@@ -145,10 +145,10 @@ fn a_removals_line_names_the_loop_and_the_removed_digest() {
     );
 }
 
-/// **A state-form `install-state`'s line names the entries' count and digest**, per
-/// Spec section 4, step 7, beside the prompt's sha256 and byte count, count
-/// then sha256. Perturbation: leave `entries` out of the rendering and this
-/// fails.
+/// **A state-form `install-state`'s line names the entries' count and
+/// digest**, per Spec section 4, step 7, beside the prompt's sha256 and
+/// byte count, count then sha256. Perturbation: leave `entries` out of the
+/// rendering and this fails.
 #[test]
 fn a_state_seed_line_names_the_entries() {
     let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(

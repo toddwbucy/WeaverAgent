@@ -3,19 +3,19 @@
 
 use super::admin_service::word;
 
-/// **The twenty-one words are spelled as the contract's section 8.2 writes
+/// **The twenty words are spelled as the contract's section 8.2 writes
 /// them**, each constant checked once against the literal, so the fake and
 /// the client cannot agree on a misspelling. They are every word a
-/// connector can be refused with. The section's table holds
-/// two more: `stopping`, which answers an `intake` opening alone, admin's
-/// own, and `buffer_short`, which answers an ask of version 12 or an
+/// connector can be refused with. The section's table holds two more:
+/// `stopping`, which answers an `intake` opening alone, admin's own, and
+/// `buffer_short`, which answers an ask written ahead of its code or an
 /// `intake` opening. The count is of the constants the module declares, so
 /// a word added there is spelled here.
 ///
 /// Perturbation (measured 2026-12-27): spell `AGENT_UNKNOWN` as
 /// `unknown_agent`, and its row fails.
 #[test]
-fn the_twenty_one_words_are_spelled_as_the_contract_writes_them() {
+fn the_twenty_words_are_spelled_as_the_contract_writes_them() {
     let spelled = [
         (word::OPENING_MALFORMED, "opening_malformed"),
         (word::OPENING_LATE, "opening_late"),
@@ -23,7 +23,6 @@ fn the_twenty_one_words_are_spelled_as_the_contract_writes_them() {
         (word::PURPOSE_UNKNOWN, "purpose_unknown"),
         (word::NAME_REFUSED, "name_refused"),
         (word::FULL, "full"),
-        (word::RELAY_UNREACHABLE, "relay_unreachable"),
         (word::LOG_UNREAD, "log_unread"),
         (word::ASK_UNKNOWN, "ask_unknown"),
         (word::ASK_MALFORMED, "ask_malformed"),

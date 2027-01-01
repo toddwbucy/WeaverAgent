@@ -51,7 +51,7 @@ async fn next(connection: &mut admin_service::Connection) -> ControlLine {
 
 /// **Every word that can answer an opening is read by the client, at each
 /// purpose it can answer**: the six of any purpose at control, trace and
-/// log, `relay_unreachable` at trace and `log_unread` at log.
+/// log, and `log_unread` at log.
 #[tokio::test]
 async fn every_opening_word_is_read_at_each_purpose_it_answers() {
     let fake = FakeService::start(&["show"], "idle");
@@ -59,9 +59,8 @@ async fn every_opening_word_is_read_at_each_purpose_it_answers() {
     for purpose in [Purpose::Control, Purpose::Trace, Purpose::Log] {
         let mut words: Vec<&str> = word::OPENING.to_vec();
         match purpose {
-            Purpose::Trace => words.push(word::RELAY_UNREACHABLE),
             Purpose::Log => words.push(word::LOG_UNREAD),
-            Purpose::Control => {}
+            Purpose::Control | Purpose::Trace => {}
         }
         for w in words {
             fake.refuse(Some(purpose), w);
@@ -80,7 +79,7 @@ async fn every_opening_word_is_read_at_each_purpose_it_answers() {
     let mut want: Vec<(Purpose, String)> = Vec::new();
     for (purpose, own) in [
         (Purpose::Control, None),
-        (Purpose::Trace, Some("relay_unreachable")),
+        (Purpose::Trace, None),
         (Purpose::Log, Some("log_unread")),
     ] {
         want.extend(

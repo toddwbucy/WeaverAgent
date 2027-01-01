@@ -162,12 +162,12 @@ fn a_list_of_the_loops_is_judged_by_its_shape() {
     }
 }
 
-/// **The fake lays loops by name** (section 8.9): an install
-/// names its loop and cap and lays that loop alone, a ninth name is refused
-/// `count`, a read names the loop asked with its cap, the list is in name
-/// order, and a removal answers `loop_removed` or `no_loop`; the fake
-/// records each name and cap and each removal. A list's members beside the
-/// principal are not read.
+/// **The fake lays loops by name** (section 8.9): an install names its loop
+/// and cap and lays that loop alone, a ninth name is refused `count`, a
+/// read names the loop asked with its cap, the list is in name order, and a
+/// removal answers `loop_removed` or `no_loop`; the fake records each name
+/// and cap and each removal. A list's members beside the principal are not
+/// read.
 ///
 /// Perturbation: send the install without its cap, and the install's answer
 /// names a cap of 8, not 3; let the fake refuse a list's member beside the
@@ -573,9 +573,9 @@ async fn a_channels_conversation_is_carried_as_sent() {
 
 /// **A line naming a member twice is malformed** (section 8.2): for
 /// `held_turn`, `install_tables`, `set_conversation` and the four loop
-/// asks, the fake refuses it `ask_malformed`
-/// and takes nothing, so `{"name":"evil","name":"triage"}` never reads as
-/// `triage`; the same line with each member once is taken.
+/// asks, the fake refuses it `ask_malformed` and takes nothing, so
+/// `{"name":"evil","name":"triage"}` never reads as `triage`; the same line
+/// with each member once is taken.
 ///
 /// **This checks the fake alone**: raw lines the client's types cannot say.
 ///

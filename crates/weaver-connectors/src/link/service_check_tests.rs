@@ -50,11 +50,11 @@ async fn check(invoker: &ServiceInvoker) -> Result<VerbOutcome, VerbFault> {
 }
 
 /// **The model's check is carried as admin answered it** (Spec 7.4; the
-/// contract's section 8.13): the grants name every line and
-/// the invoker states `check`; the check is a verb ask by `check-model`,
-/// its own ask on the socket, answered by `ran`. `model_checked` at exit 0
-/// and each refusal at exit 1, `model_mismatch` on either check,
-/// `model_unread`, `chat_form_untested`, `agent_running`, `invocation_in_flight`,
+/// contract's section 8.13): the grants name every line and the invoker
+/// states `check`; the check is a verb ask by `check-model`, its own ask on
+/// the socket, answered by `ran`. `model_checked` at exit 0 and each
+/// refusal at exit 1, `model_mismatch` on either check, `model_unread`,
+/// `chat_form_untested`, `agent_running`, `invocation_in_flight`,
 /// `config_invalid` and `no_such_agent`, reach the caller as the root
 /// program wrote them, admin-con parsing no refusal class of admin's. The
 /// principal reaches the service with each, and nothing raises an entry.

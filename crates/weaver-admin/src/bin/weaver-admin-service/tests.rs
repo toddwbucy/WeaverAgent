@@ -2177,9 +2177,10 @@ fn a_made_agents_setting_is_answered_and_kept() {
 /// **`trace_full` reads, sets and refuses** (section 8.5.4): neither member
 /// reads; a `buffer` outside the floor and the ceiling is `buffer_refused`
 /// naming the ceiling and changes nothing, `on_full` included; a size takes
-/// effect at the next run's intake; a change of setting writes one `on_full`
-/// line where a feed stands, and none for no change. Perturbation: apply `on_full` before judging `buffer`,
-/// and the refused ask changes the setting.
+/// effect at the next run's intake; a change of setting writes one
+/// `on_full` line where a feed stands, and none for no change.
+/// Perturbation: apply `on_full` before judging `buffer`, and the refused
+/// ask changes the setting.
 #[test]
 fn trace_full_reads_sets_and_refuses() {
     let fx = fixture("trace-full");
@@ -2240,9 +2241,8 @@ fn trace_full_reads_sets_and_refuses() {
 /// **The intake is root's alone, and one at a time** (section 8.1,
 /// `weaver-admin-Spec` section 5): the connector's opening of `intake` and
 /// root's of `control` are each `purpose_unknown`, naming the peer's own
-/// purposes; a second intake while one stands is
-/// `busy`. Perturbation: admit `intake` from the connector, and its opening
-/// is answered `open`.
+/// purposes; a second intake while one stands is `busy`. Perturbation:
+/// admit `intake` from the connector, and its opening is answered `open`.
 #[test]
 fn the_intake_is_roots_alone_and_one_at_a_time() {
     let other = nix::unistd::getuid().as_raw() + 1;
@@ -3124,9 +3124,9 @@ fn the_transcript_is_the_services_own() {
         r#"{"prompt":{"length":1,"principal":{"kind":"server"}}}"#,
     );
     r.answer("length outside the six framed asks", &mut v);
-    // The three control asks (sections 8.17 to 8.19): a held turn released and the same
-    // turn then not held, the tables installed and refused for a row, a
-    // conversation kept for the next load, and the two asks of another
+    // The three control asks (sections 8.17 to 8.19): a held turn released and
+    // the same turn then not held, the tables installed and refused for a row,
+    // a conversation kept for the next load, and the two asks of another
     // shape, each closing its own connection.
     fx.put(
         "granted",
@@ -4418,9 +4418,9 @@ fn a_gate_adopt_whose_bytes_run_late_starts_nothing() {
 
 /// **Another connection sees a gate line's run by its name**, section 8.8:
 /// while a `gate-request` asked on one connection stands, another's `run`
-/// lists it as `gate-request`, its `unload` is `busy`
-/// naming that run, and once it ends `ended` names it. Perturbation: list
-/// a run to the connection that asked it alone, and `standing` is empty.
+/// lists it as `gate-request`, its `unload` is `busy` naming that run, and
+/// once it ends `ended` names it. Perturbation: list a run to the
+/// connection that asked it alone, and `standing` is empty.
 #[test]
 fn another_connection_sees_a_gate_run_by_its_name() {
     let fx = fixture("gate-seen-old");
@@ -4536,9 +4536,9 @@ fn state_seeded_answer() -> String {
 }
 
 /// **`ran` and `fault` carry the run's time after `verb`, and so does
-/// `ended`** (section 8.15): `started_ms` is the moment
-/// `started` names, the value `standing` lists, and `elapsed_ms` the
-/// service's reading of the run's end; a `refused` line carries neither.
+/// `ended`** (section 8.15): `started_ms` is the moment `started` names,
+/// the value `standing` lists, and `elapsed_ms` the service's reading of
+/// the run's end; a `refused` line carries neither.
 ///
 /// Perturbation: place the members after `exit_code`, and the key order
 /// fails.
@@ -4682,8 +4682,8 @@ fn restore_named_ask(save_point: &str) -> String {
 /// section 8.12: a length out of 1 to 32768 (#743) or not an integer, a
 /// sha256 of another shape, or a principal of another shape, is
 /// `ask_malformed`, and nothing is read or run, while a frame of 1 or of
-/// 32768 bytes is taken, its grant read on the `install-state` line. Perturbation:
-/// admit `install_loop`'s bound, and the 32769 row is taken.
+/// 32768 bytes is taken, its grant read on the `install-state` line.
+/// Perturbation: admit `install_loop`'s bound, and the 32769 row is taken.
 #[test]
 fn an_install_prompt_that_frames_nothing_closes_the_connection() {
     let fx = fixture("prompt-shape");
@@ -4733,14 +4733,15 @@ fn an_install_prompt_that_frames_nothing_closes_the_connection() {
     );
 }
 
-/// **An `install_prompt`'s bytes reach `install-state` as they arrived**, section
-/// 8.12: once its grant's read on the `install-state` line answers granted, the root
-/// program's standard input is exactly `{"length":N,"sha256":"<hex>"}`, a
-/// newline, the bytes, then its end, the principal left out, and its
-/// `PromptSeeded` comes back as `ran`. Machine A holds the run and keeps it
-/// as `ended`, the service's own log keeps its principal, and beside a
-/// standing run it is `busy`. Perturbations: hand it on the `install-loop`
-/// line, and the argv differs; take it beside a run, and it starts.
+/// **An `install_prompt`'s bytes reach `install-state` as they arrived**,
+/// section 8.12: once its grant's read on the `install-state` line answers
+/// granted, the root program's standard input is exactly
+/// `{"length":N,"sha256":"<hex>"}`, a newline, the bytes, then its end, the
+/// principal left out, and its `PromptSeeded` comes back as `ran`. Machine
+/// A holds the run and keeps it as `ended`, the service's own log keeps its
+/// principal, and beside a standing run it is `busy`. Perturbations: hand
+/// it on the `install-loop` line, and the argv differs; take it beside a
+/// run, and it starts.
 #[test]
 fn an_install_prompt_hands_install_state_its_frame() {
     let fx = fixture("install-prompt");
@@ -5152,13 +5153,14 @@ fn a_save_points_read_carries_the_listing_beside_any_run() {
     assert!(u.value().get("ran").is_some());
 }
 
-/// **A `restore_named` is the verb `restore`, the save point on its standard
-/// input**, section 8.12: its grant read on the `restore` line, then the one
-/// line `{"save_point":"<value>"}` and the end of input, the principal left
-/// out, its `RestoreNamed` back as `ran`, the run kept. A save point of
-/// another shape, as the root program's rule reads one, is `ask_malformed`
-/// with nothing read; a name of 255 bytes and a digest are taken. A `verb`
-/// ask of `restore` feeds nothing (section 8.8's second exception). Perturbations: admit a quote or a slash, and its row reads
+/// **A `restore_named` is the verb `restore`, the save point on its
+/// standard input**, section 8.12: its grant read on the `restore` line,
+/// then the one line `{"save_point":"<value>"}` and the end of input, the
+/// principal left out, its `RestoreNamed` back as `ran`, the run kept. A
+/// save point of another shape, as the root program's rule reads one, is
+/// `ask_malformed` with nothing read; a name of 255 bytes and a digest are
+/// taken. A `verb` ask of `restore` feeds nothing (section 8.8's second
+/// exception). Perturbations: admit a quote or a slash, and its row reads
 /// the grant; feed the `verb` ask a line, and its input is not empty.
 #[test]
 fn a_restore_named_feeds_restore_its_one_line() {
@@ -5827,8 +5829,8 @@ fn a_set_conversation_of_another_shape_is_malformed() {
 // several loops, by name
 // ---------------------------------------------------------------------------
 
-/// The `install_loop` ask for `bytes`, naming the loop and,
-/// where given, its cap (section 8.9).
+/// The `install_loop` ask for `bytes`, naming the loop and, where given,
+/// its cap (section 8.9).
 fn install_named_ask(bytes: &[u8], name: &str, max_decodes: Option<&str>) -> String {
     let cap = max_decodes.map_or(String::new(), |cap| format!(r#","max_decodes":{cap}"#));
     format!(
@@ -5859,12 +5861,12 @@ fn remove_loop_ask(name: &str) -> String {
 }
 
 /// **A `remove_loop` runs `remove-loop` with the loop's one line** (section
-/// 8.9): exactly `{"name":"<name>"}` and a newline, the
-/// principal left out, under the line's own grant, `ran` carrying the root
-/// program's answer; ungranted it is `not_granted` naming the root line. It
-/// is a run machine A holds, never one beside the others. Perturbation: run
-/// it under `read-loop`'s grant, or hand it the list's line, and a row
-/// fails; list it among the runs beside, and the last row fails.
+/// 8.9): exactly `{"name":"<name>"}` and a newline, the principal left out,
+/// under the line's own grant, `ran` carrying the root program's answer;
+/// ungranted it is `not_granted` naming the root line. It is a run machine
+/// A holds, never one beside the others. Perturbation: run it under
+/// `read-loop`'s grant, or hand it the list's line, and a row fails; list
+/// it among the runs beside, and the last row fails.
 #[test]
 fn a_remove_loop_feeds_its_name() {
     let fx = fixture("remove-loop");
@@ -5896,11 +5898,12 @@ fn a_remove_loop_feeds_its_name() {
     assert!(!beside("remove-loop"), "a removal is held by machine A");
 }
 
-/// **An install hands the root program the loop's name and, where
-/// asked, its cap** (section 8.9): `{"length","sha256","name"}` with
-/// `max_decodes` after the name where the ask named one and absent where
-/// not, then the bytes, and `ran` carries the root program's object. Perturbation: drop the name from the root program's line, or
-/// write a cap the ask did not name, and a row fails.
+/// **An install hands the root program the loop's name and, where asked,
+/// its cap** (section 8.9): `{"length","sha256","name"}` with `max_decodes`
+/// after the name where the ask named one and absent where not, then the
+/// bytes, and `ran` carries the root program's object. Perturbation: drop
+/// the name from the root program's line, or write a cap the ask did not
+/// name, and a row fails.
 #[test]
 fn an_install_names_its_loop_and_its_cap() {
     let fx = fixture("install-v10");
@@ -5940,11 +5943,12 @@ fn default_asked() -> weaver_types::laid_loop::LoopRead {
     weaver_types::laid_loop::LoopRead::Named(weaver_types::laid_loop::DEFAULT_NAME.into())
 }
 
-/// **An install or a loop of another shape is `ask_malformed` and
-/// starts nothing** (section 8.9): a name outside `[a-z0-9-]{1,64}`, none,
-/// or a cap that is not an integer from 1 to 63 closes the connection before
-/// any grant is read, its detail naming what failed. Perturbation: admit any row's value, and it starts a
-/// run or is refused for another reason (a frame's bytes not arriving).
+/// **An install or a loop of another shape is `ask_malformed` and starts
+/// nothing** (section 8.9): a name outside `[a-z0-9-]{1,64}`, none, or a
+/// cap that is not an integer from 1 to 63 closes the connection before any
+/// grant is read, its detail naming what failed. Perturbation: admit any
+/// row's value, and it starts a run or is refused for another reason (a
+/// frame's bytes not arriving).
 #[test]
 fn a_loop_ask_of_another_shape_is_malformed() {
     let fx = fixture("loop-v10-malformed");
@@ -6060,11 +6064,11 @@ fn a_loop_reads_by_name_and_loops_lists() {
     );
 }
 
-/// **The loop judge holds each answer to the ask it answers** (section 8.9,
-/// version 10): a list answered by a frame or `no_loop`, or a name answered
-/// by a list, is a `fault`; a list holding more than eight, out of name
-/// order, of another member, or followed by bytes is a `fault`; and an empty
-/// list is `{"loops":[]}`. Perturbation: drop any one check, and its row
+/// **The loop judge holds each answer to the ask it answers** (section
+/// 8.9): a list answered by a frame or `no_loop`, or a name answered by a
+/// list, is a `fault`; a list holding more than eight, out of name order,
+/// of another member, or followed by bytes is a `fault`; and an empty list
+/// is `{"loops":[]}`. Perturbation: drop any one check, and its row
 /// answers.
 #[test]
 fn the_loop_judge_holds_each_answer_to_its_ask() {

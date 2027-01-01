@@ -1,11 +1,10 @@
 //! **The trace's feed, admin-con's client of it** (Spec 7.11;
-//! `weaver-admin-operator-contract` section 8.5). admin-con
-//! opens a `trace` connection on the service's socket, the
-//! service answers `open` naming its instance, admin-con sends `from`, and
-//! the service sends the agent's feed: numbered, chained lines, a `gone`
-//! where the number asked is below the oldest it holds, and an `idle` while
-//! nothing is sent. admin-con reports `taken` for lines the
-//! server has stored.
+//! `weaver-admin-operator-contract` section 8.5). admin-con opens a `trace`
+//! connection on the service's socket, the service answers `open` naming
+//! its instance, admin-con sends `from`, and the service sends the agent's
+//! feed: numbered, chained lines, a `gone` where the number asked is below
+//! the oldest it holds, and an `idle` while nothing is sent. admin-con
+//! reports `taken` for lines the server has stored.
 //!
 //! **The bytes are the record** (contract section 8.5.1): a line is handed
 //! on as the bytes the service sent, without its newline, never parsed and

@@ -1669,11 +1669,12 @@ type SeedingBinding<'a> = (Option<&'a str>, Option<&'a weaver_types::SeedEntries
 
 /// **The inventory's last judgment, the loop's**: the reader and the room's
 /// inventory are judged before it, for every verb alike. Where the verb is
-/// `install-state`, the binding becomes `Seeding` first, so `judge_loop` passes it and
-/// nothing of the loop folder is judged, the agent's folder beside the base,
-/// its ancestors and `loop/` included (Spec section 4, step 2, the exception
-/// named for `install-state`): the `Seeding` run stands no loop and reads none, and an
-/// agent with none laid seeds while its load still refuses naming `loop`.
+/// `install-state`, the binding becomes `Seeding` first, so `judge_loop`
+/// passes it and nothing of the loop folder is judged, the agent's folder
+/// beside the base, its ancestors and `loop/` included (Spec section 4,
+/// step 2, the exception named for `install-state`): the `Seeding` run
+/// stands no loop and reads none, and an agent with none laid seeds while
+/// its load still refuses naming `loop`.
 fn judged_inventory(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -2556,11 +2557,12 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
 /// (section 5), the runtime directory, the member and the worker, each child inheriting the
 /// run lock's description, then the dial and the enter under its bound.
 ///
-/// **`seeding` names the prompt of `install-state`'s run** (Spec section 4, the prompt
-/// and the save points, steps 3 to 5): the same order under the `Seeding`
-/// binding, the room recovered first as the load recovers it, then the copy
-/// laid in `prompts/` (`laid` set once it stands), no save point selected and
-/// no lineage carried, no gate door, no commands directory and no loop.
+/// **`seeding` names the prompt of `install-state`'s run** (Spec section 4,
+/// the prompt and the save points, steps 3 to 5): the same order under the
+/// `Seeding` binding, the room recovered first as the load recovers it,
+/// then the copy laid in `prompts/` (`laid` set once it stands), no save
+/// point selected and no lineage carried, no gate door, no commands
+/// directory and no loop.
 fn run_load(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -2624,8 +2626,9 @@ fn run_load_of(
             Err(_) => verb_table::WorkerSeen::Active,
         };
         let seen = verb_table::Seen::RunLockHeld(worker);
-        // **`install-state` refuses `AgentRunning` wherever the run lock is held**
-        // (Spec section 4, step 3), and `replay` where `install-state` does.
+        // **`install-state` refuses `AgentRunning` wherever the run lock is
+        // held** (Spec section 4, step 3), and `replay` where `install-state`
+        // does.
         if seeding.is_some() || replay.is_some() {
             return Err(LifecycleRefusal::AgentRunning);
         }
@@ -3080,10 +3083,10 @@ fn replace_handed(config: &ServiceConfig, handing: &acts::Handing) {
     }
 }
 
-/// **What `install-state` hands the start step**: the copy it lays, the prompt's text
-/// and its own digest, the text the `Seeding` run enters, and under the state
-/// form the entries the enter's memfd carries (Spec section 4, steps 4 and
-/// 5).
+/// **What `install-state` hands the start step**: the copy it lays, the
+/// prompt's text and its own digest, the text the `Seeding` run enters, and
+/// under the state form the entries the enter's memfd carries (Spec section
+/// 4, steps 4 and 5).
 struct Seeding<'a> {
     /// The prompt's copy and its text, or none in the tables form, which
     /// enters no prompt and keeps the restored one.
@@ -3614,12 +3617,12 @@ fn lands_changes(
     Ok(save_points::lands_changes(line, newest))
 }
 
-/// **What a refused conclusion of `install-state` says of its save point**, by what
-/// the manifest showed after it: `Some(true)` where the name is on it, the
-/// conclusion having refused after the publication; `Some(false)` where it
-/// is not; `None` where the manifest did not read, so nothing is claimed of
-/// where it stands. Answers the standard-error line and the `admin.log`
-/// line.
+/// **What a refused conclusion of `install-state` says of its save point**,
+/// by what the manifest showed after it: `Some(true)` where the name is on
+/// it, the conclusion having refused after the publication; `Some(false)`
+/// where it is not; `None` where the manifest did not read, so nothing is
+/// claimed of where it stands. Answers the standard-error line and the
+/// `admin.log` line.
 fn seed_unconcluded(name: &str, published: Option<bool>) -> (String, String) {
     match published {
         Some(true) => (
@@ -3644,10 +3647,10 @@ fn seed_unconcluded(name: &str, published: Option<bool>) -> (String, String) {
 }
 
 /// **The enter a load or a `Seeding` run sends**, per `weaver-types-Spec`
-/// section 4: built from the inventory, the run's reference, the ordinal the
-/// coordination gives it, the marker's reset and the stack's digests. One
-/// builder, so the widest enter `install-state` renders before any lock (#743, Spec
-/// section 4, step 2) is the enter the start step sends.
+/// section 4: built from the inventory, the run's reference, the ordinal
+/// the coordination gives it, the marker's reset and the stack's digests.
+/// One builder, so the widest enter `install-state` renders before any lock
+/// (#743, Spec section 4, step 2) is the enter the start step sends.
 fn enter_envelope(
     config: &ServiceConfig,
     inventory: &inventory::Inventory,
@@ -5156,8 +5159,9 @@ fn conclude_answered(
     conclude_answered_as(config, "unload", directed, run, left)
 }
 
-/// [`conclude_answered`], `admin.log` naming `verb`: `unload`'s, or `install-state`'s
-/// for its `Seeding` run's leave (Spec section 4, step 6).
+/// [`conclude_answered`], `admin.log` naming `verb`: `unload`'s, or
+/// `install-state`'s for its `Seeding` run's leave (Spec section 4, step
+/// 6).
 fn conclude_answered_as(
     config: &ServiceConfig,
     verb: &'static str,

@@ -1054,21 +1054,20 @@ eight.
   schema file may declare (`weaver-types-Spec` section 2.1).
 - **Their columns are the same in every agent**, since the coordinator loop reads them
   to run a turn. A laid schema declares all eight vocabulary tables with the columns
-  this Spec names, or none of them, and **every schema laid from version 9 declares
+  this Spec names, or none of them, and **every schema the service lays declares
   `routes`**, since every source is declared to a loop (VB-ROUTE). Admin's `lay-schema`
   refuses a schema that declares some of the eight but not all, or one of the nine with
   other columns, and refuses one with no `routes` where its frame asks for them, which
-  the service's frame does on a connection of version 9 alone, on the operator's ruling
-  of 2026-12-17 (`weaver-admin-Spec` section 4). A laying at version 8 stands as it was.
-  The member refuses at open a schema that declares some of the eight but not all, or
-  one of the nine with other columns, as the backstop. **Whether a schema declares
-  `routes` is not the member's to judge**: a `Seeding` run opens a schema laid before
-  `routes`, so that agent's state can be read and carried into a new one. A serving
-  load's backstop is the coordinator loop's: it refuses a `tables` answer with no
-  `routes`, or with no row in it (`weaver-coordinator-state-contract` section 2). With
-  none of the eight, a loop's lookups find no row. A schema with no `routes` serves no
-  turn once D1 lands its serving inventory's refusal, and its agent is replaced by a new
-  one (section 8.16 there).
+  the service's frame does, on the operator's ruling of 2026-12-17 (`weaver-admin-Spec`
+  section 4). The member refuses at open a schema that declares some of the eight but
+  not all, or one of the nine with other columns, as the backstop. **Whether a schema
+  declares `routes` is not the member's to judge**: a `Seeding` run opens a schema laid
+  before `routes`, so that agent's state can be read and carried into a new one. A
+  serving load's backstop is the coordinator loop's: it refuses a `tables` answer with
+  no `routes`, or with no row in it (`weaver-coordinator-state-contract` section 2).
+  With none of the eight, a loop's lookups find no row. A schema with no `routes` serves
+  no turn once D1 lands its serving inventory's refusal, and its agent is replaced by a
+  new one (section 8.16 there).
 - **Which columns are required.** A key column is required, and so is every column
   but these, which may be left without a value: `vocabulary`'s `forms`, `sense`,
   `kind`, `rule_id`, `disposition` and `scheme`; a behaviour table's `action`, `window`
@@ -1397,12 +1396,7 @@ that act claims it.
 - `weaver-admin-operator-contract` section 8.17, version 9's `held_turn` ask: a person's
   release or refusal of a held turn, with its state table, on the ruling of OPEN-3. Its
   section 8.18, version 9's `install_tables` ask, on the ruling of OPEN-10. Sections 2,
-  4.1, 8, 8.2, 8.3, 8.7, 8.8, 8.10 and 9 there name them. The removal of the alias
-  `seed` moves from version 9 to version 10 there (sections 2, 8, 8.12, 8.14 and 8.16),
-  in `weaver-admin-Spec` sections 2 and 4 and in `weaver-admin-coordinator-contract`
-  section 2, so version 9 carries this Spec's two asks and no change to `seed`. The
-  named loops' code act moves it again, to version 11, so version 10 names the loop
-  alone (`weaver-admin-operator-contract` section 8.9).
+  4.1, 8, 8.2, 8.3, 8.7, 8.8, 8.10 and 9 there name them.
 
 **Written in the pull request that made the turn a loop** (2026-12-16, VB-LOOP and
 VB-ROUTE):

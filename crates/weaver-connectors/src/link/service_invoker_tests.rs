@@ -316,10 +316,10 @@ async fn a_reads_fault_says_its_time() {
     }
 }
 
-/// **A held run's time starts when its root program does**:
-/// a run held before its start names, on its final line, the same
-/// `started_ms` its standing entry named once started, and an `elapsed_ms`
-/// that counts none of the hold.
+/// **A held run's time starts when its root program does**: a run held
+/// before its start names, on its final line, the same `started_ms` its
+/// standing entry named once started, and an `elapsed_ms` that counts none
+/// of the hold.
 ///
 /// Perturbation (measured 2026-12-12): read the fake's clocks at the
 /// admission, before the hold, and the two starts differ.

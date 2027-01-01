@@ -206,12 +206,12 @@ server speak.
    `unknown`, and so is every such line on a verb's connection, since the verb may have
    run. `show` and the save points' read go by a verb's connection and answer `unknown`
    too.
-8. **A step down is kept only where `version_unknown` comes again after it.** The first
-   refusal names no instance, so a service replaced before the lower opening would be
-   held below its own version until one side restarted. Once the lower version opens,
-   the connector's own is asked once more. An `open` there is used. A `version_unknown`
-   keeps the lower version for the instance that opened at it. Any other end keeps
-   nothing, and the next opening asks again. That is one more dial for each step down.
+8. **The connector speaks one version and has no step down.** It opens every connection
+   at the version it was built with. The service and the connector of an appliance are
+   installed together, so a `version_unknown` names a service of another install: the
+   connector reports it with the versions the service named, and carries nothing until
+   the two agree (`weaver-admin-operator-contract` section 8.2, the operator's approval
+   of 2027-01-01).
 9. **The bound of the drain before a verb is held by a test** (`weaver-web-Spec` section
    7.11). No socket stays readable for as long as that takes, so the drain is written
    over a trait of the feed's source, and the test gives it a source whose read is

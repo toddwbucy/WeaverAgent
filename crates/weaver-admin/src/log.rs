@@ -37,8 +37,8 @@ pub struct Act {
     /// count laid, a refusal at the second judge included, per Spec section 4.
     /// For a `gate-adopt`'s line from its rename on: the config's.
     pub laid: Option<(String, u64)>,
-    /// For a state-form `install-state`'s line from its copy on: the entries' count
-    /// and digest, per Spec section 4, step 7.
+    /// For a state-form `install-state`'s line from its copy on: the entries'
+    /// count and digest, per Spec section 4, step 7.
     pub entries: Option<weaver_types::SeedEntries>,
     /// What failed after a commit and refused nothing, per Spec section 4:
     /// a `gate-adopt`'s unsynced folder, or its kept request left standing.

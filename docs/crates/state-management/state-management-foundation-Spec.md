@@ -140,7 +140,7 @@ PERSIST-5, PERSIST-6]
 | grants | Retain the member-room surface read at enter and leave |
 | save-point position | Read the latest committed event SourcePosition from the serving schema |
 | schema, index_election, retire_and_index | Fixed serving catalog, legacy methods remain diagnostic only |
-| #76 seeding turn and its acknowledgement | Admin's pre-agent `seed` verb, over admin-con or from a root shell, followed by the ordinary verified load |
+| #76 seeding turn and its acknowledgement | Admin's pre-agent `install-state` verb, over admin-con or from a root shell, followed by the ordinary verified load |
 | empty first load and state-store.engine none | Refuse serving load, every serving agent has a seeded store |
 | dev_loop SYSTEM_PROMPT and copied prompt in re-entry | Remove, only the seeded boot read supplies the argument head |
 | old one-file save-point serving adoption and room recovery | Three-file verified artifacts, no recovery publication after a broken flow |
@@ -766,11 +766,11 @@ digests of what it seats (#617). Subsequent argument records remain FLOW-3's dut
 mandatory boot read occurs once per load, while later explicit span retrieval is legal
 and never refiles the prompt. [PERSIST-6, PROMPT-1, FLOW-3, STORE-8]
 
-**PERSIST-SEED.** The admin verb `seed`, reached over admin-con's `install_prompt` ask
-(`weaver-admin-operator-contract` version 4) or from a root shell, takes the agent name
-already used by admin and no prompt/path argument. It reads the prompt on standard
-input as a frame, per `weaver-admin-Spec`, and the fixed root-owned certificate from
-the judged territory, stands a seed-mode member briefly, and
+**PERSIST-SEED.** The admin verb `install-state`, reached over admin-con's
+`install_prompt` ask (`weaver-admin-operator-contract` section 8.12) or from a root
+shell, takes the agent name already used by admin and no prompt/path argument. It reads
+the prompt on standard input as a frame, per `weaver-admin-Spec`, and the fixed
+root-owned certificate from the judged territory, stands a seed-mode member briefly, and
 requests STATE-SEED. It refuses a loaded agent or an existing agent chain. Its image
 uses the same publication format and index. A changed prompt requires a newly created
 agent chain, not rebind or live mutation. The seed's A/B account for its sole pre-agent

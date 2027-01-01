@@ -21,13 +21,13 @@
 //! full-buffer setting and the buffer's size. A log connection carries the
 //! agent's `admin.log` lines (section 8.6).
 //!
-//! **An opening at another version is refused `version_unknown`**, naming the
-//! versions spoken (section 8.2): the service and the connector come in one
-//! install, so neither steps down to the other. It runs the
-//! root program `weaver-admin` only through sudo, one fixed line per verb or
-//! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
-//! files with the root program, the name rule and the random source, and
-//! links nothing else of it.
+//! **An opening at another version is refused `version_unknown`**, naming
+//! the versions spoken (section 8.2): the service and the connector come in
+//! one install, so neither steps down to the other. It runs the root
+//! program `weaver-admin` only through sudo, one fixed line per verb or
+//! root line, and reads that line's grant with `sudo -n -l` in every
+//! request. It shares two files with the root program, the name rule and
+//! the random source, and links nothing else of it.
 //!
 //! **What systemd hands it**: the listening socket at descriptor 3, by socket
 //! activation (`LISTEN_FDS=1`, `LISTEN_PID` its own), and one optional
@@ -1071,8 +1071,8 @@ enum Ask {
         principal: String,
         form: FrameForm,
     },
-    /// A `gate_request`, a `prompt`, a `save_points` or a `check_model`: the root line
-    /// `line`, a verb ask in everything else.
+    /// A `gate_request`, a `prompt`, a `save_points` or a `check_model`: the
+    /// root line `line`, a verb ask in everything else.
     RootLine {
         line: &'static str,
         principal: String,
@@ -1096,9 +1096,9 @@ enum Ask {
         frames: u64,
         principal: String,
     },
-    /// A `trace_full` (section 8.5.4): the setting and the size
-    /// asked, each optional, the size judged against the ceiling where the
-    /// ceiling is known. It runs no root line, and no grant names it.
+    /// A `trace_full` (section 8.5.4): the setting and the size asked, each
+    /// optional, the size judged against the ceiling where the ceiling is
+    /// known. It runs no root line, and no grant names it.
     TraceFull {
         on_full: Option<feed::OnFull>,
         buffer: Option<Value>,
@@ -1450,9 +1450,9 @@ fn judge_ask(line: &[u8]) -> Result<Ask, Judged> {
                 principal,
             })
         }
-        // **`remove_loop` removes one laid loop** (section 8.9),
-        // run as the line `remove-loop` with the loop's name on its standard
-        // input, under its own grant; a verb's run of machine A.
+        // **`remove_loop` removes one laid loop** (section 8.9), run as the
+        // line `remove-loop` with the loop's name on its standard input, under
+        // its own grant; a verb's run of machine A.
         "remove_loop" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
@@ -1554,8 +1554,8 @@ fn judge_hold_part(text: &str) -> bool {
     (1..=HOLD_PART_BOUND).contains(&text.len()) && !text.chars().any(char::is_control)
 }
 
-/// **A loop's name in an ask's body** (section 8.9): 1 to 64
-/// bytes of `a` to `z`, `0` to `9` and `-`, else `ask_malformed`.
+/// **A loop's name in an ask's body** (section 8.9): 1 to 64 bytes of `a`
+/// to `z`, `0` to `9` and `-`, else `ask_malformed`.
 fn judge_loop_name(body: &serde_json::Map<String, Value>) -> Result<String, Judged> {
     body.get("name")
         .and_then(Value::as_str)
@@ -1864,12 +1864,12 @@ fn control(service: &Arc<Service>, mut stream: UnixStream, agent: &str, mut pend
                 asked,
                 Input::Whole(format!("{said}\n").into_bytes()),
             ),
-            // **The ask arrives with its last byte** (sections 8.9, 8.11,
-            // 8.12 and 8.16, K10): every
-            // byte up to the frame's length is the frame's and none is a
-            // line, and the grant's 10 seconds run from the last byte. The
-            // root program is handed exactly the frame's two values and the
-            // bytes, the principal left out, and its line names the form.
+            // **The ask arrives with its last byte** (sections 8.9, 8.11, 8.12
+            // and 8.16, K10): every byte up to the frame's length is the
+            // frame's and none is a line, and the grant's 10 seconds run from
+            // the last byte. The root program is handed exactly the frame's two
+            // values and the bytes, the principal left out, and its line names
+            // the form.
             Ask::Framed {
                 line,
                 length,
@@ -2792,8 +2792,9 @@ impl Service {
     /// **Machine A takes a run**, section 8.8: a `show`, a `read-loop`, a
     /// `read-prompt` or a `list-save-points` beside anything and held by
     /// nothing, a `force-unload` beside a lone `unload`, any other verb, an
-    /// `install-loop`, a `gate-request`, a `gate-adopt` and an `install-state` among
-    /// them, only where none stands. The id is drawn here, before the root program starts.
+    /// `install-loop`, a `gate-request`, a `gate-adopt` and an `install-state`
+    /// among them, only where none stands. The id is drawn here, before the
+    /// root program starts.
     fn take_run(&self, agent: &str, verb: &'static str) -> Result<String, Refusal> {
         self.with_agent(agent, |a| {
             if !beside(verb) {
@@ -2821,14 +2822,14 @@ impl Service {
         })
     }
 
-    /// **A verb ask**, section 8.4: the grant read in the request, then
-    /// machine A, then the root program through sudo, carried to its end
-    /// whether or not the connection stands. Sections 8.9's and 8.11's asks
-    /// run here by their root lines: `install-loop` and `gate-adopt` with
-    /// `input` as the root program's standard input, `read-loop`, whose
-    /// answer is a frame, and `gate-request`. Section 8.12's run here too:
-    /// `install-state` and `restore` with their input, `read-prompt`, whose answer is
-    /// a frame, and `list-save-points`.
+    /// **A verb ask**, section 8.4: the grant read in the request, then machine
+    /// A, then the root program through sudo, carried to its end whether or not
+    /// the connection stands. Sections 8.9's and 8.11's asks run here by their
+    /// root lines: `install-loop` and `gate-adopt` with `input` as the root
+    /// program's standard input, `read-loop`, whose answer is a frame, and
+    /// `gate-request`. Section 8.12's run here too: `install-state` and
+    /// `restore` with their input, `read-prompt`, whose answer is a frame, and
+    /// `list-save-points`.
     #[allow(clippy::too_many_arguments)]
     fn verb(
         &self,
@@ -2843,9 +2844,9 @@ impl Service {
         let refused = |refusal: Refusal| {
             let _ = tx.send(Event::Final(refusal.line()));
         };
-        // **What a `read-loop` was asked** (section 8.9), the
-        // list or one loop by name, read from the line the service handed
-        // it, its answer judged against what was asked.
+        // **What a `read-loop` was asked** (section 8.9), the list or one loop
+        // by name, read from the line the service handed it, its answer judged
+        // against what was asked.
         let said = match &input {
             Input::Whole(bytes) => weaver_types::laid_loop::read_loop_line(bytes).ok(),
             Input::None | Input::Series { .. } => None,

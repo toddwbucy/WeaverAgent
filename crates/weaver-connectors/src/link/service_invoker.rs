@@ -67,18 +67,19 @@
 //!
 //! **The prompt and a previous state** (the contract's section 8.12) follow
 //! the loop's two: `install_prompt` is a verb ask by `install-state` in
-//! everything,
-//! its bytes checked against the digest the server named before a byte is
-//! written; `prompt` is a read as `loop` is, answered by the prompt and its
-//! bytes, `none`, `unkept` or `unknown`; `save_points` is a read as `show`
-//! is, answered by `ran`, so it takes no baseline and a drop is `unknown`;
-//! and `restore_named` is a verb ask by `restore` in everything, its save
-//! point checked against the contract's shape before it is sent.
+//! everything, its bytes checked against the digest the server named before
+//! a byte is written; `prompt` is a read as `loop` is, answered by the
+//! prompt and its bytes, `none`, `unkept` or `unknown`; `save_points` is a
+//! read as `show` is, answered by `ran`, so it takes no baseline and a drop
+//! is `unknown`; and `restore_named` is a verb ask by `restore` in
+//! everything, its save point checked against the contract's shape before
+//! it is sent.
 //!
 //! **The agent's state, installed** (the contract's section 8.16) is a verb
 //! ask by `install-state` in everything, as `install_prompt` is:
-//! `install_state` carrying the state's frame, its digest and its rules checked before a byte is
-//! written, as the contract has a connector check them.
+//! `install_state` carrying the state's frame, its digest and its rules
+//! checked before a byte is written, as the contract has a connector check
+//! them.
 //!
 //! **The model's check at pairing** (the contract's section 8.13) is a verb
 //! ask by `check-model` in everything, `check_model` carrying nothing beside
@@ -209,8 +210,7 @@ fn read_fault_said(verb: &str, f: &admin_service::Fault) -> String {
 /// says why a load would refuse.
 #[derive(Debug, Clone)]
 pub enum LoopRead {
-    /// The loop laid, its name and cap as its header named
-    /// them (section 8.9).
+    /// The loop laid, its name and cap as its header named them (section 8.9).
     Laid {
         sha256: String,
         laid: String,
@@ -222,9 +222,9 @@ pub enum LoopRead {
     Refused(VerbOutcome),
 }
 
-/// **The laid loops listed** (the contract's section 8.9):
-/// every loop by name, digest, byte count, `laid` and cap, in name order,
-/// or the root program's refusal.
+/// **The laid loops listed** (the contract's section 8.9): every loop by
+/// name, digest, byte count, `laid` and cap, in name order, or the root
+/// program's refusal.
 #[derive(Debug, Clone)]
 pub enum LoopsRead {
     Listed(Vec<ListedLoop>),
@@ -951,14 +951,13 @@ impl ServiceInvoker {
 
 impl ServiceInvoker {
     /// **The loop in** (Spec 7.4): `bytes`, whose digest the server named as
-    /// `sha256`, to the service's `install_loop`. Checked first, before a
-    /// byte is written: a length outside 1 to `LOOP_BOUND`, or bytes whose
-    /// digest is not `sha256`, is `not_started` with nothing sent. Then it is
-    /// a verb ask by `install-loop` in everything, to its final line, its
-    /// refusal before its start, or after a drop what the `run` answer says.
-    /// The wire file's text goes to the service and to no log line. It
-    /// lays the loop [`DEFAULT_LOOP`] at its default cap
-    /// (section 8.9).
+    /// `sha256`, to the service's `install_loop`. Checked first, before a byte
+    /// is written: a length outside 1 to `LOOP_BOUND`, or bytes whose digest is
+    /// not `sha256`, is `not_started` with nothing sent. Then it is a verb ask
+    /// by `install-loop` in everything, to its final line, its refusal before
+    /// its start, or after a drop what the `run` answer says. The wire file's
+    /// text goes to the service and to no log line. It lays the loop
+    /// [`DEFAULT_LOOP`] at its default cap (section 8.9).
     pub async fn install_loop(
         &self,
         agent: &str,
@@ -1136,15 +1135,15 @@ impl ServiceInvoker {
         }
     }
 
-    /// **One loop read back by name** (Spec 7.4; the contract's section
-    /// 8.9): the service's `loop`, a read as `show` is, naming `name`. Its bytes are read exactly to the header's count and
-    /// checked against the header's digest: a short count, a byte past it,
-    /// a digest that differs, or a header naming another loop than the one
-    /// asked or a cap outside 1 to 63 is admin-con's `fault`, and nothing of
-    /// them goes on. A refusal before its start is as a verb's; a drop
-    /// is `unknown`, since a read is never listed as standing. A line that
-    /// does not parse, or past its bound, is `fault`: a read changes
-    /// nothing, so its outcome is known.
+    /// **One loop read back by name** (Spec 7.4; the contract's section 8.9):
+    /// the service's `loop`, a read as `show` is, naming `name`. Its bytes are
+    /// read exactly to the header's count and checked against the header's
+    /// digest: a short count, a byte past it, a digest that differs, or a
+    /// header naming another loop than the one asked or a cap outside 1 to 63
+    /// is admin-con's `fault`, and nothing of them goes on. A refusal before
+    /// its start is as a verb's; a drop is `unknown`, since a read is never
+    /// listed as standing. A line that does not parse, or past its bound, is
+    /// `fault`: a read changes nothing, so its outcome is known.
     pub async fn read_named_loop(
         &self,
         agent: &str,
@@ -1268,13 +1267,13 @@ impl ServiceInvoker {
         }
     }
 
-    /// **The laid loops listed** (Spec 7.4; the contract's section 8.9): the service's `loops`, a read under `read-loop`'s grant
-    /// as `loop` is, answered by every laid loop in name order. A list of
-    /// more than 8, out of name order, or of a loop outside the contract's
-    /// shapes (`admin_service::judge_loops`) is admin-con's `fault`, and
-    /// nothing of it goes on. A refusal
-    /// before its start is as a verb's; a drop is `unknown`, and a line that
-    /// cannot be read is `fault`, as a loop's read has them.
+    /// **The laid loops listed** (Spec 7.4; the contract's section 8.9): the
+    /// service's `loops`, a read under `read-loop`'s grant as `loop` is,
+    /// answered by every laid loop in name order. A list of more than 8, out of
+    /// name order, or of a loop outside the contract's shapes
+    /// (`admin_service::judge_loops`) is admin-con's `fault`, and nothing of it
+    /// goes on. A refusal before its start is as a verb's; a drop is `unknown`,
+    /// and a line that cannot be read is `fault`, as a loop's read has them.
     pub async fn list_loops(
         &self,
         agent: &str,
@@ -1359,13 +1358,13 @@ impl ServiceInvoker {
         }
     }
 
-    /// **One laid loop removed** (Spec 7.4; the contract's section 8.9): the service's `remove_loop`, a verb ask by
-    /// `remove-loop` in everything, its drop table included. A name outside
-    /// the loop grammar (`wires` refused) is the server's defect,
-    /// `not_started` with nothing sent; a service below 10 is `not_started`.
-    /// The answer is the root program's object as it came: `loop_removed`
-    /// naming the loop, or `no_loop`, or a refusal, which admin-con carries
-    /// and never parses.
+    /// **One laid loop removed** (Spec 7.4; the contract's section 8.9): the
+    /// service's `remove_loop`, a verb ask by `remove-loop` in everything, its
+    /// drop table included. A name outside the loop grammar (`wires` refused)
+    /// is the server's defect, `not_started` with nothing sent; a service below
+    /// 10 is `not_started`. The answer is the root program's object as it came:
+    /// `loop_removed` naming the loop, or `no_loop`, or a refusal, which
+    /// admin-con carries and never parses.
     pub async fn remove_loop(
         &self,
         agent: &str,
@@ -1433,13 +1432,12 @@ impl ServiceInvoker {
         }
     }
 
-    /// **The save points kept, asked** (the contract's section
-    /// 8.22): the service's `keep_save_points`, a verb ask by
-    /// `keep-save-points` in everything, its drop table included. A value out
-    /// of its shape is the server's defect, `not_started` with nothing sent.
-    /// The answer is the root program's object as it came: `save_points_kept`,
-    /// `save_point_not_here` or `keep_refused`, which admin-con carries and
-    /// never parses.
+    /// **The save points kept, asked** (the contract's section 8.22): the
+    /// service's `keep_save_points`, a verb ask by `keep-save-points` in
+    /// everything, its drop table included. A value out of its shape is the
+    /// server's defect, `not_started` with nothing sent. The answer is the root
+    /// program's object as it came: `save_points_kept`, `save_point_not_here`
+    /// or `keep_refused`, which admin-con carries and never parses.
     pub async fn keep_save_points(
         &self,
         agent: &str,
@@ -1467,12 +1465,11 @@ impl ServiceInvoker {
 
 impl ServiceInvoker {
     /// **The full-buffer setting and the buffer's size** (Spec 7.11; the
-    /// contract's section 8.5.4): one control connection, opened for this
-    /// ask alone, one `trace_full` line and its answer. It
-    /// takes no invocation slot and runs no root line, so it goes while a
-    /// verb holds the slot. A
-    /// line written and not answered is `unknown`, since the service may
-    /// have applied it. admin-con bounds the whole.
+    /// contract's section 8.5.4): one control connection, opened for this ask
+    /// alone, one `trace_full` line and its answer. It takes no invocation slot
+    /// and runs no root line, so it goes while a verb holds the slot. A line
+    /// written and not answered is `unknown`, since the service may have
+    /// applied it. admin-con bounds the whole.
     pub async fn trace_full(
         &self,
         on_full: Option<admin_service::OnFull>,
@@ -1546,11 +1543,11 @@ impl ServiceInvoker {
 
     /// **The agent's system prompt in** (Spec 7.4; the contract's section
     /// 8.12): `bytes`, whose digest the server named as `sha256`, to the
-    /// service's `install_prompt`. Checked first, before a byte is written:
-    /// a length outside 1 to `PROMPT_BOUND`, or bytes whose digest is not
+    /// service's `install_prompt`. Checked first, before a byte is written: a
+    /// length outside 1 to `PROMPT_BOUND`, or bytes whose digest is not
     /// `sha256`, is `not_started` with nothing sent. Then it is a verb ask by
-    /// `install-state` in everything. The root program judges the text; the prompt's
-    /// text goes to the service and to no log line.
+    /// `install-state` in everything. The root program judges the text; the
+    /// prompt's text goes to the service and to no log line.
     pub async fn install_prompt(
         &self,
         agent: &str,
@@ -1619,12 +1616,12 @@ impl ServiceInvoker {
 
     /// **The agent's state, installed** (Spec 7.5; the contract's section
     /// 8.16): `bytes`, whose digest the server named as `sha256`, to the
-    /// service's `install_state`, a verb ask by `install-state` in
-    /// everything. Bytes whose digest is not `sha256`, or that are not a
-    /// state's frame (`admin_service::check_seed`), are `not_started` with
-    /// nothing sent, and its text goes to no log line. A
-    /// table's rows are judged against the laid schema by the server before
-    /// it sends and by the root program after; admin-con holds no schema.
+    /// service's `install_state`, a verb ask by `install-state` in everything.
+    /// Bytes whose digest is not `sha256`, or that are not a state's frame
+    /// (`admin_service::check_seed`), are `not_started` with nothing sent, and
+    /// its text goes to no log line. A table's rows are judged against the laid
+    /// schema by the server before it sends and by the root program after;
+    /// admin-con holds no schema.
     pub async fn install_state(
         &self,
         agent: &str,
