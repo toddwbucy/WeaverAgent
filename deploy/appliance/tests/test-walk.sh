@@ -399,7 +399,8 @@ cat >"$B/sleep" <<'SLEEPEOF'
 # stand-in sleep: logged, and over at once. The world's uptime goes on by the time asked.
 echo "sleep $*" >>"$WALK_WORLD/calls"
 u=$WALK_WORLD/root/proc/uptime
-[ ! -f "$u" ] || { awk -v s="$1" '{ printf "%.2f 0.00\n", $1 + s }' "$u" >"$u.new" && mv -f "$u.new" "$u"; }
+# The walk's own short sleeps may run beside each other, so each writes a file of its own.
+[ ! -f "$u" ] || { awk -v s="$1" '{ printf "%.2f 0.00\n", $1 + s }' "$u" >"$u.$$" && mv -f "$u.$$" "$u"; }
 SLEEPEOF
 # The system's own timeout, found before the stand-ins lead the PATH.
 REAL_TIMEOUT=$(command -v timeout) && [[ $REAL_TIMEOUT == /* ]] || { echo "test-walk: no timeout on this machine" >&2; exit 2; }
