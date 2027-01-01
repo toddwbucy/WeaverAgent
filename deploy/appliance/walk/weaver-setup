@@ -2264,7 +2264,7 @@ do_after_pairing() {
 # create-agent.sh's command line.
 agent_named() {
     local agent=$1
-    if ! [[ $agent =~ ^[a-z][a-z0-9]{1,15}$ ]] || [[ $agent =~ ^(gatecon|admincon|stack|admin.*)$ ]]; then
+    if ! [[ $agent =~ ^[a-z][a-z0-9]{1,15}$ ]] || [[ $agent =~ ^(gatecon|admincon|pair|stack|admin.*)$ ]]; then
         refuse "This machine is paired as the agent $agent, a name create-agent.sh does not take, so setup cannot set the agent up." \
             "It takes 2 to 16 lowercase letters and digits that begin with a letter, and no reserved word. Make this machine again from the appliance file, and pair it under such a name."
     fi

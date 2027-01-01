@@ -4935,9 +4935,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_the_box_accounts_names_are_not_agents(self):
         # weaver-admin-Spec section 4: an agent named gatecon or admincon would
         # own the box's account as its own identity, so create-agent refuses
-        # both names before any call, as admin does. Perturbation: drop the
+        # both names before any call, as admin does. So it is with pair, whose
+        # account the appliance runs its pairing under. Perturbation: drop the
         # refusal and the plan runs.
-        for reserved in ("gatecon", "admincon"):
+        for reserved in ("gatecon", "admincon", "pair"):
             with self.subTest(reserved=reserved):
                 self.install_stack()
                 result = self.run_script("create-agent.sh", reserved, "--artifact", str(self.artifact), *BASE_FLAGS)
@@ -12399,6 +12400,7 @@ esac
             ("reserved name adminx", {}, None, ["--agent", "adminx"], "'adminx' is reserved"),
             ("reserved name gatecon", {}, None, ["--agent", "gatecon"], "'gatecon' is reserved"),
             ("reserved name stack", {}, None, ["--agent", "stack"], "'stack' is reserved"),
+            ("reserved name pair", {}, None, ["--agent", "pair"], "'pair' is reserved"),
             ("existing root", {}, "root", [], "already exists"),
             ("existing account", {"COLLISION": "weaver-m1-state"}, None, [], "the account weaver-m1-state already exists"),
             ("existing group", {"COLLISION_GROUP": "weaver-m1-admin"}, None, [], "the group weaver-m1-admin already exists"),

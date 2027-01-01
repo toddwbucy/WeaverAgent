@@ -4704,7 +4704,8 @@ enum Taken {
     Joined(Box<LifecycleAnswer>),
 }
 
-/// How often a join refused `OutOfOrder` is sent again, per Spec section 3.
+/// How often a join refused `OutOfOrder` is sent again, and one whose dial
+/// failed is dialed again, per Spec section 3.
 const JOIN_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// **The force takes the lock, or reads its holder's verb and joins**
@@ -4800,7 +4801,14 @@ fn join_within(
                 Err(channel::ChannelFault::WrongPeer { .. }) => {
                     return escalate_joined(config, bounds, run).map(Some);
                 }
-                Err(_) if std::time::Instant::now() < deadline => {}
+                // A fault may come back at once, so the next dial waits a little,
+                // inside the same bound.
+                Err(_) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(
+                        JOIN_RETRY
+                            .min(deadline.saturating_duration_since(std::time::Instant::now())),
+                    );
+                }
                 Err(_) => return escalate_joined(config, bounds, run).map(Some),
             }
         };

@@ -19,23 +19,23 @@ without sudo, though root's own sudo still serves the weaver-admin account's rul
 (sections 1, 2 and 4). On a workstation the operator is your own account, which can
 sudo. `<name>` is the agent's name: a unix user, a group and a directory, so
 `create-agent.sh` takes lowercase letters and digits, 2 to 16 characters, and refuses
-`gatecon`, `stack` and any name beginning `admin` (`weaver-admin-Spec` section 4). Paths
-below are the defaults, and a box's real values are in the stack record
+`gatecon`, `pair`, `stack` and any name beginning `admin` (`weaver-admin-Spec` section
+4). Paths below are the defaults, and a box's real values are in the stack record
 `/etc/weaver/stack/`, one file per key, which `bootstrap-stack.sh` (or, on a box
-installed from a carry set, `install-carry.sh`) wrote and the scripts read, and in each agent's own root `/etc/weaver/admin/<name>/`, which is all admin reads
-besides the territory that root names (`WEAVER_ADMIN_CONFIG` names another base, but a
-delegated invocation under sudo always reads `/etc/weaver/admin`). **The whole agent
-lives in its territory** (the operator's ruling of 2026-10-07 on #1): the declaration,
-the prompt draft, the two logs and the published save points stand in the territory
-beside the state room, root's, and nothing of the agent is in your home. **The trace is
-no file on the agent's machine**: the worker's record streams to the box's weaver-admin
-service, which holds it for Weaver Web's trace connection (`weaver-admin-operator-contract`
-section 8.5, `weaver-admin-Spec` section 5).
-**Each agent has one folder, named after it** (the operator's ruling of 2026-11-16 on
-the layout, #578): `<agent-directory>/<name>/`, holding the territory `weaver-<name>/`
-and the agent's home `home/` side by side. The base is the stack record's
-`agent-directory`, by default `/var/lib/weaver-agent`, and on an appliance the state
-drive.
+installed from a carry set, `install-carry.sh`) wrote and the scripts read, and in each
+agent's own root `/etc/weaver/admin/<name>/`, which is all admin reads besides the
+territory that root names (`WEAVER_ADMIN_CONFIG` names another base, but a delegated
+invocation under sudo always reads `/etc/weaver/admin`). **The whole agent lives in its
+territory** (the operator's ruling of 2026-10-07 on #1): the declaration, the prompt
+draft, the two logs and the published save points stand in the territory beside the
+state room, root's, and nothing of the agent is in your home. **The trace is no file on
+the agent's machine**: the worker's record streams to the box's weaver-admin service,
+which holds it for Weaver Web's trace connection (`weaver-admin-operator-contract`
+section 8.5, `weaver-admin-Spec` section 5). **Each agent has one folder, named after
+it** (the operator's ruling of 2026-11-16 on the layout, #578):
+`<agent-directory>/<name>/`, holding the territory `weaver-<name>/` and the agent's home
+`home/` side by side. The base is the stack record's `agent-directory`, by default
+`/var/lib/weaver-agent`, and on an appliance the state drive.
 
 ## 0. What an agent is, on disk
 
@@ -115,14 +115,13 @@ apply: `newgrp` selects one group in one shell.
   split or a directory the list section 2's command prints. An
   agent's identity is its artifact as much as its prompt, so record the sha256 in the
   run log with the declaration's.
-- The name collides with nothing and is neither `gatecon` nor `admincon` nor one
-  beginning `admin`, which name the box's accounts and refuse: `id weaver-<name>`, `id
-  weaver-<name>-state`, `id weaver-<name>-shellcon`, `id weaver-<name>-relay` and `getent
-  group weaver-<name> weaver-<name>-state weaver-<name>-shellcon weaver-<name>-admin
-  weaver-<name>-trace` fail (a relay account or
-  trace group standing is an agent laid before the trace streamed to Weaver Web, taken
-  down first by section 7), the agent's folder
-  `<agent-directory>/<name>`, `/etc/weaver/admin/<name>`,
+- The name collides with nothing and is neither `gatecon` nor `pair` nor one beginning
+  `admin`, which name the box's accounts and refuse: `id weaver-<name>`, `id
+  weaver-<name>-state`, `id weaver-<name>-shellcon`, `id weaver-<name>-relay` and
+  `getent group weaver-<name> weaver-<name>-state weaver-<name>-shellcon
+  weaver-<name>-admin weaver-<name>-trace` fail (a relay account or trace group standing
+  is an agent laid before the trace streamed to Weaver Web, taken down first by section
+  7), the agent's folder `<agent-directory>/<name>`, `/etc/weaver/admin/<name>`,
   `/etc/weaver/admin/.<name>.partial` and `/etc/sudoers.d/weaver-<name>` are absent. The
   script checks all of this and refuses rather than merging, because a half-made agent
   that looks whole is worse than an absent one. A run that stops after it has laid

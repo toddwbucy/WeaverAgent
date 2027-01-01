@@ -5352,12 +5352,13 @@ fn a_reserved_suffix_refuses() {
 /// **The names `gatecon` and `admincon` refuse as a reserved suffix does**,
 /// per Spec section 4 on the operator's ruling of 2026-11-10: the box's two
 /// connector accounts are `weaver-gatecon` and `weaver-admincon`, so an agent
-/// of either name would own one of them as its own identity. The name is
+/// of either name would own one of them as its own identity. So it is with
+/// `pair`, whose account the appliance runs its pairing under. The name is
 /// matched whole, so a name that only contains one stays admissible.
-/// Perturbation: drop the whole-name check and both names pass.
+/// Perturbation: drop the whole-name check and the names pass.
 #[test]
 fn a_box_account_name_refuses() {
-    for reserved in ["gatecon", "admincon"] {
+    for reserved in ["gatecon", "admincon", "pair"] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
             load_service_config(&AgentName(reserved.into()), false, true).err(),
@@ -5365,7 +5366,7 @@ fn a_box_account_name_refuses() {
             "{reserved}"
         );
     }
-    for admissible in ["gatecons", "xgatecon", "xadmincon", "gate", "con"] {
+    for admissible in ["gatecons", "xgatecon", "xadmincon", "gate", "con", "pairs"] {
         assert!(well_formed(admissible), "{admissible} is matched whole");
     }
 }
@@ -10062,4 +10063,46 @@ fn a_start_asks_for_the_card_and_validate_for_the_disk_alone() {
     let disk = missing(weaver_types::NotReadyPart::ModelsDisk, None);
     assert_eq!(validated(&config), disk);
     assert_eq!(loaded(&config), disk);
+}
+
+/// **A join whose dial fails at once waits before the next one**: the fault
+/// comes back before any wait of the dial's own, and the join dials until the
+/// leave's bound. The path here is one no Unix address holds.
+///
+/// Perturbation: leave the wait out and the thread spends the bound on the
+/// processor.
+#[test]
+fn a_join_whose_dial_fails_at_once_waits_before_the_next() {
+    let processor_ns = || -> u64 {
+        std::fs::read_to_string("/proc/thread-self/schedstat")
+            .expect("the thread's own times")
+            .split(' ')
+            .next()
+            .expect("the time on the processor")
+            .parse()
+            .expect("nanoseconds")
+    };
+    let mut config = unread_config();
+    config.coordination_root = PathBuf::from(format!("/nonexistent/{}", "x".repeat(150)));
+    let short = std::time::Duration::from_millis(10);
+    let bounds = UnloadBounds {
+        leave: std::time::Duration::from_secs(2),
+        files: std::time::Duration::ZERO,
+        after_left: short,
+        term: short,
+        kill: short,
+    };
+    let (began, wall) = (processor_ns(), std::time::Instant::now());
+    let outcome = join_within(&config, bounds, &None);
+    let spent = std::time::Duration::from_nanos(processor_ns() - began);
+    assert!(
+        spent < std::time::Duration::from_millis(500),
+        "the join spent {spent:?} of processor time in {:?} ({outcome:?})",
+        wall.elapsed()
+    );
+    assert!(
+        wall.elapsed() < std::time::Duration::from_secs(4),
+        "the wait stays inside the leave's bound: {:?}",
+        wall.elapsed()
+    );
 }
