@@ -2208,24 +2208,35 @@ start_link() {
 # head with escapes (tracing-subscriber 0.3.23, read, not measured in the journal), and
 # journalctl prints a line holding an escape as blob data unless -a is given. The line is
 # looked for among the lines of the service's run now standing alone: its
-# invocation, read again at each look, since a run that fails is started anew. It looks
-# once a second, for LINK_WAIT seconds. With no admission, the service's last lines are
+# invocation, read again at each look, since a run that fails is started anew, and read once
+# more after the lines: an admission counts only where the run did not change. It looks once
+# a second, for LINK_WAIT seconds by the machine's uptime, and each look is bounded by the
+# time left. With no admission, the service's last lines are
 # kept in link.log, and the walk stops before the machine is recorded as paired, so a walk
 # started again does this step again.
+uptime_now() { local u; read -r u _ <"$R/proc/uptime"; printf '%s' "${u%.*}"; }
+# within END COMMAND...: COMMAND bounded by the seconds left before END, 10 at most, and
+# not run where none is left.
+within() {
+    local left=$(($1 - $(uptime_now))); shift
+    [ "$left" -gt 0 ] || return 1
+    timeout $((left < 10 ? left : 10)) "$@"
+}
+run_of() { within "$1" systemctl show -p InvocationID --value -- "$2" 2>/dev/null; }
 wait_link() {
-    local agent=$1 unit=$2 n=0 id out
+    local agent=$1 unit=$2 end id out
     say "Setup waits up to $LINK_WAIT seconds for Weaver Web to admit the management link."
-    while :; do
-        id=$(timeout 10 systemctl show -p InvocationID --value -- "$unit" 2>/dev/null)
+    end=$(($(uptime_now) + LINK_WAIT))
+    while [ "$(uptime_now)" -lt "$end" ]; do
+        id=$(run_of "$end" "$unit")
         if [[ $id =~ ^[0-9a-f]{32}$ ]]; then
-            out=$(timeout 10 journalctl -a -o cat --no-pager -n 200 "_SYSTEMD_INVOCATION_ID=$id" 2>/dev/null)
-            if [[ $out == *"$agent (admin): admitted by "* ]]; then
+            out=$(within "$end" journalctl -a -o cat --no-pager -n 200 "_SYSTEMD_INVOCATION_ID=$id" 2>/dev/null)
+            if [[ $out == *"$agent (admin): admitted by "* ]] && [ "$(run_of "$end" "$unit")" = "$id" ]; then
                 say "The management link to Weaver Web is up: Weaver Web admitted it."
                 return 0
             fi
         fi
-        [ "$n" -lt "$LINK_WAIT" ] || break
-        sleep 1; n=$((n + 1))
+        [ "$(uptime_now)" -ge "$end" ] || sleep 1
     done
     { printf '%s: no admission within %s seconds. The last lines of %s:\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$LINK_WAIT" "$unit"
       timeout 10 journalctl -a -o cat --no-pager -n 40 -u "$unit" 2>&1; } >>"$LOGS/link.log"

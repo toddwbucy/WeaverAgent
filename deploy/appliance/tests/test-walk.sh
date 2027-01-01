@@ -396,8 +396,10 @@ print("Error: the stand-in nmcli does not know this call", file=sys.stderr); sys
 NMEOF
 cat >"$B/sleep" <<'SLEEPEOF'
 #!/bin/bash
-# stand-in sleep: logged, and over at once
+# stand-in sleep: logged, and over at once. The world's uptime goes on by the time asked.
 echo "sleep $*" >>"$WALK_WORLD/calls"
+u=$WALK_WORLD/root/proc/uptime
+[ ! -f "$u" ] || { awk -v s="$1" '{ printf "%.2f 0.00\n", $1 + s }' "$u" >"$u.new" && mv -f "$u.new" "$u"; }
 SLEEPEOF
 # The system's own timeout, found before the stand-ins lead the PATH.
 REAL_TIMEOUT=$(command -v timeout) && [[ $REAL_TIMEOUT == /* ]] || { echo "test-walk: no timeout on this machine" >&2; exit 2; }
@@ -405,8 +407,10 @@ cat >"$B/timeout" <<'TOEOF'
 #!/bin/bash
 # stand-in timeout: the system's own. Where the world's file quick-bounds stands, each
 # bound is cut to one second, so a case of a program that outlives its bound takes two
-# seconds and not a minute. The options and the signals are the walk's own.
+# seconds and not a minute. The options and the signals are the walk's own. Each bound on a
+# look for the link's admission is noted in the world's file bounds, after its uptime.
 real=REAL_TIMEOUT
+case $* in *InvocationID*) read -r u _ <"$WALK_WORLD/root/proc/uptime" && echo "${u%.*} $1" >>"$WALK_WORLD/bounds" ;; esac
 [ -e "$WALK_WORLD/quick-bounds" ] || exec "$real" "$@"
 args=()
 while [ $# -gt 0 ]; do
@@ -429,6 +433,8 @@ cat >"$B/systemctl" <<'SCEOF'
 # link: outcome (admitted, the default; silent; late N, the admission written at the Nth
 # read of the run's lines), enable-refuses and start-refuses. A start reads what the unit
 # would: the template laid, and admin-con's config at the path %i names, the instance as written.
+# The file slow is the seconds the world's uptime goes on at each read of the run standing and
+# of its lines.
 import hashlib, os, sys
 w = os.environ["WALK_WORLD"]; r = os.environ.get("WALK_ROOT", "")
 args = sys.argv[1:]
@@ -439,6 +445,11 @@ os.makedirs(units, exist_ok=True); os.makedirs(journal, exist_ok=True)
 def world(n, d=None):
     p = os.path.join(link, n)
     return open(p).read().strip() if os.path.exists(p) else d
+def slow():
+    up = os.path.join(w, "root", "proc", "uptime")
+    if world("slow"):
+        now = float(open(up).read().split()[0]) + int(world("slow"))
+        open(up, "w").write("%.2f 0.00\n" % now)
 TEMPLATE = "weaver-web-admin-con@.service"
 verb = next((a for a in args if not a.startswith("-")), "")
 unit = args[-1]
@@ -500,7 +511,7 @@ if verb == "is-active":
         print("active" if a else "inactive")
     sys.exit(0 if a else 3)
 if verb == "show" and args[:4] == ["show", "-p", "InvocationID", "--value"]:
-    print(runs()[-1] if runs() and os.path.exists(f("active")) else ""); sys.exit(0)
+    slow(); print(runs()[-1] if runs() and os.path.exists(f("active")) else ""); sys.exit(0)
 if verb == "stop":
     if os.path.exists(os.path.join(link, "stop-refuses")):
         print("Failed to stop %s: Access denied" % unit, file=sys.stderr); sys.exit(1)
@@ -577,7 +588,8 @@ cat >"$B/journalctl" <<'JCEOF'
 # lines of one invocation, or of every run of the unit, from the world's folder journal.
 # A line holding an escape is printed as blob data unless -a is given, as journalctl does.
 # A run whose admission comes late (the stand-in systemctl's outcome late N) is given it
-# at the Nth read of its lines.
+# at the Nth read of its lines. The world's link/slow is the systemctl stand-in's. With
+# link/restarts the unit is started anew, its new run silent, after the first read of a run.
 import os, sys
 w = os.environ["WALK_WORLD"]
 args = sys.argv[1:]
@@ -599,6 +611,16 @@ for i in ids:
             open(p, "a").write(admit + "\n"); os.remove(p + ".late")
     if os.path.exists(p):
         lines += open(p).read().splitlines()
+link = os.path.join(w, "link")
+if ids and "-u" not in args and os.path.exists(os.path.join(link, "slow")):
+    up = os.path.join(w, "root", "proc", "uptime")
+    now = float(open(up).read().split()[0]) + int(open(os.path.join(link, "slow")).read())
+    open(up, "w").write("%.2f 0.00\n" % now)
+if ids and "-u" not in args and os.path.exists(os.path.join(link, "restarts")):
+    os.remove(os.path.join(link, "restarts"))
+    for n in os.listdir(units):
+        if n.endswith(".runs") and ids[0] in open(os.path.join(units, n)).read().split():
+            open(os.path.join(units, n), "a").write("f" * 32 + "\n")
 if "-n" in args:
     lines = lines[-int(args[args.index("-n") + 1]):]
 for l in lines:
@@ -1141,6 +1163,7 @@ disk() {
 world() {
     local w=$S/w/$1; rm -rf "$w"; mkdir -p "$w/root/etc" "$w/root/sys/module/nvidia" "$w/root/sys/bus/pci/devices/0000:01:00.0"
     mkdir -p "$w/root/proc/sys/kernel/random"; echo 6f1c2a3e-0000-4000-8000-000000000001 >"$w/root/proc/sys/kernel/random/boot_id"
+    echo "100.00 0.00" >"$w/root/proc/uptime"
     echo 0x10de >"$w/root/sys/bus/pci/devices/0000:01:00.0/vendor"; echo 0x030000 >"$w/root/sys/bus/pci/devices/0000:01:00.0/class"
     printf '# the system\nUUID=1111 / xfs defaults 0 0\n' >"$w/root/etc/fstab"
     mkdir -p "$w/root/etc/weaver-setup"; printf '8.6\n8.9\n12.0\n12.1\n' >"$w/root/etc/weaver-setup/card-capabilities"
@@ -2757,7 +2780,7 @@ after() { awk -v rx="$2" '{ l[NR] = $0 } $0 ~ rx { k = NR } END { for (i = k + 1
 # the short waits of the ask's own start (as), which are no look at the link.
 link_step() { awk -v rx="^systemctl restart -- $U1\$" '/^admin-con setup describe / { exit } f { print } $0 ~ rx { f = 1 }' "$S/w/$1/calls"; }
 lc=$(before_agent clean | grep -nE "^admin-con adopt |^systemctl |^journalctl " | cut -d' ' -f1-2 | cut -d: -f2 | uniq | tr '\n' '|')
-[ "$lc" = "admin-con adopt|systemctl is-enabled|systemctl is-active|systemctl is-enabled|systemctl is-active|systemctl enable|systemctl restart|systemctl show|journalctl -a|" ] \
+[ "$lc" = "admin-con adopt|systemctl is-enabled|systemctl is-active|systemctl is-enabled|systemctl is-active|systemctl enable|systemctl restart|systemctl show|journalctl -a|systemctl show|" ] \
     && grep -qx "systemctl enable --quiet -- $U1" "$C/calls" && grep -qx "systemctl restart -- $U1" "$C/calls" \
     && grep -qx "systemctl is-active --quiet -- weaver-admin.service" <(before_agent clean) \
     && ok "W7: after the adopt, the weaver-admin service's units are read, then admin-con's instance for the agent is enabled, started again, and its admission read" || bad "W7: the link's calls: $lc"
@@ -2780,7 +2803,7 @@ grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my-agent.service' "$S
 world lk2; mkdir -p "$S/w/lk2/link"; echo "late 3" >"$S/w/lk2/link/outcome"
 rc=$(rc_of walk root lk2 link-late "Weaver Web admits the link at the third look." < <(printf %s "$DISKS$PAIR"))
 want "W7: an admission that comes later in the bound is waited for" link-late 0 "$rc" '^The management link to Weaver Web is up: Weaver Web admitted it\.$' '== Done =='
-[ "$(link_step lk2 | grep -c '^sleep 1$')" = 2 ] && [ "$(link_step lk2 | grep -c '^systemctl show -p InvocationID --value')" = 3 ] \
+[ "$(link_step lk2 | grep -c '^sleep 1$')" = 2 ] && [ "$(link_step lk2 | grep -c '^systemctl show -p InvocationID --value')" = 4 ] \
     && ok "  and it looks once a second, reading the run standing at each look" || bad "the waits: $(link_step lk2 | tr '\n' '|')"
 world lk3; mkdir -p "$S/w/lk3/link"; echo silent >"$S/w/lk3/link/outcome"
 rc=$(rc_of walk root lk3 link-silent "Weaver Web never admits the link." < <(printf %s "$DISKS$PAIR"))
@@ -2808,6 +2831,18 @@ echo 0123456789abcdef0123456789abcdef >"$S/w/lk4/units/$U1.runs"
 printf '\033[2m2027-01-05T08:00:00.000000Z\033[0m \033[32m INFO\033[0m first (admin): admitted by weaver-web.example:7443, cadence 15s\n' >"$S/w/lk4/journal/0123456789abcdef0123456789abcdef"
 rc=$(rc_of walk root lk4 link-earlier-run "An earlier run of the service was admitted, and the one started now is not." < <(printf %s "$DISKS$PAIR"))
 want "W7: an admission in an earlier run of the service is not read as this one's" link-earlier-run 1 "$rc" '^Weaver Web did not admit the management link within 30 seconds\.$'
+# The bound is a time, not a count of looks. within WORLD: each look's bound ends inside the
+# 30 seconds that began at its first look.
+within() { awk 'NR == 1 { end = $1 + 30 } $1 + $2 > end { bad = 1 } END { exit bad || !NR }' "$S/w/$1/bounds"; }
+world lk8; mkdir -p "$S/w/lk8/link"; echo silent >"$S/w/lk8/link/outcome"; echo 8 >"$S/w/lk8/link/slow"
+rc=$(rc_of walk root lk8 link-slow "Weaver Web never admits the link, and each look takes eight seconds." < <(printf %s "$DISKS$PAIR"))
+want "W7: slow looks do not stretch the bound" link-slow 1 "$rc" '^Weaver Web did not admit the management link within 30 seconds\.$'
+[ "$(after lk8 "^systemctl restart -- $U1\$" | grep -c '^sleep 1$')" -le 2 ] && within lk8 \
+    && ok "  and each look is bounded by the time left" || bad "slow looks: $(tr '\n' '|' <"$S/w/lk8/bounds")"
+world lk9; mkdir -p "$S/w/lk9/link"; : >"$S/w/lk9/link/restarts"
+rc=$(rc_of walk root lk9 link-restarted "The service is started anew between the read of its run and of its lines." < <(printf %s "$DISKS$PAIR"))
+want "W7: an admission of a run no longer standing is not taken" link-restarted 1 "$rc" \
+    '^Weaver Web did not admit the management link within 30 seconds\.$'
 world lk5; mkdir -p "$S/w/lk5/link"; echo yes >"$S/w/lk5/link/enable-refuses"
 rc=$(rc_of walk root lk5 link-enable-refused "systemd refuses to enable admin-con's instance." < <(printf %s "$DISKS$PAIR"))
 want "W7: an instance that cannot be enabled is refused, saying where its reason is" link-enable-refused 1 "$rc" \

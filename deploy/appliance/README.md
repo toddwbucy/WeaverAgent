@@ -521,10 +521,11 @@ operator's step 4, and the first page's own order.
   `local_address`, the walk enables admin-con's instance for the agent, named by the agent's
   name as written, so it starts at every boot,
   and starts it again, so it reads the config just adopted. Then it looks once a second,
-  for up to 30 seconds, for Weaver Web's admission in admin-con's own line in the journal,
+  for up to 30 seconds by the machine's uptime, each look bounded by the time left, for Weaver Web's admission in admin-con's own line in the journal,
   "`<agent> (admin): admitted by <server>, cadence <n>s`" (WeaverWeb `src/link/client.rs`,
   unchanged on `main`). It reads only the lines of the service's run now standing,
-  by its invocation, read again at each look, and with `-a`, since admin-con's lines carry
+  by its invocation, read again at each look and once more after the lines, so an admission
+  counts only where the run did not change, and with `-a`, since admin-con's lines carry
   colour escapes. It then says "The management link to Weaver Web is up: Weaver Web
   admitted it." With no admission it keeps the service's last 40 lines in `link.log`,
   refuses, names `link.log` and the unit's journal, and does not record the machine as
