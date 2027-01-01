@@ -173,9 +173,10 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   (section 6).
 - **Sockets and readiness**: `poll`, in the coordination channel and the service, and
   `recv`, in the service.
-- **One each**: `clock_gettime`, the monotonic time of an act (`acts.rs`); `getrlimit`,
-  the open-file limit the service says at its start; and `kill`, the shell call's kill
-  of its group (`shell.rs`).
+- **One or two each**: `clock_gettime`, the monotonic time of an act (`acts.rs`);
+  `getrlimit`, the open-file limit the service says at its start; `getrlimit` and
+  `setrlimit`, the same limit raised for `check-model` (`model_check.rs`); and `kill`,
+  the shell call's kill of its group (`shell.rs`).
 
 Of these, `nix` 0.31 wraps all but the first group's and shell-con's capability calls
 (`capget`, `capset` and its three `prctl` options on capabilities); the move of the
