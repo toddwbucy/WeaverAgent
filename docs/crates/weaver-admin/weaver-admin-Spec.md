@@ -7361,7 +7361,10 @@ perturbation-verified:
   fails.
 - **A line is freed only by `taken`**, watched by a trace connection closed after the
   lines are sent and a second one opened `from` the first: every line arrives again. The
-  perturbation frees a line once it is sent, and the second connection reads `gone`.
+  perturbation frees a line once it is sent, and the second connection reads `gone`. A
+  `taken` for a line still being written is watched twice: the connection closed in the
+  middle of the line leaves it held, and the line read to its end frees it. The
+  perturbations apply such a `taken` at once, and never.
 - **A full buffer holds by default**, watched by a stand-in worker writing past the
   buffer less 8 MiB with nothing taken: the worker reads `hold`, then `go` once lines
   are taken down to half. Under `mark_gap` the lines that do not fit are dropped and one

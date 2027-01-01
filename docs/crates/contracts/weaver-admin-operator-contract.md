@@ -1300,7 +1300,9 @@ only when Weaver Web holds it, and never when it was only sent. **A `taken` abov
 highest line sent on this connection is malformed**, judged first and whatever an older
 connection was sent, so a catcher on a new connection sends `from` and receives a line
 before its first `taken`. Otherwise a `taken` at or below the agent's last `taken` frees
-nothing and is ignored.
+nothing and is ignored. A `taken` that names a line which the service is still writing
+frees the lines before it, and that line once it is written whole. Where the write fails,
+the line stays held.
 
 **When nothing was sent for 250 milliseconds, the service sends `idle`**, naming the
 number the next line will take:
@@ -1663,7 +1665,7 @@ the M events.
 | K11 | V: a line of the feed numbered, or held and not yet sent | K11, the line sent whole, in number order |
 | K11 | V: 250 milliseconds pass with nothing sent, or 5 seconds since the last `idle` | K11, `idle` naming the next number |
 | K11 | C: a `from` naming a number no higher than the next line's | K11. The line being written finishes, then the lines from the number named, `gone` first where it is below the oldest held |
-| K11 | C: a `taken` naming a number no higher than the highest line sent | K11. The lines through its number are freed for the agent, a number below the last `taken` ignored |
+| K11 | C: a `taken` naming a number no higher than the highest line sent | K11. The lines through its number are freed for the agent, the line still being written once it is written whole, a number below the last `taken` ignored |
 | K7, K11 | V: a newer trace connection of the agent opens | K9, closed once the line being written finishes, within 10 seconds |
 | K7, K11 | V: a send not written whole within 10 seconds | K9, closed. The feed keeps every line held |
 | K7, K11 | C: close | K9. The feed keeps every line held |
