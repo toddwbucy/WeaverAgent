@@ -1,8 +1,8 @@
 ---
 title: The loop
-summary: the operator surface - the seat's calls, the one crossing, and everything the framework refuses to decide
+summary: the operator surface - the loop's file, the asks of its board, and everything the framework refuses to decide
 version: v0.2
-date: 2026-10-02
+date: 2027-01-01
 commit: unreleased
 parent: WeaverTools Technical Documentation
 ---
@@ -11,10 +11,11 @@ parent: WeaverTools Technical Documentation
 
 **Status:** technical documentation. Describes, decides nothing.
 
-**Historical snapshot.** The Python iteration path described below retired on 2026-10-20
-(#180), and so has the compiled Rust loop it was replaced by. This page is out of date: a
-loop is a Python file, per `weaver-harness-loop-contract`. The Python
-implementation is preserved in Git at `e8c004ddb1f189ace0faceaf0480c643aae5c471`.
+**Brought to what runs on 2027-01-01.** A loop is a Python file that the operator lays in
+the agent's loop folder (the operator's ruling of 2026-11-29). The contract is
+`docs/crates/contracts/weaver-coordinator-loop-contract.md`, and where this page and it
+differ, the contract holds. The two forms that this page described before, a loop
+compiled into the worker and a worker with Python inside it, are both gone.
 
 **Rough draft, first pass.** This page is drafted where the crate papers are not,
 because the surface it describes exists in code and has no paper anywhere else on
@@ -29,31 +30,35 @@ Nine crate papers on this site describe what the machine does. **Not one of them
 describes where an operator tells it what to do**, and that place is a single
 file.
 
-The nearest thing to it in ordinary experience is a springs-and-terminals
-electronics kit. The parts are fixed and someone else made them, the springs are
-where wires land, a handful of worked projects come in the book, and past those
-the board is yours. **This program supplies parts, springs, and a few worked
-examples. The loop is the wiring.** The wiring an agent deploys is one loop, state
-management, compiled into the worker, and where an operator could reasonably want a
-different answer from it, the loop brings the choice out as a switch the operator sets.
+The nearest thing to it in ordinary experience is a springs-and-terminals electronics
+kit. The parts are fixed and someone else made them, the springs are where wires land, a
+handful of worked projects come in the book, and past those the board is yours. **This
+program supplies parts, springs, and a few worked examples. The loop is the wiring.** An
+agent runs one loop, a Python file in its loop folder. Up to eight may be laid there,
+each under a name, and a load runs the one named `default`, or the first by name where
+none has that name. Where an operator wants a different answer, the operator lays the
+changed file under the name that runs. A loop laid beside `default` under another name
+does nothing.
 
 ## The deployed loop is state management
 
 Every agentic loop is state management: it decides what reaches the model and when, and
 reconciles what happened with what is supposed to happen, turn by turn. That is the
-operator's ruling of 2026-10-02 on issue #1, and it settles which loop ships. **There is
-one, written in Rust and compiled into the worker.** No declaration elects another, and
-an operator bringing a loop of its own is a parked future feature rather than a surface
-here. Its opinions stand in the loop's own file, and the `load` event names that file
-with its digest. Custody, the rebuild from the trace, and every state write passing
-through the tee are never settings.
+operator's ruling of 2026-10-02 on issue #1. **The loop is a Python file, and the
+operator lays it.** No loop ships with the stack, none is compiled into the worker, and
+a serving load of an agent with no loop laid is refused. Weaver Web lays the file
+through admin's `install-loop`, and so can an operator at a root shell. The loop runner,
+`runner.py`, runs it in a process of its own, behind walls that the kernel holds: no
+write to any file, no network, and one socket, to the coordinator. The loop's opinions
+stand in its own file, and in the decode cap that is laid with it: how often the loop
+may ask the model in one turn. The `load` event names the file with its digest, and the
+cap. Custody, the rebuild from the trace, and every state write passing through the tee
+are never settings.
 
-The loop reaches the state member's store and the SPU's classifier through the seat
-below, like any loop. Both are primitives with no opinion of their own: the store holds
-what the loop's schema admits, and the classifier scores what it is handed. **Every
-judgment the loop makes is recorded on the trace**, a classification or a ranking as
-surely as a flush, so the state the store holds can be rebuilt from the record without
-asking a model again.
+The loop reaches the state member's store through the asks below. The store is a
+primitive with no opinion of its own: it holds what the agent's laid schema admits.
+**Every ask of the loop is recorded on the trace**, as surely as a flush, so the state
+that the store holds can be rebuilt from the record without asking a model again.
 
 ## The loop is one surface of several
 
@@ -64,9 +69,9 @@ yours. And where the shape you need does not exist yet, the floor and its contra
 are where it gets made - which is [Extending the program](extending.md), and which
 costs more than this page does.
 
-**What is particular about the loop is the loop's turnaround.** The other surfaces
-take effect at the next load or the next build. This one takes effect on the next
-turn.
+**What is particular about the loop is that it is one file of text.** A new one takes
+effect at the agent's next load, with no build. A loop file that changes while the agent
+stands is refused by its digest where the loop is started again.
 
 ## Loop 0 is the framework and loop 1 is yours
 
@@ -84,11 +89,9 @@ boots, comes up as the provisioned agent identity, binds the coordination socket
 inside its own sandbox, creates the unnamed pairs its organs are reached over, and
 sits there being one sealed agent.
 
-**Loop 1 is the loop the service runs**, and the one deployed is state management.
-The one builder-facing surface reaches loop 1 and above and excludes loop 0, so loop 0
-is the service that runs a loop and is never itself supplied through that surface. That
-surface is where the state-management loop is built and where the Python bench
-iterates on loops, and it is not a slot an agent's declaration fills.
+**Loop 1 is the loop the service runs**, the file in the agent's loop folder. The one
+builder-facing surface reaches loop 1 and above and excludes loop 0, so loop 0 is the
+service that runs a loop and is never itself supplied through that surface.
 
 ## The seat drives a serving binding
 
@@ -106,55 +109,53 @@ replayed are two loads of the same weights, so the wrong arrangement is not
 guarded against but unrepresentable. The diagnostic loop gets its own page when
 its consumer exists, and this page will point at it.
 
-## The seat is nine calls
+## The board and its asks
 
-The seat is what a loop is written against. It is a set of ports the harness
-grants, not a library the loop links, and it is small enough to list.
+The seat is what a loop is written against. A loop holds it as a board,
+`loop-runner/weaver_board.py`, whose calls each send one ask over the loop's socket and
+wait for its return. The list is closed (section 2.2 of the contract).
 
 | call | answers |
 |---|---|
-| `assembled_empty()` | the first-turn test |
-| `session_shape()` | the session's runs, each with its held event counts by kind |
-| `fullness()` | resident and capacity, as plain counts |
-| `flush(keep)` | the resident counts either side, the decode context returned to a prefix |
-| `elide(from, to)` | the resident counts either side, a half-open interior span removed |
-| `classify(text)` | every label of the classify artifact's head, scored |
-| `recall(n)` | the message events of the newest n turns, envelopes whole |
-| `score(predicate, passed, measured, denominator)` | whether the task's verdict on the run was recorded |
-| `turn(delta)` | runs one turn |
+| `seated()` | whether a prompt is seated |
+| `first_turn()` | whether the context holds no turn yet |
+| `fullness()` | resident, capacity and prefix, as plain counts |
+| `flush(keep)` | the resident counts either side, the context cut back to a prefix |
+| `recall(last_turns)` | the message events of the newest turns, envelopes whole |
+| `shape()` | the session's runs, each with its held event counts by kind |
+| `decode(delta)` | a tag for one pass through the model, whose result `wait(tag)` gives |
+| `write(key, value)` | whether the value was taken into state |
+| `read(key)` | the newest value written under the key |
+| `query(name, params)` | the rows of a named query of the agent's schema |
+| `change_state(name, values)` | whether a row of the agent's schema landed, or why not |
+| `consult(name, messages)` | the answer of a further model that the agent declares |
 
-**The loop files' headers now agree with the connector.** They said the seat offered
-exactly seven calls while the connector exposed eight, `elide` having arrived with the
-elision port of 2026-08-22 without the headers being recounted, and this page reported
-that rather than settling it, a page being no place to correct a code comment. The act
-that added `score` on 2026-09-26 (#523) touched the headers and recounted them, so both
-now list the nine calls the table above draws from the connector.
+Two more end the pass: `end(reply)`, with a reply or none, and `refuse()`. `turn(delta)`
+is a decode and the end with its reply in one call.
 
 ## The one crossing
 
 ```python
-def drive(seat, text):
-    ...
-    return seat.turn(delta)
+def on_turn(board, text):
+    board.turn([{"role": "user", "content": [{"type": "text", "text": text}]}])
 ```
 
-`drive(seat, text)` is the whole of the seam. Run at least one turn, because a
-crossing that runs none falls back to a plain unshaped turn.
+`on_turn(board, text)` is the whole of the seam. The runner calls it once for each
+message, and one pass is one turn. The loop ends the turn, with a reply or without one
+(the operator's ruling of 2026-12-02).
 
-Everything a loop does happens between being handed the text and calling
-`seat.turn`. It may read the shape, read fullness, elect a flush or an elision,
-recall what custody holds, classify content, and compose whatever system, user, and
-assistant lines it wants into the delta. **The framework has no opinion about any
-of it.**
+Everything a loop does happens between being handed the text and ending the pass. It may
+read the shape, read fullness, elect a flush, recall what custody holds, run a named
+query, decode more than once, and compose whatever lines it wants into the delta. **The
+framework has no opinion about any of it.**
 
 ## Every judgment is the loop's, and the organs say so
 
 This is not a permission the loop was granted. It is a refusal every organ makes,
 recorded in each of their charters:
 
-- **The elision.** Which span to elide is the loop's election and the harness holds
-  no policy about it. The seat forwards the span unjudged, because a port that
-  judged one would be the switchboard deciding what a context is worth.
+- **The reply.** The loop ends the turn with a decode's text, with a text of its own, or
+  with none, and the coordinator holds no policy about which.
 - **The flush.** When a flush is worth its cost is the loop's business. The
   mechanism is the harness's and the threshold is nowhere in the framework.
 - **The context.** What a kind's count means to a turn is the asking loop's
@@ -190,47 +191,32 @@ The springs are where wires land. They are not everywhere.
 
 ## A miswired loop costs the project and not the board
 
-**Every failure in a loop file is printed and survived, at the stage that reads
-one.** A loop that throws, a file that will not parse, a file that cannot be read at
-all - each falls back to running a plain unshaped turn, so a broken loop costs the
-injection and never the agent's answer. **That is the file stage's property and not
-the compiled stage's.** A worker carrying its loop in the binary reads no file and
-takes no `--loop-file`, refusing it as an unknown parameter, so a loop named at that
-stage fails the load rather than falling back.
+**A loop that fails keeps the agent in service.** Nothing runs in its place: no plain turn
+answers for it.
 
-The fallback is the property the kit analogy turns on. You can wire it wrong,
-watch it do nothing interesting, and try again on the next turn, without the board
-breaking and without the session dying.
+- **A loop that refuses, or whose code throws,** ends its turn as stopped, and the person
+  is told so. The next message opens the next pass.
+- **A loop that breaks the contract, dies, or is silent past 10 seconds of its own time**
+  ends its turn too. The coordinator records why, as `loop_broken`, and starts a fresh
+  copy of the same file.
+- **A copy that does not start** is recorded as `loop_not_started`. The agent stays
+  loaded, and its messages are refused until a copy stands.
 
-## Two forms, and which one ships
+The property the kit analogy turns on is this one. You can wire it wrong, read on the
+record what broke, and lay it again, without the board breaking.
 
-This distinction is easy to trip over and the corpus states the halves in different
-places.
+## Where to begin
 
-**The compiled form is the deployment form, and the deployed loop is state
-management.** The loop is compiled into the worker binary rather than read from a file
-at runtime, and what a builder inherits is an
-array they did not choose at runtime. That is what holds variance to a range, so
-what remains in a measurement is attributable to the thing under study rather than
-to the rig.
-
-**The Python form is the iteration surface.** A worker built with the `pyworker`
-feature reads its loop file at every crossing, so an edit takes effect on the next
-turn. It exists to iterate at conversation speed and to run experiments, and it stays
-as it is, untouched by the ruling that made the compiled loop state management.
-
-Both are real and they are not in competition. **Iterate in Python, ship the
-compiled array.**
+`loop-runner/library/` holds example loops, and no install lays them. `bare.py` is the
+smallest: it clears the context and asks one decode. `context-keeping.py` is the loop
+that was once compiled into the worker. `templates/chat/` holds the loop of Weaver Web's
+Chat agent.
 
 ## What this page does not yet carry
 
-- **The extension seam** is the one builder-facing surface and is named here rather
-  than described. What a builder writes against it, at the Python stage and at the
-  compiled one, is owed.
 - **The worked examples.** The kit's project book is the part this page most
-  obviously lacks. The repository records the loops the agents run, and a reader
-  would be better served by two of them read line by line than by any amount of
-  prose about the seat.
+  obviously lacks. A reader would be better served by two of the library's loops read
+  line by line than by any amount of prose about the board.
 - **The argument for where the loop's boundary falls** sits in the reasoning-loop
   formalism, which is on an open pull request rather than in the tree, so that
   citation resolves to nothing a reader holding this commit can open.

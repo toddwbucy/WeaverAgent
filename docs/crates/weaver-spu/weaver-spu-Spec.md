@@ -4596,17 +4596,16 @@ for the first walk above, a writable handle to the agent's own record sitting in
 agent's model server, and the discipline it checks is the coordinator loop's at the fork
 rather than the loop's at a seam.
 
-**Seventy-five claims grounding in no invariant is the expected result and not a gap**,
-per Document Format section 4, and the ratio is low here for a structural reason
-rather than an unfinished one. The bulk of this document is decode mechanics,
-sampling, family libraries, device judgment, residency bookkeeping, and
-session monotonicity, and none of that is a question the five invariants ask. Much
-of what makes this crate correct is not an invariant question. The one claim a
-reader will look for and not find is `spu-nothing-retained-after-the-answer`, this
-crate's face of the program's statelessness: the apex states that at section 2, as
-what proto-stateful means, and its section 5 declares five invariants that do not
-include it. An edge there would point at the nearest heading rather than at a
-reason.
+**Seventy-four claims grounding in no invariant is the expected result and not a gap**,
+per Document Format section 4, and the ratio is low here for a structural reason rather
+than an unfinished one. The bulk of this document is decode mechanics, sampling, family
+libraries, device judgment, residency bookkeeping, and session monotonicity, and none of
+that is a question the five invariants ask. Much of what makes this crate correct is not
+an invariant question. The one claim a reader will look for and not find is
+`spu-nothing-retained-after-the-answer`, this crate's face of the program's
+statelessness: the apex states that at section 2, as what proto-stateful means, and its
+section 5 declares five invariants that do not include it. An edge there would point at
+the nearest heading rather than at a reason.
 
 **Where the assertion records sit, and which of these bullets another crate declares.**
 The records are at the clauses that argue the claims, across sections 1 through 9 and
@@ -4615,7 +4614,7 @@ this section sorts by instrument and the arguments are elsewhere, so a block her
 sit apart from the prose that earns it. Three are the exception and sit at the end of
 this section, being the claims argued only here: the fork seam's doctest, the
 path-taking loader's two pinned shapes, and that same claim's general prohibition.
-Eighty-six records in all, the act of 2027-01-01 retiring the kernels' comparisons with
+Eighty-five records in all, the act of 2027-01-01 retiring the kernels' comparisons with
 the kernels, the carrier act of 2026-11-12 retiring two that the carried values made
 false, the custody act of 2026-09-05 adding the artifact refusal's account and the
 definitions act of the same date the closing count's review record, the elections taking
@@ -4632,7 +4631,7 @@ nineteen records it put since sum to seventy-nine where the crate then carried
 eighty-nine. It was never recoverable mechanically either, since which bullet here
 covers which record is a judgment and an election is a reading rather than a tag. Where
 each record is declared is a fact, and this is the count, each subsection counting to
-its section: nine in section 1, seven in section 2, eleven in section 3, eighteen in
+its section: nine in section 1, seven in section 2, eleven in section 3, seventeen in
 section 4, nine in section 5, seven in section 6, ten in section 7, two in section 7.5,
 three in section 8, two in section 8.5, three in section 9, three in this section, and
 two in section 11. **Sections 0 and 12 declare none and the zero is stated rather than
@@ -4651,14 +4650,12 @@ this Spec cites and another Spec argues are named where the sections use them an
 in section 0, and the shape behind all nine is that this crate holds neither the floor's
 definitions nor the fork that creates its channels.
 
-**Thirty records carry `review`: thirty-one as of the definitions act of 2026-09-05, the
-closing count's record joining the thirty of the column act's recount, less the kernels'
-comparisons, and what has moved off the tag is what needed neither hardware nor seam
-work, plus the one watch whose seam arrived.** The five that moved are the cheap
-refusals of section 3, the registry's refusal and the width refusal of section 5, the
-truncation fault of section 2, and the outbound parse of section 5, all of them
-reachable with a fixture and none of them touching a device. What remains on prose in
-the residency half is what reads a driver: the room and reach conditions of the
+**Twenty-nine records carry `review`, and what has moved off the tag is what needed
+neither hardware nor seam work, plus the one watch whose seam arrived.** The five that
+moved are the cheap refusals of section 3, the registry's refusal and the width refusal
+of section 5, the truncation fault of section 2, and the outbound parse of section 5,
+all of them reachable with a fixture and none of them touching a device. What remains on
+prose in the residency half is what reads a driver: the room and reach conditions of the
 admission judgment and the release's free-before-answer ordering. Those reach the driver
 through a seam a suite could double and this Spec does not introduce, so they are
 unbought for the seam rather than for the watch, and introducing that seam is a larger

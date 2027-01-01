@@ -3278,30 +3278,30 @@ when a halted query reaches the seat, and when the query's time is left out of t
 pass's bound, the pass then standing. The ports above are the loop's whole reach into
 the store and the classifier, so state management composes against the same granted
 surface as every loop and mints nothing. **Its opinions stand in its own wire file**,
-wherever an operator could reasonably want a different answer, and the `load` event this
-crate authors names that file with its digest, per `weaver-trace-PRD` section 3.1. The
-declaration has no table for them (`weaver-types-Spec` section 2). The rule on them is
-this: custody, the rebuild from the trace, and every state write passing through the tee
-are never settings. **Every judgment the loop makes reaches the record before the loop
-acts on it**, the classify pair and the score above being the precedents: a ranking the
-loop makes over held facts is authored as its own kind by the act that makes it, per
-`weaver-trace-Spec` section 3, so the state the store rebuilds holds the judgment as the
-record holds it and never asks a model again. **The save point is the loop's to time**:
-the store initiates nothing, so this crate sends the `snapshot` ask of
-`weaver-coordinator-state-contract` section 2 once at a serving leave, so that every
-clean serving unload takes one, and on the operator's demand under a serving binding.
-**A diagnostic binding takes no save point**, at the leave or on demand: its holdings
-are a preloaded replay the diagnostic loop manages no state over, and a save point of
-them would be published and could be selected by a later serving load as production
-state. The offline builder's save point is the builder's write, per `weaver-state-PRD`
-section 3, and never a diagnostic load's. The asks go under the dead-peer conversion
-every state ask takes, per the operator's rulings of 2026-10-02 on
-#58. **The leave's save point is taken at rest, before the `unload` event**, on the
-operator's rulings of 2026-10-06 on #1 (A3.0 items 4 and 6). **The leave itself is the
-lifecycle state table's**, approved by the operator on 2026-10-09 and recorded on #1,
-whose text is `weaver-admin-Spec` section 3: its states S0 to S11, its transitions and its
-invariants I1 to I9 are the authority, and each rule below cites the row or invariant it
-implements rather than restating it.
+wherever an operator could reasonably want a different answer, but for the decode cap,
+which is laid beside it. The `load` event this crate authors names that file with its
+digest and its cap, per `weaver-trace-PRD` section 3.1. The declaration has no table for
+them (`weaver-types-Spec` section 2). The rule on them is this: custody, the rebuild
+from the trace, and every state write passing through the tee are never settings.
+**Every judgment the loop makes reaches the record before the loop acts on it**, the
+classify pair and the score above being the precedents: a ranking the loop makes over
+held facts is authored as its own kind by the act that makes it, per `weaver-trace-Spec`
+section 3, so the state the store rebuilds holds the judgment as the record holds it and
+never asks a model again. **The save point is the loop's to time**: the store initiates
+nothing, so this crate sends the `snapshot` ask of `weaver-coordinator-state-contract`
+section 2 once at a serving leave, so that every clean serving unload takes one, and on
+the operator's demand under a serving binding. **A diagnostic binding takes no save
+point**, at the leave or on demand: its holdings are a preloaded replay the diagnostic
+loop manages no state over, and a save point of them would be published and could be
+selected by a later serving load as production state. The offline builder's save point
+is the builder's write, per `weaver-state-PRD` section 3, and never a diagnostic load's.
+The asks go under the dead-peer conversion every state ask takes, per the operator's
+rulings of 2026-10-02 on #58. **The leave's save point is taken at rest, before the
+`unload` event**, on the operator's rulings of 2026-10-06 on #1 (A3.0 items 4 and 6).
+**The leave itself is the lifecycle state table's**, approved by the operator on
+2026-10-09 and recorded on #1, whose text is `weaver-admin-Spec` section 3: its states
+S0 to S11, its transitions and its invariants I1 to I9 are the authority, and each rule
+below cites the row or invariant it implements rather than restating it.
 
 **The graceful leave drains, in the table's order** (`weaver-admin-Spec` section 3, the
 graceful unload, steps 2 to 7). A `Leave` with `forced` false is heard at rest or

@@ -29,7 +29,7 @@ price is deliberate and it is not high, but it is exact.
 | surface | what it changes | when it takes effect | what it costs |
 |---|---|---|---|
 | the agent's declaration | the model binding, the elections, the operator-tunable knobs | the next load | edit a file |
-| [the loop](loop.md) | what the agent does with a turn | the next crossing, under the Python surface | edit a file |
+| [the loop](loop.md) | what the agent does with a turn | the next load | edit a file |
 | the composition root | which knobs are frozen and which are the operator's | the next build | a rebuild |
 | **the floor and its seams** | what shapes exist to be sent at all | the next build | **a rebuild of both sides** |
 
