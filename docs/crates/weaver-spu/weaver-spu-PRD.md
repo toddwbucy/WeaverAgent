@@ -251,7 +251,8 @@ can place in that aggregate without translation.
 ### 4.1 admit
 
 Opened by the coordinator loop, carrying the SPU instruction it was handed in the enter
-directive. It ends in residency confirmed or in a typed refusal.
+directive, or, to the SPU of a further model, the one it builds from that model's
+binding. It ends in residency confirmed or in a typed refusal.
 
 1. **Resolve the binding to an artifact.** A binding naming a model this crate
    cannot find is refused before the device is touched, and the refusal's account

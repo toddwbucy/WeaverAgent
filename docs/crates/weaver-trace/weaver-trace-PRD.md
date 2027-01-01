@@ -690,12 +690,13 @@ event the coordinator loop authors in the seed's run, where the prompt entered, 
 save point carries it. A load authors no prefix, on the operator's ruling of 2026-10-06
 (later, #1) that a session's trace and the state it loaded from are not tied together
 once the agent is unloaded, but for one tie since his ruling of 2026-12-29: a pack of
-old traces names the save point it ends at, and the agent keeps that one, and records
-its seating as the `recall` of the identity ask beside the lineage the `load` event
-names, so a reader of one run reaches the prefix through the save point the run started
-from. The `load` event names the declaration by digest and no prompt. Absence means a
-record older than the act and is read as the digest being unrecoverable, never as a
-default. `weaver-trace-Spec` section 3 carries the member.
+old traces names the save point it ends at, and the agent keeps that one for as long as
+the pack's mark names it, and records its seating as the `recall` of the identity ask
+beside the lineage the `load` event names, so a reader of one run reaches the prefix
+through the save point the run started from. The `load` event names the declaration by
+digest and no prompt. Absence means a record older than the act and is read as the
+digest being unrecoverable, never as a default. `weaver-trace-Spec` section 3 carries
+the member.
 
 **A replay under the wrong projection does not fail.** It lands, the loop asks,
 an answer comes back, and what the run produces is a plausible replay of a
@@ -1289,7 +1290,8 @@ on the operator's
 ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are
 not tied together once the agent is unloaded, but for one tie since his ruling of
 2026-12-29: a pack of old traces names the save point it ends at, and the agent keeps
-that one: the `load` event's lineage names the save point the
+that one for as long as the pack's mark names it: the `load` event's lineage names the
+save point the
 session started from, the `recall` of the identity ask names the events the
 member handed back, and the text stands in that save point and in its seed's
 run. This retires the rule of 2026-09-04 that each run's record carries its
