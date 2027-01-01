@@ -842,7 +842,11 @@ class Trace:
     def __init__(self, service, sock, reader, agent):
         self.service, self.sock, self.reader, self.agent = service, sock, reader, agent
         self.cursor = None
+        # The highest line given to the writer, the highest written whole, and the
+        # highest `taken` that waits for its line's write.
+        self.begun = 0
         self.sent = 0
+        self.waiting = 0
         self.out = []
         self.closing = False
         self.ended = False
@@ -910,15 +914,24 @@ class Trace:
             else:
                 self.cursor = n
         else:
-            if n > self.sent:
+            if n > self.begun:
                 self.refuse()
-            elif n >= held["oldest"]:
-                for k in range(held["oldest"], n + 1):
-                    held["lines"].pop(k, None)
-                    held["held"] -= held["sizes"].pop(k, 0)
-                held["oldest"] = n + 1
-                if self.agent in self.service.agents:
-                    self.service.freed(self.agent)
+                return
+            if n > self.sent:
+                self.waiting = max(self.waiting, n)
+            self.free(min(n, self.sent))
+
+    def free(self, n):
+        """Frees every line through `n` (under cond)."""
+        held = self.service.feeds[self.agent]
+        if n < held["oldest"]:
+            return
+        for k in range(held["oldest"], n + 1):
+            held["lines"].pop(k, None)
+            held["held"] -= held["sizes"].pop(k, 0)
+        held["oldest"] = n + 1
+        if self.agent in self.service.agents:
+            self.service.freed(self.agent)
 
     def end(self):
         with self.service.cond:
@@ -958,12 +971,17 @@ class Trace:
                 line, n = item
                 if n is not None:
                     self.cursor = n + 1
+                    self.begun = max(self.begun, n)
             if not self.whole(line + b"\n"):
                 break
             with service.cond:
                 self.last_send = time.monotonic()
                 if n is not None:
                     self.sent = max(self.sent, n)
+                    # A `taken` that came while this line was written.
+                    if self.waiting:
+                        self.free(min(self.waiting, self.sent))
+                        self.waiting = 0 if self.waiting <= self.sent else self.waiting
                 service.cond.notify_all()
         self.end()
 
