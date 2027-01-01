@@ -401,27 +401,8 @@ pub unsafe fn adopt_classify() -> Result<ClassifySocket, EntryFault> {
     Ok(ClassifySocket { end })
 }
 
-/// Adopt fd3 for the separate STE100 duty, before starting any runtime worker.
-/// The STE100 Channel then verifies connected SEQPACKET identity without cloning
-/// the descriptor or adding an organ envelope.
-///
-/// # Safety
-///
-/// Before the first successful inherited ownership claim, fd3 must be an
-/// exclusively owned, unwrapped inherited descriptor, with no concurrent close,
-/// replacement or other Rust/foreign owner. Invalid layouts may refuse before
-/// taking ownership. After a successful claim, retries only refuse.
-///
-/// ```compile_fail
-/// let _ = weaver_spu::channel::adopt_ste100();
-/// ```
-pub unsafe fn adopt_ste100() -> Result<OwnedFd, EntryFault> {
-    // SAFETY: this function's caller supplies adopt_single's ownership contract.
-    unsafe { adopt_single() }
-}
-
-// SAFETY contract: on the first claim, fd3 has no other owner; see both public
-// callers. Invalid layouts refuse before wrapping, and later claims never wrap.
+// SAFETY contract: on the first claim, fd3 has no other owner; see the public
+// caller. Invalid layouts refuse before wrapping, and later claims never wrap.
 unsafe fn adopt_single() -> Result<OwnedFd, EntryFault> {
     let held = descriptors_beyond_the_standard_streams()?;
     if held != 1 {
