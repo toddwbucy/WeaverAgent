@@ -7,7 +7,7 @@
 //! and null, null never the whole value, no number with a fraction or an
 //! exponent and no -0, nesting at most 64 levels, and at most 61,440 bytes
 //! in its compact spelling. The rule is the board's `check_written`
-//! (`tests/fixtures/weaver_board.py`), ported here so a draft is checked
+//! (`loop-runner/weaver_board.py`), ported here so a draft is checked
 //! before any record.
 //!
 //! **The spelling kept is the board's own**: Python's `json.dumps` with
@@ -757,11 +757,11 @@ pub(crate) mod tests {
         }
     }
 
-    /// **The spelling is the board fixture's own `encode`, byte for byte**
+    /// **The spelling is the board's own `encode`, byte for byte**
     /// (the Planner's word of 2026-12-10): each value below, its keys out
     /// of order, its strings holding escapes, control characters and
     /// characters past ASCII, its integers at both ends, is checked and
-    /// spelled by `tests/fixtures/weaver_board.py` under `python3 -I -B`,
+    /// spelled by the board that ships, `loop-runner/weaver_board.py`, under `python3 -I -B`,
     /// and the spelling here is the same bytes. A Python is needed, and the
     /// test fails without one, never passing by skipping.
     ///
@@ -774,9 +774,9 @@ pub(crate) mod tests {
             .map(|dir| dir.join("python3"))
             .find(|p| p.is_file())
             .expect("no python3 on the test's PATH");
-        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+        let library = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner");
         let script = format!(
-            "import sys, json\nsys.path.insert(0, {fixtures:?})\nimport weaver_board as b\n\
+            "import sys, json\nsys.path.insert(0, {library:?})\nimport weaver_board as b\n\
              v = json.loads(sys.stdin.read())\nb.check_written(v)\nsys.stdout.buffer.write(b.encode(v))\n"
         );
         for text in [

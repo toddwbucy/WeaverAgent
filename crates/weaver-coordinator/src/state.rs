@@ -573,9 +573,40 @@ pub struct StateSeam {
     /// What the load landed from the member's changes file, from the
     /// `restored` answer; none where nothing did.
     pub(crate) landed: Option<weaver_trace::LandedChanges>,
+    /// The last answer that did not fit, until [`Self::take_past_bound`].
+    past_bound: Option<PastBound>,
+    /// The name of the last ask sent, which its answer carries.
+    asked: String,
+}
+
+/// An answer that did not fit in one frame: the ask, and its size and the bound
+/// in octets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PastBound {
+    pub(crate) ask: String,
+    pub(crate) bytes: u64,
+    pub(crate) bound: u64,
+}
+
+/// A recall's answer: the events, and what was left out for its size.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RecallAnswer {
+    pub(crate) events: Vec<Recalled>,
+    pub(crate) omitted: Option<weaver_trace::RecallOmitted>,
 }
 
 impl StateSeam {
+    /// An ask that got no answer. **The seam retires unless the member said
+    /// that the answer does not fit**: that member lives.
+    fn missed(&mut self) {
+        self.dead = self.past_bound.is_none();
+    }
+
+    /// The answer that did not fit, once, for the record.
+    pub(crate) fn take_past_bound(&mut self) -> Option<PastBound> {
+        self.past_bound.take()
+    }
+
     /// Enter gives this owner the serving tee's channel clone or the whole
     /// Diagnostic channel. This constructor establishes nonblocking mode.
     pub(crate) fn new(channel: UnixStream) -> StateSeam {
@@ -596,6 +627,8 @@ impl StateSeam {
             row_queries: None,
             behind_asked: 0,
             landed: None,
+            past_bound: None,
+            asked: String::new(),
         }
     }
 
@@ -624,14 +657,15 @@ impl StateSeam {
     /// parse. `None` is the contract's dead peer at the seat, whether the
     /// leg is down, the write refused, the bound expired, or the answer
     /// malformed, converted into the same absence a missing leg serves,
-    /// and the serve direction retires on it.
+    /// and the serve direction retires on it. An answer past the bound is
+    /// `None` too, here and at every ask, and retires nothing ([`Self::missed`]).
     pub(crate) fn ask_shape(&mut self) -> Option<SessionShape> {
         if self.dead {
             return None;
         }
         let answered = self.exchange();
         if answered.is_none() {
-            self.dead = true;
+            self.missed();
         }
         answered
     }
@@ -653,7 +687,7 @@ impl StateSeam {
         }
         let answered = self.grants_exchange();
         if answered.is_none() {
-            self.dead = true;
+            self.missed();
         }
         answered
     }
@@ -691,7 +725,7 @@ impl StateSeam {
             None
         };
         if answered.is_none() {
-            self.dead = true;
+            self.missed();
         }
         answered
     }
@@ -700,7 +734,7 @@ impl StateSeam {
     /// it, bounded to the most recent turns where a bound is given. The
     /// same one-strike economics as the shape ask, for the same
     /// mis-attribution reason.
-    pub(crate) fn ask_recall(&mut self, last_turns: Option<u64>) -> Option<Vec<Recalled>> {
+    pub(crate) fn ask_recall(&mut self, last_turns: Option<u64>) -> Option<RecallAnswer> {
         self.ask_recall_within(last_turns, ANSWER_BOUND_MS)
     }
 
@@ -718,7 +752,7 @@ impl StateSeam {
         }
         let answered = self.read_exchange(key);
         if answered.is_none() {
-            self.dead = true;
+            self.missed();
         }
         answered
     }
@@ -748,7 +782,7 @@ impl StateSeam {
         }
         let answered = self.query_exchange(name, params);
         if answered.is_none() {
-            self.dead = true;
+            self.missed();
         }
         answered
     }
@@ -797,7 +831,7 @@ impl StateSeam {
     }
 
     /// One ask and its answer inside the harness's two seconds. A miss retires
-    /// the serve direction.
+    /// the serve direction, but for [`Self::missed`]'s one case.
     fn small_ask<T>(&mut self, frame: &str, parse: fn(&str) -> Option<T>) -> Option<T> {
         if self.dead {
             return None;
@@ -807,7 +841,9 @@ impl StateSeam {
         } else {
             None
         };
-        self.dead = answered.is_none();
+        if answered.is_none() {
+            self.missed();
+        }
         answered
     }
 
@@ -877,7 +913,8 @@ impl StateSeam {
                 return Some(answer);
             }
             let Some(late) = numbered_answer(&line) else {
-                self.dead = true;
+                self.past_bound = past_bound(&line, &self.asked);
+                self.missed();
                 return None;
             };
             eprintln!(
@@ -926,7 +963,7 @@ impl StateSeam {
             return None;
         }
         let Some((answered, queries, landed)) = self.restored_exchange() else {
-            self.dead = true;
+            self.missed();
             return None;
         };
         self.row_queries = queries;
@@ -1029,13 +1066,13 @@ impl StateSeam {
         &mut self,
         last_turns: Option<u64>,
         bound_ms: u64,
-    ) -> Option<Vec<Recalled>> {
+    ) -> Option<RecallAnswer> {
         if self.dead {
             return None;
         }
         let answered = self.recall_exchange(last_turns, bound_ms);
         if answered.is_none() {
-            self.dead = true;
+            self.missed();
         }
         answered
     }
@@ -1074,12 +1111,12 @@ impl StateSeam {
             None
         };
         if answered.is_none() {
-            self.dead = true;
+            self.missed();
         }
         answered
     }
 
-    fn recall_exchange(&mut self, last_turns: Option<u64>, bound_ms: u64) -> Option<Vec<Recalled>> {
+    fn recall_exchange(&mut self, last_turns: Option<u64>, bound_ms: u64) -> Option<RecallAnswer> {
         let ask = match last_turns {
             Some(bound) => format!("{{\"ask\":{{\"recall\":{{\"last-turns\":{bound}}}}}}}\n"),
             None => "{\"ask\":{\"recall\":{}}}\n".to_string(),
@@ -1125,6 +1162,8 @@ impl StateSeam {
     }
 
     fn send(&mut self, mut bytes: &[u8]) -> bool {
+        self.past_bound = None;
+        self.asked = ask_name(bytes);
         self.settle();
         while !bytes.is_empty() {
             match self.channel.write(bytes) {
@@ -1170,7 +1209,13 @@ impl StateSeam {
         loop {
             let line = self.await_line_managed(deadline, bound_bytes, wait)?;
             let Some(late) = numbered_answer(&line) else {
-                return parse(&line);
+                // The replay's own parse reads its size as an answer.
+                self.past_bound =
+                    past_bound(&line, &self.asked).filter(|past| past.ask != "replay");
+                return match self.past_bound {
+                    Some(_) => None,
+                    None => parse(&line),
+                };
             };
             eprintln!(
                 "weaver-coordinator: the state seam dropped {late} while waiting for another ask's answer, a late answer to a missed one"
@@ -1736,15 +1781,66 @@ fn parse_grants_answer(line: &str) -> Option<Vec<String>> {
 
 /// Parse the recall answer, per the contract:
 /// `{"answer":{"recall":{"events":[{"envelope":{...},"pairs":{...}}]}}}`.
-/// A frame that does not carry the whole shape answers nothing.
-fn parse_recall_answer(line: &str) -> Option<Vec<Recalled>> {
+/// `omitted`, `{"turns":n,"events":n}`, stands beside `events` where older
+/// turns did not fit. A frame that does not carry the whole shape answers
+/// nothing.
+fn parse_recall_answer(line: &str) -> Option<RecallAnswer> {
     let value: serde_json::Value = serde_json::from_str(line).ok()?;
-    let events = value
-        .get("answer")?
-        .get("recall")?
-        .get("events")?
-        .as_array()?;
-    parse_recalled_events(events)
+    let answer = value.get("answer")?.get("recall")?;
+    let omitted = match answer.get("omitted") {
+        None => None,
+        Some(omitted) => Some(weaver_trace::RecallOmitted {
+            turns: omitted.get("turns")?.as_u64()?,
+            events: omitted.get("events")?.as_u64()?,
+        }),
+    };
+    Some(RecallAnswer {
+        events: parse_recalled_events(answer.get("events")?.as_array()?)?,
+        omitted,
+    })
+}
+
+/// The name of an ask's frame, `{"ask":{"<name>":...` or `{"ask":"<name>",...`.
+/// Empty for a frame that asks nothing.
+fn ask_name(frame: &[u8]) -> String {
+    let name = frame.strip_prefix(b"{\"ask\":").unwrap_or_default();
+    let name = name.strip_prefix(b"{").unwrap_or(name);
+    let name = name.strip_prefix(b"\"").unwrap_or_default();
+    let end = name.iter().position(|b| *b == b'"').unwrap_or_default();
+    String::from_utf8_lossy(&name[..end]).into_owned()
+}
+
+/// The size of an answer to `asked` that did not fit, per the contract:
+/// `{"answer":{"<ask>":{"past-bound":{"bytes":n,"bound":n}}}}` and nothing
+/// beside it. Any other line is none, and so is another ask's size.
+fn past_bound(line: &str, asked: &str) -> Option<PastBound> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Size {
+        bytes: u64,
+        bound: u64,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "kebab-case")]
+    struct Past {
+        past_bound: Size,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Frame {
+        answer: std::collections::BTreeMap<String, Past>,
+    }
+    // Every other answer is spared the parse.
+    if line.len() > 256 {
+        return None;
+    }
+    let mut answer = serde_json::from_str::<Frame>(line).ok()?.answer;
+    let (ask, past) = answer.pop_first()?;
+    (answer.is_empty() && ask == asked).then_some(PastBound {
+        ask,
+        bytes: past.past_bound.bytes,
+        bound: past.past_bound.bound,
+    })
 }
 
 /// One event list off either serving answer, the distillate's shape read

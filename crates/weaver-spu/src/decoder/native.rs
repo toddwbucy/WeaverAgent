@@ -69,6 +69,9 @@ pub struct ResidentModel {
     /// generation config names several, the config's own scalar is the
     /// declared one and the family's promoted conditions carry the rest.
     eos: super::backend::TokenId,
+    /// How many positions the artifact declares (`max_position_embeddings`).
+    /// Both forwards build their rotary table to this length and no longer.
+    positions: usize,
     /// The admitted device's handle, held once at load: the tensors know
     /// where they live, but candle carries no model-level accessor, and
     /// reconstructing the handle per session would be a second account of a
@@ -107,6 +110,11 @@ impl ResidentModel {
         let config_path = dir.join("config.json");
         let declared = read_declaration(&config_path)?;
         judge_family(&declared).map_err(AdmitRefusal::Family)?;
+        // **The context is judged here too, before any device is opened**: a
+        // load that took it would fail at every session's open.
+        let config = read_config(&config_path)?;
+        judge_positions(admission.positions(), config.max_position_embeddings)
+            .map_err(|detail| AdmitRefusal::LoadFailed { detail })?;
 
         // **Positions, not ordinals**, per the device pair amendment PAIR-1:
         // under the mask the admission judged, the device at binding index i
@@ -115,14 +123,12 @@ impl ResidentModel {
             detail: format!("cuda device {}: {error}", ordinals[0]),
         })?;
 
-        let config = read_config(&config_path)?;
         let eos = read_eos(&config_path)?;
-        let tokenizer =
-            tokenizers::Tokenizer::from_file(dir.join("tokenizer.json")).map_err(|error| {
-                AdmitRefusal::LoadFailed {
-                    detail: format!("tokenizer.json: {error}"),
-                }
-            })?;
+        let tokenizer = crate::tokenizer::whole(&dir.join("tokenizer.json")).map_err(|error| {
+            AdmitRefusal::LoadFailed {
+                detail: format!("tokenizer.json: {error}"),
+            }
+        })?;
 
         let markers = marker_texts(&tokenizer)?;
 
@@ -165,6 +171,7 @@ impl ResidentModel {
             markers,
             device,
             eos,
+            positions: config.max_position_embeddings,
         })
     }
 
@@ -384,6 +391,18 @@ fn judge_family(config: &serde_json::Value) -> Result<(), FamilyRefusal> {
     }
 }
 
+/// A context is no longer than the model. A forward past the model's positions
+/// has no rotary table to read, so a longer context would end the session at
+/// that token.
+fn judge_positions(capacity: u32, positions: usize) -> Result<(), String> {
+    if capacity as usize > positions {
+        return Err(format!(
+            "a context of {capacity} is past the {positions} positions the model has"
+        ));
+    }
+    Ok(())
+}
+
 /// Read the artifact's declaration, the free read the family judgment needs.
 fn read_declaration(path: &Path) -> Result<serde_json::Value, AdmitRefusal> {
     let text = std::fs::read_to_string(path).map_err(|error| AdmitRefusal::LoadFailed {
@@ -502,6 +521,8 @@ impl NativeEngine {
                 detail: "a session capacity of zero serves nothing".into(),
             });
         }
+        judge_positions(capacity, model.positions)
+            .map_err(|detail| DecodeFault::Engine { detail })?;
         let device = model.device.clone();
         Ok(NativeEngine {
             model: match &model.model {

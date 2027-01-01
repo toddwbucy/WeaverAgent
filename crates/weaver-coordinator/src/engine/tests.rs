@@ -2927,54 +2927,58 @@ fn a_held_graceful_leave_still_marks_a_capacity_cut() {
     );
 }
 
-/// **A stop and a held leave never meet, so a directive's stop is never
-/// marked** (CodeRabbit on #713). The finding's case, a stop's `aborted`
-/// under a held leave's `Clean` close, cannot arise: a leave is held only
-/// while no stop is pending, and a stop is taken only while no leave is
-/// held. A stop heard first leaves the graceful leave after it refused
-/// `ActivityNotAtRest`, nothing held, and the turn closes stopped by the
-/// directive over a generation at capacity, with no marker. Should that
-/// exclusion ever lift, `cut_at_capacity_of` refuses an aborted turn on its
-/// own (the test below). Perturbation: hold a leave with a stop pending
-/// and the first assert fails.
+/// **A leave heard after a stop is held, never refused** (`weaver-admin-Spec`
+/// section 3, S3 x unload and x force-unload, which no pending stop excepts):
+/// the stop's caller may be gone, its turn still running. A plain leave
+/// leaves the turn to the stop, which the close names, and a force's turn is
+/// the unload's. Neither marks a capacity cut. Perturbations: refuse the
+/// leave while a stop is pending, or close the plain one clean, and a case
+/// fails.
 #[test]
-fn a_stop_then_a_leave_holds_nothing_and_marks_nothing() {
-    let (outcome, answer, close, held) = dial_mid_stream_ending(
-        vec![
-            weaver_types::LifecycleDirective::Stop {
-                cause: weaver_types::Cause { uid: 9 },
-            },
-            weaver_types::LifecycleDirective::Leave {
-                cause: weaver_types::Cause { uid: 7 },
-                forced: false,
-                rollback: false,
-            },
-        ],
-        true,
-        Finish::Stopped,
-        4096,
-    );
-    assert!(held.is_none(), "no leave is held behind a pending stop");
-    assert_eq!(
-        answer,
-        Some(weaver_types::Payload::Refusal(
-            weaver_types::LifecycleRefusal::ActivityNotAtRest
-        ))
-    );
-    assert!(outcome.aborted, "the stop ended the turn");
-    assert!(close.contains(r#""close":"stopped""#), "{close}");
-    assert!(close.contains(r#""reason":"directive""#), "{close}");
-    assert!(
-        !outcome.cut_at_capacity,
-        "a turn the stop ended is not marked"
-    );
+fn a_leave_after_a_stop_is_held_and_the_close_names_what_ended_the_turn() {
+    use crate::lifecycle_table::Leave;
+    for (forced, reason, uid, aborted) in
+        [(false, "directive", 9, true), (true, "unload", 7, false)]
+    {
+        let (outcome, answer, close, held) = dial_mid_stream_ending(
+            vec![
+                weaver_types::LifecycleDirective::Stop {
+                    cause: weaver_types::Cause { uid: 9 },
+                },
+                weaver_types::LifecycleDirective::Leave {
+                    cause: weaver_types::Cause { uid: 7 },
+                    forced,
+                    rollback: false,
+                },
+            ],
+            true,
+            Finish::Stopped,
+            4096,
+        );
+        assert!(answer.is_none(), "nothing is refused: {answer:?}");
+        let (progress, cause) = held.expect("the leave is held");
+        assert_eq!(cause, weaver_types::Cause { uid: 7 });
+        let directed = if forced {
+            Leave::Forced
+        } else {
+            Leave::Graceful
+        };
+        assert_eq!((progress.directed, progress.leave), (directed, directed));
+        assert!(close.contains(r#""close":"stopped""#), "{close}");
+        assert!(
+            close.contains(&format!(r#""reason":"{reason}""#)),
+            "{close}"
+        );
+        assert!(close.contains(&format!(r#""uid":{uid}"#)), "{close}");
+        assert_eq!(outcome.aborted, aborted);
+        assert!(!outcome.cut_at_capacity, "a stopped turn is not marked");
+    }
 }
 
 /// **The marker's test refuses a turn the stop directive ended, even over
-/// a clean close** (CodeRabbit on #713). A stop's `aborted` under a held
-/// leave's `Clean` close cannot arise today (the test above), so this holds
-/// the marker's own definition, should that exclusion ever lift, beside its
-/// other inputs. Perturbation: drop `!aborted` from `cut_at_capacity_of`
+/// a clean close** (CodeRabbit on #713). A stopped turn closes `Stopped`
+/// under a held leave too (the test above), so this holds the marker's own
+/// definition beside its other inputs. Perturbation: drop `!aborted` from `cut_at_capacity_of`
 /// and the first assert fails.
 #[test]
 fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
@@ -5415,10 +5419,10 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
             difference: None,
         };
         let mut stop = Some((
-            weaver_types::ExchangeId {
+            Some(weaver_types::ExchangeId {
                 opener: weaver_types::Opener::Admin,
                 ordinal: 9,
-            },
+            }),
             weaver_types::Cause { uid: 0 },
         ));
         let (aborted, clean) = ports
@@ -5891,6 +5895,126 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
         !line.contains("You are Karl.") && !line.contains("the plan"),
         "and none of the returned events' contents: {line}"
     );
+}
+
+/// **What a recall left out is in the record**, per `weaver-trace-Spec`
+/// section 3: beside the identities stands how many older turns and events did
+/// not fit. Where even the newest turn did not, the record says so and the loop
+/// gets nothing, since an empty list would say that nothing was ever said. An
+/// answer of another ask that does not fit is a fault that names its size, and
+/// the member serves on.
+///
+/// Perturbation: drop `omitted` at the authoring and both counts fail; hand the
+/// loop the empty list and the second case fails; drop the fault and the last
+/// does.
+#[test]
+fn what_an_answer_left_out_for_its_size_is_recorded() {
+    use std::io::Write;
+    let (near, _far) = socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    let decode = crate::channel::decode_from_owned(near);
+    let (ours, mut member) = std::os::unix::net::UnixStream::pair().expect("pair");
+    let mut seam = crate::state::StateSeam::new(ours);
+    let (mut recorder, author) = loaded_recorder();
+    let mut turn_ordinal = 0u64;
+    let mut turn_in_flight: Option<weaver_types::TurnKey> = None;
+    let (listener, _dir) = test_listener();
+    let mut fullness = crate::contexts::Contexts::standing((0, 32768));
+    let mut pressure_reported = false;
+    let load_facts = crate::engine::test_load_facts();
+    let mut ports = Ports::grant(
+        &decode,
+        &author,
+        &mut recorder,
+        &mut turn_ordinal,
+        &mut turn_in_flight,
+        &load_facts,
+        None,
+        &listener,
+        None,
+        None,
+        Some(&mut seam),
+        None,
+        &mut fullness,
+        &mut pressure_reported,
+        false,
+        weaver_types::TurnContext::Continuous,
+        Some(crate::engine::test_carried()),
+    );
+    let mut say = |line: &str| {
+        member
+            .write_all(format!("{line}\n").as_bytes())
+            .expect("answers in advance");
+    };
+    say(concat!(
+        r#"{"answer":{"recall":{"events":[{"envelope":{"session":"s-1","run":"r-1","#,
+        r#""turn":"t-4","kind":"message.user","sequence":"9"},"pairs":{}}],"#,
+        r#""omitted":{"turns":3,"events":6}}}}"#
+    ));
+    assert_eq!(ports.recall(Some(4)).map(|events| events.len()), Some(1));
+    say(r#"{"answer":{"recall":{"events":[],"omitted":{"turns":4,"events":8}}}}"#);
+    assert!(ports.recall(Some(4)).is_none(), "no empty list");
+    say(r#"{"answer":{"shape":{"past-bound":{"bytes":1048577,"bound":1048576}}}}"#);
+    assert!(ports.session_shape().is_none());
+    say(r#"{"answer":{"recall":{"events":[]}}}"#);
+    assert_eq!(
+        ports.recall(None).map(|events| events.len()),
+        Some(0),
+        "the member answers on, and a session that holds nothing says so"
+    );
+
+    let records = recorder.structure().expect("the serving record");
+    let payloads = |kind: Kind| -> Vec<serde_json::Value> {
+        records
+            .by_kind(kind)
+            .map(|r| serde_json::from_str::<serde_json::Value>(r.line.as_ref()).expect("parses"))
+            .map(|event| event["payload"].clone())
+            .collect()
+    };
+    let recalls = payloads(Kind::Recall);
+    let omitted: Vec<_> = recalls.iter().map(|r| r.get("omitted").cloned()).collect();
+    assert_eq!(
+        omitted,
+        [
+            Some(serde_json::json!({"turns": 3, "events": 6})),
+            Some(serde_json::json!({"turns": 4, "events": 8})),
+            None
+        ]
+    );
+    assert!(recalls.iter().all(|recall| recall.get("count").is_none()));
+    assert_eq!(
+        payloads(Kind::Fault),
+        [
+            serde_json::json!({"case": "state_answer_past_bound", "account": {
+                "organ": "state", "ask": "shape", "bytes": 1_048_577, "bound": 1_048_576
+            }})
+        ]
+    );
+}
+
+/// **The load's own recall never says that something was left out**, since a
+/// prompt is seated whole or not at all (`weaver-trace-Spec` section 3): one
+/// that does not fit is answered by its size and the load refuses.
+#[test]
+fn an_identity_recall_never_says_that_something_was_left_out() {
+    let (mut recorder, author) = loaded_recorder();
+    author
+        .author_identity_recall(&mut recorder, &[], None)
+        .expect("recorded");
+    let line = recorder
+        .structure()
+        .expect("the serving record")
+        .by_kind(Kind::Recall)
+        .next()
+        .expect("the recall")
+        .line
+        .to_string();
+    assert!(!line.contains("omitted"), "{line}");
 }
 
 /// **A whole-session replay answer is recorded by its bounds and its
@@ -7632,6 +7756,7 @@ fn a_recall_inside_a_pass_carries_its_turn() {
             crate::authorship::TurnAsk::Recall,
             Some(2),
             &[],
+            None,
             Some(&turn),
         )
         .expect("a turned recall lands");
@@ -7640,6 +7765,7 @@ fn a_recall_inside_a_pass_carries_its_turn() {
         crate::authorship::TurnAsk::Replay,
         None,
         &[],
+        None,
         Some(&turn),
     );
     assert!(refused.is_err(), "a turned replay recall is refused");
@@ -8030,6 +8156,134 @@ fn a_leave_heard_while_the_relay_waits_halts_only_where_forced() {
             assert_eq!(close["close"], "clean", "{close}");
             assert_eq!(closed.expect("the outcome").delivered, Delivered::Answer);
         }
+    }
+}
+
+/// **A leave heard after a stop, both while the relay waits**: a force makes
+/// the pass the unload's, its cause and its dialer's answer with it, and a
+/// plain leave leaves it to the stop. Perturbation: keep the stop's halt under
+/// the force, and the forced case fails.
+#[test]
+fn a_force_heard_after_a_stop_makes_the_waiting_pass_the_unloads() {
+    use std::os::fd::AsFd;
+    for (forced, reason, uid, halt, delivered) in [
+        (true, "unload", 7, Halt::Unload, Delivered::Unloaded),
+        (false, "directive", 9, Halt::Directive, Delivered::Nothing),
+    ] {
+        let heard = [
+            weaver_types::LifecycleDirective::Stop {
+                cause: weaver_types::Cause { uid: 9 },
+            },
+            weaver_types::LifecycleDirective::Leave {
+                cause: weaver_types::Cause { uid: 7 },
+                forced,
+                rollback: false,
+            },
+        ]
+        .map(weaver_types::Payload::Directive)
+        .to_vec();
+        let ((halted, decoded, closed), run) = with_pass_heard(vec![], heard, true, |ports| {
+            ports.open_pass("wait on me").expect("the pass opens");
+            let (near, _far) = silent_loop();
+            for _ in 0..2 {
+                ports.wait_loop(
+                    near.as_fd(),
+                    nix::poll::PollFlags::POLLIN,
+                    std::time::Instant::now() + std::time::Duration::from_secs(3),
+                );
+            }
+            (
+                ports.pass.as_ref().and_then(|pass| pass.halt),
+                ports.decode(user("one"), None, None, None),
+                ports.close_pass(PassEnd::Ended),
+            )
+        });
+        assert!(run.held.is_some(), "forced {forced}: the leave is held");
+        assert_eq!(halted, Some(halt), "forced {forced}");
+        assert!(
+            matches!(decoded, Decoded::Halted { halted, .. } if halted == halt),
+            "{decoded:?}"
+        );
+        let close = &run.of("turn.closed")[0]["payload"];
+        assert_eq!(close["reason"], reason, "{close}");
+        assert_eq!(close["cause"]["uid"], uid, "{close}");
+        let closed = closed.expect("the outcome");
+        assert_eq!(closed.delivered, delivered, "forced {forced}");
+        assert_eq!(closed.aborted, !forced);
+        assert!(run.directives.is_empty(), "{:?}", run.directives);
+    }
+}
+
+/// **A stop's answer goes to its own caller or to nobody.** Its connection
+/// goes with the leave that came on it, or closes, and the caller who dials
+/// next has asked something else. Perturbation: keep the stop's exchange
+/// through either, and that caller is handed the stop's answer.
+#[test]
+fn a_stop_whose_caller_is_gone_is_answered_to_nobody() {
+    use std::os::fd::AsFd;
+    for leaves in [true, false] {
+        let (answered, run) = with_pass_heard(vec![], vec![], true, |ports| {
+            let dial = |ports: &mut Ports<'_>| {
+                let (near, far) = crate::channel::OrganChannel::pair().expect("pair");
+                **ports.pending.as_mut().expect("the lent slot") = Some(near);
+                far.into_channel()
+            };
+            let send = |channel: &crate::channel::OrganChannel, ordinal, directive| {
+                channel
+                    .send(&weaver_types::OrganEnvelope {
+                        exchange: weaver_types::ExchangeId {
+                            opener: weaver_types::Opener::Admin,
+                            ordinal,
+                        },
+                        position: weaver_types::Position::Open,
+                        payload: weaver_types::Payload::Directive(directive),
+                    })
+                    .expect("the directive sends");
+            };
+            ports.open_pass("wait on me").expect("the pass opens");
+            let (near, _far) = silent_loop();
+            let wait = |ports: &mut Ports<'_>| {
+                ports.wait_loop(
+                    near.as_fd(),
+                    nix::poll::PollFlags::POLLIN,
+                    std::time::Instant::now() + std::time::Duration::from_secs(3),
+                )
+            };
+            let cause = weaver_types::Cause { uid: 9 };
+            let caller = dial(ports);
+            send(&caller, 9, weaver_types::LifecycleDirective::Stop { cause });
+            wait(ports);
+            if leaves {
+                let leave = weaver_types::LifecycleDirective::Leave {
+                    cause,
+                    forced: false,
+                    rollback: false,
+                };
+                send(&caller, 10, leave);
+            } else {
+                drop(caller);
+            }
+            wait(ports);
+            assert!(
+                ports.pending.as_ref().expect("the lent slot").is_none(),
+                "leaves {leaves}: the stop's connection is gone"
+            );
+            let next = dial(ports);
+            let closed = ports.close_pass(PassEnd::Ended).expect("the outcome");
+            let mut fds = [nix::poll::PollFd::new(
+                next.as_fd(),
+                nix::poll::PollFlags::POLLIN,
+            )];
+            let told = nix::poll::poll(&mut fds, nix::poll::PollTimeout::ZERO).expect("poll");
+            (closed.aborted, told)
+        });
+        assert_eq!(
+            answered,
+            (true, 0),
+            "leaves {leaves}: the stop ended it, and nobody is told"
+        );
+        let close = &run.of("turn.closed")[0]["payload"];
+        assert_eq!(close["cause"]["uid"], 9, "{close}");
     }
 }
 

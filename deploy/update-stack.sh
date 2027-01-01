@@ -1657,6 +1657,14 @@ return_save_points() {
   return "$bad"
 }
 
+# **keep_copy FILE KEPT: one file or link into the backup, whole or not at
+# all.** The restore reads a name in the backup as a copy it may put back. So
+# a copy takes its name only once it is whole: one that ends part way, on a
+# full disk or a stop, leaves `KEPT.part`, which the restore never reads.
+keep_copy() {
+  sudo cp -a -- "$1" "$2.part" && sudo mv -T -- "$2.part" "$2"
+}
+
 # **A rollback restores only the binaries this run actually replaced.** A
 # death inside the install loop leaves later members never backed up and
 # never touched, so restoring them from a backup that does not hold them
@@ -2098,7 +2106,7 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
     # refusing a source that is not there would abort the install mid-loop.
     # Its undo is removal rather than restoration, so it is recorded as such.
     if [ -f "$BIN_DIR/$b" ]; then
-      sudo cp -a "$BIN_DIR/$b" "$BACKUP/$b"
+      keep_copy "$BIN_DIR/$b" "$BACKUP/$b"
     else
       ADDED+=("$b")
     fi
@@ -2109,7 +2117,7 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
     printf '  installed %s\n' "$b"
   done
   for b in "${RETIRED[@]}"; do
-    sudo cp -a "$BIN_DIR/$b" "$BACKUP/$b"
+    keep_copy "$BIN_DIR/$b" "$BACKUP/$b"
     REMOVED+=("$b")
     sudo rm -f "$BIN_DIR/$b"
     printf '  removed %s, which this stack no longer builds\n' "$b"
@@ -2126,7 +2134,7 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
     sudo install -d -o root -g root -m 0700 "$BACKUP/lib"
     for f in "${LIB_CHANGED[@]}" "${LIB_LINKS[@]}"; do
       if [ -e "$LIB_DIR/$f" ] || [ -L "$LIB_DIR/$f" ]; then
-        sudo cp -a -- "$LIB_DIR/$f" "$BACKUP/lib/$f"
+        keep_copy "$LIB_DIR/$f" "$BACKUP/lib/$f"
       else
         LIB_ADDED+=("$f")
       fi
@@ -2134,7 +2142,7 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
       printf '  installed %s\n' "$f"
     done
     for f in "${LIB_STALE[@]}"; do
-      sudo cp -a -- "$LIB_DIR/$f" "$BACKUP/lib/$f"
+      keep_copy "$LIB_DIR/$f" "$BACKUP/lib/$f"
       sudo rm -f -- "$LIB_DIR/$f"
       printf '  removed %s, which the build no longer makes\n' "$f"
     done

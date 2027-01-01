@@ -157,6 +157,9 @@ The archive directory is required: no default is assumed, since no directory sta
 every box, and `--archive` without one refuses. The bulk store may squash root to nobody, as the development laptop's mount of the hypervisor's export does,
 so the script reads as root and writes every byte under the archive directory as the
 operator, through `sudo -u`. Pass a directory the operator can create or already owns.
+**It must be new or empty.** One that holds anything else is refused by name, and nothing
+in it is changed. Only what an earlier archive that died left there, which that run
+listed in `UNFINISHED`, is cleared for the next try.
 
 Refuses while any agent runs: unload each with `sudo <prefix>/bin/weaver-admin unload
 <name>` first. An agent `show` cannot answer for refuses too, never read as stopped. On
@@ -165,7 +168,8 @@ those with the admin that started them. **The snapshot is taken behind a shut do
 each sudo rule is first moved to `.weaver-<agent>.decommissioning`, a name sudo never
 reads, and every agent is asked again, a run found restoring the rules and refusing. The
 rules stay disabled until the purge removes them, and moving one back serves its agent
-again without a purge. A rule an `update-stack.sh --install` held as
+again without a purge. **An archive that dies or is stopped before it is whole puts the
+rules back itself.** A rule an `update-stack.sh --install` held as
 `.weaver-<agent>.updating` and never put back, the run killed inside its window, is
 found, archived and purged the same way. **A territory is archived and purged only where it stands as
 `create-agent.sh` lays it**: each root's territory is looked at as root, and one that is

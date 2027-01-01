@@ -42,8 +42,9 @@ use crate::channel::{CoordinationListener, DecodeChannel, OrganChannel};
 
 /// The stop a turn heard, held until its answer: the dialer's exchange, owed
 /// a close, and the directive's cause, recorded on the turn's close per
-/// `weaver-trace-Spec` section 3 as of 2026-10-03.
-type StopSlot = Option<(weaver_types::ExchangeId, weaver_types::Cause)>;
+/// `weaver-trace-Spec` section 3 as of 2026-10-03. The exchange is `None` once
+/// the stop's connection is gone: the stop holds and is answered to nobody.
+type StopSlot = Option<(Option<weaver_types::ExchangeId>, weaver_types::Cause)>;
 
 /// **A leave heard mid-turn, held for the serve loop** (`weaver-admin-Spec`
 /// 3.0, S3 x unload and x force-unload): admin's connection, kept open until
@@ -395,6 +396,10 @@ pub struct Ports<'a> {
     /// leave does not wait it out), and past it the call is closed
     /// `Killed { by: fault }` without the gate's answer.
     interrupted_at: std::cell::Cell<Option<std::time::Instant>>,
+    /// When a force interrupted the call out: the anchor of the leave that
+    /// follows ([`Ports::force_interrupted_at`]). A plain leave's interrupt
+    /// sets none.
+    force_interrupted_at: std::cell::Cell<Option<std::time::Instant>>,
     /// Whether the open seated a prefix, the run's admission fact lent at
     /// the grant ([`Ports::seated`]).
     seated: bool,
@@ -888,6 +893,7 @@ impl<'a> Ports<'a> {
             cut_by_leave: false,
             gate_lost: false,
             interrupted_at: std::cell::Cell::new(None),
+            force_interrupted_at: std::cell::Cell::new(None),
             seated,
             turn_context,
             line_origin: weaver_trace::Origin::External,
@@ -925,19 +931,27 @@ impl<'a> Ports<'a> {
     /// **What runs is ended by the unload** (3.0, S4 and S5 x force-unload
     /// and x a bound passes): a call out is interrupted, answered `Killed {
     /// by: unload }`, never cancelled; with none out, the generation is
-    /// cancelled on `serves`, the channel it runs on. The one send a forced
-    /// leave, a join and a bound share.
+    /// cancelled on `serves`, the channel it runs on. The one send a leave, a
+    /// join and a bound share. `forced` says that the leave is a force's, or
+    /// turned forced at this moment.
     fn interrupt_running(
         &self,
         turn: &TurnKey,
         execution: Option<&weaver_types::ExchangeId>,
         serves: &DecodeChannel,
+        forced: bool,
     ) -> Result<(), TurnError> {
         if self.loop_waiting {
             return Ok(());
         }
-        if execution.is_some() && self.interrupted_at.get().is_none() {
-            self.interrupted_at.set(Some(std::time::Instant::now()));
+        if execution.is_some() {
+            let now = std::time::Instant::now();
+            if self.interrupted_at.get().is_none() {
+                self.interrupted_at.set(Some(now));
+            }
+            if forced && self.force_interrupted_at.get().is_none() {
+                self.force_interrupted_at.set(Some(now));
+            }
         }
         match execution {
             Some(execution) => self
@@ -967,12 +981,14 @@ impl<'a> Ports<'a> {
         }
     }
 
-    /// **When this turn interrupted its call out**, for the leave that
+    /// **When a force interrupted this turn's call out**, for the leave that
     /// follows: the lower's window and the leave's shared deadline are both
-    /// measured from it (`weaver-admin-Spec` 6.1, the lower's bound runs
-    /// from the interrupt), so one instant anchors the whole leave.
-    pub(crate) fn interrupted_at(&self) -> Option<std::time::Instant> {
-        self.interrupted_at.get()
+    /// measured from it (`weaver-admin-Spec` 6.1, a forced leave's bound runs
+    /// from the interrupt), so one instant anchors the whole leave. **A plain
+    /// leave has none**: its turn goes on and its closing turn follows, and
+    /// neither is taken from the time of the lower.
+    pub(crate) fn force_interrupted_at(&self) -> Option<std::time::Instant> {
+        self.force_interrupted_at.get()
     }
 
     /// The drain's deadline of a leave held while it stays graceful.
@@ -1334,6 +1350,10 @@ impl<'a> Ports<'a> {
     /// and the query do (the operator's approval of 2026-12-28): the holdings
     /// stopped growing at the detach, so a member that still answers would
     /// serve a conversation without its newest turns as the whole of it.
+    ///
+    /// **Turns that did not fit are named in the record**, by their count. A
+    /// newest turn that alone did not fit leaves nothing to hand over, and the
+    /// loop gets `None`: an empty list would say that nothing was ever said.
     pub fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<crate::state::Recalled>> {
         if self
             .recorder
@@ -1342,7 +1362,10 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
-        let mut answered = self.state.as_mut()?.ask_recall(last_turns)?;
+        let crate::state::RecallAnswer {
+            events: mut answered,
+            omitted,
+        } = self.state.as_mut()?.ask_recall(last_turns)?;
         // **Inside a pass the recall carries the pass's turn**
         // (`weaver-trace-Spec` section 3), the recorder taking a turned
         // recall from this port's verb alone.
@@ -1353,9 +1376,13 @@ impl<'a> Ports<'a> {
                 crate::authorship::TurnAsk::Recall,
                 last_turns,
                 &answered,
+                omitted,
                 turn.as_ref(),
             )
             .ok()?;
+        if answered.is_empty() && omitted.is_some() {
+            return None;
+        }
         // **The source's turns are turns of this conversation** where the run
         // plays on: the loop gets them under this run's name, and the record
         // above names the run that wrote them.
@@ -1397,6 +1424,7 @@ impl<'a> Ports<'a> {
                 crate::authorship::TurnAsk::Replay,
                 None,
                 &answered,
+                None,
                 // The replay port's whole-session recall stays turnless.
                 None,
             )
@@ -1472,8 +1500,9 @@ impl<'a> Ports<'a> {
     /// of `weaver-coordinator-state-contract` section 2, answered from the
     /// member's holdings, or `None` where the leg is down, the answer
     /// malformed, or the bound expired - each the contract's dead peer
-    /// converted into the same absence a missing leg serves. What any
-    /// count means to the turn is this caller's business, per the
+    /// converted into the same absence a missing leg serves. An answer past
+    /// the bound is `None` too: the member lives, and a fault says the size.
+    /// What any count means to the turn is this caller's business, per the
     /// three-way division.
     ///
     /// **Once the tee is lost it answers `None` without asking**, the
@@ -1486,7 +1515,13 @@ impl<'a> Ports<'a> {
         {
             return None;
         }
-        self.state.as_mut()?.ask_shape()
+        let answered = self.state.as_mut()?.ask_shape();
+        if answered.is_none() {
+            let turn = self.pass.as_ref().map(|pass| pass.turn.clone());
+            self.author
+                .author_past_bound(self.recorder, self.state.as_deref_mut(), turn.as_ref());
+        }
+        answered
     }
 
     /// **The write port**, per `weaver-coordinator-Spec` section 6 and
@@ -2221,7 +2256,10 @@ impl<'a> Ports<'a> {
                 pass.halt = Some(Halt::Lost);
                 pass.error = Some(error);
             }
-            Ok(()) if pass.halt.is_none() && unload => pass.halt = Some(Halt::Unload),
+            // An unload outranks the directive, as after a decode.
+            Ok(()) if unload && matches!(pass.halt, None | Some(Halt::Directive)) => {
+                pass.halt = Some(Halt::Unload);
+            }
             Ok(()) if pass.halt.is_none() && stopped => pass.halt = Some(Halt::Directive),
             Ok(()) => {}
         }
@@ -2998,7 +3036,7 @@ impl<'a> Ports<'a> {
     /// the stop unanswered, the frame path ending service on the same read.
     fn announce_stop(&mut self, turn: &TurnKey, aborted: bool, stop: &mut StopSlot) {
         if !self.recorder.failed()
-            && let Some((exchange, _)) = stop.take()
+            && let Some((Some(exchange), _)) = stop.take()
             && let Some(slot) = self.pending.as_deref_mut()
             && let Some(connection) = slot.as_ref()
         {
@@ -3312,9 +3350,8 @@ impl<'a> Ports<'a> {
             // without the gate** (`weaver-admin-Spec` 6.1, a forced leave's
             // reap past the lower's bound): `Killed { by: fault }`, its
             // outcome indeterminate and never re-run, `tools/` killed once
-            // and not waited on, the leave going on to the lower, which
-            // reaps the gate by `SIGKILL`. The gate's late answer, if any,
-            // meets the lower.
+            // and not waited on, the leave going on. The gate's late answer,
+            // if any, is read past at a plain leave's drain and at the lower.
             if matches!(wake, ExchangeWake::InterruptBound) {
                 let gate = self.gate.as_mut().expect("invocation gate");
                 // No death is read here, so `shell-con/` is not reached: the
@@ -3334,8 +3371,10 @@ impl<'a> Ports<'a> {
                         **slot = Some(contained);
                     }
                 }
-                // The interrupt's instant stays for the leave's lower, whose
-                // window it already spent: the gate is reaped there at once.
+                // A force's interrupt stays for the leave's lower, whose window
+                // runs from it: a gate past that is reaped there at once. A
+                // plain leave's drain waits for the gate, and its lower has its
+                // whole window.
                 self.unload_interrupted = true;
                 self.decode_interrupted = true;
                 let outcome = weaver_types::ToolOutcome::Killed {
@@ -3568,7 +3607,7 @@ impl<'a> Ports<'a> {
                     self.unload_interrupted = true;
                     self.decode_interrupted = true;
                     self.cut_by_leave = true;
-                    self.interrupt_running(turn, execution, serves)?;
+                    self.interrupt_running(turn, execution, serves, true)?;
                 }
             }
             ExchangeWake::Deadline => {
@@ -3581,7 +3620,7 @@ impl<'a> Ports<'a> {
                     self.unload_interrupted = true;
                     self.decode_interrupted = true;
                 }
-                self.interrupt_running(turn, execution, serves)?;
+                self.interrupt_running(turn, execution, serves, true)?;
             }
             // Taken by `execute_call` before it reaches here.
             ExchangeWake::InterruptBound => {}
@@ -3641,7 +3680,7 @@ impl<'a> Ports<'a> {
                                 } else {
                                     self.cancel_on(serves, turn)?;
                                 }
-                                *stop = Some((exchange, cause));
+                                *stop = Some((Some(exchange), cause));
                             }
                             // **An observation is answered from inside
                             // the turn**, per `weaver-admin-coordinator-contract`
@@ -3682,7 +3721,7 @@ impl<'a> Ports<'a> {
                                     self.unload_interrupted = true;
                                     self.decode_interrupted = true;
                                     self.cut_by_leave = true;
-                                    self.interrupt_running(turn, execution, serves)?;
+                                    self.interrupt_running(turn, execution, serves, true)?;
                                 }
                             }
                             weaver_types::Payload::Directive(
@@ -3711,16 +3750,19 @@ impl<'a> Ports<'a> {
                             // a call out interrupted rather than cancelled
                             // (`ToolInterrupt`, answered `Killed { by:
                             // unload }`); a graceful one interrupts a call
-                            // out and lets the turn go on.
+                            // out and lets the turn go on. **A stop still
+                            // pending refuses neither**: its caller is gone,
+                            // or the invocation lock would have kept this
+                            // leave away. So nobody waits for that
+                            // stop's answer, and the next caller to dial
+                            // must not be given it.
                             weaver_types::Payload::Directive(
                                 weaver_types::LifecycleDirective::Leave {
                                     cause,
                                     forced,
                                     rollback,
                                 },
-                            ) if stop.is_none()
-                                && self.leave.as_ref().is_some_and(|held| held.is_none()) =>
-                            {
+                            ) if self.leave.as_ref().is_some_and(|held| held.is_none()) => {
                                 use crate::lifecycle_table::{
                                     Leave, LeaveProgress, LeaveStep, leave_on_arrival,
                                 };
@@ -3730,10 +3772,13 @@ impl<'a> Ports<'a> {
                                     Leave::Graceful
                                 };
                                 let connection = slot.take().expect("the leave arrived on it");
+                                if let Some((answered, _)) = stop {
+                                    *answered = None;
+                                }
                                 // A call out is interrupted by any leave; a
                                 // forced one with none out cancels the turn.
                                 if execution.is_some() || forced {
-                                    self.interrupt_running(turn, execution, serves)?;
+                                    self.interrupt_running(turn, execution, serves, forced)?;
                                 }
                                 if let Some(held) = self.leave.as_deref_mut() {
                                     *held = Some(PendingLeave {
@@ -3797,8 +3842,12 @@ impl<'a> Ports<'a> {
                         }
                     }
                     Err(crate::failure::ChannelFault::Closed) => {
-                        // The dialer left, and the stream continues.
+                        // The dialer left, and the stream continues. A stop
+                        // it sent holds, and is answered to nobody.
                         *slot = None;
+                        if let Some((answered, _)) = stop {
+                            *answered = None;
+                        }
                     }
                     Err(_) => return Err(TurnError::ChannelLost),
                 }
@@ -4435,7 +4484,11 @@ impl<'a> Ports<'a> {
         // turn completed, and the stop is answered at rest. An invocation
         // stop sets the local finish to Stopped even when its answer is a
         // Result, because the turn stops before the next generation.
-        let aborted = stop.is_some() && stopped;
+        let stop_cut = stop.is_some() && stopped;
+        let by_directive = || TurnClose::Stopped {
+            reason: weaver_trace::StopReason::Directive,
+            cause: stop.as_ref().map(|(_, cause)| trace_cause(*cause)),
+        };
         // **Under a held leave the close is the lifecycle table's** (3.0, S4
         // and S10 x turn closes): clean where the turn finished, stopped by
         // the unload with the leave's cause where the unload ended it.
@@ -4497,6 +4550,9 @@ impl<'a> Ports<'a> {
                             cause: Some(trace_cause(cause)),
                         }
                     }
+                    // The unload did not end the turn, and the stop heard
+                    // before the leave did.
+                    _ if stop_cut => by_directive(),
                     // Clean where the turn finished; no other cell answers
                     // a turn's close in S4 or S10.
                     _ => TurnClose::Clean {
@@ -4505,16 +4561,21 @@ impl<'a> Ports<'a> {
                     },
                 }
             }
-            None if aborted => TurnClose::Stopped {
-                reason: weaver_trace::StopReason::Directive,
-                cause: stop.as_ref().map(|(_, cause)| trace_cause(*cause)),
-            },
+            None if stop_cut => by_directive(),
             None => TurnClose::Clean {
                 reply,
                 reply_text: None,
             },
         };
         let clean = matches!(close, TurnClose::Clean { .. });
+        // A turn that the unload ended after the stop is the unload's.
+        let aborted = matches!(
+            close,
+            TurnClose::Stopped {
+                reason: weaver_trace::StopReason::Directive,
+                ..
+            }
+        );
         self.author
             .author(
                 self.recorder,

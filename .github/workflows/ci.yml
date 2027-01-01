@@ -99,6 +99,16 @@ jobs:
       # Every platform's libraries, since a connectors' test reads the graph offline.
       - name: fetch
         run: cargo fetch --locked
+      # The loop library's own tests, which no Rust test runs.
+      - name: the loop library
+        run: |
+          failed=0
+          for t in loop-runner/test_*.py; do
+            echo "== $t"
+            python3 -I -B "$t" > /var/tmp/out 2>&1 || { failed=1; grep -v '^ok ' /var/tmp/out; }
+            tail -n 1 /var/tmp/out
+          done
+          exit $failed
       # The connectors' two packages have steps of their own, last: in one
       # command with them the agent's programs would be compiled with the
       # features that the connectors ask for, and that is not what is installed.
@@ -175,3 +185,22 @@ jobs:
           env --default-signal=PIPE xargs -d '\n' -P 4 -I{} bash -c \
             'out=$(python3 deploy/test_plans.py -v {} 2>&1); rc=$?; echo "$out"; exit $rc' \
             < /var/tmp/part
+      # The appliance's scripts against their stand-ins, one suite in each of two
+      # parts. The guard's programs refuse, so a call past a stand-in fails.
+      - name: the appliance's scripts
+        if: ${{ !cancelled() && matrix.part <= 2 }}
+        env:
+          PART: ${{ matrix.part }}
+          PYTHONDONTWRITEBYTECODE: 1
+          TRIPWIRE: /var/tmp/guard
+        run: |
+          mkdir -p "$TRIPWIRE/bin"
+          for p in busctl groupadd groupdel insmod loginctl machinectl modprobe nvidia-smi \
+                   pkexec rmmod runuser su sudo systemctl systemd-run useradd userdel; do
+            printf '#!/bin/bash\necho "guard: %s refused" >&2\nexit 1\n' "$p" > "$TRIPWIRE/bin/$p"
+            chmod 0755 "$TRIPWIRE/bin/$p"
+          done
+          export PATH="$TRIPWIRE/bin:$PATH"
+          suites=(walk make)
+          env --default-signal=PIPE bash "deploy/appliance/tests/test-${suites[PART - 1]}.sh"
+

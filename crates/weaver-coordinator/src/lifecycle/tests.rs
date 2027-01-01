@@ -1001,7 +1001,7 @@ fn staying_arm(dir: &std::path::Path) -> crate::loop_arm::LoopArm {
 /// frame see that turn and nothing of a loop's own. A run dropped without a
 /// leave leaves its runner to its end of file and to the parent-death signal
 /// the fork arms, which fires when the test's thread ends.
-fn echo_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
+pub(super) fn echo_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
     let dir = crate::scratch::dir(format!(
         "weaver-loop-echo-{}-{:?}",
         std::process::id(),
@@ -3412,6 +3412,39 @@ fn an_identity_answer_that_does_not_parse_records_its_recall_without_seated() {
     );
 }
 
+/// **An identity that does not fit refuses the load, and the record says its
+/// size**, once and outside any turn. Perturbation: refuse without the fault,
+/// and the record does not say why.
+#[test]
+fn an_identity_past_the_bound_is_on_the_record() {
+    let (events, _, _, _, _) = enter_against_a_member_seating(
+        None,
+        false,
+        EMPTY_RESTORED,
+        seeding::PAST_BOUND,
+        LeaveMode::SelfUnwind,
+    );
+    assert_eq!(past_bound_faults(&events), 1);
+}
+
+/// The record's faults of an identity past the bound, each whole.
+fn past_bound_faults(events: &[serde_json::Value]) -> usize {
+    events
+        .iter()
+        .filter(|event| event["payload"]["case"] == "state_answer_past_bound")
+        .inspect(|event| {
+            assert_eq!(event["kind"], "fault");
+            assert!(event.get("turn").is_none_or(serde_json::Value::is_null));
+            assert_eq!(
+                event["payload"]["account"],
+                serde_json::json!({
+                    "organ": "state", "ask": "identity", "bytes": 1048577, "bound": 1048576
+                })
+            );
+        })
+        .count()
+}
+
 /// **A restored answer that disagrees refuses the enter before the load,
 /// and one that agrees lands the lineage on the load event**, per
 /// `weaver-coordinator-Spec` section 6.1: a miss, a refusal, an empty answer
@@ -4368,6 +4401,21 @@ fn a_diagnostic_enter_records_nothing_ahead_of_the_bracket() {
             "whatever the record holds opens with the bracket: {events:?}"
         );
     }
+}
+
+/// **Nor does an identity that does not fit**: the enter refuses, and its fault
+/// would stand ahead of the bracket. Perturbation: author it under either
+/// binding, and the record holds it alone.
+#[test]
+fn a_diagnostic_enter_records_no_fault_of_an_identity_past_the_bound() {
+    let (events, ..) = enter_against_a_member_seating(
+        None,
+        true,
+        EMPTY_RESTORED,
+        seeding::PAST_BOUND,
+        LeaveMode::SelfUnwind,
+    );
+    assert_eq!(events, Vec::<serde_json::Value>::new());
 }
 
 /// **An enter with no member seats no prefix**, per `weaver-coordinator-Spec`

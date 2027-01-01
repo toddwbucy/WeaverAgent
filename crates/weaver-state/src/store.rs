@@ -625,6 +625,29 @@ pub enum Ask {
     },
 }
 
+impl Ask {
+    /// The name the ask's answer carries.
+    pub fn answered_as(&self) -> &'static str {
+        match self {
+            Ask::Shape => "shape",
+            Ask::Recall { .. } => "recall",
+            Ask::Replay => "replay",
+            Ask::Grants => "grants",
+            Ask::Identity => "identity",
+            Ask::Snapshot { .. } => "snapshot",
+            Ask::Restored => "restored",
+            Ask::Acknowledge { .. } => "finished",
+            Ask::Read { .. } => "read",
+            Ask::Append { .. } => "append",
+            Ask::Tables => "tables",
+            Ask::Filtered { .. } => "filtered",
+            Ask::Behind { .. } => "behind",
+            Ask::Query { .. } => "query",
+            Ask::Prepare { .. } => "prepare",
+        }
+    }
+}
+
 /// Parse a seam frame as an ask, or nothing where it is not one. **An ask
 /// frame is one recognized name and no other, and its body is exactly what
 /// the contract gives that ask**: an empty object for the five asks that
@@ -806,6 +829,48 @@ pub fn render_recall_answer(events: &[RecalledEvent]) -> String {
     ) + "\n"
 }
 
+/// **The recall answer within `bound` octets**, per
+/// `weaver-coordinator-state-contract` section 3: the events whole where they
+/// fit, else the newest whole turns that do and, under `omitted`, how many
+/// turns and events were left out. The walk stops at the first turn that does
+/// not fit, so nothing is missing between two that came. An event of no turn
+/// counts as a turn of its own. Where the newest turn alone does not fit the
+/// list is empty, and `omitted` tells that from a session that holds nothing.
+pub fn render_recall_within(events: &[RecalledEvent], bound: usize) -> String {
+    let whole = render_recall_answer(events);
+    if whole.len() <= bound {
+        return whole;
+    }
+    let turns: Vec<&[RecalledEvent]> = events
+        .chunk_by(|a, b| a.turn.is_some() && (&a.run, &a.turn) == (&b.run, &b.turn))
+        .collect();
+    let cut = |rendered: &str, turns: usize, events: usize| {
+        format!(
+            r#"{{"answer":{{"recall":{{"events":{rendered},"omitted":{{"turns":{turns},"events":{events}}}}}}}}}"#
+        ) + "\n"
+    };
+    // The list's octets without its brackets, a comma ahead of each turn but
+    // the first. The counts are those that stand once the turn is kept.
+    let (mut list, mut kept_turns, mut kept) = (0, 0, 0);
+    for turn in turns.iter().rev() {
+        list += rendered_events(turn).len() - 2 + usize::from(kept > 0);
+        let (left, out) = (
+            turns.len() - kept_turns - 1,
+            events.len() - kept - turn.len(),
+        );
+        if cut("[]", left, out).len() + list > bound {
+            break;
+        }
+        kept_turns += 1;
+        kept += turn.len();
+    }
+    cut(
+        &rendered_events(&events[events.len() - kept..]),
+        turns.len() - kept_turns,
+        events.len() - kept,
+    )
+}
+
 /// One event's rendering, envelope and pairs, shared by the recall and the
 /// replay answers because both serve an event as the distillate's own
 /// shape and a second rendering would be a second spelling of one form.
@@ -858,11 +923,11 @@ pub fn render_replay_answer(events: &[RecalledEvent]) -> String {
     ) + "\n"
 }
 
-/// The replay answer that does not fit, per `weaver-coordinator-state-contract`
-/// section 3: the frame's size and the bound, both in octets, in place of the
-/// events.
-pub fn render_replay_past_bound(bytes: usize, bound: usize) -> String {
-    format!(r#"{{"answer":{{"replay":{{"past-bound":{{"bytes":{bytes},"bound":{bound}}}}}}}}}"#)
+/// The answer to `ask` that does not fit, per
+/// `weaver-coordinator-state-contract` section 3: the frame's size and the
+/// bound, both in octets, in place of what was asked for.
+pub fn render_past_bound(ask: &str, bytes: usize, bound: usize) -> String {
+    format!(r#"{{"answer":{{"{ask}":{{"past-bound":{{"bytes":{bytes},"bound":{bound}}}}}}}}}"#)
         + "\n"
 }
 

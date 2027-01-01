@@ -1306,6 +1306,62 @@ close_dest() {
 }
 # TAR_LEAVE_OUT: the paths, each spelled whole, the next tarz leaves out.
 TAR_LEAVE_OUT=()
+# **own_file NAME: the archive's own mark on a file it is about to write.**
+# `UNFINISHED` in DEST lists each name before the file stands, so a rerun
+# after a run that died knows this script's files from anyone else's. Its first
+# line says whose it is, so a person's file of that name is not taken for one.
+# It goes once the archive is whole.
+UNFINISHED_IS="# decommission.sh --archive: not finished"
+own_file() {
+  as_op sh -c 'umask 077 && { [ -s "$1/UNFINISHED" ] || printf "%s\n" "$3"; printf "%s\n" "$2"; } >> "$1/UNFINISHED"' _ "$DEST" "$1" "$UNFINISHED_IS" \
+    || die "$DEST/UNFINISHED cannot be written"
+}
+# **clear_unfinished DIR: DIR ready for an archive, and nobody else's file
+# touched.** An empty or absent DIR is ready. One that holds what a run that
+# died left, each a plain file its `UNFINISHED` lists, is cleared of exactly
+# those, and an empty `UNFINISHED` is one that died at its first line. Any other
+# entry refuses by name before DIR is changed in any way. DIR may be a link to
+# the folder, which the `/.` of the look follows.
+# As the operator (#98): DIR is the operator's, and root acting under a path
+# another writer controls could be led elsewhere.
+clear_unfinished() {
+  local found own="" marked=0 other=() line
+  op_has -d "$1" || return 0
+  found=$(as_op find "$1/." -mindepth 1 -maxdepth 1 -printf '%y %f\n') || die "the operator cannot read $1"
+  [ -n "$found" ] || return 0
+  if op_has -f "$1/UNFINISHED" && ! op_has -L "$1/UNFINISHED"; then
+    own=$(as_op cat -- "$1/UNFINISHED") || die "the operator cannot read $1/UNFINISHED"
+    if [ -z "$own" ] || [ "${own%%$'\n'*}" = "$UNFINISHED_IS" ]; then marked=1; fi
+  fi
+  while IFS= read -r line; do
+    [ "$marked" = 1 ] && { [ "$line" = "f UNFINISHED" ] || grep -qxF -- "${line#f }" <<<"$own" && [ "${line%% *}" = f ]; } \
+      || other+=("${line#* }")
+  done <<<"$found"
+  [ ${#other[@]} -eq 0 ] \
+    || die "$1 holds what no archive of this script left there: ${other[*]}. Nothing in it is changed. Name an empty or a new directory"
+  while IFS= read -r line; do
+    [ "$line" = "f UNFINISHED" ] || as_op rm -f -- "$1/${line#f }" || die "$1/${line#f } cannot be removed"
+  done <<<"$found"
+  as_op rm -f -- "$1/UNFINISHED" || die "$1/UNFINISHED cannot be removed"
+}
+# **open_door: each sudo rule this archive put aside, back under its name**,
+# where the archive did not finish. Run at every exit until then, so an
+# archive that dies part way leaves each agent served as it was. **Nothing ends
+# it early**: a terminal that is gone fails each line it prints, and a second
+# signal comes while it runs.
+MOVED=()
+open_door() {
+  local entry
+  set +e
+  trap '' HUP INT TERM PIPE
+  for entry in "${MOVED[@]}"; do
+    [ -e "${entry%%|*}" ] || continue
+    if mv -T -- "${entry%%|*}" "${entry##*|}"; then plan "restored ${entry##*|}"
+    else plan "${entry##*|} could not be restored from ${entry%%|*}: move it back by hand"
+    fi
+  done
+  MOVED=()
+}
 tarz() { # tarz OUT PATH... : preserve owners, modes, acls and xattrs
   local out=$1 k leave=(); shift
   for k in "${TAR_LEAVE_OUT[@]}"; do leave+=(--exclude="$k"); done
@@ -1370,29 +1426,35 @@ if [ "$MODE" = archive ]; then
   # **The delegated door shuts for the snapshot** (Codex on #79): each rule is
   # moved to a dot-name sudo never reads, so no connector can start a run
   # while tar copies, then every agent is asked again. A run found
-  # puts the rules back and refuses. Otherwise they stay disabled, archived
+  # puts the rules back and refuses, and so does an archive that ends before
+  # it is whole (open_door). Once it is whole they stay disabled, archived
   # under their disabled names, until the purge removes them. To serve again
   # without purging, move each `.weaver-<agent>.decommissioning` back to
   # `weaver-<agent>`.
+  clear_unfinished "$DEST"
   say "the delegated door, shut for the snapshot"
-  MOVED=()
+  trap open_door EXIT
+  # bash runs a signal's trap once the move it waits for has returned, and with
+  # none it leaves at once, the rule still on its way aside.
+  for sig in HUP INT TERM; do
+    # shellcheck disable=SC2064
+    trap "exit $((128 + $(kill -l "$sig")))" "$sig"
+  done
   HELD=()
   for f in "${SUDO_RULES[@]}"; do
     case "${f##*/}" in .*) HELD+=("$f"); continue ;; esac
     held="$(dirname "$f")/.${f##*/}.decommissioning"
-    mv -T -- "$f" "$held" || die "cannot disable $f"
+    # Noted before the move, so a stop between the two leaves nothing aside.
     MOVED+=("$held|$f"); HELD+=("$held")
+    mv -T -- "$f" "$held" || die "cannot disable $f"
     plan "disabled $f"
   done
+  trap - HUP INT TERM
   SUDO_RULES=("${HELD[@]}")
   say "runs, asked again"
   query_runs
   if [ ${#RUNNING[@]} -gt 0 ]; then
-    for entry in "${MOVED[@]}"; do
-      if mv -T -- "${entry%%|*}" "${entry##*|}"; then plan "restored ${entry##*|}"
-      else plan "${entry##*|} could not be restored from ${entry%%|*}: move it back by hand"
-      fi
-    done
+    open_door
     die "agents run or cannot be read: ${RUNNING[*]}. The sudo rules are restored; unload each, then rerun"
   fi
   # **The keys found again once the door is shut** and no agent runs: a
@@ -1407,15 +1469,11 @@ if [ "$MODE" = archive ]; then
   done
   as_op sh -c 'umask 077 && mkdir -p "$1"' _ "$DEST" || die "the operator cannot create $DEST"
   op_has -w "$DEST" || die "$DEST is not writable by $OPERATOR"
-  # A run that died part way leaves files here the operator may not own;
-  # they are this script's and go before it writes again.
-  # Removed as the operator (#98): DEST is the operator's, and root acting
-  # under a path another writer controls could be led elsewhere.
-  as_op find "$DEST" -maxdepth 1 -type f -exec rm -f {} \; 2>/dev/null || true
   close_dest "$DEST"
   say "archive to $DEST"
 
   NVCC=$(command -v nvcc || ls /opt/cuda/bin/nvcc 2>/dev/null || true)
+  own_file box-facts.txt
   # Box facts first, so a reader of the archive knows what produced it.
   {
     echo "host      $HOST"
@@ -1478,6 +1536,7 @@ if [ "$MODE" = archive ]; then
       present+=("$pth")
     done
     [ ${#present[@]} -gt 0 ] || return 0
+    own_file "$name.tar.zst"
     tarz "$DEST/$name.tar.zst" "${present[@]}"
     ARCHIVED_AS="$DEST/$name.tar.zst"
     # Apparent size, not blocks: on NFS the blocks are not yet accounted
@@ -1503,6 +1562,7 @@ if [ "$MODE" = archive ]; then
       done
     fi
   fi
+  own_file LEFT-OUT
   { if [ ${#CONNECTOR_KEYS[@]} -gt 0 ]; then printf 'key %s\n' "${CONNECTOR_KEYS[@]}"; else echo none; fi; } \
     | to_file "$DEST/LEFT-OUT"
   [ ${#SUDO_RULES[@]} -gt 0 ] && archive_path sudoers-weaver "${SUDO_RULES[@]}"
@@ -1525,6 +1585,7 @@ if [ "$MODE" = archive ]; then
   [ ${#HOMES[@]} -gt 0 ] && archive_path home-weaver-users "${HOMES[@]}"
   [ ${#TMP_PATHS[@]} -gt 0 ] && archive_path tmp-weaver "${TMP_PATHS[@]}"
 
+  own_file PURGE-LIST
   # What --purge may touch, and nothing else. Accounts and groups are listed
   # by kind so the purge removes them by the right verb.
   {
@@ -1542,13 +1603,22 @@ if [ "$MODE" = archive ]; then
     true
   } | to_file "$DEST/PURGE-LIST"
 
-  as_op sh -c 'umask 077 && cd "$1" && find . -type f -not -name SHA256SUMS -printf "%P\n" | sort | xargs sha256sum > SHA256SUMS && chmod 0600 SHA256SUMS' _ "$DEST"
+  # **SHA256SUMS stands only over an archive that is whole and read back**, for
+  # it is what a purge goes by: the sums are written and checked under another
+  # name, and take theirs last.
+  own_file SHA256SUMS.part
+  as_op sh -c 'umask 077 && cd "$1" && files=$(find . -type f -not -name SHA256SUMS.part -not -name UNFINISHED -printf "%P\n") && files=$(printf "%s\n" "$files" | sort) && printf "%s\n" "$files" | xargs sha256sum > SHA256SUMS.part && chmod 0600 SHA256SUMS.part' _ "$DEST" \
+    || die "the archive cannot be summed"
   say "verify"
-  as_op sh -c 'cd "$1" && sha256sum -c --quiet SHA256SUMS' _ "$DEST" || die "the archive does not verify"
+  as_op sh -c 'cd "$1" && sha256sum -c --quiet SHA256SUMS.part' _ "$DEST" || die "the archive does not verify"
   while IFS= read -r -d '' t; do
     as_op tar -tf "$t" >/dev/null || die "$t does not read back"
-  done < <(as_op find "$DEST" -maxdepth 1 -type f -name '*.tar.zst' -print0)
-  plan "$(as_op wc -l "$DEST/SHA256SUMS" | cut -d' ' -f1) files sum and every tarball reads back"
+  done < <(as_op find "$DEST/." -maxdepth 1 -type f -name '*.tar.zst' -print0)
+  plan "$(as_op wc -l "$DEST/SHA256SUMS.part" | cut -d' ' -f1) files sum and every tarball reads back"
+  as_op mv -T -- "$DEST/SHA256SUMS.part" "$DEST/SHA256SUMS" || die "$DEST/SHA256SUMS cannot be written"
+  # Whole: the rules stay aside until the purge.
+  MOVED=()
+  as_op rm -f -- "$DEST/UNFINISHED" || plan "$DEST/UNFINISHED could not be removed; the archive is whole, so remove it by hand"
   say "archived. review $DEST/PURGE-LIST, then: sudo $0 --purge $DEST"
   exit 0
 fi

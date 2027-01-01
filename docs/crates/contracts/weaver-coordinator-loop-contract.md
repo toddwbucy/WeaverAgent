@@ -164,6 +164,10 @@ are answered by nothing. Version 7's rows 14 to 18 are answered by a `return` as
 | 13 | `change_state` | `name`: a string; `values`: an object (below); both present always | `change_state(name, values)` | `null`, `{"landed": true}` or `{"refused": r}` | `state.append`, `state.change` or `state.remove` where the member would run it, then `loop.ask` |
 | 19 | `consult` | `name`: a string; `messages`: a list in the form of `delta` (below); `sampling`: `null` or an object (below); each present always | `consult(name, messages, sampling)` | a consult's answer, or a halt, a cap or a refusal (below) | `consult.request` and `consult.output`, or `refusal` or `fault`, then `loop.ask` |
 
+- **A `recall` that is too large for the state member's answer returns its newest whole
+  turns.** The list does not say so, and the record's `recall` event does, by `omitted`
+  (`weaver-trace-Spec` section 3). Where the newest turn alone does not fit the return
+  is `null` and never an empty list, which says that the session holds no message.
 - **Every ask that is answered is recorded**, on the operator's ruling of 2026-12-02
   ("Each ask writes an event with its name and what it returned"): one `loop.ask` event
   inside the pass's turn, after the port's own events and before the `return` is sent,
@@ -299,8 +303,8 @@ round (section 3.2). **Each decode leaves its delta and its answer resident**: a
 stays in the context of the next decode unless the loop flushes it.
 
 **A halt** is the value of a decode the seat did not complete, `{"decode": n, "halted":
-r}`, and no other member. Once a pass halts it stays halted (section 3.2). `r` is one
-of:
+r}`, and no other member. Once a pass halts it stays halted, and only a forced unload
+after a stop, or a loss, changes its `r` (section 3.2). `r` is one of:
 
 | `r` | What halted the pass | The pass's close |
 | --- | --- | --- |
@@ -910,6 +914,7 @@ names both.
 | `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
 | `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | coordinator loop | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt, and after the operator's stop the loop has 250 ms left at most (section 5) |
 | `Halted(N, a, d, r)` | the operator's stop directive, heard as above | coordinator loop | the same state | nothing to the loop, and `r` stands; the loop has 250 ms left at most. Where `r` is `"lost"` no stop is heard (section 5) |
+| `Halted(N, a, d, "directive")` | a forced unload, heard as above | coordinator loop | `Halted(N, a, d, "unload")` | nothing to the loop; the unload outranks the stop, and the close is the unload's |
 | `Open(N, a, d)` | an `end` for pass N with a reply of 2.2's form, `a` < 64 | loop | `Idle` | closes the turn `Clean` with the reply; the dialer receives the reply, or `ended` where it is `null`. Where it is `null` and a decode of the pass was capped (2.2), closes it `Stopped { reason: capped }` |
 | `Halted(N, a, d, r)` | an `end` for pass N, as above | loop | `Idle` | closes the turn with `r`'s close; the reply is not delivered |
 | `Open(N, a, d)` | a `refuse` for pass N | loop | `Idle` | closes the turn `Stopped { reason: loop }`, or `Stopped { reason: capped }` where a decode of the pass was capped (2.2); the dialer receives the stopped close |
@@ -1403,13 +1408,13 @@ query is declared by `Loops/remember-schema.toml`, which an operator lays. No in
 lays the loop. `crates/weaver-coordinator/tests/recorded_loops.rs` holds it to its cases,
 written in the test.
 
-**The library speaks version 6.** The board, `loop-runner/weaver_board.py`, which every
+**The library speaks version 8.** The board, `loop-runner/weaver_board.py`, which every
 loop of the library imports, holds the version the runner's `hello` names, sends `scale`
 on `decode`, `flush` and `fullness`, asks `query` through `board.query` and changes a
 row through `board.change_state` (section 7). The frame fixture it shares with the
-relay, `crates/weaver-coordinator/tests/fixtures/loop-frames.json`, names version 6, carries
+relay, `crates/weaver-coordinator/tests/fixtures/loop-frames.json`, names version 8, carries
 `"scale": null` on each of those three asks and the `query` and `change_state` frames,
-valid and broken, and a `weaver-loop/5` `hello` is refused as any other version is
+valid and broken, and a `weaver-loop/7` `hello` is refused as any other version is
 (section 3.1).
 
 **The library also holds the docs lookup loop, `docs-lookup.py`, and its control,

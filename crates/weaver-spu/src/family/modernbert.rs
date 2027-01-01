@@ -145,7 +145,7 @@ pub mod engine {
                     "the head declares no label".into(),
                 ));
             }
-            let tokenizer = tokenizers::Tokenizer::from_file(dir.join("tokenizer.json"))
+            let tokenizer = crate::tokenizer::whole(&dir.join("tokenizer.json"))
                 .map_err(|e| ClassifyFault::NotAdmitted(format!("tokenizer unreadable: {e}")))?;
             let weights = dir.join("model.safetensors");
             // SAFETY: the mmap is read-only over an artifact admission owns

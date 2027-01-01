@@ -1955,7 +1955,9 @@ condition that persists is one condition.
 **A state that stopped is said once a run**, on the operator's approval of 2026-12-28.
 Two things stop it: the tee is lost, so nothing later reaches the state member, or the
 state seam died on an ask that was not sent, not answered in time or answered outside
-its form, so nothing more is asked. The run serves on either way, and every later save
+its form, so nothing more is asked. An ask whose answer does not fit is none of these:
+the member answers its size, the seam stands, and the `fault` is
+`state_answer_past_bound`. The run serves on either way, and every later save
 point refuses (section 6). So this crate authors one turnless `fault` naming
 `StateLost`, its account as `weaver-types-Spec` section 4 spells it: after the first
 serving turn's close that finds it so, the `state.filtered` record coming first where a
@@ -2908,7 +2910,9 @@ summarize, or drop in a rebuilt context is the calling loop's, per the three-way
 division of `weaver-state-PRD` section 2. **An answered recall reaches the record as a
 `recall` event before the loop holds it**, as of 2026-09-26 per `weaver-trace-Spec`
 section 3, naming the ask and every returned event by identity, and a recall the
-recorder will not take answers nothing, the flush's rule. **Once the tee is lost it
+recorder will not take answers nothing, the flush's rule. **Where older turns did not
+fit, the event counts them in `omitted`**, and where the newest turn alone did not, the
+loop gets nothing and the event says why. **Once the tee is lost it
 answers nothing without asking**, as the read and the query do, on the operator's
 approval of 2026-12-28: the holdings stopped growing there, so a member that still
 answers would give a conversation without its newest turns as the whole of it. The
@@ -3515,7 +3519,15 @@ seconds, leaving 10 for the trace's drain, the release and the reaps. **Those th
 share one deadline**, the lower's start plus the leave bound, 150 seconds, 270 where
 shell-con is granted (`leave_bound_ms`, one function of `weaver-types` that this crate
 and admin call), so they get whatever the lower and the legs left (the Planner's ruling
-of 2026-10-09); past it the drain stops waiting and the records still queued are
+of 2026-10-09). **A plain unload that interrupted a call spends none of this on the work
+that follows the call**: the lower's 10 seconds and the shared deadline both run from the
+lower's start, however long the turn's rest and the wind-down lasted, so the gate is
+there to save the files. Only where a force interrupted the call do both run from an
+interrupt, the force's own (`weaver-admin-Spec` section 6.1). An interrupted call that
+the gate has not answered 10 seconds after its first interrupt is closed `Killed { by:
+fault }`, and its late answer is read past: a plain unload's drain still waits for the
+gate's `GateQuiesced`. Past the deadline the drain
+stops waiting and the records still queued are
 forfeited, a `fault` naming them authored before `unload` where the writer's queue has
 room below `unload`'s reserved slot (`weaver-trace-Spec` section 7), `release.spu` reads
 `Unconfirmed`, and an organ not yet reaped is killed (`SIGKILL`), then reaped. **`Left`

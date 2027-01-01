@@ -29,7 +29,7 @@ use weaver_state::save_point::{Room, SavePoint, schema_digest};
 use weaver_state::{
     Ask, Election, Restored, SavePointAnswer, Store, parse_ask, parse_distillate,
     render_finished_answer, render_grants_answer, render_identity_answer, render_read_answer,
-    render_recall_answer, render_replay_answer, render_restored_answer, render_shape_answer,
+    render_recall_within, render_replay_answer, render_restored_answer, render_shape_answer,
     render_snapshot_answer,
 };
 
@@ -1011,12 +1011,11 @@ fn drain_harness_lines(
 /// of `weaver-coordinator-state-contract` section 3 are held at, for a parked ask
 /// and an immediate one alike.
 ///
-/// A `replay` answer past its bound crosses as its size and the bound, since
-/// its asker waits the parked ask's ten minutes and would otherwise read a
-/// long conversation as a driver that never sealed. Every other answer past
-/// the bound, and a store that cannot answer, is silence the harness's bound
-/// converts, said on stderr: custody never invents an answer shape for a
-/// fault, and the operator reads why.
+/// **An answer past its bound crosses as its size and the bound**, so that a
+/// member that is alive is not taken for a dead one. A `recall` was cut to its
+/// newest turns before it came here. A store that cannot answer is silence the
+/// coordinator's bound converts, said on stderr: custody never invents an
+/// answer shape for a fault, and the operator reads why.
 fn sendable(ask: &Ask, answered: Result<String, weaver_state::CustodyFault>) -> Option<String> {
     let frame = match answered {
         Ok(frame) => frame,
@@ -1026,23 +1025,21 @@ fn sendable(ask: &Ask, answered: Result<String, weaver_state::CustodyFault>) -> 
         }
     };
     let bytes = frame.len();
-    if matches!(ask, Ask::Replay) {
-        if bytes <= REPLAY_ANSWER_BOUND {
-            return Some(frame);
-        }
-        eprintln!(
-            "weaver-state: {ask:?} answered its size alone: {bytes} bytes, past the bound of {REPLAY_ANSWER_BOUND}"
-        );
-        return Some(weaver_state::render_replay_past_bound(
-            bytes,
-            REPLAY_ANSWER_BOUND,
-        ));
-    }
-    if bytes <= ANSWER_BOUND {
+    let bound = match ask {
+        Ask::Replay => REPLAY_ANSWER_BOUND,
+        _ => ANSWER_BOUND,
+    };
+    if bytes <= bound {
         return Some(frame);
     }
-    eprintln!("weaver-state: {ask:?} answered nothing: the answer is past the bound");
-    None
+    eprintln!(
+        "weaver-state: {ask:?} answered its size alone: {bytes} bytes, past the bound of {bound}"
+    );
+    Some(weaver_state::render_past_bound(
+        ask.answered_as(),
+        bytes,
+        bound,
+    ))
 }
 
 /// One ask's answer frame against the holdings as they stand, the one
@@ -1064,7 +1061,7 @@ fn answer_frame(
         Ask::Recall { last_turns } => custody
             .store
             .recall(session, *last_turns)
-            .map(|events| render_recall_answer(&events)),
+            .map(|events| render_recall_within(&events, ANSWER_BOUND)),
         Ask::Replay => custody
             .store
             .replay(session)

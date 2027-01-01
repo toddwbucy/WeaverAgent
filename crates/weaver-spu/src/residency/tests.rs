@@ -555,22 +555,12 @@ fn production_admission_carries_the_declared_adapter_into_lora_two() {
     }
 }
 
-/// **The native admission reads a snapshot's sidecars beside the name**
-/// (issue 752). The fixture is a Hugging Face cache snapshot, its container
-/// and `config.json` relative links into a blob store of bare digests, and
-/// its config declares a family the native path does not serve. Reading the
-/// config from the snapshot reaches the family judgment, which refuses as a
-/// family before any device is opened, so the watch needs no card.
-///
-/// Perturbation: take the directory from the pinned inode's link target
-/// again (`read_link` on the admission's descriptor path), or leave the
-/// admission's directory empty where `admit` builds the door, and this fails,
-/// the admission refusing `LoadFailed`.
+/// The native admission of a snapshot with this config and chat form, up to
+/// the load and with no card.
 #[cfg(feature = "cuda")]
-#[test]
-fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
+fn native_refusal(name: &str, config: &str, form: &str) -> Option<AdmitRefusal> {
     let root =
-        std::env::temp_dir().join(format!("weaver-spu-native-snapshot-{}", std::process::id()));
+        std::env::temp_dir().join(format!("weaver-spu-native-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let blobs = root.join("blobs");
     let snapshot = root.join("snapshots").join("rev");
@@ -581,12 +571,8 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
     container.extend_from_slice(declared);
     for (name, digest, bytes) in [
         ("model.safetensors", "c0", container.as_slice()),
-        (
-            "config.json",
-            "cfg",
-            br#"{"model_type": "qwen3"}"#.as_slice(),
-        ),
-        ("chat_template.jinja", "form", QWEN3_FORM.as_bytes()),
+        ("config.json", "cfg", config.as_bytes()),
+        ("chat_template.jinja", "form", form.as_bytes()),
     ] {
         std::fs::write(blobs.join(digest), bytes).expect("a blob");
         std::os::unix::fs::symlink(format!("../../blobs/{digest}"), snapshot.join(name))
@@ -611,6 +597,24 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
         &crate::devices::tests::Recording::uniform(1, u64::MAX),
     );
     std::fs::remove_dir_all(&root).ok();
+    refusal
+}
+
+/// **The native admission reads a snapshot's sidecars beside the name**
+/// (issue 752). The fixture is a Hugging Face cache snapshot, its container
+/// and `config.json` relative links into a blob store of bare digests, and
+/// its config declares a family the native path does not serve. Reading the
+/// config from the snapshot reaches the family judgment, which refuses as a
+/// family before any device is opened, so the watch needs no card.
+///
+/// Perturbation: take the directory from the pinned inode's link target
+/// again (`read_link` on the admission's descriptor path), or leave the
+/// admission's directory empty where `admit` builds the door, and this fails,
+/// the admission refusing `LoadFailed`.
+#[cfg(feature = "cuda")]
+#[test]
+fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
+    let refusal = native_refusal("snapshot", r#"{"model_type": "qwen3"}"#, QWEN3_FORM);
 
     assert_eq!(
         refusal,
@@ -622,6 +626,38 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
         )),
         "the config beside the container's name is read, and judged before any device"
     );
+}
+
+/// **A context longer than the model refuses the load**, before any device is
+/// opened, and the refusal says both numbers. The admission asks for 4096. A
+/// model of that many positions passes on to the device, which is not here.
+///
+/// Perturbation: judge it at the session's open alone, and the load goes on to
+/// the device: an agent would load and fail at its first turn.
+#[cfg(feature = "cuda")]
+#[test]
+fn a_context_past_the_models_positions_refuses_the_load() {
+    let refused = |positions: u32| {
+        let config = format!(
+            r#"{{"model_type": "qwen2", "vocab_size": 300, "hidden_size": 8,
+                "intermediate_size": 8, "num_hidden_layers": 1, "num_attention_heads": 2,
+                "num_key_value_heads": 1, "max_position_embeddings": {positions},
+                "sliding_window": 8, "max_window_layers": 1, "tie_word_embeddings": true,
+                "rope_theta": 10000.0, "rms_norm_eps": 1e-6, "use_sliding_window": false,
+                "hidden_act": "silu"}}"#
+        );
+        match native_refusal(&format!("positions-{positions}"), &config, QWEN2_FORM) {
+            Some(AdmitRefusal::LoadFailed { detail }) => detail,
+            other => panic!("{other:?}"),
+        }
+    };
+    let short = refused(4095);
+    assert!(
+        short.contains("context of 4096") && short.contains("4095 positions"),
+        "{short}"
+    );
+    let enough = refused(4096);
+    assert!(!enough.contains("context of 4096"), "{enough}");
 }
 
 /// **SCL-3: an adapted load charges two contexts.** The device's charge

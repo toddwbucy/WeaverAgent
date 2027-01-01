@@ -22,7 +22,8 @@ use crate::walk::{self, Met, beneath, open_file, reading};
 /// **The comparison's time, its own**, after the kill and the emptying.
 pub const COMPARE: Duration = Duration::from_secs(10);
 /// **The same at an unload.** The coordinator loop waits 10 seconds for a call
-/// it interrupted (`weaver-types`' `LOWER_BOUND_MS`) and then closes the gate,
+/// it interrupted (`weaver-types`' `LOWER_BOUND_MS`). Past them the call is
+/// closed as killed, and where a force interrupted it the gate is closed too,
 /// and with no gate no save point is taken.
 pub const COMPARE_AT_UNLOAD: Duration = Duration::from_secs(3);
 /// The part of the time that is kept for the walk once no more files are read,

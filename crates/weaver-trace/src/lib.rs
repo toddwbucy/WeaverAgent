@@ -178,13 +178,13 @@ pub use event::{
     FlushCounts, GrantSurface, HeldBy, InvalidUtf8, Kind, LOOP_ASK_LINE_BOUND, LaidLoopIdentity,
     LandedChanges, Line, Lineage, LoopAsk, LoopIdentity, Match, MatchEnd, MemberRelease,
     ModelContext, ModelField, ModelOutput, Opener, Origin, Pair, Payload, QueryIdentity,
-    RecallAccount, RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release, ReleaseOutcome,
-    ReplayChanged, ReplayFed, Reply, ReplyEnd, ReplyEnded, Reset, RiskyHit, RowRef, RowWrite,
-    RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef, STATE_WRITE_VALUE_BOUND, SavePointTaken,
-    SchemaIdentity, ScoreRatio, SessionRef, ShellConIdentity, Side, SourceRef, StateAppend,
-    StateClear, StateFiltered, StateWrite, StopReason, StoreIdentity, Subsystem, TaskScore,
-    Translation, TurnClose, TurnClosed, TurnContext, TurnPath, TurnRef, TurnSource, TurnStarted,
-    UnloadClose, Written, raw_payload,
+    RecallAccount, RecallAsk, RecallOmitted, RecallVerb, RecalledIdentity, RefusedCause, Release,
+    ReleaseOutcome, ReplayChanged, ReplayFed, Reply, ReplyEnd, ReplyEnded, Reset, RiskyHit, RowRef,
+    RowWrite, RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef, STATE_WRITE_VALUE_BOUND,
+    SavePointTaken, SchemaIdentity, ScoreRatio, SessionRef, ShellConIdentity, Side, SourceRef,
+    StateAppend, StateClear, StateFiltered, StateWrite, StopReason, StoreIdentity, Subsystem,
+    TaskScore, Translation, TurnClose, TurnClosed, TurnContext, TurnPath, TurnRef, TurnSource,
+    TurnStarted, UnloadClose, Written, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};

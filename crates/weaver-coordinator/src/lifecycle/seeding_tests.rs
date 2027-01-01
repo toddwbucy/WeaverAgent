@@ -88,7 +88,13 @@ pub(super) enum ReadBack {
     /// [`ReadBack::Restoring`], with `identity` never answered, as a member
     /// that restored and then fell silent.
     RestoredMute,
+    /// [`ReadBack::Restoring`], with `identity` answered by [`PAST_BOUND`].
+    RestoredPastBound,
 }
+
+/// An identity that does not fit: its size and the bound.
+pub(super) const PAST_BOUND: &str =
+    r#"{"answer":{"identity":{"past-bound":{"bytes":1048577,"bound":1048576}}}}"#;
 
 /// The prompt a restoring double's `identity` answers.
 pub(super) const KARL: &str = "You are Karl.";
@@ -277,7 +283,10 @@ pub(super) fn seed_carrying(
                         ReadBack::RestoredRefused => {
                             r#"{"answer":{"restored":{"refused":"query-refused: notes"}}}"#
                         }
-                        ReadBack::Restoring | ReadBack::RestoredRun | ReadBack::RestoredMute => {
+                        ReadBack::Restoring
+                        | ReadBack::RestoredRun
+                        | ReadBack::RestoredMute
+                        | ReadBack::RestoredPastBound => {
                             concat!(
                                 r#"{"answer":{"restored":{"lineage":{"digest":"cd","#,
                                 r#""run":"r-0","sequence":7,"turn":2,"#,
@@ -286,6 +295,10 @@ pub(super) fn seed_carrying(
                         }
                         _ => r#"{"answer":{"restored":{}}}"#,
                     }
+                } else if line.starts_with(r#"{"ask":{"identity""#)
+                    && matches!(read_back, ReadBack::RestoredPastBound)
+                {
+                    PAST_BOUND
                 } else if line.starts_with(r#"{"ask":{"identity""#)
                     && matches!(
                         read_back,
