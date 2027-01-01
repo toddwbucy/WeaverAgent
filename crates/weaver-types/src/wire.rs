@@ -2810,7 +2810,7 @@ define_opened! {
     /// preserves the bytes and deliberately grants no rendering or placement proof.
     /// There is no public inherent decoder bypassing the Deserialize trait gate.
     ///
-    /// ```compile_fail
+    /// ```compile_fail,E0599
     /// let _ = weaver_types::Opened::deserialize(
     ///     &mut serde_json::Deserializer::from_str("{}"),
     /// );

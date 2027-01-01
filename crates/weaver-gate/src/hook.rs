@@ -28,17 +28,17 @@
 //! because a path is not an instruction, and the day `raise` grows a path-
 //! taking overload or a generic bound that admits one, they compile and fire:
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! fn pin(path: &str) -> weaver_gate::hook::Hook {
 //!     // A bare string is not an instruction.
-//!     weaver_gate::hook::Hook::raise(path).unwrap()
+//!     weaver_gate::hook::Hook::raise(path, std::path::Path::new("gate.sock")).unwrap()
 //! }
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! fn pin(path: std::path::PathBuf) -> weaver_gate::hook::Hook {
 //!     // Nor is a PathBuf outside the instruction.
-//!     weaver_gate::hook::Hook::raise(&path).unwrap()
+//!     weaver_gate::hook::Hook::raise(&path, std::path::Path::new("gate.sock")).unwrap()
 //! }
 //! ```
 //!

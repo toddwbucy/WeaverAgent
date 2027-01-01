@@ -115,15 +115,15 @@
 //! `remove`, `truncate`, and `get_mut` and not the open set of all the
 //! mutators someone could write:
 //!
-//! ```compile_fail
+//! ```compile_fail,E0599
 //! fn f(s: &mut weaver_trace::WorkingStructure) { s.remove(0); }
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0599
 //! fn f(s: &mut weaver_trace::WorkingStructure) { s.truncate(0); }
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0599
 //! fn f(s: &mut weaver_trace::WorkingStructure) { let _ = s.get_mut(0); }
 //! ```
 //!
@@ -132,20 +132,20 @@
 //! tool that has read `/proc/self/fd` and wants a second handle, which fails
 //! because there is no call that takes what it learned.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use weaver_trace::{Recorder, RunRef, SessionRef, TurnlessWrites};
 //! let _ = Recorder::receive("/var/lib/weaver/trace.ndjson", RunRef("r-1".into()),
 //!     SessionRef("s".into()), TurnlessWrites::Refused);
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use weaver_trace::{Recorder, RunRef, SessionRef, TurnlessWrites};
 //! let path = String::from("/var/lib/weaver/trace.ndjson");
 //! let _ = Recorder::receive(path, RunRef("r-1".into()), SessionRef("s".into()),
 //!     TurnlessWrites::Refused);
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use std::path::PathBuf;
 //! use weaver_trace::{Recorder, RunRef, SessionRef, TurnlessWrites};
 //! let _ = Recorder::receive(PathBuf::from("/tmp/t"), RunRef("r-1".into()),
@@ -155,7 +155,7 @@
 //! `Payload` derives no `Deserialize` (`trace-payload-serialize-only`): this
 //! crate never reads an event back, and the asymmetry is a compile property.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0277
 //! fn de<T: for<'de> serde::Deserialize<'de>>() {}
 //! de::<weaver_trace::Payload>();
 //! ```

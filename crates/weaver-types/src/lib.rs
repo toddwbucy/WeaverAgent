@@ -15,7 +15,7 @@
 //! never asserts it, so the machinery for constructing one from socket bytes
 //! must not exist.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0277
 //! fn de<T: for<'de> serde::Deserialize<'de>>() {}
 //! de::<weaver_types::PeerIdentity>();
 //! ```

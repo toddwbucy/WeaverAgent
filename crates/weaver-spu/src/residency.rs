@@ -30,14 +30,14 @@
 //! expressible. The two shapes the Spec names are pinned below, and the day
 //! either compiles, the pin fires.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! fn pin(path: &str) -> weaver_spu::residency::Admission<'_> {
 //!     // A loader door from a bare string does not exist.
 //!     weaver_spu::residency::Admission::from(path)
 //! }
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! fn pin(path: std::path::PathBuf) -> weaver_spu::residency::Admission<'static> {
 //!     // Nor from a PathBuf outside the admission path.
 //!     weaver_spu::residency::Admission::from(path)
