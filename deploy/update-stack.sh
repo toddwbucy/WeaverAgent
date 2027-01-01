@@ -1122,6 +1122,8 @@ trap - EXIT
 # The engine was configured with its OpenSSL lookup off, not by a build
 # before that rule (deploy/engine-libraries.sh).
 engine_without_https "$SYS_OUT"
+# And with the processor instructions that the suite requires (#634).
+engine_with_instructions "$SYS_OUT"
 engine_lib_dir "$SYS_OUT"
 SYS_OUT=$ENGINE_LIB
 # **The agent's shell, built from its pinned source and configuration** (#29,

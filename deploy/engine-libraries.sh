@@ -149,7 +149,8 @@ export CMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
 # ggml's CMakeLists.txt turns SSE 4.2, AVX, AVX2, BMI2, FMA and F16C off, and says
 # nothing. Tools for reproducible builds set it. So it is taken out of every cargo
 # run that either script makes, and the same commit gives the same engine.
-# As above, an engine that a target configured before this rule keeps what it has.
+# As above, an engine that a target configured before this rule keeps what it has,
+# so each script judges it after its build (`engine_with_instructions`).
 unset SOURCE_DATE_EPOCH
 
 # **Which engine libraries a build made is asked of cargo, never guessed from
@@ -210,6 +211,19 @@ print(out)' "$2" "$id" "$3"
 engine_without_https() {
   grep -Eqx 'CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:[A-Z]+=ON' -- "$1/build/CMakeCache.txt" 2>/dev/null \
     || die "the engine's configure cache at $1/build/CMakeCache.txt does not turn its OpenSSL lookup off, so a build in this target configured it before the stack built the engine without HTTPS, and the engine's build script does not rerun when that setting changes (deploy/engine-libraries.sh). Build into a fresh CARGO_TARGET_DIR, or remove it with 'cargo clean --release -p $ENGINE_CRATE --locked', which removes every build of the engine in this target, those of every checkout sharing it included"
+}
+
+# engine_with_instructions OUT: refuses, through the sourcing script's `die`,
+# unless that configure cache records AVX2, FMA, F16C and BMI2 all ON, and
+# names each that is not (the operator's ruling of 2026-11-24: the four are a
+# base requirement). An engine without them runs, slowly, and nothing says why.
+engine_with_instructions() {
+  local option off=""
+  for option in GGML_AVX2 GGML_FMA GGML_F16C GGML_BMI2; do
+    grep -qx "$option:BOOL=ON" -- "$1/build/CMakeCache.txt" 2>/dev/null || off+=" $option"
+  done
+  [ -z "$off" ] \
+    || die "the engine's configure cache at $1/build/CMakeCache.txt does not turn on:$off. An earlier build in this target ran with SOURCE_DATE_EPOCH set, which is the known cause, and the engine keeps what it was configured with (deploy/engine-libraries.sh). Build into a fresh CARGO_TARGET_DIR, or remove it with 'cargo clean --release -p $ENGINE_CRATE --locked', which removes every build of the engine in this target, those of every checkout sharing it included"
 }
 
 # engine_lib_dir OUT: sets ENGINE_LIB to the directory of the engine's
