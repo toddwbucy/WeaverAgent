@@ -2091,4 +2091,10 @@ fn recall_cut(case: &str, sizes: &[usize], kept: &[&str], omitted: Option<u64>) 
     assert_eq!(turns, whole, "{case}");
     let counted = omitted.map(|turns| serde_json::json!({"turns": turns, "events": turns * 2}));
     assert_eq!(recall.get("omitted"), counted.as_ref(), "{case}");
+    if omitted.is_some() && !kept.is_empty() {
+        let events = custody.store.recall("s-1", Some(4)).expect("recalls");
+        let within = |bound| weaver_state::render_recall_within(&events, bound);
+        assert_eq!(within(frame.len()), frame, "{case}: a cut that just fits");
+        assert!(within(frame.len() - 1).len() < frame.len(), "{case}");
+    }
 }

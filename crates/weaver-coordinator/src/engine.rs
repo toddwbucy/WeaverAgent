@@ -1484,8 +1484,9 @@ impl<'a> Ports<'a> {
     /// of `weaver-coordinator-state-contract` section 2, answered from the
     /// member's holdings, or `None` where the leg is down, the answer
     /// malformed, or the bound expired - each the contract's dead peer
-    /// converted into the same absence a missing leg serves. What any
-    /// count means to the turn is this caller's business, per the
+    /// converted into the same absence a missing leg serves. An answer past
+    /// the bound is `None` too: the member lives, and a fault says the size.
+    /// What any count means to the turn is this caller's business, per the
     /// three-way division.
     ///
     /// **Once the tee is lost it answers `None` without asking**, the

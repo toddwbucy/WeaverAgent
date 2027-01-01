@@ -3412,6 +3412,39 @@ fn an_identity_answer_that_does_not_parse_records_its_recall_without_seated() {
     );
 }
 
+/// **An identity that does not fit refuses the load, and the record says its
+/// size**, once and outside any turn. Perturbation: refuse without the fault,
+/// and the record does not say why.
+#[test]
+fn an_identity_past_the_bound_is_on_the_record() {
+    let (events, _, _, _, _) = enter_against_a_member_seating(
+        None,
+        false,
+        EMPTY_RESTORED,
+        seeding::PAST_BOUND,
+        LeaveMode::SelfUnwind,
+    );
+    assert_eq!(past_bound_faults(&events), 1);
+}
+
+/// The record's faults of an identity past the bound, each whole.
+fn past_bound_faults(events: &[serde_json::Value]) -> usize {
+    events
+        .iter()
+        .filter(|event| event["payload"]["case"] == "state_answer_past_bound")
+        .inspect(|event| {
+            assert_eq!(event["kind"], "fault");
+            assert!(event.get("turn").is_none_or(serde_json::Value::is_null));
+            assert_eq!(
+                event["payload"]["account"],
+                serde_json::json!({
+                    "organ": "state", "ask": "identity", "bytes": 1048577, "bound": 1048576
+                })
+            );
+        })
+        .count()
+}
+
 /// **A restored answer that disagrees refuses the enter before the load,
 /// and one that agrees lands the lineage on the load event**, per
 /// `weaver-coordinator-Spec` section 6.1: a miss, a refusal, an empty answer

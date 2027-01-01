@@ -575,6 +575,8 @@ pub struct StateSeam {
     pub(crate) landed: Option<weaver_trace::LandedChanges>,
     /// The last answer that did not fit, until [`Self::take_past_bound`].
     past_bound: Option<PastBound>,
+    /// The name of the last ask sent, which its answer carries.
+    asked: String,
 }
 
 /// An answer that did not fit in one frame: the ask, and its size and the bound
@@ -626,6 +628,7 @@ impl StateSeam {
             behind_asked: 0,
             landed: None,
             past_bound: None,
+            asked: String::new(),
         }
     }
 
@@ -654,7 +657,8 @@ impl StateSeam {
     /// parse. `None` is the contract's dead peer at the seat, whether the
     /// leg is down, the write refused, the bound expired, or the answer
     /// malformed, converted into the same absence a missing leg serves,
-    /// and the serve direction retires on it.
+    /// and the serve direction retires on it. An answer past the bound is
+    /// `None` too, here and at every ask, and retires nothing ([`Self::missed`]).
     pub(crate) fn ask_shape(&mut self) -> Option<SessionShape> {
         if self.dead {
             return None;
@@ -827,7 +831,7 @@ impl StateSeam {
     }
 
     /// One ask and its answer inside the harness's two seconds. A miss retires
-    /// the serve direction.
+    /// the serve direction, but for [`Self::missed`]'s one case.
     fn small_ask<T>(&mut self, frame: &str, parse: fn(&str) -> Option<T>) -> Option<T> {
         if self.dead {
             return None;
@@ -909,7 +913,7 @@ impl StateSeam {
                 return Some(answer);
             }
             let Some(late) = numbered_answer(&line) else {
-                self.past_bound = past_bound(&line);
+                self.past_bound = past_bound(&line, &self.asked);
                 self.missed();
                 return None;
             };
@@ -1159,6 +1163,7 @@ impl StateSeam {
 
     fn send(&mut self, mut bytes: &[u8]) -> bool {
         self.past_bound = None;
+        self.asked = ask_name(bytes);
         self.settle();
         while !bytes.is_empty() {
             match self.channel.write(bytes) {
@@ -1205,7 +1210,8 @@ impl StateSeam {
             let line = self.await_line_managed(deadline, bound_bytes, wait)?;
             let Some(late) = numbered_answer(&line) else {
                 // The replay's own parse reads its size as an answer.
-                self.past_bound = past_bound(&line).filter(|past| past.ask != "replay");
+                self.past_bound =
+                    past_bound(&line, &self.asked).filter(|past| past.ask != "replay");
                 return match self.past_bound {
                     Some(_) => None,
                     None => parse(&line),
@@ -1794,10 +1800,20 @@ fn parse_recall_answer(line: &str) -> Option<RecallAnswer> {
     })
 }
 
-/// The size of an answer that did not fit, per the contract:
+/// The name of an ask's frame, `{"ask":{"<name>":...` or `{"ask":"<name>",...`.
+/// Empty for a frame that asks nothing.
+fn ask_name(frame: &[u8]) -> String {
+    let name = frame.strip_prefix(b"{\"ask\":").unwrap_or_default();
+    let name = name.strip_prefix(b"{").unwrap_or(name);
+    let name = name.strip_prefix(b"\"").unwrap_or_default();
+    let end = name.iter().position(|b| *b == b'"').unwrap_or_default();
+    String::from_utf8_lossy(&name[..end]).into_owned()
+}
+
+/// The size of an answer to `asked` that did not fit, per the contract:
 /// `{"answer":{"<ask>":{"past-bound":{"bytes":n,"bound":n}}}}` and nothing
-/// beside it. Any other line is none.
-fn past_bound(line: &str) -> Option<PastBound> {
+/// beside it. Any other line is none, and so is another ask's size.
+fn past_bound(line: &str, asked: &str) -> Option<PastBound> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Size {
@@ -1820,7 +1836,7 @@ fn past_bound(line: &str) -> Option<PastBound> {
     }
     let mut answer = serde_json::from_str::<Frame>(line).ok()?.answer;
     let (ask, past) = answer.pop_first()?;
-    answer.is_empty().then_some(PastBound {
+    (answer.is_empty() && ask == asked).then_some(PastBound {
         ask,
         bytes: past.past_bound.bytes,
         bound: past.past_bound.bound,

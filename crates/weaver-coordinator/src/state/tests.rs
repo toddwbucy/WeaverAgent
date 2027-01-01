@@ -725,7 +725,8 @@ fn a_replay_answer_is_read_to_its_own_bound_and_past_it_by_its_size() {
 ///
 /// Perturbation: let `missed` retire the seam whatever the member said, and the
 /// second ask answers nothing; take the size from any frame that holds one, and
-/// the malformed frame leaves the seam standing.
+/// the malformed frame leaves the seam standing; take it for any ask, and the
+/// other ask's does.
 #[test]
 fn an_answer_past_the_bound_leaves_the_member_alive() {
     let past = |ask: &str| {
@@ -768,6 +769,15 @@ fn an_answer_past_the_bound_leaves_the_member_alive() {
     };
     assert_eq!(asked.take_past_bound(), Some(size));
     assert_eq!(asked.take_past_bound(), None, "once");
+
+    let (mut other, mut member) = seam();
+    member
+        .write_all(past("identity").as_bytes())
+        .expect("another ask's size");
+    assert!(
+        other.ask_shape().is_none() && other.dead(),
+        "the size of another ask's answer is no answer to this one"
+    );
 
     let (mut malformed, mut member) = seam();
     let more = past("shape").replace("}}}}", "},\"note\":1}}}");
