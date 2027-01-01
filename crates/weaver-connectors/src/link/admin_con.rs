@@ -2456,7 +2456,6 @@ async fn handle(
             transfers.start(tx, transfer, ticket, *described).await;
             None
         }
-        Incoming::Frame(ToClient::Ack { .. }) => None,
         // **A `trace_full`, to its worker** (Spec 7.11): never queued behind
         // a verb, at most `TRACE_FULL_WAITING` waiting, and on a connection
         // that stated no feed answered and never asked.

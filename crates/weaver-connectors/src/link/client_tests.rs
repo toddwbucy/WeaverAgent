@@ -6,12 +6,11 @@
 use super::client::{Backoff, Connect, Connection, Incoming, Link};
 use super::entries::Entries;
 pub(super) use super::fake_server::FakeServer;
-use super::frames::{FromClient, Line, LineReader, Plane, Position, ToClient, WireBytes};
+use super::frames::{FromClient, Line, LineReader, Plane, ToClient, WireBytes};
 use super::gate_con::{self, GateConConfig};
 pub use super::gate_con_rig::*;
 use super::tests::SOON;
 use crate::adapters::gate::{self, GateError, Request};
-use crate::traceview::TraceEvent;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWriteExt};
@@ -732,26 +731,6 @@ fn part(n: u64) -> FromClient {
     }
 }
 
-fn event(seq: u64) -> FromClient {
-    FromClient::Event {
-        position: Position {
-            generation: "g".into(),
-            offset: seq,
-            digest: String::new(),
-        },
-        replayed: true,
-        event: TraceEvent {
-            seq,
-            mark: None,
-            run: None,
-            turn: None,
-            kind: None,
-            raw: "A".repeat(LARGE).into(),
-            replayed: false,
-        },
-    }
-}
-
 fn small(id: u64) -> FromClient {
     FromClient::Turn {
         id,
@@ -798,7 +777,6 @@ async fn taken(reader: &mut LineReader<impl AsyncRead + Unpin>, count: usize) ->
             };
             names.push(match serde_json::from_str::<FromClient>(&line).unwrap() {
                 FromClient::Feed { n, .. } => format!("feed {n}"),
-                FromClient::Event { event, .. } => format!("event {}", event.seq),
                 FromClient::Turn { id, .. } => format!("turn {id}"),
                 FromClient::Entry { .. } => "entry".to_owned(),
                 FromClient::FeedInstance { .. } => "instance".to_owned(),
@@ -814,7 +792,7 @@ async fn taken(reader: &mut LineReader<impl AsyncRead + Unpin>, count: usize) ->
 
 /// **A small frame waits behind one large frame and not behind every large
 /// frame asked before it** (Spec 5, rule 10): the peer reads nothing while
-/// large sends of both kinds are asked, each polled once, and then a small
+/// several large sends are asked, each polled once, and then a small
 /// one. What the peer then finds ahead of the small one is the first large
 /// frame alone. The raw path keeps the same rule.
 ///
@@ -826,7 +804,7 @@ async fn a_small_frame_waits_behind_one_large_frame() {
     let beside = conn.sender().unwrap();
     conn.send(part(0)).await.unwrap();
     let mut waiting = Vec::new();
-    for frame in [event(1), part(2), event(3)] {
+    for frame in [part(1), part(2), part(3)] {
         let mut send = Box::pin(conn.send(frame));
         let _ = futures::poll!(send.as_mut());
         waiting.push(send);
@@ -848,7 +826,7 @@ async fn a_small_frame_waits_behind_one_large_frame() {
     );
     assert!(sent.iter().all(Result::is_ok), "{sent:?}");
     assert!(raw.is_ok());
-    assert_eq!(rest, ["event 1", "feed 2", "event 3", "feed 4"]);
+    assert_eq!(rest, ["feed 1", "feed 2", "feed 3", "feed 4"]);
     // A close waits for every holder of the write path.
     drop(beside);
     conn.close().await;
@@ -863,12 +841,12 @@ async fn a_small_frame_waits_behind_one_large_frame() {
 async fn large_and_small_frames_arrive_in_the_order_sent() {
     let (conn, mut reader, _write) = quiet_peer().await;
     let sends = async {
-        for frame in [part(1), small(2), event(3), small(4)] {
+        for frame in [part(1), small(2), part(3), small(4)] {
             conn.send(frame).await.unwrap();
         }
     };
     let ((), names) = tokio::join!(sends, taken(&mut reader, 4));
-    assert_eq!(names, ["feed 1", "turn 2", "event 3", "turn 4"]);
+    assert_eq!(names, ["feed 1", "turn 2", "feed 3", "turn 4"]);
     conn.close().await;
 }
 

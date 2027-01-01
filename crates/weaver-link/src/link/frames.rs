@@ -7,7 +7,6 @@
 //! Acts 3 and 4 implement the client side of these shapes.
 
 use crate::adapters::gate::GateClose;
-use crate::traceview::TraceEvent;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -74,7 +73,6 @@ pub fn to_client_name(frame: &ToClient) -> &'static str {
         ToClient::KeepSavePoints { .. } => "keep_save_points",
         ToClient::ReadPrompt { .. } => "read_prompt",
         ToClient::RestoreNamed { .. } => "restore_named",
-        ToClient::Ack { .. } => "ack",
         ToClient::Landed { .. } => "landed",
         ToClient::EntryAck { .. } => "entry_ack",
         ToClient::Refusal { .. } => "refusal",
@@ -464,19 +462,6 @@ impl std::str::FromStr for Plane {
     }
 }
 
-/// The acknowledged position of Spec 7.2, which the trace of an admin-con
-/// that relayed the trace file carried: the trace file's identity (device,
-/// inode and birth time), the byte offset within the file at a record
-/// boundary, and the sha256 hex of the whole record ending there, empty at
-/// offset zero. The server holds it for the life of its process and
-/// persists nothing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Position {
-    pub generation: String,
-    pub offset: u64,
-    pub digest: String,
-}
-
 /// The outcome of one verb as admin answered it (Spec 7.2): one JSON object,
 /// a `lifecycle-answer` or a `lifecycle-refusal`, carried verbatim, with
 /// whatever the invocation reported beside it so nothing is swallowed. The
@@ -699,17 +684,6 @@ pub enum FromClient {
     /// **The trace door's state changed on the live connection** (Spec
     /// 7.2, 2.12), dated by admin-con.
     Door { open: bool, wall_ms: u64 },
-    /// One trace event with its position, as an admin-con below the operator
-    /// contract's version 11 relayed it (Spec 7.2). The admin-con of this
-    /// repository sends the feed's frames and never this one. Its `replayed`
-    /// is that admin-con's word; the `replayed` member inside `event` is the
-    /// window's, set by the listener when it lands the frame, and
-    /// `serde(default)` keeps a connector that omits it readable.
-    Event {
-        position: Position,
-        replayed: bool,
-        event: TraceEvent,
-    },
     /// **One log entry the connector met, sent upstream** (Spec 2.14, 8):
     /// a line of the box's `admin.log`, or the connector's own failure,
     /// identified by the connector's run (drawn at its start) and a
@@ -964,14 +938,10 @@ pub enum ToClient {
     /// The send cadence, the silence bound divided by four (Spec 8), **the
     /// silence bound itself**, which the connector checks the cadence
     /// against (no opening's hold is timed by it: the hold runs on no clock
-    /// of the connector's), and
-    /// on the admin plane the acknowledged position this server process
-    /// holds, or none after a restart (Spec 7.2).
+    /// of the connector's).
     HelloAnswer {
         cadence_secs: u64,
         silence_secs: u64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        acknowledged: Option<Position>,
     },
     /// **One line for the agent's gate** (`weaver-link-Spec` section 7). The
     /// three names go only to a gate-con that stated
@@ -1177,8 +1147,6 @@ pub enum ToClient {
         principal: Principal,
         save_point: String,
     },
-    /// The position the server has landed through.
-    Ack { position: Position },
     /// **The server landed the observation of a `show` it asked itself**,
     /// at an admission or at an opening (Spec 7.2): sent only after the
     /// store took it, so a `show` whose landing fails, stalls or carries no
@@ -1265,8 +1233,8 @@ pub enum Refusal {
     /// A line that is not a frame, or a frame out of order.
     Malformed,
     /// The store could not land what this connection carried; the
-    /// connection closes at the last acknowledged position and the
-    /// connector reconnects and resends (Spec 7.2).
+    /// connection closes, and the connector reconnects and sends again what
+    /// the server has not stored (Spec 7.11).
     StoreUnavailable,
     /// The admission's `show` did not answer with a usable observation
     /// within the silence bound, so the row would keep its tuple and load
@@ -1537,7 +1505,6 @@ mod shape {
         let answer = ToClient::HelloAnswer {
             cadence_secs: 15,
             silence_secs: 60,
-            acknowledged: None,
         };
         let line = serde_json::to_string(&answer).unwrap();
         assert_eq!(
@@ -1558,8 +1525,27 @@ mod shape {
             "{\"svc\":\"refusal\",\"reason\":\"not_live\"}"
         );
         assert!(serde_json::from_str::<FromClient>("{\"svc\":\"heartbeat\"}").is_ok());
-        // The relay's own frame left with the relay.
+        // The relay's own frames left with the relay, each in the shape it had.
         assert!(serde_json::from_str::<FromClient>("{\"svc\":\"caught_up\"}").is_err());
+        let position = r#"{"generation":"g","offset":1,"digest":""}"#;
+        let event = format!(
+            r#"{{"svc":"event","position":{position},"replayed":false,"event":{{"seq":1,"raw":"{{}}"}}}}"#
+        );
+        assert!(serde_json::from_str::<FromClient>(&event).is_err());
+        let ack = format!(r#"{{"svc":"ack","position":{position}}}"#);
+        assert!(serde_json::from_str::<ToClient>(&ack).is_err());
+        // **A server of before may name the position it acknowledged**: its
+        // answer reads, and the member is read past.
+        let named = format!(
+            r#"{{"svc":"hello_answer","cadence_secs":15,"silence_secs":60,"acknowledged":{position}}}"#
+        );
+        assert!(matches!(
+            serde_json::from_str::<ToClient>(&named).unwrap(),
+            ToClient::HelloAnswer {
+                cadence_secs: 15,
+                silence_secs: 60,
+            }
+        ));
         assert!(serde_json::from_str::<FromClient>("{\"svc\":\"nonsense\"}").is_err());
 
         // **A hello's member a side does not know is ignored** (Spec 8):
