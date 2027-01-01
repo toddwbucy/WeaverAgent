@@ -2,6 +2,7 @@
 use super::interrupt_tests::{assert_no_peer_answer, fill_answer_socket};
 use super::tests::{assert_wait_delay_consumed, delay_next_wait_until, exchange, pair};
 use super::*;
+use crate::test_folder::Folder;
 use std::time::{Duration, Instant};
 
 fn answer(deadline: Instant) -> ExecutionAnswer {
@@ -932,33 +933,25 @@ fn a_text_past_the_room_is_never_answered() {
 /// does anything, so a command here must end by itself or by the leader's own
 /// kill.
 struct PlainTools {
-    path: std::path::PathBuf,
     tools: Tools,
+    _folder: Folder,
 }
 
 impl PlainTools {
     fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("weaver-gate-plain-{}-{name}", std::process::id()));
-        std::fs::create_dir(&path).expect("the plain folder is made");
+        let folder = Folder::new(&format!("weaver-gate-plain-{name}"));
         for (file, text) in [
             ("cgroup.procs", ""),
             ("cgroup.kill", ""),
             ("cgroup.events", "populated 0\n"),
         ] {
-            std::fs::write(path.join(file), text).expect("its file is made");
+            std::fs::write(folder.join(file), text).expect("its file is made");
         }
-        let dir = std::fs::File::open(&path).expect("the plain folder opens");
+        let dir = std::fs::File::open(&*folder).expect("the plain folder opens");
         Self {
-            path,
             tools: Tools::from_owned(dir.into()),
+            _folder: folder,
         }
-    }
-}
-
-impl Drop for PlainTools {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
     }
 }
 

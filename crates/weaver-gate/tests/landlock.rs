@@ -17,6 +17,10 @@ use std::process::{Command, Output, Stdio};
 
 use nix::libc;
 
+#[path = "../src/test_folder.rs"]
+mod test_folder;
+use test_folder::Folder;
+
 const CREATE_RULESET_VERSION: u32 = 1 << 0;
 const RULE_PATH_BENEATH: u32 = 1;
 const RULE_NET_PORT: u32 = 2;
@@ -216,14 +220,11 @@ impl Ruleset {
 }
 
 /// A scratch command directory holding copies of `commands` from `/usr/bin`.
-struct CommandDir(PathBuf);
+struct CommandDir(Folder);
 
 impl CommandDir {
     fn new(tag: &str, commands: &[&str]) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("weaver-landlock-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = Folder::new(&format!("weaver-landlock-{tag}"));
         for name in commands {
             std::fs::copy(Path::new("/usr/bin").join(name), dir.join(name)).unwrap();
         }
@@ -232,12 +233,6 @@ impl CommandDir {
 
     fn path(&self, name: &str) -> PathBuf {
         self.0.join(name)
-    }
-}
-
-impl Drop for CommandDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -710,13 +705,8 @@ fn abstract_connect_probe(rules: &Ruleset, name: &str) -> String {
 #[ignore = "a measurement of this box's kernel"]
 fn m7_writes_beneath_home_alone() {
     let bin = CommandDir::new("m7", &["bash"]);
-    let home = std::env::temp_dir().join(format!("weaver-landlock-home-{}", std::process::id()));
-    let elsewhere =
-        std::env::temp_dir().join(format!("weaver-landlock-else-{}", std::process::id()));
-    for dir in [&home, &elsewhere] {
-        let _ = std::fs::remove_dir_all(dir);
-        std::fs::create_dir_all(dir).unwrap();
-    }
+    let home = Folder::new("weaver-landlock-home");
+    let elsewhere = Folder::new("weaver-landlock-else");
     let rules = standard(Ruleset::new(FS_ALL_V1, 0, 0), &bin).allow(&home, FS_ALL_V1 & !FS_EXECUTE);
     let script = format!(
         "echo a > {}/in-home && echo home=ok; echo b > {}/elsewhere 2>&1; echo elsewhere=$?",
@@ -736,9 +726,6 @@ fn m7_writes_beneath_home_alone() {
     println!("M7 control, writes granted elsewhere: {}", said(&control));
     assert_says("M7 control", &control, "elsewhere=0");
     let _ = FS_WRITE_FILE;
-    for dir in [&home, &elsewhere] {
-        let _ = std::fs::remove_dir_all(dir);
-    }
 }
 
 /// **M3b: a hard link in the command directory.** Landlock judges the path
@@ -749,16 +736,14 @@ fn m7_writes_beneath_home_alone() {
 #[test]
 #[ignore = "a measurement of this box's kernel"]
 fn m3b_a_hard_link_is_judged_by_the_path_walked() {
-    let base = PathBuf::from(format!(
+    let base = Folder::at(PathBuf::from(format!(
         "/var/tmp/weaver-landlock-m3b-{}",
         std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(base.join("bin")).unwrap();
+    )));
     std::fs::create_dir_all(base.join("source")).unwrap();
+    let bin = CommandDir(Folder::at(base.join("bin")));
     std::fs::copy("/usr/bin/id", base.join("source/id")).unwrap();
     std::fs::hard_link(base.join("source/id"), base.join("bin/id")).unwrap();
-    let bin = CommandDir(base.join("bin"));
     let handled = FS_EXECUTE | FS_READ_FILE | FS_READ_DIR;
     let through =
         standard(Ruleset::new(handled, 0, 0), &bin).run(&mut Command::new(base.join("bin/id")));
@@ -768,8 +753,6 @@ fn m3b_a_hard_link_is_judged_by_the_path_walked() {
         standard(Ruleset::new(handled, 0, 0), &bin).run(&mut Command::new(base.join("source/id")));
     println!("M3b by its other path: {}", said(&other));
     assert_exec_denied("M3b other", &other);
-    std::mem::forget(bin);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **M8: the interpreter as a program.** The interpreter must be executable
@@ -783,9 +766,7 @@ fn m3b_a_hard_link_is_judged_by_the_path_walked() {
 #[ignore = "a measurement of this box's kernel"]
 fn m8_the_interpreter_as_a_program() {
     let bin = CommandDir::new("m8", &["bash"]);
-    let home = std::env::temp_dir().join(format!("weaver-landlock-m8home-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(&home).unwrap();
+    let home = Folder::new("weaver-landlock-m8home");
     // The agent could write these bytes itself, and the suite places them.
     std::fs::copy("/usr/bin/id", home.join("payload")).unwrap();
     std::fs::set_permissions(
@@ -813,7 +794,6 @@ fn m8_the_interpreter_as_a_program() {
         .run(Command::new(bin.path("bash")).args(["-c", &direct]));
     println!("M8 control, execute on home: {}", said(&control));
     assert_says("M8 control", &control, "direct=0");
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 /// **M8b: a statically linked command set needs no interpreter execute.** A
@@ -825,9 +805,7 @@ fn m8_the_interpreter_as_a_program() {
 #[ignore = "a measurement of this box's kernel"]
 fn m8b_a_static_set_grants_no_interpreter() {
     let bin = CommandDir::new("m8b", &["docker-init"]);
-    let home = std::env::temp_dir().join(format!("weaver-landlock-m8bhome-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(&home).unwrap();
+    let home = Folder::new("weaver-landlock-m8bhome");
     std::fs::copy("/usr/bin/id", home.join("payload")).unwrap();
     let handled = FS_EXECUTE | FS_READ_FILE | FS_READ_DIR;
     let rules = || {
@@ -867,7 +845,6 @@ fn m8b_a_static_set_grants_no_interpreter() {
         said(&control)
     );
     assert_says("M8b control", &control, "uid=");
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 /// **M8c: a `noexec` home closes the route for a dynamic set.** Run under
@@ -879,9 +856,7 @@ fn m8b_a_static_set_grants_no_interpreter() {
 fn m8c_a_noexec_home_closes_the_interpreter_route() {
     PrivateNamespace::check();
     let bin = CommandDir::new("m8c", &["bash"]);
-    let home = std::env::temp_dir().join(format!("weaver-landlock-m8chome-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(&home).unwrap();
+    let home = Folder::new("weaver-landlock-m8chome");
     let target = CString::new(home.to_str().unwrap()).unwrap();
     // SAFETY: a mount by C strings this frame holds, inside a mount namespace.
     let mounted = unsafe {
@@ -911,10 +886,7 @@ fn m8c_a_noexec_home_closes_the_interpreter_route() {
     assert_says("M8c", &out, "via_interpreter=127");
     // The control: the same payload and rules on a home without `noexec`,
     // the one mount option removed, and the interpreter runs it.
-    let plain =
-        std::env::temp_dir().join(format!("weaver-landlock-m8cplain-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&plain);
-    std::fs::create_dir_all(&plain).unwrap();
+    let plain = Folder::new("weaver-landlock-m8cplain");
     std::fs::copy("/usr/bin/id", plain.join("payload")).unwrap();
     let control = standard(Ruleset::new(handled, 0, 0), &bin)
         .allow(&plain, FS_READ_FILE | FS_READ_DIR)
@@ -925,7 +897,6 @@ fn m8c_a_noexec_home_closes_the_interpreter_route() {
                 plain.display()
             ),
         ]));
-    let _ = std::fs::remove_dir_all(&plain);
     println!("M8c control, the home without noexec: {}", said(&control));
     assert_says("M8c control", &control, "via_interpreter=0");
 }
@@ -1226,8 +1197,7 @@ fn m9_the_socket_family_filter() {
 #[test]
 #[ignore = "a measurement of this box's kernel"]
 fn m10_execute_on_one_file_through_symlinks() {
-    let base = std::env::temp_dir().join(format!("weaver-landlock-m10-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
+    let base = Folder::new("weaver-landlock-m10");
     std::fs::create_dir_all(base.join("libexec")).unwrap();
     std::fs::create_dir_all(base.join("commands")).unwrap();
     std::fs::create_dir_all(base.join("elsewhere")).unwrap();
@@ -1312,7 +1282,6 @@ fn m10_execute_on_one_file_through_symlinks() {
         said(&written_control)
     );
     assert_ran("M10 written control", &written_control);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// Connects a socket of `protocol` to `port` on the loopback from a child
@@ -1416,7 +1385,7 @@ fn busybox() -> PathBuf {
 /// `.tmp`. The shell is reached as the gate reaches it, the busybox file
 /// itself run with `argv[0]` `sh` (Codex on #175).
 struct ShellLayout {
-    base: PathBuf,
+    base: Folder,
 }
 
 impl ShellLayout {
@@ -1425,8 +1394,7 @@ impl ShellLayout {
             !applets.contains(&"sh"),
             "the interpreter is never a listed command"
         );
-        let base = std::env::temp_dir().join(format!("weaver-shell-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = Folder::new(&format!("weaver-shell-{tag}"));
         for dir in ["libexec", "commands", "home/.tmp"] {
             std::fs::create_dir_all(base.join(dir)).unwrap();
         }
@@ -1506,12 +1474,6 @@ impl ShellLayout {
             .env("TMPDIR", self.path("home/.tmp"))
             .current_dir(self.path("home"));
         command
-    }
-}
-
-impl Drop for ShellLayout {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.base);
     }
 }
 
@@ -1876,9 +1838,8 @@ fn unix_connect_probe(rules: &Ruleset, path: &Path) -> String {
 #[ignore = "a measurement of this box's kernel and a built busybox"]
 fn m9c_pathname_sockets_and_the_shell_under_the_filter() {
     let version = abi().expect("Landlock is enabled");
-    let path =
-        std::env::temp_dir().join(format!("weaver-landlock-m9c-{}.sock", std::process::id()));
-    let _ = std::fs::remove_file(&path);
+    let folder = Folder::new("weaver-landlock-m9c");
+    let path = folder.join("sock");
     let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
     let unhandled = unix_connect_probe(&Ruleset::new(FS_READ_FILE, 0, 0), &path);
     println!("M9c a pathname connect, RESOLVE_UNIX not handled: {unhandled}");
@@ -1890,7 +1851,6 @@ fn m9c_pathname_sockets_and_the_shell_under_the_filter() {
         assert!(handled.contains("EACCES"), "{handled}");
     }
     drop(listener);
-    let _ = std::fs::remove_file(&path);
     let layout = ShellLayout::new("m9c", &APPLETS);
     let filter = shell_filter();
     let out = layout.sh_filtered(
