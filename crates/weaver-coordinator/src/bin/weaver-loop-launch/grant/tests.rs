@@ -169,6 +169,9 @@ impl Layout {
         let root =
             std::env::temp_dir().join(format!("weaver-loop-grant-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
+        // The layout removes the folder when it drops, so it stands first.
+        let layout = Layout(root);
+        let root = &layout.0;
         for dir in ["runner", "pycache", "loop", "lib"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
@@ -187,7 +190,7 @@ impl Layout {
             std::fs::set_permissions(root.join(path), std::fs::Permissions::from_mode(mode))
                 .unwrap();
         }
-        Layout(root)
+        layout
     }
 
     fn grant(&self) -> Grant {

@@ -344,7 +344,9 @@ fn the_live_check_reads_a_save_point_this_crate_wrote() {
     let position = held.store.position().expect("reads").expect("a position");
     let image = held.store.image().expect("the image");
     let point = SavePoint::take(position, &schema, &digest, None, image);
-    let room = std::env::temp_dir().join(format!("wa-lines-point-{}", std::process::id()));
+    let room = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("wa-lines-point-{}", std::process::id())),
+    );
     std::fs::create_dir(&room).expect("a room of its own");
     let name = Room::open(&room).and_then(|open| open.write(&point));
     let check = concat!(
@@ -362,7 +364,6 @@ fn the_live_check_reads_a_save_point_this_crate_wrote() {
             .arg(room.join(name))
             .output()
     });
-    std::fs::remove_dir_all(&room).expect("the room goes");
     let read = read
         .expect("the save point is written")
         .expect("python3 runs");

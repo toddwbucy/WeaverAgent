@@ -1,4 +1,5 @@
 use super::*;
+use crate::scratch::Scratch;
 
 fn taken(run: &str, sequence: u64, image: &[u8]) -> SavePoint {
     SavePoint::take(
@@ -197,11 +198,11 @@ fn a_torn_or_damaged_save_point_is_refused() {
 /// succeeds over the first.
 #[test]
 fn the_room_writes_new_files_and_overwrites_none() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch(std::env::temp_dir().join(format!(
         "weaver-state-room-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
-    ));
+    )));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("room");
     let room = Room::open(&dir).expect("opens");
@@ -236,7 +237,6 @@ fn the_room_writes_new_files_and_overwrites_none() {
     assert_eq!(surface.len(), 2);
     assert!(surface[0].starts_with("owner "));
     assert!(surface[1].starts_with("mode 0"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **The save point's bound is the ruling's number, named**, per
@@ -258,11 +258,11 @@ fn the_save_point_bound_is_one_gibibyte() {
 /// part.
 #[test]
 fn a_save_point_past_the_bound_writes_no_part() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch(std::env::temp_dir().join(format!(
         "weaver-state-bound-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
-    ));
+    )));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("room");
     let room = Room::open(&dir).expect("opens");
@@ -289,7 +289,6 @@ fn a_save_point_past_the_bound_writes_no_part() {
         .write_part_within(&save_point, size)
         .expect("at the bound it writes");
     assert!(dir.join(format!(".part-{name}")).exists());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **A stamp the readers would refuse writes no part** (#99, K7): a run
@@ -300,11 +299,11 @@ fn a_save_point_past_the_bound_writes_no_part() {
 /// `write_part_within` and the long run stands a part.
 #[test]
 fn a_stamp_the_readers_refuse_writes_no_part() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch(std::env::temp_dir().join(format!(
         "weaver-state-stamp-bounds-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
-    ));
+    )));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("room");
     let room = Room::open(&dir).expect("opens");
@@ -332,7 +331,6 @@ fn a_stamp_the_readers_refuse_writes_no_part() {
     assert!(left.is_empty(), "the refusals leave no file: {left:?}");
     room.write_part(&taken(&"r".repeat(128), 41, b"image"))
         .expect("a run of 128 writes");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **The descriptor is probed before it is adopted**: a closed number is
@@ -343,11 +341,11 @@ fn a_stamp_the_readers_refuse_writes_no_part() {
 #[test]
 fn the_descriptor_is_probed_before_it_is_adopted() {
     use std::os::fd::IntoRawFd;
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch(std::env::temp_dir().join(format!(
         "weaver-state-spfd-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
-    ));
+    )));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("dir");
     let path = dir.join("one.save-point");
@@ -369,7 +367,6 @@ fn the_descriptor_is_probed_before_it_is_adopted() {
         SavePointFault::Io("not a regular file".into()),
         "a directory at the number is refused"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Each write a save point makes, by where its bytes stood and what they were.
@@ -402,8 +399,9 @@ fn a_save_point_is_written_in_three_pieces() {
 }
 
 /// An empty folder under the temporary directory, for a room.
-fn empty_room(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("weaver-state-{tag}-{}", std::process::id()));
+fn empty_room(tag: &str) -> Scratch {
+    let dir =
+        Scratch(std::env::temp_dir().join(format!("weaver-state-{tag}-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("room");
     dir
@@ -425,7 +423,6 @@ fn the_written_file_is_the_save_points_bytes_and_digest() {
     assert_eq!(name, format!("{read_back}.save-point"));
     let parsed = SavePoint::parse(&file).expect("parses");
     assert_eq!(parsed.digest(), read_back);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **A part that will not go is named**, and one that is not there is not.
@@ -445,7 +442,6 @@ fn a_part_that_cannot_be_removed_is_named() {
         said.contains("could not be removed") && said.contains(".part-stuck"),
         "{said}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **The stamp names the list of the agent's files** (`weaver-state-Spec`
@@ -491,12 +487,12 @@ fn the_stamp_names_the_list_of_files() {
 fn a_list_name_past_the_bounds_is_never_written() {
     let mut save_point = taken("r-1", 41, b"image");
     save_point.files = Some("not a digest".into());
-    let dir = std::env::temp_dir().join(format!("weaver-state-files-{}", std::process::id()));
+    let dir =
+        Scratch(std::env::temp_dir().join(format!("weaver-state-files-{}", std::process::id())));
     std::fs::create_dir_all(&dir).unwrap();
     let room = Room::open(&dir).unwrap();
     let refused = room.write_part(&save_point);
     let left = std::fs::read_dir(&dir).unwrap().count();
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(
         matches!(&refused, Err(SavePointFault::Malformed(why)) if why.contains("files")),
         "{refused:?}"
@@ -506,7 +502,7 @@ fn a_list_name_past_the_bounds_is_never_written() {
 
 /// A folder of its own for a test of [`Room::finish`], with one part written
 /// in it: the path, the room, and the finished name the part will take.
-fn room_with_a_part(tag: &str) -> (std::path::PathBuf, Room, String) {
+fn room_with_a_part(tag: &str) -> (Scratch, Room, String) {
     let path = empty_room(tag);
     let room = Room::open(&path).expect("the room opens");
     let name = room
@@ -539,7 +535,6 @@ fn a_finish_overwrites_nothing_and_leaves_no_part() {
     );
     assert_eq!(standing(&path), std::slice::from_ref(&name));
     assert_eq!(std::fs::read(path.join(&name)).unwrap(), b"stood before");
-    std::fs::remove_dir_all(&path).unwrap();
 }
 
 /// **A room that does not sync keeps no finished name**: the entry may not
@@ -554,7 +549,7 @@ fn a_finish_whose_room_does_not_sync_leaves_no_finished_name() {
     let (path, room, name) = room_with_a_part("finish-sync");
     drop(room);
     let dir = nix::fcntl::open(
-        &path,
+        &path.0,
         nix::fcntl::OFlag::O_PATH | nix::fcntl::OFlag::O_DIRECTORY | nix::fcntl::OFlag::O_CLOEXEC,
         nix::sys::stat::Mode::empty(),
     )
@@ -565,5 +560,4 @@ fn a_finish_whose_room_does_not_sync_leaves_no_finished_name() {
         "{refused:?}"
     );
     assert_eq!(standing(&path), Vec::<String>::new());
-    std::fs::remove_dir_all(&path).unwrap();
 }

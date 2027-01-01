@@ -12,7 +12,9 @@
 fn the_member_keeps_the_run_lock_close_on_exec() {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::MetadataExt;
-    let path = std::env::temp_dir().join(format!("weaver-run-lock-{}", std::process::id()));
+    let path = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-run-lock-{}", std::process::id())),
+    );
     // Made exclusively, so a path planted there, a link included, refuses
     // rather than being written through. A leftover from an earlier run that
     // panicked under the same pid is removed first, and removing a link
@@ -48,5 +50,4 @@ fn the_member_keeps_the_run_lock_close_on_exec() {
     // SAFETY: closing the test's own duplicate.
     unsafe { nix::libc::close(fd) };
     assert!(!super::keep_run_lock(fd).unwrap(), "nothing to keep");
-    drop(std::fs::remove_file(&path));
 }
