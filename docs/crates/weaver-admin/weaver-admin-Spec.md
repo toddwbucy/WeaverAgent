@@ -6216,6 +6216,20 @@ already hold, and a field set that is this crate's own and deliberately not the 
 envelope, because a shared schema is how a second author drifts into the first's record.
 The file opens with `O_APPEND` and `O_CLOEXEC` like every descriptor this crate holds.
 
+**The logs of the processes turn over at 10 MiB, and `admin.log` stays whole** (the
+operator's approval of 2027-01-01, #1005). `worker.log`, `state.log` and `shell-con.log`
+stand on the drive that holds the agent's state, so each has a size. Where a run starts,
+admin opens the log and judges it as above. Where it holds 10485760 bytes or more, admin
+renames it to its name with `.1`, which replaces an older one, and opens a new log at the
+name, with the same owner and mode. So each log has one older file and no more.
+
+- **The size does not hold a run that stands.** Its processes hold the log open and write
+  on past 10 MiB. That log turns over where the next run starts.
+- **A turnover that fails stops no load.** The log is opened as it stands, and the
+  reason is a line of `admin.log`.
+- **`admin.log` is the record of what was asked of the agent**, so it is never cut,
+  renamed or replaced.
+
 ```graph
 node: admin-log-ndjson-own-schema
 kind: assertion

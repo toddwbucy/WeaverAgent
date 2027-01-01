@@ -129,8 +129,8 @@ PAGE_AGENT="The agent's Pair page"
 PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 restorecon rm sed setpriv setsid sleep stat systemctl tail timeout touch tr tty umount wc wipefs"
 # admin-con's unit, laid when the appliance is made (the appliance's part I6), and how long
 # the walk waits, in seconds, for Weaver Web to admit the link it starts. admin-con dials
-# at once and again after about 1, 2, 4 and 8 seconds (WeaverWeb src/link/client.rs,
-# Backoff), so the bound holds its first dial and four more.
+# at once and again after about 1, 2, 4 and 8 seconds (Backoff in
+# crates/weaver-connectors/src/link/client.rs), so the bound holds its first dial and four more.
 LINK_TEMPLATE=weaver-web-admin-con@.service
 LINK_UNIT_FILE=$R/etc/systemd/system/$LINK_TEMPLATE
 LINK_WAIT=30
@@ -904,7 +904,14 @@ net_card() {
         say "$c has no address."
         assign_card "$c" || return 0
     fi
+    # The address the person confirmed, or watched setup give, kept with its card.
+    SEEN[$c]=${A_ADDR[$(plane_addr "$c")]}
     ask_plane "$c"
+}
+# seen_hold: each plane's card still holds its confirmed address, and is up
+seen_hold() { addr_index "${SEEN[$P_MAN]}" "$P_MAN" >/dev/null && addr_index "${SEEN[$P_DATA]}" "$P_DATA" >/dev/null; }
+seen_moved() {
+    again "A card chosen for a plane no longer holds the address you confirmed, or is down." "Setup asks about each card again."
 }
 # planes_hold: the record names both planes, and each address is still on its card and up
 planes_hold() {
@@ -925,28 +932,36 @@ net_intro() {
 do_planes() {
     net_intro
     local c m d layout
+    local -A SEEN
     while :; do
         read_net
         [ "${#N_NAME[@]}" -gt 0 ] || refuse "This machine has no network card." "Give this VM a network card in the hypervisor, then type $START again."
-        P_MAN= P_DATA=
+        P_MAN= P_DATA= SEEN=()
         for c in "${N_NAME[@]}"; do net_card "$c"; done
         [ -n "$P_MAN" ] || refuse "No card serves the management plane, so Weaver Web cannot reach this machine." "Type $START to go through the cards again. To put both planes on one card, type both at its plane."
         [ -n "$P_DATA" ] || refuse "No card serves the data plane, so the agent cannot reach the world outside." "Type $START to go through the cards again. To put both planes on one card, type both at its plane."
         read_net
-        m=$(plane_addr "$P_MAN") d=$(plane_addr "$P_DATA")
-        { [ -n "$m" ] && [ -n "$d" ] && addr_index "${A_ADDR[$m]}" "$P_MAN" >/dev/null && addr_index "${A_ADDR[$d]}" "$P_DATA" >/dev/null; } \
-            || refuse "A card chosen for a plane no longer holds its address, or is down." "Type $START to go through the cards again."
+        seen_hold || { seen_moved; continue; }
+        m=$(addr_index "${SEEN[$P_MAN]}" "$P_MAN") d=$(addr_index "${SEEN[$P_DATA]}" "$P_DATA")
         summary "$m" "$d"
-        if [ "$P_MAN" = "$P_DATA" ]; then say "The two planes share one card, as you chose."; layout=shared; break; fi
-        if apart "${A_ADDR[$m]}" "${A_ADDR[$d]}"; then say "The two planes are on separate cards and networks, as recommended."; layout=separate; break; fi
-        lost "A second network"
-        while :; do
-            ask "Type shared to keep both planes on one network, or press Enter to go through the cards again:"
-            case $REPLY in shared | '') break ;; *) again "That is not shared." "Type shared, or press Enter to go through the cards again." ;; esac
-        done
-        [ "$REPLY" = shared ] && { say "The two planes share one network, as you chose."; layout=shared; break; }
+        layout=
+        if [ "$P_MAN" = "$P_DATA" ]; then say "The two planes share one card, as you chose."; layout=shared
+        elif apart "${A_ADDR[$m]}" "${A_ADDR[$d]}"; then say "The two planes are on separate cards and networks, as recommended."; layout=separate
+        else
+            lost "A second network"
+            while :; do
+                ask "Type shared to keep both planes on one network, or press Enter to go through the cards again:"
+                case $REPLY in shared | '') break ;; *) again "That is not shared." "Type shared, or press Enter to go through the cards again." ;; esac
+            done
+            [ "$REPLY" = shared ] && { say "The two planes share one network, as you chose."; layout=shared; }
+        fi
+        [ -n "$layout" ] || continue
+        # Read once more before the record: the word on one network takes its time too.
+        read_net
+        seen_hold && break
+        seen_moved
     done
-    rec_put "$STATE/planes" "management=${A_ADDR[$m]}" "management_card=$P_MAN" "data=${A_ADDR[$d]}" "data_card=$P_DATA" "layout=$layout" \
+    rec_put "$STATE/planes" "management=${SEEN[$P_MAN]}" "management_card=$P_MAN" "data=${SEEN[$P_DATA]}" "data_card=$P_DATA" "layout=$layout" \
         || rec_fail
 }
 # check_planes: before the survey, each plane's address still on its card and up
@@ -2188,29 +2203,40 @@ start_link() {
     wait_link "$agent" "$unit"
 }
 # wait_link AGENT UNIT: Weaver Web's admission of the link, read from admin-con's own line
-# in the journal ("AGENT (admin): admitted by SERVER, cadence ..."; WeaverWeb
-# src/link/client.rs:1048 at the connectors' commit). Its log format colours each line's
+# in the journal ("AGENT (admin): admitted by SERVER, cadence ...";
+# crates/weaver-connectors/src/link/client.rs). Its log format colours each line's
 # head with escapes (tracing-subscriber 0.3.23, read, not measured in the journal), and
 # journalctl prints a line holding an escape as blob data unless -a is given. The line is
 # looked for among the lines of the service's run now standing alone: its
-# invocation, read again at each look, since a run that fails is started anew. It looks
-# once a second, for LINK_WAIT seconds. With no admission, the service's last lines are
+# invocation, read again at each look, since a run that fails is started anew, and read once
+# more after the lines: an admission counts only where the run did not change. It looks once
+# a second, for LINK_WAIT seconds by the machine's uptime, and each look is bounded by the
+# time left. With no admission, the service's last lines are
 # kept in link.log, and the walk stops before the machine is recorded as paired, so a walk
 # started again does this step again.
+uptime_now() { local u; read -r u _ <"$R/proc/uptime"; printf '%s' "${u%.*}"; }
+# within END COMMAND...: COMMAND bounded by the seconds left before END, 10 at most, and
+# not run where none is left.
+within() {
+    local left=$(($1 - $(uptime_now))); shift
+    [ "$left" -gt 0 ] || return 1
+    timeout $((left < 10 ? left : 10)) "$@"
+}
+run_of() { within "$1" systemctl show -p InvocationID --value -- "$2" 2>/dev/null; }
 wait_link() {
-    local agent=$1 unit=$2 n=0 id out
+    local agent=$1 unit=$2 end id out
     say "Setup waits up to $LINK_WAIT seconds for Weaver Web to admit the management link."
-    while :; do
-        id=$(timeout 10 systemctl show -p InvocationID --value -- "$unit" 2>/dev/null)
+    end=$(($(uptime_now) + LINK_WAIT))
+    while [ "$(uptime_now)" -lt "$end" ]; do
+        id=$(run_of "$end" "$unit")
         if [[ $id =~ ^[0-9a-f]{32}$ ]]; then
-            out=$(timeout 10 journalctl -a -o cat --no-pager -n 200 "_SYSTEMD_INVOCATION_ID=$id" 2>/dev/null)
-            if [[ $out == *"$agent (admin): admitted by "* ]]; then
+            out=$(within "$end" journalctl -a -o cat --no-pager -n 200 "_SYSTEMD_INVOCATION_ID=$id" 2>/dev/null)
+            if [[ $out == *"$agent (admin): admitted by "* ]] && [ "$(run_of "$end" "$unit")" = "$id" ]; then
                 say "The management link to Weaver Web is up: Weaver Web admitted it."
                 return 0
             fi
         fi
-        [ "$n" -lt "$LINK_WAIT" ] || break
-        sleep 1; n=$((n + 1))
+        [ "$(uptime_now)" -ge "$end" ] || sleep 1
     done
     { printf '%s: no admission within %s seconds. The last lines of %s:\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$LINK_WAIT" "$unit"
       timeout 10 journalctl -a -o cat --no-pager -n 40 -u "$unit" 2>&1; } >>"$LOGS/link.log"
@@ -2737,9 +2763,44 @@ second_run() {
         say "Nothing else changes on a paired machine in this version of setup."; exit 0 ;;
     esac
 }
+# link_line AGENT UNIT: the last line admin-con wrote of its link in the run now standing,
+# shown as it was recorded, with the time it carries (#786). admin-con writes one at each
+# admission and one at each loss or refusal, so any but an admission is a link that is
+# down, and the run stops before it names a button. A link that broke a moment ago and
+# wrote no line yet still reads as up, and the line's time says when that was. The journal
+# finds the line itself, however far back. Its search ends with 1 where it finds none, and
+# where it fails, which it says on its error stream.
+link_line() {
+    local agent=$1 unit=$2 end id line err status=1
+    end=$(($(uptime_now) + LINK_WAIT)) err=$STATE/link-line.err
+    id=$(run_of "$end" "$unit")
+    if [[ $id =~ ^[0-9a-f]{32}$ ]]; then
+        line=$(within "$end" journalctl -a -o cat --no-pager -n 1 --case-sensitive=yes \
+            --grep "\\Q$agent (admin): \\E.*(admitted by |reconnecting in |Retrying at the cap, in )" "_SYSTEMD_INVOCATION_ID=$id" 2>"$err")
+        status=$?
+        [ "$status" = 1 ] && [ ! -s "$err" ] && [ -z "$line" ] && status=none
+    fi
+    rm -f -- "$err"
+    [ "$status" = 0 ] && [ "$(run_of "$end" "$unit")" != "$id" ] && status=1
+    case $status in
+    0) ;;
+    none) say "Its service has written no line of the management link yet, so setup does not know whether the link is up."; return 0 ;;
+    *) say "The service's journal could not be read, so setup does not know whether the link is up."; return 0 ;;
+    esac
+    line=$(sed 's/\x1b\[[0-9;]*m//g' <<<"$line" | LC_ALL=C tr -c '\n -~' '?')
+    if [[ ${line#*"$agent (admin): "} == "admitted by "* ]]; then
+        say "Weaver Web admitted the management link. The last line its service wrote of it:"
+        say "  $line"
+        return 0
+    fi
+    say "The management link to Weaver Web is not up. The last line its service wrote of it:"
+    say "  $line"
+    refuse "Setup goes no further while the link is down." "The service tries again by itself. See that Weaver Web runs, then type $START to look again."
+}
 # link_again AGENT: on a paired machine, the weaver-admin service checked (admin_service),
 # then admin-con's instance enabled where it is not, and started where it is not running,
-# then the wait for the link. One that runs is left as it is.
+# then the wait for the link. One that runs is left as it is, and its last link line says
+# whether the link is up (link_line).
 link_again() {
     local agent=$1 unit st
     admin_service
@@ -2751,6 +2812,7 @@ link_again() {
     fi
     if timeout 10 systemctl is-active --quiet -- "$unit"; then
         say "The management link's service, $unit, is running."
+        link_line "$agent" "$unit"
         return 0
     fi
     say "The management link's service, $unit, was not running. Setup starts it."

@@ -27,7 +27,7 @@ act, which the walk's text asks them not to take.
 | File | What it is |
 |---|---|
 | `walk/weaver-setup` | The walk: W1 the start, W9 the second run, W3 this machine, W2 the network, W4 the disks, W5 where each disk is mounted, W6 the survey, W7 the pairing, the model step and the agent's step. `weaver-setup --check` makes W3's readings and changes nothing |
-| `walk/setup-prompt.sh` | W0: a profile snippet that prints the prompt at a login with a terminal, at the console or over SSH, while the machine is not paired |
+| `walk/setup-prompt.sh` | W0: a profile snippet that prints the prompt at a login with a terminal, at the console or over SSH, while the machine is not paired. It names the command that the installed walk's `WALK_RUNNER` allows, and none where it cannot read it |
 | `walk/address-issue` | NetworkManager's dispatcher script, installed as `/etc/NetworkManager/dispatcher.d/50-weaver-address`: the console's lines above its login prompt, each card that is up with its addresses, or that `sudo weaver-setup` sets them (the appliance's part I8) |
 | `walk/read-disks.py` | lsblk's JSON read into one line per disk (Python, because it parses JSON) |
 | `walk/read-net.py` | `ip -j addr show` and `ip -j route show default` read into one line per card, per address and for the default. Two more modes read `getent ahostsv4` and `ahostsv6` and `ip -j route get` for the check before the pairing's call |
@@ -201,7 +201,9 @@ as expected".
     that are no ELF file printed "PROGRAM: error while loading shared libraries: LIBRARY:
     invalid ELF header" on standard output, and a library cut short printed nothing. Both
     are named "(a program whose libraries do not load)", and `ldd`'s words go to
-    `files.log`.
+    `files.log`. So is a program for which `ldd` prints a row of no shape it is known to
+    print: a library by its path, which may hold a space, one not found, the loader by its
+    path, `linux-vdso.so.1`, and "statically linked".
   - **What is refused, by name:** a file that differs, one the MANIFEST does not list, one
     missing or not readable, a library not found, a program whose libraries do not load,
     and a link in the agent's libraries' folder to a file outside it. Ten at most are on the screen and every one in `files.log`: "These files are not
@@ -289,6 +291,10 @@ walk says so once.
   shared to keep both planes on one network, or press Enter to go through the cards
   again:". The planes are shown, with "The two planes are on separate cards and networks,
   as recommended." where they are.
+- **The record holds the addresses confirmed.** The cards are read again after the
+  answers, and again before the record is written. Where a plane's card no longer holds
+  the address confirmed for it, or is down: "A card chosen for a plane no longer holds
+  the address you confirmed, or is down." / "Setup asks about each card again."
 - **A second run** shows each card the first run set with "Setup gave enp1s0 its address
   before, as typed then." and asks to confirm it, as for any address that is present. A
   plane's Enter is then the plane recorded before.
@@ -515,10 +521,12 @@ operator's step 4, and the first page's own order.
   `local_address`, the walk enables admin-con's instance for the agent, named by the agent's
   name as written, so it starts at every boot,
   and starts it again, so it reads the config just adopted. Then it looks once a second,
-  for up to 30 seconds, for Weaver Web's admission in admin-con's own line in the journal,
-  "`<agent> (admin): admitted by <server>, cadence <n>s`" (WeaverWeb `src/link/client.rs`,
-  unchanged on `main`). It reads only the lines of the service's run now standing,
-  by its invocation, read again at each look, and with `-a`, since admin-con's lines carry
+  for up to 30 seconds by the machine's uptime, each look bounded by the time left, for Weaver Web's admission in admin-con's own line in the journal,
+  "`<agent> (admin): admitted by <server>, cadence <n>s`"
+  (`crates/weaver-connectors/src/link/client.rs`, and a test in `deploy/test_plans.py`
+  holds the walk to its words). It reads only the lines of the service's run now standing,
+  by its invocation, read again at each look and once more after the lines, so an admission
+  counts only where the run did not change, and with `-a`, since admin-con's lines carry
   colour escapes. It then says "The management link to Weaver Web is up: Weaver Web
   admitted it." With no admission it keeps the service's last 40 lines in `link.log`,
   refuses, names `link.log` and the unit's journal, and does not record the machine as
@@ -527,8 +535,13 @@ operator's step 4, and the first page's own order.
 - **On a paired machine's second run**, before either setting's step: the service's units
   and the instance are each enabled where they are not, and started where they are not
   running, each said, then the link is waited for as above. One that runs is left alone,
-  and the walk says it is running. Then the model step is said again, then the agent's
-  step runs (below).
+  and the walk says it is running and shows the last line the service wrote of its link
+  in the run now standing, as it was recorded, with its time. admin-con writes one at
+  each admission and one at each loss or refusal. Where that line is no admission, the
+  link is down, and the walk stops there. Where there is no such line yet, or the journal
+  cannot be read, the walk says so and goes on. A link that broke a moment ago and wrote
+  no line yet still reads as admitted, and the line's time shows when that was. Then the
+  model step is said again, then the agent's step runs (below).
 
 ## The model, at Confirm
 
@@ -564,7 +577,7 @@ a pull are hashed whole, once, before its first progress shows.
 | `models_dir` names a folder admin-con's account owns, reached with no link | the place step (W5): the models disk handed to `weaver-admincon`, 0755, right after its mount; a place reached through a link is refused there |
 | that, before admin-con starts | W5 runs before the pairing (W7), which first starts admin-con's instance |
 | `models_dir` in admin-con's config | W7's laying of the config (`lay_config`), from the place on record |
-| the admin link live at the press | W7's link step (started, admission waited for), and on a second run the link found running or started again |
+| the admin link live at the press | W7's link step (started, admission waited for), and on a second run the link's last line read where it runs, or the link started again |
 
 ## The agent, at Confirm
 
@@ -1164,6 +1177,9 @@ digest under the root before and after a run, as root and not, and find them equ
   each item that is not done or could not be read, and writes nothing. A line that reads `last` does not hold it: those
   three are written again by the running machine itself, so `make/finish` does them after
   the seal.
+- **One run at a time on a root:** from before the stamp until the MANIFEST stands, the run
+  holds a lock on `/etc/weaver-appliance` itself, so no lock file is left to be sealed. A
+  second run then refuses, and writes nothing.
 - **The stamp first:** `sealed`, then the records sorted by key (the version, the two
   commits, and `sha256.<path>` for each file in `/opt/weaver/bin`, `/opt/weaver-web/bin`,
   `/opt/weaver-appliance/bin` and the walk's folder), then `manifest.scope`.
@@ -1464,10 +1480,11 @@ appliance is the live trial's to show.
 - **admin-con's admission as the journal holds it.** The walk looks for
   "`<agent> (admin): admitted by `" in `journalctl -a -o cat` of the run standing, found by
   `systemctl show -p InvocationID --value` and the field `_SYSTEMD_INVOCATION_ID`. The
-  line's words are read from WeaverWeb's source at the connectors' commit, and the
-  operator saw "admitted by" at a copy's console on 2026-11-28. The lookup by invocation
+  line's words are those of `crates/weaver-connectors/src/link/client.rs`, held by a test,
+  and the operator saw "admitted by" at a copy's console on 2026-11-28. The lookup by invocation
   was measured on systemd 262 for a user unit only, and the colour escapes that make `-a`
-  needed are read, not seen. A walk on a copy, then `journalctl -u` on the instance,
+  needed are read, not seen. The same holds for the second run's search of the journal
+  (`--grep`), measured on a user unit whose line carried escapes. A walk on a copy, then `journalctl -u` on the instance,
   measures it.
 - **The 30 seconds.** Enough for admin-con's first dial and four retries, and for a
   Weaver Web that answers at once. Not measured against a real Weaver Web.
@@ -1480,6 +1497,9 @@ appliance is the live trial's to show.
 - **Where an unfinished pairing shows.** After an answer lost on the way, the walk sends
   the person to the agent's Pair page to compare this machine's fingerprint. That is the
   older page. The Workbench does not show a paired machine's fingerprint.
+- **The connectors' source moved into this repository**, to `crates/weaver-connectors` and
+  `crates/weaver-link`. The three points below were read before that, at the WeaverWeb
+  commits that they name.
 - **`admin-con pair`'s shape**, read from WeaverWeb's survey reader head
   (`4c76a06690fea62ee56dfb58f713efc6e678bcd4`, `src/link/box_commands.rs`:61-85 and
   :251-282, `src/link/frames.rs`:686-712), not from its `main`: its six options, the

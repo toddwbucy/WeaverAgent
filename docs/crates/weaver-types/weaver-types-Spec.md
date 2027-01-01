@@ -150,7 +150,12 @@ read with Python's `tomllib`, which reads 1.1 from Python 3.15 and 1.0 before it
 Neither holds a narrower rule of its own, so a declaration in syntax that only 1.1 has
 is read on one machine and refused on another. Admin's parser is the authority on what a
 declaration says, and syntax only 1.1 has, a multiline inline table or a `\e` escape
-among it, is outside what the program guarantees. **A path in a declaration carries no
+among it, is outside what the program guarantees. **Only a table stands where a table
+belongs**: a number, an array or any other value in the place of one of the declaration's
+tables refuses `BadValue` naming the table, one of the consults' as
+`spu-instruction.consults`. One check judges every table before any key is read, because
+the deserializer would take an array for a table's members in their order, and the checks
+of a key's range read by name. **A path in a declaration carries no
 control character**, on the operator's ruling of 2026-09-28: a path is refused by name
 where one does, because admin's parser, the deploy script and the coordinator loop must
 agree on what a path is. `loop-file` is retired on the operator's ruling of 2026-10-20

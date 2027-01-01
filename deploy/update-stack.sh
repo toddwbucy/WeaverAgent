@@ -49,7 +49,6 @@
 # built from. It holds build facts only; the hardware is read at each load.
 set -euo pipefail
 
-ORIGINAL_ARGS=("$@")
 INSTALL=0
 UNLOAD_TIMEOUT=300
 SUDO_REFRESH=60
@@ -965,15 +964,10 @@ AFTER=$(git rev-parse --short HEAD)
 # build, since the checkout may move during it.
 COMMIT=$(git rev-parse HEAD)
 printf '  %s -> %s\n' "$BEFORE" "$AFTER"
-# **The run checks with the code it installs** (Codex on #82): a fast-forward
-# that moved HEAD has changed this very script, and the checks above ran from
-# the copy that started, so the fetched copy runs the whole plan again, once.
-# The very first upgrade to a script carrying this re-execution runs the old
-# copy.
-if [ "$BEFORE" != "$AFTER" ] && [ -z "${WEAVER_UPDATE_REEXECUTED:-}" ]; then
-  printf '  the tree moved, so the fetched update-stack.sh runs the plan again\n'
-  exec env WEAVER_UPDATE_REEXECUTED=1 bash "$REPO/deploy/update-stack.sh" "${ORIGINAL_ARGS[@]}"
-fi
+# **The run checks with the code it installs** (#81): the checks above ran from
+# the copy that started, so a fast-forward that moved HEAD ends the run, and the
+# next one starts from the fetched copy.
+[ "$BEFORE" = "$AFTER" ] || die "the pull moved the tree, and this run's checks are those of $BEFORE. Nothing was built or installed. Run it again."
 # **A commit names what is installed only if the tree matches it.** Any
 # uncommitted edit, a hand-changed source or a lock cargo repaired on its way
 # past, installs under this commit's name and the closing line says the box
