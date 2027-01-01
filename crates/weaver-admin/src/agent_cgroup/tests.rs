@@ -1292,3 +1292,60 @@ fn containment_a_scope_without_memory_refuses_before_anything_is_made() {
     )
     .expect("no limit, no memory needed");
 }
+
+/// **An act's record names the run that stands, and not the marker's** (Spec
+/// section 8; #774). A load that dies after its run stood and before it wrote
+/// the marker leaves the marker on the run before. The marker still answers as
+/// it did for the verb that writes it. Once the cgroup is gone, the marker
+/// alone names the run. Perturbation: note the marker's run, and the first read
+/// below names the earlier one; take a record with no cgroup, and the last does.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_an_act_names_the_run_that_stands_and_not_the_markers() {
+    use crate::save_points::{Marker, write_marker};
+    let (config, _config_dir) = crate::tests::scratch_config("act-names-run");
+    let scratch = ScratchCgroup::new("act-names-run");
+    mark_delegated(&scratch.cgroup);
+    let fd = open_run_directory(&config.run_directory()).unwrap();
+    let made = make_beneath(
+        host(&scratch),
+        fd.as_fd(),
+        &config.agent,
+        "run-standing",
+        owner(),
+        owner().0,
+    )
+    .expect("the agent's cgroup is made");
+    write_marker(
+        &config.root,
+        Some(&Marker::Open {
+            run: "run-before".into(),
+        }),
+    )
+    .unwrap();
+
+    let _ = crate::acts::ActStart::draw();
+    crate::note_standing_run(&config);
+    assert_eq!(crate::acts::noted_run().as_deref(), Some("run-standing"));
+    let _ = crate::acts::ActStart::draw();
+    assert_eq!(
+        crate::open_run(&config).unwrap().as_deref(),
+        Some("run-before"),
+        "the marker is judged as before"
+    );
+    assert_eq!(crate::acts::noted_run().as_deref(), Some("run-standing"));
+
+    let agent = scratch
+        .cgroup
+        .child(&format!("weaver-{}", config.agent))
+        .unwrap();
+    let base = std::path::PathBuf::from(containment::CGROUP_ROOT)
+        .join(agent.relative().trim_start_matches('/'));
+    drop(made);
+    for inner in ["worker/run", "worker/tools", "worker", "constituents", ""] {
+        std::fs::remove_dir(base.join(inner)).unwrap();
+    }
+    let _ = crate::acts::ActStart::draw();
+    crate::note_standing_run(&config);
+    assert_eq!(crate::acts::noted_run().as_deref(), Some("run-before"));
+}

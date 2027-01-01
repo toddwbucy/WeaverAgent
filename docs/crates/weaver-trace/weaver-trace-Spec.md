@@ -1985,7 +1985,9 @@ act's as admin saw it:
   exactly one of the two.
 - `run`, the run reference the act stood (a `load`'s or an `install-state`'s run) or
   directed (an `unload`'s, a `force-unload`'s, a `stop`'s or a `save-point`'s), absent
-  where it touched none. This is how the act relates to the run it started: the record names
+  where it touched none. Of a directed run it is the one that the agent's cgroup was made
+  for, while that cgroup stands, and else the one the clean-unload marker stands open on.
+  This is how the act relates to the run it started: the record names
   that run, while the envelope's `causal_parent` names the `load` of the run that
   carried it.
 - `save_point`, the name of the save point the act published or named, an

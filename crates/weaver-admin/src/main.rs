@@ -3462,7 +3462,7 @@ fn save_point(
         }
     }
     // **The run the save point is directed at, for its record** (Spec
-    // section 8), read quietly from the marker as `stop` and the leave read
+    // section 8), read quietly as `stop` and the leave read
     // it, so a worker's refusal still names the run. The publication below
     // reads the marker again and refuses there as before.
     note_standing_run(config);
@@ -5395,6 +5395,11 @@ impl RunNoted {
 /// reads the record for itself, and refuses `BoundaryUnverified` on one that
 /// does not read, before a marker is written.
 fn recorded_run(config: &ServiceConfig) -> Option<(String, bool)> {
+    cgroup_record(config).map(|record| (record.run, record.unmarked))
+}
+
+/// The record [`recorded_run`] reads, whole.
+fn cgroup_record(config: &ServiceConfig) -> Option<containment::Record> {
     use std::os::fd::AsFd;
     let run_directory = config.run_directory();
     if !run_directory.exists() {
@@ -5407,7 +5412,21 @@ fn recorded_run(config: &ServiceConfig) -> Option<(String, bool)> {
             diag!("weaver-admin: the cgroup record does not read, or names anything but this agent's cgroup; the run is told by the marker alone");
             None
         })
-        .map(|record| (record.run, record.unmarked))
+}
+
+/// **The run an act's record names** (Spec section 8; #774): the cgroup
+/// record's while its cgroup stands as recorded, else `noted`, the run that
+/// [`noted_run`] reads. A load that dies before it writes its marker
+/// leaves the marker on the run before, and a record whose cgroup is gone
+/// names a run that has ended.
+///
+/// It names a run and judges none: whose marker a verb writes is
+/// [`noted_run`]'s.
+fn run_to_name(config: &ServiceConfig, noted: Option<String>) -> Option<String> {
+    cgroup_record(config)
+        .filter(|record| containment::recorded_at(record) == containment::RecordedAt::Same)
+        .map(|record| record.run)
+        .or(noted)
 }
 
 /// **The run that stands, or stood last** (section 4, the marker-write rule):
@@ -5429,8 +5448,8 @@ fn noted_run(config: &ServiceConfig) -> Result<RunNoted, LifecycleRefusal> {
         },
     };
     // The run a directed verb touches, the record's `run` (Spec section 8).
-    if let Some(run) = noted.run.as_deref() {
-        acts::note_run(run);
+    if let Some(run) = run_to_name(config, noted.run.clone()) {
+        acts::note_run(&run);
     }
     Ok(noted)
 }
@@ -5450,7 +5469,7 @@ fn note_standing_run(config: &ServiceConfig) {
             _ => None,
         },
     };
-    if let Some(run) = run {
+    if let Some(run) = run_to_name(config, run) {
         acts::note_run(&run);
     }
 }
