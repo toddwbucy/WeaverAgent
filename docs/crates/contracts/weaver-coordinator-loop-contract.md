@@ -454,14 +454,14 @@ without asking** (the planning seat's decision of 2026-12-04), as a `recall` doe
 operator's approval of 2026-12-28 and a `shape` with it, and cannot answer the value
 before it: part of the losing write's feed may stand on the socket the state leg shares,
 where an ask would be glued to it. The member's leg is then the dead member's, by the
-operator's ruling of 2026-10-08 on #99 (R1), as the save point reads it. The one window
-in which a cut frame leaves the tee standing is #730. A read answers within the declared
-session, so a value written in an earlier load of the session reads back in a later one,
-carried by a save point the member took. A session landed through the preload door holds
-a write only where its election carries both of the write's pairs, `key` and `value`,
-since that door's contract draws the turnless-system exception alone
-(`weaver-analysis-state-contract` section 3). It authors no event of its own: its
-`loop.ask` carries the answer whole.
+operator's ruling of 2026-10-08 on #99 (R1), as the save point reads it. An ask that was
+cut on that socket loses the tee too (`weaver-coordinator-Spec` section 4). A read
+answers within the declared session, so a value written in an earlier load of the
+session reads back in a later one, carried by a save point the member took. A session
+landed through the preload door holds a write only where its election carries both of
+the write's pairs, `key` and `value`, since that door's contract draws the
+turnless-system exception alone (`weaver-analysis-state-contract` section 3). It authors
+no event of its own: its `loop.ask` carries the answer whole.
 
 **A query** runs a named query of the agent's laid schema, by the `query` ask of
 `weaver-coordinator-state-contract` section 2, on the operator's rulings of 2026-12-11 that

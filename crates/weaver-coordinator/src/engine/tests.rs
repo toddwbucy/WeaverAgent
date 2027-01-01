@@ -6009,6 +6009,54 @@ fn what_an_answer_left_out_for_its_size_is_recorded() {
     );
 }
 
+/// **An ask that the channel took only in part loses the tee with it** (#730;
+/// `weaver-coordinator-state-contract` section 2). Half an ask stands on the one
+/// channel that the tee writes on too, and the member would read the tee's next
+/// line joined to it. So no tee stands from that moment, and the first line
+/// after it is named as the first that did not cross. An ask of which no byte
+/// went out costs the tee nothing.
+///
+/// Perturbations: set no mark, and the tee stands over half a line; set it for
+/// an ask that wrote nothing, and the last case fails.
+#[test]
+fn an_ask_that_is_cut_loses_the_tee_and_one_that_never_left_does_not() {
+    use std::io::Write;
+    let stand = || {
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
+        let seam = crate::state::StateSeam::new(ours.try_clone().expect("the ask end"));
+        let election = weaver_trace::Election {
+            all_kinds: true,
+            keys: Vec::new(),
+            carried: Vec::new(),
+        };
+        let filler = ours.try_clone().expect("a filler");
+        let tee = weaver_trace::Tee::open(ours, "s-1".into(), election, None)
+            .expect("the tee")
+            .beside(seam.cut_mark());
+        let (mut recorder, author) = loaded_recorder();
+        assert!(recorder.attach_tee(tee));
+        (recorder, author, seam, filler, theirs)
+    };
+    let (mut recorder, author, mut seam, _filler, _theirs) = stand();
+    author
+        .author_identity_recall(&mut recorder, &[], None)
+        .expect("recorded");
+    assert!(recorder.tee_standing(), "the line before it crossed");
+    assert!(seam.ask_read(&"k".repeat(1 << 20)).is_none(), "cut");
+    assert!(seam.dead() && !recorder.tee_standing());
+    author
+        .author_identity_recall(&mut recorder, &[], None)
+        .expect("recorded");
+    let lost = recorder.serving().expect("serving").tee_lost_at();
+    assert_eq!(lost, Some(weaver_trace::Sequence(2)));
+
+    let (recorder, _author, mut seam, mut filler, _theirs) = stand();
+    while filler.write(&[b'x'; 512]).is_ok() {}
+    while filler.write(b"x").is_ok() {}
+    assert!(seam.ask_read("k").is_none(), "no room at all");
+    assert!(seam.dead() && recorder.tee_standing());
+}
+
 /// **The load's own recall never says that something was left out**, since a
 /// prompt is seated whole or not at all (`weaver-trace-Spec` section 3): one
 /// that does not fit is answered by its size and the load refuses.

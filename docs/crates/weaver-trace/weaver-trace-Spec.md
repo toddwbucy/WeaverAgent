@@ -3743,6 +3743,13 @@ section 2's and the term's meaning the contract's, and what this section owns is
 spelling here, snake_case, because this type is the opener's wire form and the custodian
 parses it by these names.
 
+**An ask that was cut detaches the tee as its own failed write does** (#730, on the
+operator's approval of 2027-01-01). The coordinator loop's asks go out on the same
+channel. Whoever sends them shares a mark with the tee, `CutMark`, and sets it where the
+channel took an ask only in part. From then on the tee feeds nothing, `tee_standing`
+answers false, and the first line after it is `tee_lost_at`. An ask of which no byte
+went out sets no mark, since the channel then stands whole.
+
 **`opener` renders the seam's first frame.** One function, over the session, the
 election and, where the enter carried one, the laid schema, its bytes and their sha256
 as the enter named it, rendering an object holding them and the newline that

@@ -1971,8 +1971,10 @@ turn that holds a leave says it at its own close too, before the wind-down turn,
 leaves only the `state.filtered` record to the leave. Under a leave the fault is written
 where the queue has room. A rollback, whose run never served, says nothing. It follows
 the dialer's answer and costs the turn nothing. A run that stood no member authors none,
-and so does a recorder that latched. A cut ask that leaves the tee standing on a live
-member is not seen (#730).
+and so does a recorder that latched. **An ask that the channel took only in part loses
+the tee with it** (#730, on the operator's approval of 2027-01-01): half a line stands
+there, and the member would read the tee's next line joined to it, so the tee writes
+nothing more.
 
 **A fault the worker survives is authored, not signalled.** The pressure and
 failure reports the recorder surfaces, and the organ deaths observed through
