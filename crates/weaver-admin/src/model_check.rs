@@ -632,10 +632,12 @@ enum RouteEnd {
     /// A directory, open to be listed, its custody judged.
     Directory(OwnedFd, Identity),
     /// Anything else: its name, its directory's descriptor, whose custody was
-    /// judged, and what the name stood for then.
+    /// judged, and what the name stood for then, held so that its inode number
+    /// passes to nothing else.
     Other {
         parent: OwnedFd,
         name: OsString,
+        pinned: OwnedFd,
         stat: FileStat,
     },
 }
@@ -713,7 +715,8 @@ impl Walk<'_> {
         let path = self.path(relative);
         let end = self.judge_route(relative)?;
         (self.watch)(At::Judged);
-        let (parent, name, stat) = match end {
+        // `_pinned` stands until the opened file is compared with the judged one.
+        let (parent, name, _pinned, stat) = match end {
             RouteEnd::Directory(fd, identity) => {
                 let listing =
                     nix::dir::Dir::from_fd(fd).map_err(|_| unread(&path, Reason::Unreadable))?;
@@ -724,7 +727,12 @@ impl Walk<'_> {
                     names: Vec::new(),
                 }));
             }
-            RouteEnd::Other { parent, name, stat } => (parent, name, stat),
+            RouteEnd::Other {
+                parent,
+                name,
+                pinned,
+                stat,
+            } => (parent, name, pinned, stat),
         };
         if SFlag::from_bits_truncate(stat.st_mode & SFlag::S_IFMT.bits()) != SFlag::S_IFREG {
             return Err(unread(&path, Reason::NotRegular));
@@ -828,7 +836,12 @@ impl Walk<'_> {
                 chain.push((fd, at, Identity::of(&opened)));
             } else if pending.is_empty() {
                 let (parent, _, _) = chain.pop().expect("the root stays on the chain");
-                return Ok(RouteEnd::Other { parent, name, stat });
+                return Ok(RouteEnd::Other {
+                    parent,
+                    name,
+                    pinned,
+                    stat,
+                });
             } else {
                 return Err(unread(&path, Reason::Unresolved));
             }

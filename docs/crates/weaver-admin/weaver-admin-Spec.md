@@ -3212,8 +3212,9 @@ check opened, by `st_dev` and `st_ino`, else `ModelUnread` naming it, so the ans
 about the objects each path named at its final resolution, and an object put in
 another's place under the same name before then refuses. **Last, each directory is listed
 once more**, with the same refusal. So where the check answers, every directory held
-what the first listing found while the paths were resolved again, and no entry was added
-to one directory while another was listed (#754). Nothing past that is detected, an
+what the first listing found while the paths were resolved again (#754). **An entry added
+to a directory after its own last listing is not seen**, even while another directory is
+still being listed. Nothing past that is detected, an
 in-place change to a file's bytes included (the trust boundary, below). A digest of
 the wrong shape refuses `ModelMismatch` as a mismatch does: one digest for several
 files, a list for one, or a list whose length is not the count of files, so every file

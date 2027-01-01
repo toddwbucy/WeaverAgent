@@ -764,6 +764,38 @@ fn a_directory_changed_after_its_judgment_is_not_followed() {
     refused_unread(answer, &artifact, Reason::Replaced);
 }
 
+/// **The judged file is held until the opened one is compared with it**, so
+/// its inode number can not pass to a file put in its place meanwhile. No test
+/// can make every file system give a number out again, so this one looks for
+/// the descriptor at that moment. Perturbation: drop the pin where the route
+/// ends, and none is found.
+#[test]
+fn the_judged_file_is_held_until_it_is_compared() {
+    use std::os::unix::fs::MetadataExt;
+    let fixture = fixture("held");
+    let bytes = gguf(Some(32), None);
+    let artifact = fixture.write("a/base.gguf", &bytes);
+    let judged = std::fs::metadata(&artifact).unwrap();
+    let mut first = None;
+    let mut look = |at: At| {
+        if let (At::Judged, None) = (at, first) {
+            first = Some(std::fs::read_dir("/proc/self/fd").unwrap().any(|entry| {
+                entry
+                    .and_then(|entry| std::fs::metadata(entry.path()))
+                    .is_ok_and(|held| (held.dev(), held.ino()) == (judged.dev(), judged.ino()))
+            }));
+        }
+    };
+    let answer = check_watched(
+        &binding(&artifact, one(&bytes), FileType::Bf16),
+        &fixture.roots(),
+        &stranger(),
+        &mut look,
+    );
+    assert!(answer.is_ok(), "{answer:?}");
+    assert_eq!(first, Some(true), "a descriptor holds the judged file");
+}
+
 /// **A directory whose top level holds two containers that are not one
 /// split refuses `ambiguous`**, naming the directory. Perturbation: take the
 /// first container and it answers.
