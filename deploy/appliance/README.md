@@ -534,8 +534,13 @@ operator's step 4, and the first page's own order.
 - **On a paired machine's second run**, before either setting's step: the service's units
   and the instance are each enabled where they are not, and started where they are not
   running, each said, then the link is waited for as above. One that runs is left alone,
-  and the walk says it is running. Then the model step is said again, then the agent's
-  step runs (below).
+  and the walk says it is running and shows the last line the service wrote of its link
+  in the run now standing, as it was recorded, with its time. admin-con writes one at
+  each admission and one at each loss or refusal. Where that line is no admission, the
+  link is down, and the walk stops there. Where there is no such line yet, or the journal
+  cannot be read, the walk says so and goes on. A link that broke a moment ago and wrote
+  no line yet still reads as admitted, and the line's time shows when that was. Then the
+  model step is said again, then the agent's step runs (below).
 
 ## The model, at Confirm
 
@@ -571,7 +576,7 @@ a pull are hashed whole, once, before its first progress shows.
 | `models_dir` names a folder admin-con's account owns, reached with no link | the place step (W5): the models disk handed to `weaver-admincon`, 0755, right after its mount; a place reached through a link is refused there |
 | that, before admin-con starts | W5 runs before the pairing (W7), which first starts admin-con's instance |
 | `models_dir` in admin-con's config | W7's laying of the config (`lay_config`), from the place on record |
-| the admin link live at the press | W7's link step (started, admission waited for), and on a second run the link found running or started again |
+| the admin link live at the press | W7's link step (started, admission waited for), and on a second run the link's last line read where it runs, or the link started again |
 
 ## The agent, at Confirm
 
@@ -1474,7 +1479,8 @@ appliance is the live trial's to show.
   line's words are read from WeaverWeb's source at the connectors' commit, and the
   operator saw "admitted by" at a copy's console on 2026-11-28. The lookup by invocation
   was measured on systemd 262 for a user unit only, and the colour escapes that make `-a`
-  needed are read, not seen. A walk on a copy, then `journalctl -u` on the instance,
+  needed are read, not seen. The same holds for the second run's search of the journal
+  (`--grep`), measured on a user unit whose line carried escapes. A walk on a copy, then `journalctl -u` on the instance,
   measures it.
 - **The 30 seconds.** Enough for admin-con's first dial and four retries, and for a
   Weaver Web that answers at once. Not measured against a real Weaver Web.
