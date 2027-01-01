@@ -849,14 +849,16 @@ pub fn render_recall_within(events: &[RecalledEvent], bound: usize) -> String {
             r#"{{"answer":{{"recall":{{"events":{rendered},"omitted":{{"turns":{turns},"events":{events}}}}}}}}}"#
         ) + "\n"
     };
-    // No cut names more than all of it, so this is the frame at its longest,
-    // less the comma that the first turn kept has none of.
-    let mut size = cut("[]", turns.len(), events.len()).len() - 1;
-    let (mut kept_turns, mut kept) = (0, 0);
+    // The list's octets without its brackets, a comma ahead of each turn but
+    // the first. The counts are those that stand once the turn is kept.
+    let (mut list, mut kept_turns, mut kept) = (0, 0, 0);
     for turn in turns.iter().rev() {
-        // The turn's events and a comma, less the list's brackets.
-        size += rendered_events(turn).len() - 1;
-        if size > bound {
+        list += rendered_events(turn).len() - 2 + usize::from(kept > 0);
+        let (left, out) = (
+            turns.len() - kept_turns - 1,
+            events.len() - kept - turn.len(),
+        );
+        if cut("[]", left, out).len() + list > bound {
             break;
         }
         kept_turns += 1;
