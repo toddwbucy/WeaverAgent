@@ -536,6 +536,35 @@ fn a_failing_line_is_logged_unhandled_and_dropped() {
     );
 }
 
+/// **A record of a verb that is gone costs itself alone** (Spec section 8): the
+/// queue may hold one that an older admin wrote, here `plan-update`, which left
+/// with its engine. It is logged `unhandled` and dropped, and the records before
+/// and after it are handed.
+///
+/// Perturbation: end the handing at the first line that fails its judgment and
+/// the record after it is not handed.
+#[test]
+fn a_record_of_a_gone_verb_costs_no_other_record() {
+    let (config, _base) = territory("acts-gone-verb");
+    let gone = line(&act(2)).replace("install-loop", "plan-update");
+    std::fs::write(
+        config.territory.join(QUEUE),
+        format!("{}\n{gone}\n{}\n", line(&act(1)), line(&act(3))),
+    )
+    .unwrap();
+    let seeding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("You are Ada.".into()),
+        entries: None,
+    };
+    let handing = crate::hand_queue(&config, &seeding).expect("a handing");
+    let handed: Vec<&str> = handing.handed.iter().map(|one| one.act.as_str()).collect();
+    assert_eq!(handed, [act(1), act(3)]);
+    let logged = log_lines(&config);
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert_eq!(logged[0]["outcome"], "unhandled");
+    assert_eq!(logged[0]["sha256"], digest(gone.as_bytes()));
+}
+
 /// **The record names what the act read, its outcome, its run and its save
 /// point** (`weaver-trace-Spec` section 3): `stdin` and `declaration` in
 /// that order, the boundary file having retired with the trace door; a `Left`'s save point and the run it was taken
