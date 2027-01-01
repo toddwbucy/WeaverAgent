@@ -39,15 +39,14 @@ different answer from it, the loop brings the choice out as a switch the operato
 
 ## The deployed loop is state management
 
-Every agentic loop is state management: it decides what reaches the model and when,
-and reconciles what happened with what is supposed to happen, turn by turn. That is the
-operator's ruling of 2026-10-02 on issue #1, and it settles which loop ships. **There
-is one, written in Rust and compiled into the worker.** No declaration elects another,
-and an operator bringing a loop of its own is a parked future feature rather than a
-surface here. Its opinions are settings in a `[state-management]` table of the agent's
-declaration, each with a compiled default, and the `load` event records the values in
-effect. Which settings exist is a later act's. Custody, the rebuild from the trace, and
-every state write passing through the tee are never settings.
+Every agentic loop is state management: it decides what reaches the model and when, and
+reconciles what happened with what is supposed to happen, turn by turn. That is the
+operator's ruling of 2026-10-02 on issue #1, and it settles which loop ships. **There is
+one, written in Rust and compiled into the worker.** No declaration elects another, and
+an operator bringing a loop of its own is a parked future feature rather than a surface
+here. Its opinions stand in the loop's own file, and the `load` event names that file
+with its digest. Custody, the rebuild from the trace, and every state write passing
+through the tee are never settings.
 
 The loop reaches the state member's store and the SPU's classifier through the seat
 below, like any loop. Both are primitives with no opinion of their own: the store holds
@@ -163,12 +162,11 @@ recorded in each of their charters:
 - **The prompt.** The harness is content-neutral. It dispatches on the payload kind
   of a message and never on anything inside it.
 
-The loop file states the same thing from the inside: **the trigger, the recall
-depth, the quote budget, the state conventions, and what every injected line says
-are the loop's alone, and the framework holds no threshold and no convention
-anywhere.** In the compiled loop, the ones an operator could reasonably want otherwise
-become the settings of the `[state-management]` table, the framework still holding none
-of them.
+The loop file states the same thing from the inside: **the trigger, the recall depth,
+the quote budget, the state conventions, and what every injected line says are the
+loop's alone, and the framework holds no threshold and no convention anywhere.** An
+operator who wants one of them otherwise changes the loop's file, the framework still
+holding none of them.
 
 ## What the loop cannot do
 

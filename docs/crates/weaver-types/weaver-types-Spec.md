@@ -323,13 +323,11 @@ of the newest run the holdings carry, which a save point carries across loads. T
 store keeps the history of what the loads seated and decides none of them, per
 `weaver-state-PRD` section 4.
 
-**`[state-management]` is the declaration's table for the loop's settings**,
-and its grammar is this crate's, on the operator's ruling of 2026-10-02 on #58's sixth
-question, and its meaning is `weaver-coordinator-Spec`'s, with the loop. It is an optional
-top-level table: absent, every setting stands at its compiled default. Its members
-arrive with the act that gives the loop its settings, each a typed key this section then names,
-and until then the table carries no key, so any member refuses `UnknownField` under the
-unknown-key rule below, as every key no organ registered does.
+**The declaration has no table for the loop's settings.** A loop's choices stand in its
+own wire file. The `[state-management]` table that the operator's ruling of 2026-10-02
+on #58's sixth question gave the declaration was never built, and a declaration that
+carries a key under it refuses `UnknownField` under the unknown-key rule below, as every
+key no organ registered does.
 
 **The declaration carries no identity**, on the operator's ruling of 2026-10-06 (#1).
 The decoder's section carries neither the inline `[[spu-instruction.decoder.identity]]`
@@ -958,9 +956,8 @@ number and shell-con builds its own to it (`weaver-gate-Spec` sections 8 and 8.2
   the gate seam.
 - **The unit is bytes** because neither the gate nor the coordinator loop holds a
   tokenizer.
-- **Its longer-lived home** is the per-tool table `[state-management.tools.<tool>]` of
-  `state-management-spec-05`'s TOOL-CLOCK, into which a per-tool `answer-bytes` would
-  retire this key.
+- **One key serves every tool.** `state-management-spec-05`'s TOOL-CLOCK describes a
+  table for each tool, and no code reads one.
 
 **`turn-tool-seconds` is the most time one turn's tool calls may take together**, on the
 operator's approval of 2026-12-25. It is a top-level key beside `tool-answer-bytes`: an
