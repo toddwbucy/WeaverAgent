@@ -589,11 +589,11 @@ beside it. It refuses, before the build:
 - a toolkit with no library directory for this host's target, and a `CUDA_LIB_DIR` that
   names any other directory.
 
-**A build box needs no card.** Nothing in a set reads the hardware: both kernel builds
-compile for a fixed list of architectures, and the driver's own library, `libcuda`,
-which a box with no driver lacks, belongs to the run box and is never carried. The
-operator names the toolkit by the nvcc on `PATH` and the host compiler by `NVCC_CCBIN`,
-as for any build.
+**A build box needs no card.** The engine's kernel build compiles for a fixed list of
+architectures, candle's for the one `CUDA_COMPUTE_CAP` names, and, where it is unset,
+for the card's own (#636). The driver's own library, `libcuda`, which a box with no
+driver lacks, belongs to the run box and is never carried. The operator names the
+toolkit by the nvcc on `PATH` and the host compiler by `NVCC_CCBIN`, as for any build.
 
 It then tests and builds as section 3 steps 3 and 4 do, and reads the built SPU with
 the engine's output directory and the toolkit's library directory as its library path.
