@@ -3357,7 +3357,9 @@ async fn relay<I: Invoker>(
             }
         }
         let feed_open = feed.as_ref().is_some_and(FeedDoor::is_open);
-        let feed_due = feed.as_ref().is_some_and(FeedDoor::opening_due);
+        // **The feed's opening waits for the hold as the trace's does, and
+        // sets it** (#1168): the server asks a `show` after its door frame too.
+        let feed_due = !opening_show && feed.as_ref().is_some_and(FeedDoor::opening_due);
         let feed_try = feed.as_ref().map_or(next_try, |f| f.next_try);
         tokio::select! {
             _ = shutdown.changed() => {
@@ -3378,7 +3380,9 @@ async fn relay<I: Invoker>(
                 }
             }
             () = tokio::time::sleep_until(feed_try), if feed_due => {
-                let frames = feed.as_mut().expect("the feed's door").open().await;
+                let feed = feed.as_mut().expect("the feed's door");
+                let frames = feed.open().await;
+                opening_show = feed.is_open() && owes_show(&ceiling);
                 if let Err(end) = send_frames(conn, frames).await {
                     return end;
                 }

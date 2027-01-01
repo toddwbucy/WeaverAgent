@@ -182,7 +182,7 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 
 ## 5. What changed since the packages came
 
-These ten rules go beyond `weaver-web-Spec`, or say what it left open (#989, and
+These eleven rules go beyond `weaver-web-Spec`, or say what it left open (#989, and
 toddwbucy/WeaverWeb#11 for the tenth). None changes a word that a connector and the
 server speak.
 
@@ -237,3 +237,6 @@ server speak.
     holds unsent. The second one is there since that loop reads no ask while a send
     waits. What goes ahead of an answer by the trace's order is not bounded by this
     rule.
+11. **The feed's opening holds the ordinary asks as the trace's does** (#1168,
+    `weaver-web-Spec` section 7.2): until the server reports that a `show` asked after it
+    has landed. The feed's door does not open while a hold stands.
