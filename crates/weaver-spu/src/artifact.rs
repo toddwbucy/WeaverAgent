@@ -33,6 +33,11 @@ pub struct ArtifactHeader {
     pub hidden_size: Option<u64>,
     /// The layer count, where the header declares one.
     pub layer_count: Option<u64>,
+    /// **The longest context the model was trained for**, where a GGUF header
+    /// names one and names no stretching of its positions. `None` bounds
+    /// nothing: the file names a stretching, or no length. A safetensors export
+    /// is judged by the native loader, which reads its config.
+    pub trained_context: Option<u64>,
     /// **The chat-template texts the artifact carries**, exactly as it
     /// carries them, per the template identity amendment TID-4.
     ///
@@ -523,6 +528,10 @@ fn read_gguf_header<R: Read>(reader: &mut R) -> Result<ArtifactHeader, Lifecycle
     let mut hidden_size = None;
     let mut layer_count = None;
     let mut chat_template = TemplateKey::Absent;
+    let mut context_length = None;
+    let mut scaling = None;
+    let mut factor = None;
+    let mut linear = None;
 
     for _ in 0..kv_count {
         let key = read_gguf_string(reader)?;
@@ -533,6 +542,14 @@ fn read_gguf_header<R: Read>(reader: &mut R) -> Result<ArtifactHeader, Lifecycle
                 hidden_size = Some(*n);
             }
             (k, GgufValue::Number(n)) if k.ends_with(".block_count") => layer_count = Some(*n),
+            (k, GgufValue::Number(n)) if k.ends_with(".context_length") => {
+                context_length = Some(*n);
+            }
+            (k, GgufValue::Text(text)) if k.ends_with(".rope.scaling.type") => {
+                scaling = Some(text.clone());
+            }
+            (k, GgufValue::Real(f)) if k.ends_with(".rope.scaling.factor") => factor = Some(*f),
+            (k, GgufValue::Real(f)) if k.ends_with(".rope.scale_linear") => linear = Some(*f),
             ("tokenizer.chat_template", GgufValue::Text(text)) => {
                 chat_template = TemplateKey::Text(text.clone());
             }
@@ -540,8 +557,19 @@ fn read_gguf_header<R: Read>(reader: &mut R) -> Result<ArtifactHeader, Lifecycle
         }
     }
 
+    // **As llama.cpp reads it**: a named kind decides, `none` being no
+    // stretching. With no kind named the factor alone stretches, its older key
+    // behind it, and 0 or 1 changes nothing.
+    let stretched = match scaling.as_deref() {
+        Some(kind) => kind != "none",
+        None => factor
+            .or(linear)
+            .is_some_and(|factor| factor != 0.0 && factor != 1.0),
+    };
+
     Ok(ArtifactHeader {
         container: Container::Gguf,
+        trained_context: context_length.filter(|_| !stretched),
         family: FamilyName(family.ok_or(LifecycleRefusal::ArtifactUnreadable)?),
         hidden_size,
         layer_count,
@@ -618,6 +646,7 @@ fn read_safetensors_header<R: Read>(
 
     Ok(ArtifactHeader {
         container: Container::Safetensors,
+        trained_context: None,
         family: FamilyName(family),
         hidden_size: read("hidden_size").as_ref().and_then(json_number),
         layer_count: read("num_hidden_layers").as_ref().and_then(json_number),
@@ -718,6 +747,7 @@ fn json_number(value: &serde_json::Value) -> Option<u64> {
 enum GgufValue {
     Text(String),
     Number(u64),
+    Real(f32),
     Other,
 }
 
@@ -790,10 +820,7 @@ fn read_gguf_typed<R: Read>(
             Ok(GgufValue::Number(u16::from_le_bytes(b) as u64))
         }
         4 | 5 => Ok(GgufValue::Number(read_u32(reader)? as u64)),
-        6 => {
-            skip(4)?;
-            Ok(GgufValue::Other)
-        }
+        6 => Ok(GgufValue::Real(f32::from_bits(read_u32(reader)?))),
         7 => {
             skip(1)?;
             Ok(GgufValue::Other)

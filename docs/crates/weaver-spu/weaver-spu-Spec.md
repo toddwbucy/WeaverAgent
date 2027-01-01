@@ -840,6 +840,16 @@ would fail the judgment as well as the resolution is what makes the refusal's id
 report which step ran first, and a test that asserted only that the header parses would
 pass with the whole ordering inverted.
 
+**A context longer than the model was trained for refuses the load**, on the operator's
+approval of 2027-01-01 (#1127), before any device is asked. On the GGUF path the header
+names the length, `<arch>.context_length`. Past it the engine refuses nothing and only
+writes a warning to its log, and the model's answers past that length may be poor. **A
+file that names a stretching of its positions loads**, since such a model may be run
+longer: an `<arch>.rope.scaling.type` other than `none`, or, where no type is named, an
+`<arch>.rope.scaling.factor` or the older `<arch>.rope.scale_linear` other than 0 and 1.
+A file that names no length is not judged. The refusal says both numbers. The native
+path judges its config's `max_position_embeddings` (section 3.1.5).
+
 **The binding's `sha256` and `file-type` are carried, and not judged here**, on the
 operator's ruling of 2026-12-09 that precision is declared with the model
 (`weaver-types-Spec` section 2). They are confirmed against the artifact by admin's

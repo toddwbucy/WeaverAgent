@@ -267,45 +267,48 @@ value, so a repeat changes nothing.
 
 The store is the embedded sqlite engine, `--engine sqlite` and the default, the one
 engine this build provides (#1, #86), and any other engine refuses as one this build
-does not provide, `none` among them (section 3). `--session` names the session the declaration opens, default `<name>-001`. `--spu
-<path>` gives this agent its own SPU, written as its root's `spu-binary` in place of the
-stack record's (a separately installed Rust SPU, for instance), and without it the agent
-serves from the stack's. `--connector-role operator|observer` chooses which command
-lines the agent's sudo rule grants the box's weaver-admin account, section 5, default
-`operator`. Four options set the decoder (#580): `--devices i,j,...` names its device
-ordinals in the box's PCI bus order, the given order kept as the shard order, default
-`0`. `--context-capacity n` sets the session's context in tokens, default 32768. It
-refuses a count below the reply's bound, as the script's own consistency rule: no load
-compares the two, but a turn allowed more tokens than the whole context contradicts the
-declaration. `--reply-tokens n` sets that bound, the most tokens of one reply, default
+does not provide, `none` among them (section 3). `--session` names the session the
+declaration opens, default `<name>-001`. `--spu <path>` gives this agent its own SPU,
+written as its root's `spu-binary` in place of the stack record's (a separately
+installed Rust SPU, for instance), and without it the agent serves from the stack's.
+`--connector-role operator|observer` chooses which command lines the agent's sudo rule
+grants the box's weaver-admin account, section 5, default `operator`. Four options set
+the decoder (#580): `--devices i,j,...` names its device ordinals in the box's PCI bus
+order, the given order kept as the shard order, default `0`. `--context-capacity n` sets
+the session's context in tokens, default 32768. It refuses a count below the reply's
+bound, as the script's own consistency rule: no load compares the two, but a turn
+allowed more tokens than the whole context contradicts the declaration. **A load refuses
+a context longer than the model was trained for**, unless the model's file names a
+stretching of its positions, so give a smaller count for a model trained on fewer than
+32768 tokens. `--reply-tokens n` sets that bound, the most tokens of one reply, default
 4096. The script writes it as `max-tokens-per-turn`. `--turn-context
 continuous|independent` writes the top-level election, and without it nothing is written
 and the agent reads `continuous`. The election retires on the operator's ruling of
 2026-12-02, context management being the loop's, and the option goes with the code act
-that removes it. Each refuses before anything is made what a load
-refuses without the model or the cards: an empty device set, an ordinal named twice, a
-capacity or a reply's bound that is not a count from 1 to 4294967295, or a third turn-context word. An
-ordinal the box has no card for, whether the model spans the devices, and whether each
-card has room are the SPU's to judge at the load, which `verify-load.sh` shows.
-`--home-quota <size>` caps the agent's home (#585), a whole size in binary units such as
-`512M`, `64G` or `2T`: the home and the directories and regular files useradd laid in it
-take their own ext4 project (a link the skeleton lays is passed over), the agent's uid,
-the home's directories take the inherit flag, which ext4 sets on a directory alone
-(#600), and the project's limits are set on the drive: the size, and one file per 16 KiB
-of it. The cap bounds the agent's own writes in its home, so they cannot take the space
-or the inodes the save points and the state room need on the same drive: it bounds the
-space and the count of files. The shell the gate runs for the agent refuses the
-attribute changes `chattr` makes (`weaver-gate-Spec` section 8.1, #587), so no command
-the agent runs moves its files out of the cap's project. The agent's folder carries the
-same project, the mark that tells `decommission.sh` the cap is this script's, without
-the inherit flag: the script clears the flag on the folder before the mark, since a base
-that carries it passes it on, and the territory and the state room made in the folder
-would join the cap. Without the option the home is not capped. A malformed size, a base
-not on ext4, an ext4 base not mounted `prjquota`, or a missing tool refuses before
-anything is made. A project the drive already carries with any usage or any limit
-refuses once the agent's account stands, since the project is its uid: take that account
-and its home down by section 7, and free the project first only where it is a limit an
-earlier run of this script left.
+that removes it. Each refuses before anything is made what a load refuses without the
+model or the cards: an empty device set, an ordinal named twice, a capacity or a reply's
+bound that is not a count from 1 to 4294967295, or a third turn-context word. An ordinal
+the box has no card for, whether the model spans the devices, and whether each card has
+room are the SPU's to judge at the load, which `verify-load.sh` shows. `--home-quota
+<size>` caps the agent's home (#585), a whole size in binary units such as `512M`, `64G`
+or `2T`: the home and the directories and regular files useradd laid in it take their
+own ext4 project (a link the skeleton lays is passed over), the agent's uid, the home's
+directories take the inherit flag, which ext4 sets on a directory alone (#600), and the
+project's limits are set on the drive: the size, and one file per 16 KiB of it. The cap
+bounds the agent's own writes in its home, so they cannot take the space or the inodes
+the save points and the state room need on the same drive: it bounds the space and the
+count of files. The shell the gate runs for the agent refuses the attribute changes
+`chattr` makes (`weaver-gate-Spec` section 8.1, #587), so no command the agent runs
+moves its files out of the cap's project. The agent's folder carries the same project,
+the mark that tells `decommission.sh` the cap is this script's, without the inherit
+flag: the script clears the flag on the folder before the mark, since a base that
+carries it passes it on, and the territory and the state room made in the folder would
+join the cap. Without the option the home is not capped. A malformed size, a base not on
+ext4, an ext4 base not mounted `prjquota`, or a missing tool refuses before anything is
+made. A project the drive already carries with any usage or any limit refuses once the
+agent's account stands, since the project is its uid: take that account and its home
+down by section 7, and free the project first only where it is a limit an earlier run of
+this script left.
 
 Apply first checks that `/etc/sudoers` includes `/etc/sudoers.d` and that visudo accepts
 the rendered rule, and refuses before it makes anything otherwise. It then lays the
