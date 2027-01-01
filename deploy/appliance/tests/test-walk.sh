@@ -591,7 +591,9 @@ cat >"$B/journalctl" <<'JCEOF'
 # A run whose admission comes late (the stand-in systemctl's outcome late N) is given it
 # at the Nth read of its lines. The world's link/slow is the systemctl stand-in's. With
 # link/restarts the unit is started anew, its new run silent, after the first read of a run.
-import os, sys
+# With --grep, the lines the pattern finds are all there is, and 1 is the status where there
+# is none, as on systemd 262. The world's link/unreadable makes that read fail.
+import os, re, sys
 w = os.environ["WALK_WORLD"]
 args = sys.argv[1:]
 with open(os.path.join(w, "calls"), "a") as f:
@@ -622,6 +624,13 @@ if ids and "-u" not in args and os.path.exists(os.path.join(link, "restarts")):
     for n in os.listdir(units):
         if n.endswith(".runs") and ids[0] in open(os.path.join(units, n)).read().split():
             open(os.path.join(units, n), "a").write("f" * 32 + "\n")
+if "--grep" in args:
+    if os.path.exists(os.path.join(link, "unreadable")):
+        print("Failed to open the journal: Input/output error", file=sys.stderr); sys.exit(1)
+    pattern = re.sub(r"\\Q(.*?)\\E", lambda m: re.escape(m[1]), args[args.index("--grep") + 1])
+    lines = [l for l in lines if re.search(pattern, l)]
+    if not lines:
+        sys.exit(1)
 if "-n" in args:
     lines = lines[-int(args[args.index("-n") + 1]):]
 for l in lines:
@@ -1611,6 +1620,35 @@ want "W9: under ask, the network and the card are checked again" second-run-ask 
     && ok "  and a paired machine with no survey file is surveyed, and not given one" || bad "the second run wrote a survey file, or did not survey"
 lacks "  and no SSH key is brought" second-run-ask 'SSH key'
 lacks "  and the disks are left alone" second-run-ask '== The disks =='
+# The link of a service that runs, by its last link line in the run standing (#786).
+LU=weaver-web-admin-con@first.service; lj=$S/w/paired/journal/$(tail -n 1 "$S/w/paired/units/$LU.runs")
+cp "$lj" "$S/link-lines"
+want "W9: a running link's last line is shown as it was recorded, with its time" second-run-ask 0 "$rc" '^Weaver Web admitted the management link\. The last line its service wrote of it:$' \
+    "^  $(sed -n 's/\x1b\[[0-9;]*m//g; s/ *INFO.*(admin): admitted by .*//p' "$lj" | tail -n 1) +INFO .*first \(admin\): admitted by weaver-web\.example:7443, cadence 15s$"
+for i in $(seq 300); do echo "another line of the service, $i"; done >>"$lj"
+rc=$(rc_of walk root paired second-run-link-long "SECOND_RUN=stop where the link was admitted long ago, and the service wrote much since." < <(printf '\n'))
+want "W9: an admission far back in the service's run is found" second-run-link-long 0 "$rc" '\(admin\): admitted by weaver-web\.example:7443, cadence 15s$' 'stops here'
+LOST='; reconnecting in 1.4s'
+for down in "Connection refused (os error 111)$LOST" "refused unknown-key$LOST" 'refused revoked: the key is gone. Install it again. Retrying at the cap, in 60s' "admitted by nobody$LOST"; do
+    case $down in Conn*) n=lost ;; *unknown*) n=refused ;; *cap*) n=cap ;; *) n=words ;; esac
+    cp "$S/link-lines" "$lj"; [ $n = words ] && : >"$lj" && down="the peer said first (admin): $down"
+    printf '\033[2m2027-01-05T09:00:00.000000Z\033[0m \033[33m WARN\033[0m weaver_web::link::client: first (admin): %s\n' "$down" >>"$lj"
+    rc=$(rc_of walk root paired "second-run-link-$n" "SECOND_RUN=stop where the service runs and its link is down: $n." < <(printf '\n'))
+    want "W9: a running service whose link is down is said, and the run stops: $n" "second-run-link-$n" 1 "$rc" '^The management link to Weaver Web is not up\. The last line its service wrote of it:$' \
+        '^  2027-01-05T09:00:00\.000000Z  WARN weaver_web::link::client: first \(admin\): ' 'The service tries again by itself\.'
+    lacks "  and no button is named" "second-run-link-$n" 'press "Build it"'
+done
+printf 'first (admin): admitted by \001\033[2Jhost; then\n' >"$lj"
+rc=$(rc_of walk root paired second-run-link-bytes "SECOND_RUN=stop where the link's last line holds bytes no console should be sent." < <(printf '\n'))
+want "W9: the line's other bytes do not reach the console" second-run-link-bytes 0 "$rc" '^  first \(admin\): admitted by \?\?\[2Jhost; then$'
+echo 'admin-con for first, server weaver-web.example:7443: asking the service at /run/weaver-admin.sock' >"$lj"
+rc=$(rc_of walk root paired second-run-link-no-line "SECOND_RUN=stop where the service runs and wrote no link line yet." < <(printf '\n'))
+want "W9: a service that wrote no link line is said so, and nothing is claimed" second-run-link-no-line 0 "$rc" '^Its service has written no line of the management link yet, so setup does not know whether the link is up\.$' 'stops here'
+lacks "  and the link is not said to be up" second-run-link-no-line 'admitted the management link'
+mkdir -p "$S/w/paired/link"; : >"$S/w/paired/link/unreadable"; cp "$S/link-lines" "$lj"
+rc=$(rc_of walk root paired second-run-link-unread "SECOND_RUN=stop where the journal cannot be read." < <(printf '\n'))
+want "W9: a journal that cannot be read is not said to hold no line" second-run-link-unread 0 "$rc" "^The service's journal could not be read, so setup does not know whether the link is up\.$" 'stops here'
+rm -rf "$S/w/paired/link"
 rm -f "$S/w/paired/units/weaver-web-admin-con@first.service.active"
 rc=$(rc_of walk root paired second-run-link-stopped "SECOND_RUN=stop on a paired machine whose link's service is enabled and stopped." < <(printf '\n'))
 want "W9: an enabled link's service that is not running is started" second-run-link-stopped 0 "$rc" \

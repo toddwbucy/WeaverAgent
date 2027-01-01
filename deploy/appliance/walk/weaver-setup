@@ -2763,9 +2763,44 @@ second_run() {
         say "Nothing else changes on a paired machine in this version of setup."; exit 0 ;;
     esac
 }
+# link_line AGENT UNIT: the last line admin-con wrote of its link in the run now standing,
+# shown as it was recorded, with the time it carries (#786). admin-con writes one at each
+# admission and one at each loss or refusal, so any but an admission is a link that is
+# down, and the run stops before it names a button. A link that broke a moment ago and
+# wrote no line yet still reads as up, and the line's time says when that was. The journal
+# finds the line itself, however far back. Its search ends with 1 where it finds none, and
+# where it fails, which it says on its error stream.
+link_line() {
+    local agent=$1 unit=$2 end id line err status=1
+    end=$(($(uptime_now) + LINK_WAIT)) err=$STATE/link-line.err
+    id=$(run_of "$end" "$unit")
+    if [[ $id =~ ^[0-9a-f]{32}$ ]]; then
+        line=$(within "$end" journalctl -a -o cat --no-pager -n 1 --case-sensitive=yes \
+            --grep "\\Q$agent (admin): \\E.*(admitted by |reconnecting in |Retrying at the cap, in )" "_SYSTEMD_INVOCATION_ID=$id" 2>"$err")
+        status=$?
+        [ "$status" = 1 ] && [ ! -s "$err" ] && [ -z "$line" ] && status=none
+    fi
+    rm -f -- "$err"
+    [ "$status" = 0 ] && [ "$(run_of "$end" "$unit")" != "$id" ] && status=1
+    case $status in
+    0) ;;
+    none) say "Its service has written no line of the management link yet, so setup does not know whether the link is up."; return 0 ;;
+    *) say "The service's journal could not be read, so setup does not know whether the link is up."; return 0 ;;
+    esac
+    line=$(sed 's/\x1b\[[0-9;]*m//g' <<<"$line" | LC_ALL=C tr -c '\n -~' '?')
+    if [[ ${line#*"$agent (admin): "} == "admitted by "* ]]; then
+        say "Weaver Web admitted the management link. The last line its service wrote of it:"
+        say "  $line"
+        return 0
+    fi
+    say "The management link to Weaver Web is not up. The last line its service wrote of it:"
+    say "  $line"
+    refuse "Setup goes no further while the link is down." "The service tries again by itself. See that Weaver Web runs, then type $START to look again."
+}
 # link_again AGENT: on a paired machine, the weaver-admin service checked (admin_service),
 # then admin-con's instance enabled where it is not, and started where it is not running,
-# then the wait for the link. One that runs is left as it is.
+# then the wait for the link. One that runs is left as it is, and its last link line says
+# whether the link is up (link_line).
 link_again() {
     local agent=$1 unit st
     admin_service
@@ -2777,6 +2812,7 @@ link_again() {
     fi
     if timeout 10 systemctl is-active --quiet -- "$unit"; then
         say "The management link's service, $unit, is running."
+        link_line "$agent" "$unit"
         return 0
     fi
     say "The management link's service, $unit, was not running. Setup starts it."
