@@ -506,17 +506,18 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
     def offered(folder, name, processor):
         """The files `folder` offers a `processor` for `name`: a glibc-hwcaps variant's,
         else its own."""
-        variants = [f"{folder}/glibc-hwcaps/x86-64-v{level}/{name}" for level in LEVELS[machine] if level > 1]
-        return fit(variants + [f"{folder}/{name}"], processor)
+        variants = [(level, f"{folder}/glibc-hwcaps/x86-64-v{level}/{name}") for level in LEVELS[machine] if level > 1]
+        return fit(variants + [(1, f"{folder}/{name}")], processor)
 
     def level_of(path):
         found = LEVEL.search(path)
         return int(found[1]) if found else 1
 
     def fit(paths, processor):
-        """The files `paths` lead to that the loader would take on a `processor` of that
-        level: those of the highest level it can run."""
-        found = [(level_of(path), at) for path in paths if level_of(path) <= processor
+        """The files `paths`, each with its level, lead to that the loader would take on
+        a `processor` of that level: those of the highest level it can run. A folder that
+        is searched by its own name is level 1, whatever the name."""
+        found = [(level, at) for level, path in paths if level <= processor
                  and (at := led(path)) and elf_fits(at, machine)]
         return [at for level, at in found if level == max(found)[0]]
 
@@ -532,7 +533,7 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
         if name in loaded:
             return loaded[name]
         if "/" in name:
-            return fit([name], LEVELS[machine][0])
+            return fit([(1, name)], LEVELS[machine][0])
         needing = elf(path)
         folders = []
         if needing.runpath is None:
@@ -546,7 +547,7 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
         for folder in folders:
             if folder.startswith("/") and (found := offered(folder, name, processor)):
                 return found
-        if found := fit(names.get(name, ()), processor):
+        if found := fit([(level_of(path), path) for path in names.get(name, ())], processor):
             return found
         for folder in DEFAULT_DIRS[machine] if defaults is None else defaults:
             if found := offered(folder, name, processor):
