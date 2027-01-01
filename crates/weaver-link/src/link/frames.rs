@@ -734,7 +734,7 @@ pub enum FromClient {
     /// exactly one of three: the service's `answer`; its `refused`, with
     /// the ceiling a `buffer_refused` names; or admin-con's own fault, where
     /// no answer came within admin-con's `TRACE_FULL_BOUND`,
-    /// its queue was full, or its service speaks below version 11.
+    /// or its queue was full.
     TraceFull {
         id: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -991,13 +991,13 @@ pub enum ToClient {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
     },
-    /// **The laid loops, listed** (Spec 7.12; the contract's section 8.9,
-    /// version 10): sent only to an admin-con that stated
+    /// **The laid loops, listed** (Spec 7.12; the contract's section 8.9):
+    /// sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `read-loop`, the
     /// list's line; answered by a `loop` frame carrying `loops`.
     ListLoops { id: u64, principal: Principal },
-    /// **One laid loop, removed** (Spec 7.12; the contract's section 8.9,
-    /// version 10): sent only to an admin-con that stated
+    /// **One laid loop, removed** (Spec 7.12; the contract's section 8.9):
+    /// sent only to an admin-con that stated
     /// [`capability::NAMED`] and whose ceiling carries `remove-loop`; the
     /// name is of 8.9's grammar, `wires` reserved. Answered by a `verb`
     /// frame.
@@ -1007,7 +1007,7 @@ pub enum ToClient {
         name: String,
     },
     /// **A channel's conversation, set or cleared** (Spec 7.12; the
-    /// contract's section 8.19, version 9): sent only to an admin-con that
+    /// contract's section 8.19): sent only to an admin-con that
     /// stated [`capability::CONVERSATION`] and whose ceiling carries
     /// `set-conversation`. The channel is a `routes` row's position, 0 to
     /// 2^53 - 1; the conversation is 1 to 64 bytes of ASCII letters,
