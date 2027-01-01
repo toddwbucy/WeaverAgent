@@ -20,7 +20,7 @@
 use crate::link::entries::Entries;
 pub use crate::link::frames::{ASK_SECS, HELLO_SECS, to_client_name};
 use crate::link::frames::{
-    CADENCE_MAX_SECS, FromClient, Line, LineReader, Plane, Position, Refusal, ToClient,
+    CADENCE_MAX_SECS, FromClient, Line, LineReader, Plane, Refusal, ToClient,
 };
 use crate::link::tls::client_tls;
 use serde::Deserialize;
@@ -831,7 +831,6 @@ impl Link {
             ToClient::HelloAnswer {
                 cadence_secs,
                 silence_secs,
-                acknowledged,
             } => {
                 if cadence_secs == 0 || cadence_secs > CADENCE_MAX_SECS {
                     return Connect::Failed(format!(
@@ -852,7 +851,7 @@ impl Link {
                 if let Err(e) = bound_unsent(fd) {
                     tracing::warn!("the link's unsent bound could not be set: {e}");
                 }
-                Connect::Admitted(Connection::start(reader, write, cadence, acknowledged))
+                Connect::Admitted(Connection::start(reader, write, cadence))
             }
             ToClient::Refusal { reason } => Connect::Refused(reason),
             other => Connect::Failed(format!(
@@ -933,11 +932,11 @@ type Reader = LineReader<ReadHalf<TlsStream<TcpStream>>>;
 type Writer = WriteHalf<TlsStream<TcpStream>>;
 
 /// **Whether a frame is large**, judged by its kind and never its length:
-/// a trace event and a feed line's part may each be megabytes. Every kind is
-/// named, so a new one is judged when it is added.
+/// a feed line's part may be megabytes. Every kind is named, so a new one is
+/// judged when it is added.
 fn is_large(frame: &FromClient) -> bool {
     match frame {
-        FromClient::Event { .. } | FromClient::Feed { .. } => true,
+        FromClient::Feed { .. } => true,
         FromClient::Hello { .. }
         | FromClient::Heartbeat
         | FromClient::ReplayHeld { .. }
@@ -1056,9 +1055,6 @@ pub struct Connection {
     /// The cadence the hello's answer named: the heartbeat's period and
     /// every write's bound.
     pub cadence: Duration,
-    /// On the admin plane, the position this server process acknowledged
-    /// (Spec 7.2); none on the gate plane.
-    pub acknowledged: Option<Position>,
     reader: Reader,
     tx: Option<FrameSender>,
     /// Why the write path ended, once it has.
@@ -1080,12 +1076,7 @@ pub enum Incoming {
 }
 
 impl Connection {
-    fn start(
-        reader: Reader,
-        mut write: Writer,
-        cadence: Duration,
-        acknowledged: Option<Position>,
-    ) -> Self {
+    fn start(reader: Reader, mut write: Writer, cadence: Duration) -> Self {
         let (queue, mut rx) = mpsc::channel::<Queued>(WRITE_QUEUE);
         let large = Arc::new(Semaphore::new(1));
         let closes = ClosesOnDrop(large.clone());
@@ -1151,7 +1142,6 @@ impl Connection {
         });
         Self {
             cadence,
-            acknowledged,
             reader,
             tx: Some(tx),
             failed,
