@@ -1778,8 +1778,8 @@ the digest form only where the line still passes the bound with the value digest
 Exactly one form of each is present. **A `translate` ask's record carries
 `translate_ns`**, the adapter decode's time, and **a `script` ask's carries
 `script_ns`**, the script's own time (`weaver-coordinator-loop-contract` section 2.5). Both
-are absent on every other `loop.ask`, never cross to the loop, and a replay sets them
-aside (that contract's section 6, step 1). **Specified, not yet built:** no build writes
+are absent on every other `loop.ask` and never cross to the loop. **Specified, not yet
+built:** no build writes
 `translate_ns` or `script_ns`; they arrive with the `translate` and `script` asks, in
 the code act of the loop contract's version 7 (its section 2.5). **The line bound is
 `LOOP_ASK_LINE_BOUND`, 1 MiB (1048576 bytes)**, a constant of this crate beside the
