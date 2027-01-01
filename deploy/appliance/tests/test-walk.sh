@@ -1149,6 +1149,12 @@ chmod +x "$S/connector" "$S/survey"
 chmod +x "$B"/* "$G"/*
 
 P=$B:$G:$TRIP/bin:/usr/bin:/bin
+# link_up WORLDDIR AGENT: AGENT's link service runs, and Weaver Web admitted it in this run
+link_up() {
+    local u=weaver-web-admin-con@$2.service id=0123456789abcdef0123456789abcdef
+    mkdir -p "$1/units" "$1/journal"; : >"$1/units/$u.enabled"; : >"$1/units/$u.active"; echo $id >"$1/units/$u.runs"
+    printf '\033[2m2027-01-05T08:00:00.000000Z\033[0m \033[32m INFO\033[0m weaver_web::link::client: %s (admin): admitted by weaver-web.example:7443, cadence 15s\n' "$2" >"$1/journal/$id"
+}
 
 # ---------------------------------------------------------------- walks and worlds
 # kit NAME RUNNER SECOND: a copy of the walk with its settings filled (empty: as shipped)
@@ -1638,9 +1644,9 @@ for down in "Connection refused (os error 111)$LOST" "refused unknown-key$LOST" 
         '^  2027-01-05T09:00:00\.000000Z  WARN weaver_web::link::client: first \(admin\): ' 'The service tries again by itself\.'
     lacks "  and no button is named" "second-run-link-$n" 'press "Build it"'
 done
-printf 'first (admin): admitted by \001\033[2Jhost; then\n' >"$lj"
+printf 'first (admin): admitted by \001\033[2Jhost now\n' >"$lj"
 rc=$(rc_of walk root paired second-run-link-bytes "SECOND_RUN=stop where the link's last line holds bytes no console should be sent." < <(printf '\n'))
-want "W9: the line's other bytes do not reach the console" second-run-link-bytes 0 "$rc" '^  first \(admin\): admitted by \?\?\[2Jhost; then$'
+want "W9: the line's other bytes do not reach the console" second-run-link-bytes 0 "$rc" '^  first \(admin\): admitted by \?\?\[2Jhost now$'
 echo 'admin-con for first, server weaver-web.example:7443: asking the service at /run/weaver-admin.sock' >"$lj"
 rc=$(rc_of walk root paired second-run-link-no-line "SECOND_RUN=stop where the service runs and wrote no link line yet." < <(printf '\n'))
 want "W9: a service that wrote no link line is said so, and nothing is claimed" second-run-link-no-line 0 "$rc" '^Its service has written no line of the management link yet, so setup does not know whether the link is up\.$' 'stops here'
@@ -3047,7 +3053,7 @@ agent_world() {
     printf '%s\n' management=192.0.2.10/24 management_card=enp1s0 data=198.51.100.10/24 data_card=enp2s0 layout=separate separable=yes >"$v/planes"
     printf 'certificate = "c"\nkey_file = "/etc/weaver-web/connectors/first/admin/admin-con.key"\nadmin_socket = "/run/weaver-admin.sock"\n' \
         >"$w/root/etc/weaver-web/connectors/first/admin/admin-con.toml"
-    : >"$w/units/$U1.enabled"; : >"$w/units/$U1.active"
+    link_up "$w" first
 }
 V=/var/lib/weaver-setup
 DESC='{"event":"described","agent":"first","agent_id":"ag-0123456789abcdef","replacement":false,"bytes":0,"ssh_keys":[]'
@@ -3410,12 +3416,12 @@ done <<<"$held"
 
 # A name the pairing admits and create-agent.sh does not take: refused before Weaver Web is
 # asked, so it never reaches create-agent.sh's command line.
-agent_world agn; sed -i 's/^agent=first$/agent=Agent1/' "$S/w/agn/root$V/paired"; : >"$S/w/agn/units/${U1/first/Agent1}.enabled"; : >"$S/w/agn/units/${U1/first/Agent1}.active"
+agent_world agn; sed -i 's/^agent=first$/agent=Agent1/' "$S/w/agn/root$V/paired"; link_up "$S/w/agn" Agent1
 rc=$(rc_of walk root agn agent-name "The machine is paired under a name create-agent.sh does not take." </dev/null)
 want "The agent: a paired name create-agent.sh does not take stops the walk before Weaver Web is asked" agent-name 1 "$rc" \
     '^This machine is paired as the agent Agent1, a name create-agent\.sh does not take, so setup cannot set the agent up\.$' \
     '^It takes 2 to 16 lowercase letters and digits that begin with a letter, and no reserved word\. Make this machine again from the appliance file, and pair it under such a name\.$'
-sed -i 's/^agent=Agent1$/agent=admin1/' "$S/w/agn/root$V/paired"; : >"$S/w/agn/units/${U1/first/admin1}.enabled"; : >"$S/w/agn/units/${U1/first/admin1}.active"
+sed -i 's/^agent=Agent1$/agent=admin1/' "$S/w/agn/root$V/paired"; link_up "$S/w/agn" admin1
 rc=$(rc_of walk_more root agn agent-name "The walk again: the machine is paired under a reserved word." </dev/null)
 want "The agent: a paired name that is a reserved word stops the walk as well" agent-name 1 "$rc" \
     '^This machine is paired as the agent admin1, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
@@ -4142,8 +4148,9 @@ hits=$(grep -rniE 'carry|build box|developer|tuple|stack record' "${TX[@]}" "$RO
 # The person reads "set up", never lay, laid or laying. The ## lines are the cases' notes.
 laid=$(grep -hvE '^##' "${TX[@]}" | grep -inwE 'lay|laid|laying' | head)
 [ -z "$laid" ] && ok "no printed sentence says lay, laid or laying" || { bad "lay, laid or laying printed:"; sed 's/^/      | /' <<<"$laid"; }
-# Every printed sentence ends at a full stop, a question or a colon: no semicolon.
-semi=$(grep -hvE '^##' "${TX[@]}" | grep -F ';' | head)
+# Every printed sentence ends at a full stop, a question or a colon: no semicolon. One line
+# is not the walk's own: the link's last line, shown as admin-con wrote it, with its time.
+semi=$(grep -hvE '^##|^  [0-9T:.-]+Z +[A-Z]+ weaver_web::link::client: first \(admin\): ' "${TX[@]}" | grep -F ';' | head)
 [ -z "$semi" ] && ok "no printed line holds a semicolon" || { bad "a printed line holds a semicolon:"; sed 's/^/      | /' <<<"$semi"; }
 # The names of Weaver Web's pages and buttons stand once each, in the walk's one list, so
 # one edit follows a page that is renamed. Every other line takes a name from the list: no
