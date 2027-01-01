@@ -1230,7 +1230,10 @@ elif name == 'git':
             if (root / 'tree-untracked').exists() and '--untracked-files=no' not in args:
                 print('?? out/weaver-deploy-build.log')
         sys.exit(0)
-    if args[0] == 'rev-parse': print('abcdef0')
+    # FIXTURE_PULL stands for an origin/main ahead of the checkout: the merge
+    # moves it to another commit.
+    if args[0] == 'merge' and os.environ.get('FIXTURE_PULL'): (root / 'pulled').touch()
+    if args[0] == 'rev-parse': print('1234567' if (root / 'pulled').exists() else 'abcdef0')
     # FIXTURE_BRANCH set empty stands for a detached checkout, which
     # `git branch --show-current` answers with an empty line.
     elif args[0] == 'branch': print(os.environ.get('FIXTURE_BRANCH', 'fixture-branch'))
@@ -7636,16 +7639,23 @@ esac
         control = self.run_script("update-stack.sh")
         self.assertNotIn("trace-sink", control.stderr)
 
-    def test_stack_runs_the_fetched_copy_after_its_fast_forward(self):
-        # Codex on #82: the checks run from the copy that started, so a
-        # fast-forward that moved HEAD re-executes the fetched script once.
-        # Perturbation: drop the re-execution, or its guard, and this fails.
-        text = (self.repo / "deploy" / "update-stack.sh").read_text()
-        after = text.index('AFTER=$(git rev-parse --short HEAD)')
-        reexec = text.index('exec env WEAVER_UPDATE_REEXECUTED=1 bash "$REPO/deploy/update-stack.sh" "${ORIGINAL_ARGS[@]}"')
-        self.assertLess(after, reexec)
-        self.assertIn('[ "$BEFORE" != "$AFTER" ] && [ -z "${WEAVER_UPDATE_REEXECUTED:-}" ]', text)
-        self.assertLess(text.index('ORIGINAL_ARGS=("$@")'), text.index('INSTALL=0'))
+    def test_stack_refuses_after_a_pull_that_moved_the_tree(self):
+        # #81: the checks ran from the copy that started, so a fast-forward
+        # that moved HEAD stops the run before it builds, and the run after it
+        # goes through with the fetched copy. Perturbation: go on after the
+        # fast-forward, and a tree is built whose checks were another's.
+        self.env["FIXTURE_BRANCH"] = "main"
+        self.env["FIXTURE_PULL"] = "1"
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        moved = self.run_script("update-stack.sh")
+        self.assertEqual(moved.returncode, 1, moved.stdout)
+        self.assertIn("abcdef0 -> 1234567", moved.stdout)
+        self.assertIn("REFUSED: the pull moved the tree, and this run's checks are those of abcdef0. "
+                      "Nothing was built or installed. Run it again.", moved.stderr)
+        self.assertFalse([c for c in self.calls() if c[:2] in (["cargo", "build"], ["cargo", "test"])])
+        again = self.run_script("update-stack.sh")
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertIn("1234567 -> 1234567", again.stdout)
 
     def test_the_tree_step_names_a_detached_checkout_by_its_commit(self):
         """**A detached checkout is named by its commit**, never as an empty
