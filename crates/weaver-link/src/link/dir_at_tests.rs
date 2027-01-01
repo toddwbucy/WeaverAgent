@@ -132,3 +132,13 @@ fn a_links_target_is_read_without_following_it() {
         Some(long.as_bytes())
     );
 }
+
+/// **Nothing stands at a place whose folder above is missing**: `stat_place`
+/// answers `None`, as for a missing last name. Perturbation: pass the walk's
+/// `NotFound` on as an error.
+#[test]
+fn a_place_under_a_missing_folder_is_none() {
+    let place = crate::test_dir::tempdir().unwrap();
+    let found = crate::link::dir_at::stat_place(&place.path().join("gone/leaf"));
+    assert!(matches!(found, Ok(None)), "{:?}", found.err());
+}

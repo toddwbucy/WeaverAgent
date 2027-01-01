@@ -20,12 +20,20 @@ repository changed there since the packages came.
 **The deploy scripts build and lay the two programs**, with their three units
 (`deploy/connectors.sh`): from the commit the stack is built from, by a cargo command of
 their own, in `/opt/weaver-web/bin`. A carry set holds them. The three unit templates
-came from Weaver Web, and every line that systemd reads is as it was there. Their
-comments say what is true here.
+came from Weaver Web, and every line that systemd reads but admin-con's
+`TimeoutStopSec=` is as it was there. Their comments say what is true here.
+
+**admin-con waits longer than the longest load.** Its own bound on a verb is 1,080
+seconds unless `verb_bound_secs` names another. Admin has 900 seconds for a load unless
+the agent's `load-bound-seconds` names another, and 120 more for the files of an agent
+that elects a tool of shell-con's (`weaver-shell-con-Spec` section 12.3). Past its bound
+admin-con answers `unknown`, and a load that still succeeds would read as one that
+failed. Whoever raises `load-bound-seconds` raises `verb_bound_secs` with it, and then
+the grace. A test reads the four numbers where they stand.
 
 **A longer grace needs a drop-in, and no tool writes it.** admin-con's unit gives a stop
-1,140 seconds, the default grace of 1,080 and 60 more. Where an agent's
-`stop_grace_secs` is set above 1,080, systemd would end admin-con before its grace is
+1,260 seconds, the default grace of 1,200 and 60 more. Where an agent's
+`stop_grace_secs` is set above 1,200, systemd would end admin-con before its grace is
 over, with a verb in flight. So whoever raises it also lays, as root,
 `/etc/systemd/system/weaver-web-admin-con@<agent>.service.d/stop-timeout.conf` with
 `[Service]` and `TimeoutStopSec=` at the grace plus 60, and runs `systemctl
@@ -88,7 +96,7 @@ config is skipped and does not fail.
 
 - **`KillMode=mixed`**: a stop signals admin-con alone. It is the one that knows whether
   a verb is under way, and it decides how long to wait, within its grace.
-- **`TimeoutStopSec=1140`**: the default grace and 60 seconds, so that systemd never
+- **`TimeoutStopSec=1260`**: the default grace and 60 seconds, so that systemd never
   cuts the grace short.
 - **`Environment=PATH=`**: from the time when admin-con ran sudo and found it by `PATH`.
   It runs no program today, and the line stayed as it was.
@@ -174,7 +182,7 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 
 ## 5. What changed since the packages came
 
-These ten rules go beyond `weaver-web-Spec`, or say what it left open (#989, and
+These eleven rules go beyond `weaver-web-Spec`, or say what it left open (#989, and
 toddwbucy/WeaverWeb#11 for the tenth). None changes a word that a connector and the
 server speak.
 
@@ -229,3 +237,6 @@ server speak.
     holds unsent. The second one is there since that loop reads no ask while a send
     waits. What goes ahead of an answer by the trace's order is not bounded by this
     rule.
+11. **The feed's opening holds the ordinary asks as the trace's does** (#1168,
+    `weaver-web-Spec` section 7.2): until the server reports that a `show` asked after it
+    has landed. The feed's door does not open while a hold stands.

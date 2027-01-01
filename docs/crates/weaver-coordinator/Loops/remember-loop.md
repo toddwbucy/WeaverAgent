@@ -62,8 +62,9 @@ Where the search finds rows, the loop decodes once. The user message holds a blo
 headed `[From the record]`, with each exchange under the date its conversation began,
 and then the command line. Under the heading stands a sentence that says what the
 exchanges are: the answer's `frame` where the query is a row that holds one, else the
-loop's own. The heading is always the loop's, since the search leaves out what begins
-with it.
+loop's own. The heading is always the loop's. The search leaves out a text that begins
+with it only where another text follows in the same message. The person's line always
+stands last there, so a person can begin a message with the same words.
 
 ## 3. The pass and the context
 

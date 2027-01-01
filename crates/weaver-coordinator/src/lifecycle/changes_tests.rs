@@ -69,7 +69,7 @@ fn a_lines_mark_is_the_operators_only_from_the_operators_uid() {
             } else {
                 continue;
             };
-            if writeln!(answers, "{answer}").is_err() {
+            if writeln!(answers, "{}", crate::replay::tests::numbered(&line, answer)).is_err() {
                 break;
             }
         }

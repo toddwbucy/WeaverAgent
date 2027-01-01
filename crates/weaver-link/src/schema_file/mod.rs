@@ -620,6 +620,7 @@ fn parse_by(source: &[u8], rules: Rules) -> Result<SchemaFile, Refused> {
             format!("a schema file declares at most {TABLES_BOUND} tables"),
         ));
     }
+    all_tables(table_list, "table")?;
     for (n, value) in table_list.iter().enumerate() {
         let at = format!("table.{n}");
         let table = table_of(value, &at, rules, &|name| {
@@ -649,6 +650,7 @@ fn parse_by(source: &[u8], rules: Rules) -> Result<SchemaFile, Refused> {
             format!("a schema file declares at most {QUERIES_BOUND} queries"),
         ));
     }
+    all_tables(query_list, "query")?;
     for (n, value) in query_list.iter().enumerate() {
         let at = format!("query.{n}");
         let query = query_of(value, &at, &|name| queries.iter().any(|q| q.name == name))?;
@@ -664,6 +666,7 @@ fn parse_by(source: &[u8], rules: Rules) -> Result<SchemaFile, Refused> {
             format!("a schema file declares at most {APPENDS_BOUND} appends"),
         ));
     }
+    all_tables(append_list, "append")?;
     for (n, value) in append_list.iter().enumerate() {
         let at = format!("append.{n}");
         let append = append_of(value, &at, &tables, &|name| {
@@ -684,6 +687,7 @@ fn parse_by(source: &[u8], rules: Rules) -> Result<SchemaFile, Refused> {
             ),
         ));
     }
+    all_tables(write_list, "write")?;
     for (n, value) in write_list.iter().enumerate() {
         let write = access::write_of(value, &format!("write.{n}"), &tables, &|name| {
             queries.iter().any(|q| q.name == name)
@@ -758,6 +762,15 @@ fn table_at<'a>(value: &'a Toml, at: &str) -> Result<&'a toml::Table, Refused> {
     value
         .as_table()
         .ok_or_else(|| refused(Word::BadValue, at, "is not a table"))
+}
+
+/// Every entry of the list at `at` a table, judged before any entry is, as
+/// the agent's parse has it.
+fn all_tables(items: &[Toml], at: &str) -> Result<(), Refused> {
+    for (n, value) in items.iter().enumerate() {
+        table_at(value, &format!("{at}.{n}"))?;
+    }
+    Ok(())
 }
 
 /// An optional `about`: a string where present.
@@ -864,6 +877,7 @@ fn table_of(
         ));
     }
     let mut columns: Vec<Column> = Vec::new();
+    all_tables(column_list, &column_at)?;
     for (m, value) in column_list.iter().enumerate() {
         let at = format!("{column_at}.{m}");
         let c = table_at(value, &at)?;
@@ -1000,7 +1014,9 @@ fn query_of(value: &Toml, at: &str, taken: &dyn Fn(&str) -> bool) -> Result<Quer
     }
     let parameters_at = join(at, "parameters");
     let mut parameters: Vec<Parameter> = Vec::new();
-    for (m, value) in list(q, &parameters_at)?.iter().enumerate() {
+    let parameter_list = list(q, &parameters_at)?;
+    all_tables(parameter_list, &parameters_at)?;
+    for (m, value) in parameter_list.iter().enumerate() {
         let at = format!("{parameters_at}.{m}");
         let p = table_at(value, &at)?;
         only(p, &at, &["name", "type"])?;
@@ -1139,6 +1155,7 @@ fn append_of(
         Some(_) => return Err(refused(Word::BadValue, binding_at, "is a list")),
     };
     let mut binding: Vec<Binding> = Vec::new();
+    all_tables(binding_list, &binding_at)?;
     for (m, value) in binding_list.iter().enumerate() {
         let at = format!("{binding_at}.{m}");
         let b = table_at(value, &at)?;

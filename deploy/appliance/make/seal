@@ -16,6 +16,7 @@
 #   power-off, does not hold it.
 # - The stamp first, the MANIFEST last, each written whole and renamed into place. If the
 #   MANIFEST cannot be written, the stamp goes too.
+# - A second run on the same root while one writes them refuses, and writes nothing.
 # - Run again where nothing changed, it leaves both files as they are.
 #
 # MAKE_ROOT names the root of the machine to seal, / where it is empty, as for check-parts.
@@ -88,6 +89,11 @@ records() {
 body=$(records) || refuse "A digest for the stamp could not be read." "Check that every file under /opt can be read, then run seal again."
 body=$(sort <<<"$body")
 mkdir -p -- "$R$REC" || refuse "$REC could not be made."
+# One run at a time on a root, from here to the end, so no run's MANIFEST describes
+# another's stamp (#790). The lock is on the record's folder itself, so no lock file
+# stands where it would be sealed.
+exec 9<"$R$REC" || refuse "$REC could not be opened."
+flock -n 9 || refuse "Another run of seal is sealing this machine."
 st=$R$REC/stamp
 old_body=
 [ -f "$st" ] && old_body=$(sed -n '1{/^sealed = /d}; /^manifest\.scope = /d; p' "$st")

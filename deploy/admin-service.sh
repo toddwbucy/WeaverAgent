@@ -56,6 +56,22 @@ ADMIN_RESTART_ISSUED=0
 # wait reads activating, and only a stop cancels its retry.
 ADMIN_START_ISSUED=0
 
+# **The system's own directories, none of them an install prefix** (#162):
+# decommission.sh lists a prefix's bin, lib and deploy whole and removes them,
+# so it refuses one of these, and bootstrap-stack.sh refuses to install there.
+# A directory below one is a prefix like any other.
+SYSTEM_DIRS="/ /bin /boot /dev /etc /home /lib /lib64 /media /mnt /opt /proc /root /run /sbin /srv /sys /tmp /usr \
+/usr/local /usr/bin /usr/lib /usr/lib64 /usr/libexec /usr/sbin /usr/share /var /var/lib /var/tmp"
+# system_dir PATH: 0 where PATH is one of them, as spelled or as the links on
+# its way resolve it.
+system_dir() {
+  local p
+  for p in "$(realpath -m -s -- "$1")" "$(realpath -m -- "$1")"; do
+    case " ${SYSTEM_DIRS//$'\n'/ } " in *" $p "*) return 0 ;; esac
+  done
+  return 1
+}
+
 # **admin_root COMMAND...**: how admin_restarts and admin_settled reach
 # systemctl as root. sudo for the stack scripts. create-agent.sh defines it
 # again over its own `root`, which runs the command directly where the

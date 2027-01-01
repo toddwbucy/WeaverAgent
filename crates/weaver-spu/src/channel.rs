@@ -104,7 +104,7 @@ pub struct DecodeSocket {
 /// Once any adopter has claimed the process, further calls only refuse and do
 /// not require ownership of the still-live or reused descriptor numbers.
 ///
-/// ```compile_fail
+/// ```compile_fail,E0133
 /// let _ = weaver_spu::channel::adopt();
 /// ```
 pub unsafe fn adopt() -> Result<Inherited, EntryFault> {
@@ -391,7 +391,7 @@ impl ClassifySocket {
 /// replacement or other Rust/foreign owner. Invalid layouts may refuse before
 /// taking ownership. After a successful claim, retries only refuse.
 ///
-/// ```compile_fail
+/// ```compile_fail,E0133
 /// let _ = weaver_spu::channel::adopt_classify();
 /// ```
 pub unsafe fn adopt_classify() -> Result<ClassifySocket, EntryFault> {

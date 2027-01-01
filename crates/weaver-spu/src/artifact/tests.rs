@@ -349,6 +349,7 @@ fn walked_fixture(tag: &str) -> PathBuf {
 fn no_form() -> ArtifactHeader {
     ArtifactHeader {
         container: Container::Safetensors,
+        trained_context: None,
         family: FamilyName("granite".into()),
         hidden_size: None,
         layer_count: None,

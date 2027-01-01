@@ -327,6 +327,67 @@ fn bound(fixture: &Fixture, devices: &[u32]) -> ModelBinding {
     }
 }
 
+/// **A context longer than the model was trained for refuses a GGUF load**
+/// (#1127; `weaver-spu-Spec` section 3), before any device is asked, and the
+/// refusal says both numbers. A file that names a stretching of its positions
+/// loads, and so does one that names no length. The admission asks for 4096.
+///
+/// Perturbations: judge nothing, and the first cases go on to the device; judge a
+/// stretched file too, and `yarn` refuses.
+#[test]
+fn a_context_past_the_training_refuses_unless_the_file_stretches_it() {
+    use crate::devices::tests::masked;
+    use crate::room::tests::{Meta, gguf};
+    let refused = |tag: &str, more: &[(&str, Meta)]| {
+        let mut meta = vec![
+            ("general.architecture", Meta::Text("qwen2")),
+            ("tokenizer.chat_template", Meta::Text(QWEN2_FORM)),
+            ("qwen2.block_count", Meta::U32(1)),
+            ("qwen2.embedding_length", Meta::U32(64)),
+            ("qwen2.attention.head_count", Meta::U32(2)),
+            ("qwen2.attention.head_count_kv", Meta::U32(1)),
+        ];
+        meta.extend_from_slice(more);
+        let tensors: &[(&str, &[u64], u32)] = &[("blk.0.ffn_up.weight", &[64, 64], 1)];
+        let fixture = written(tag, &gguf(&meta, tensors));
+        // No room, so a file the judgment passes stops at the device.
+        let driver = crate::devices::tests::Recording::uniform(1, 0);
+        match refusal_on(&bound(&fixture, &[0]), 0, masked("0"), &driver) {
+            Some(AdmitRefusal::LoadFailed { detail }) => {
+                assert!(
+                    detail.contains("context of 4096") && detail.contains("4095 tokens"),
+                    "{detail}"
+                );
+                true
+            }
+            other => {
+                assert!(
+                    matches!(other, Some(AdmitRefusal::DeviceRefused(_))),
+                    "{other:?}"
+                );
+                false
+            }
+        }
+    };
+    let short = || ("qwen2.context_length", Meta::U32(4095));
+    let kind = |kind| ("qwen2.rope.scaling.type", Meta::Text(kind));
+    let factor = |of| ("qwen2.rope.scaling.factor", Meta::F32(of));
+    assert!(refused("short", &[short()]));
+    assert!(refused("none", &[short(), kind("none"), factor(4.0)]));
+    assert!(refused("one", &[short(), factor(1.0)]));
+    assert!(!refused(
+        "enough",
+        &[("qwen2.context_length", Meta::U32(4096))]
+    ));
+    assert!(!refused("yarn", &[short(), kind("yarn"), factor(4.0)]));
+    assert!(!refused("factor", &[short(), factor(4.0)]));
+    assert!(!refused(
+        "old",
+        &[short(), ("qwen2.rope.scale_linear", Meta::F32(2.0))]
+    ));
+    assert!(!refused("unnamed", &[]));
+}
+
 /// **A wrong mask refuses at admission, before any device query**, per the
 /// device pair amendment PAIR-1: a missing order variable, and a mask that
 /// is not the binding's, for a single device and for a pair. The recording
@@ -476,6 +537,54 @@ fn native_and_hybrid_artifacts_keep_the_even_fraction() {
     assert_eq!(hybrid.division, Division::even(4, 2));
     assert_eq!(hybrid.shares, None);
     assert_eq!(hybrid.needs, [500, 500]);
+}
+
+/// **No card of a hybrid pair is asked for less than the tensors the division
+/// puts on it** (#490, #773). The even fraction of the file says nothing of
+/// where the layers and the output go, so the last device held more than it
+/// was asked for. A device that holds less than the fraction keeps it, so no
+/// load is asked for less than before. The adapter is charged whole on top.
+///
+/// Perturbation: charge the even fraction alone, the tensors alone, or leave
+/// the output out, and this test fails.
+#[test]
+fn a_hybrid_pair_is_asked_for_the_tensors_each_card_holds() {
+    use crate::room::tests::{Meta, gguf};
+    let devices = [DeviceOrdinal(0), DeviceOrdinal(1)];
+    let meta = [
+        ("general.architecture", Meta::Text("qwen35")),
+        ("qwen35.block_count", Meta::U32(2)),
+        ("qwen35.embedding_length", Meta::U32(64)),
+        ("qwen35.attention.head_count", Meta::U32(2)),
+    ];
+    let tensors: &[(&str, &[u64], u32)] = &[
+        ("blk.0.ffn_up.weight", &[64, 64], 1),
+        ("blk.1.ffn_up.weight", &[64, 256], 1),
+        ("output.weight", &[64, 32], 1),
+    ];
+    let fixture = written("hybrid-room", &gguf(&meta, tensors));
+    let layout = Layout::read(&[&fixture.path]).expect("the layout reads");
+    let (first, last) = (64 * 64 * 2, 64 * 256 * 2 + 64 * 32 * 2);
+    let file = first + last;
+    let asked = plan(Some(&layout), &devices, 4096, None, || Ok(file)).expect("a plan");
+    assert!(first < file / 2, "the first card holds less than the half");
+    assert_eq!(asked.needs, [file / 2, last]);
+    assert_eq!(asked.shares, None, "the shares wait for the caches' table");
+
+    let adapter = crate::lora::Identity {
+        sha256: "a".repeat(64),
+        base_weights_hash: "b".repeat(64),
+        scale: 1.0,
+        alpha: None,
+        targets: Default::default(),
+        target_bytes: Default::default(),
+        tensor_bytes: 1000,
+    };
+    let adapted = plan(Some(&layout), &devices, 4096, Some(&adapter), || Ok(file));
+    assert_eq!(
+        adapted.expect("a plan").needs,
+        [file / 2 + 1000, last + 1000]
+    );
 }
 
 /// **A tensor directory that does not parse keeps its account**: the

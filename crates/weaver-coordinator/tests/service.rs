@@ -404,7 +404,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
         },
     );
     match peer.read() {
-        Payload::Refusal(LifecycleRefusal::DescriptorsUnusable) => {}
+        Payload::Refusal(LifecycleRefusal::DescriptorsUnusable { word: None }) => {}
         other => panic!("an enter with no sink refuses, got {other:?}"),
     }
     // The position held: a leave is still out of order, which it would not be
@@ -758,7 +758,11 @@ fn the_load_names_what_serve_was_handed_and_what_the_enter_carried() {
                     } else {
                         continue;
                     };
-                    if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+                    // Under the ask's own number, as a member answers.
+                    let (ordinal, _) = weaver_types::ask_ordinal::split_ordinal(&line)
+                        .expect("each of these asks carries its number");
+                    let answer = weaver_types::ask_ordinal::with_ordinal(answer, ordinal);
+                    if answers.write_all(answer.as_bytes()).is_err() {
                         break;
                     }
                 }

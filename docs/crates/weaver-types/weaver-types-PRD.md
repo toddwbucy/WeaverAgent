@@ -444,17 +444,11 @@ to: turn-context
 edge: holds
 from: agent-config
 to: shell-con-bounds
-
-edge: elects
-from: tool-set
-to: tool-trait
 ```
 
-The last edge is the floor's own argument in edge form. `weaver-traits-PRD` section 2
-rests the two-crate floor on two facts, that the config file names a tool set, whose
-definitions therefore cannot sit above the floor, and that the wire carries the message
-vocabulary. The tool set is a field here electing from vocabulary that crate defines,
-and without an edge the argument from it is prose the graph cannot see.
+`weaver-traits-PRD` section 2 rests the two-crate floor on the message vocabulary that
+the wire carries. The tool set is a field of names here, and it elects from no
+vocabulary of that crate.
 
 Each field is a vocabulary node this crate defines and the artifact holds, because a
 contract's clause draws a field rather than the whole file and an edge needs
@@ -762,14 +756,11 @@ runs on. The case set it carries is the organs' enumerations, closed on
 
 **The tool name arrives with the tool workflow.** `tool-name` arrives on
 `weaver-coordinator-gate-contract` section 7's demand with that workflow's opening act
-of 2026-08-17, carrying across the execution exchange the name the model spoke for
-the tool it called, and it is named for the seam's currency under the same extension
-the turn frame is named under. It is this crate's for the reason everything in this
-subsection is this crate's: it crosses a socket, so it is a representation two
-processes must agree on, and what a tool itself is stays with `weaver-traits` by the
-floor's own division. Where the comparison of a name that crossed against what a
-tool answers lives is `weaver-traits-Spec` section 5's to state, and this charter
-cites it rather than carrying a second copy, per G5.
+of 2026-08-17, carrying across the execution exchange the name the model spoke for the
+tool it called, and it is named for the seam's currency under the same extension the
+turn frame is named under. It is this crate's for the reason everything in this
+subsection is this crate's: it crosses a socket, so it is a representation two processes
+must agree on, and what a tool itself is stays with the crate that runs it.
 
 **One of this subsection's definitions belongs to the floor and not to any loop.**
 `organ-envelope` is the
@@ -897,9 +888,9 @@ to: tool-name
 **No logic beyond the section 2.2 predicate.** The carve-out is one rule with one
 justification, not a category.
 
-**No internal dependency other than `weaver-traits`.** The config file names a tool set
-and the wire carries the message vocabulary, which is why that edge exists and why the
-floor is two crates rather than one. The permission mode it once named too is retired
+**No internal dependency other than `weaver-traits`.** The wire carries the message
+vocabulary, which is why that edge exists and why the floor is two crates rather than
+one. The permission mode it once named too is retired
 by #29.
 
 **No socket, no process, no handle.** The definitions describe what crosses a boundary.

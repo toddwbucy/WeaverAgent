@@ -3,7 +3,6 @@
 //! conforms: traits-derive-set-pinned-by-doctest
 //! conforms: traits-no-default
 //! conforms: traits-non-exhaustive-pinned-by-doctest
-//! conforms: traits-tool-no-safety-classification
 //!
 //! The floor's shared vocabulary: provider-agnostic conversation content. Every
 //! type here is data, derives what data
@@ -31,7 +30,7 @@
 //! No `Default` on any type here (`traits-no-default`): absence is never read as a
 //! default unless a charter says so, per `weaver-types-PRD` section 5.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0277
 //! fn has_default<T: Default>() {}
 //! has_default::<weaver_traits::Message>();
 //! ```
@@ -41,7 +40,7 @@
 //! without a wildcard arm fails to compile in a consumer crate, which is
 //! `#[non_exhaustive]` doing its work where a consumer would feel it.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0004
 //! fn f(r: weaver_traits::Role) -> u8 {
 //!     match r {
 //!         weaver_traits::Role::User => 0,
@@ -51,7 +50,7 @@
 //! }
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0004
 //! fn f(b: weaver_traits::ContentBlock) -> u8 {
 //!     match b {
 //!         weaver_traits::ContentBlock::Text { .. } => 0,
@@ -60,24 +59,8 @@
 //!     }
 //! }
 //! ```
-//!
-//! The tool trait carries no safety classification
-//! (`traits-tool-no-safety-classification`), per `weaver-traits-PRD` section
-//! 3.1, which the tool workflow's chartering did not weaken. The previous
-//! form of this pin asserted that nothing answered to the trait's name while
-//! it was blocked, and promised this replacement when the workflow chartered
-//! it: the flagship judgment method of the prior tree must not exist, and
-//! the pin fires the day someone adds one.
-//!
-//! ```compile_fail
-//! fn judged(tool: &dyn weaver_traits::Tool) {
-//!     let _ = tool.invocation_properties("input");
-//! }
-//! ```
 
 mod message;
 mod provider;
-mod tool;
 
 pub use message::{ContentBlock, Message, Role, ToolCall, ToolResultBlock};
-pub use tool::{Tool, ToolFailure};

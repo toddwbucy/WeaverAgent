@@ -2522,7 +2522,7 @@ fn a_joined_force_concludes_where_the_holder_did_not() {
 /// the drain's, and the lower's (`weaver-coordinator-Spec` section 6).
 fn refusals_past_the_seal() -> [LifecycleRefusal; 2] {
     [
-        LifecycleRefusal::DescriptorsUnusable,
+        LifecycleRefusal::DescriptorsUnusable { word: None },
         LifecycleRefusal::OrganRefused {
             organ: weaver_types::RefusingOrgan::Gate,
             reason: Box::new(LifecycleRefusal::Malformed),
@@ -3839,7 +3839,7 @@ fn the_marker_where_the_run_already_ended() {
                 replay: None,
                 changes: None,
             }),
-            weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable),
+            weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable { word: None }),
         ],
     );
     // **The holder goes down once the leave is answered** (#113, section
@@ -3869,7 +3869,7 @@ fn the_marker_where_the_run_already_ended() {
     let _ = worker.join();
     assert!(matches!(
         answered,
-        Err(LifecycleRefusal::DescriptorsUnusable)
+        Err(LifecycleRefusal::DescriptorsUnusable { word: None })
     ));
     assert_eq!(
         save_points::read_marker(&config.root),
@@ -5352,12 +5352,13 @@ fn a_reserved_suffix_refuses() {
 /// **The names `gatecon` and `admincon` refuse as a reserved suffix does**,
 /// per Spec section 4 on the operator's ruling of 2026-11-10: the box's two
 /// connector accounts are `weaver-gatecon` and `weaver-admincon`, so an agent
-/// of either name would own one of them as its own identity. The name is
+/// of either name would own one of them as its own identity. So it is with
+/// `pair`, whose account the appliance runs its pairing under. The name is
 /// matched whole, so a name that only contains one stays admissible.
-/// Perturbation: drop the whole-name check and both names pass.
+/// Perturbation: drop the whole-name check and the names pass.
 #[test]
 fn a_box_account_name_refuses() {
-    for reserved in ["gatecon", "admincon"] {
+    for reserved in ["gatecon", "admincon", "pair"] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
             load_service_config(&AgentName(reserved.into()), false, true).err(),
@@ -5365,7 +5366,7 @@ fn a_box_account_name_refuses() {
             "{reserved}"
         );
     }
-    for admissible in ["gatecons", "xgatecon", "xadmincon", "gate", "con"] {
+    for admissible in ["gatecons", "xgatecon", "xadmincon", "gate", "con", "pairs"] {
         assert!(well_formed(admissible), "{admissible} is matched whole");
     }
 }
@@ -5751,6 +5752,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         .unwrap();
     let harness_end = stand_state_member(
         &service,
+        "load",
         &inventory,
         &run_lock,
         None,
@@ -5825,7 +5827,7 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     let run_lock = start::take_run_lock(&run_directory).unwrap().unwrap();
     let card_cache = crate::card_cache::make(&run_directory).unwrap();
     let (leaky_read, _leaky_write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
-    let log = start::open_log(&base.join("worker.log"), None).unwrap();
+    let (log, _) = start::open_log(&base.join("worker.log"), None).unwrap();
     // **A descriptor the caller left inheritable**, as a root shell may:
     // without the seal it would cross the worker's exec.
     // SAFETY: F_DUPFD without the flag on a descriptor this test owns.
@@ -6322,10 +6324,44 @@ fn containment_the_escalation_concludes_the_records_run() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// **A rollback answers why the run lock stayed held** (6.1; #990): a process
+/// outside the agent's scope holds it, so nobody was signalled, and the answer
+/// is `LockHolderUnknown`. `WorkerWouldNotExit` is a worker's that was
+/// signalled and stayed. Perturbation: answer `WorkerWouldNotExit` for every
+/// held lock, and a person looks for a worker that hangs where none does.
+#[test]
+fn a_rollback_names_why_the_run_lock_stayed_held() {
+    let (config, _scratch) = scratch_config("rollback-outside-holder");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    let _held = start::take_run_lock(&config.run_directory())
+        .unwrap()
+        .expect("the lock is free");
+    // No process stands in this scope, so this one, the holder, is outside it.
+    start::TEST_SCOPE.with(|named| {
+        *named.borrow_mut() = Some("/weaver.slice/weaver-no-such-agent.scope".into());
+    });
+    let mut standing = Standing {
+        forked: true,
+        cgroup_run: Some("r-1".into()),
+        ..Standing::default()
+    };
+    let (account, contained) = roll_back(&config, &mut standing);
+    start::TEST_SCOPE.with(|named| *named.borrow_mut() = None);
+    assert_eq!(
+        contained,
+        Err(LifecycleRefusal::LockHolderUnknown),
+        "{account}"
+    );
+    assert!(
+        account.contains("the run lock did not free, left for the next unload"),
+        "{account}"
+    );
+}
+
 /// **A rollback whose escalation left the run lock held ends no cgroup**
 /// (6.1, admin's run end runs once the run lock is free): the cgroup the
 /// load made and its record are left for the next `unload`, and the
-/// rollback refuses `WorkerWouldNotExit`. Perturbation: run the run end
+/// rollback refuses as the escalation did. Perturbation: run the run end
 /// whether or not the lock freed, and the stray dies.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
@@ -6334,7 +6370,12 @@ fn containment_a_rollback_with_the_lock_held_ends_no_cgroup() {
     let (config, _report, base) = territory_with_one_room_file("cg-held");
     let (_scratch, agent) = agent_cgroup_for(&config, "cg-held", "r-1");
     let mut stray = containment::tests::escaper_in(&agent.child("worker/run").unwrap());
-    let (account, contained) = end_rolled_back_cgroup(&config, "load", "r-1", false);
+    let (account, contained) = end_rolled_back_cgroup(
+        &config,
+        "load",
+        "r-1",
+        Err(LifecycleRefusal::WorkerWouldNotExit),
+    );
     assert_eq!(
         contained,
         Err(LifecycleRefusal::WorkerWouldNotExit),
@@ -6369,7 +6410,7 @@ fn a_constituent_that_cannot_move_itself_never_execs() {
     std::fs::create_dir_all(&run_directory).unwrap();
     let run_lock = start::take_run_lock(&run_directory).unwrap().unwrap();
     let card_cache = crate::card_cache::make(&run_directory).unwrap();
-    let log = start::open_log(&base.join("worker.log"), None).unwrap();
+    let (log, _) = start::open_log(&base.join("worker.log"), None).unwrap();
     // Opened read-only: the child's write of `0` fails.
     let unwritable = std::fs::File::open("/dev/null").unwrap();
     let placement = std::os::fd::AsRawFd::as_raw_fd(&unwritable);
@@ -10061,4 +10102,46 @@ fn a_start_asks_for_the_card_and_validate_for_the_disk_alone() {
     let disk = missing(weaver_types::NotReadyPart::ModelsDisk, None);
     assert_eq!(validated(&config), disk);
     assert_eq!(loaded(&config), disk);
+}
+
+/// **A join whose dial fails at once waits before the next one**: the fault
+/// comes back before any wait of the dial's own, and the join dials until the
+/// leave's bound. The path here is one no Unix address holds.
+///
+/// Perturbation: leave the wait out and the thread spends the bound on the
+/// processor.
+#[test]
+fn a_join_whose_dial_fails_at_once_waits_before_the_next() {
+    let processor_ns = || -> u64 {
+        std::fs::read_to_string("/proc/thread-self/schedstat")
+            .expect("the thread's own times")
+            .split(' ')
+            .next()
+            .expect("the time on the processor")
+            .parse()
+            .expect("nanoseconds")
+    };
+    let mut config = unread_config();
+    config.coordination_root = PathBuf::from(format!("/nonexistent/{}", "x".repeat(150)));
+    let short = std::time::Duration::from_millis(10);
+    let bounds = UnloadBounds {
+        leave: std::time::Duration::from_secs(2),
+        files: std::time::Duration::ZERO,
+        after_left: short,
+        term: short,
+        kill: short,
+    };
+    let (began, wall) = (processor_ns(), std::time::Instant::now());
+    let outcome = join_within(&config, bounds, &None);
+    let spent = std::time::Duration::from_nanos(processor_ns() - began);
+    assert!(
+        spent < std::time::Duration::from_millis(500),
+        "the join spent {spent:?} of processor time in {:?} ({outcome:?})",
+        wall.elapsed()
+    );
+    assert!(
+        wall.elapsed() < std::time::Duration::from_secs(4),
+        "the wait stays inside the leave's bound: {:?}",
+        wall.elapsed()
+    );
 }

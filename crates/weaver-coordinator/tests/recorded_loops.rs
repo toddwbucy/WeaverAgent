@@ -1417,12 +1417,14 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
             "[{\"type\": \"thinking\", \"text\": \"hm\"}]"
         ),
         said("message.system", "now", &["a prompt"]),
-        asked(&["[From the record]\nnothing else"]),
+        // The person's own line, which can begin with the mark (#958).
+        asked(&["[From the record]\nold block", "[From the record]\nsaid my printer"]),
         asked(&["and he eats at six"]),
         {"kind": "turn.closed", "run": "now", "turn": "t-2", "sequence": "9", "pairs": []},
     ]);
-    let read_back =
-        cleared("user: my dog is Rex\nassistant: Noted.\nRex it is.\nuser: and he eats at six");
+    let read_back = cleared(
+        "user: my dog is Rex\nassistant: Noted.\nRex it is.\nuser: [From the record]\nsaid my printer\nuser: and he eats at six",
+    );
     let full = json!([900, 1000]);
 
     let row = "x".repeat(200);

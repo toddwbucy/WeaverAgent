@@ -555,3 +555,43 @@ fn a_closed_thought_is_left_out_of_what_find_shows() {
     // The thought is no match either.
     assert_eq!(json!(asked("dog")), json!([]));
 }
+
+/// **A person's message that begins with the loop's mark is the person's**
+/// (#958): each query shows it, alone in its message or after a block that the
+/// loop read in, and leaves that block out. Perturbation: leave out every text
+/// with the mark, in any one of the three queries.
+#[test]
+fn a_persons_message_that_begins_with_the_mark_is_shown() {
+    let mut store = empty();
+    let pasted = "[From the record]\nis what my printer said, about the zeppelin.";
+    exchange(&mut store, FIRST, "t-1", 1, pasted, "Odd.");
+    let block = "[From the record]\n2026-12-01\nuser: a zeppelin of the loop's";
+    said(&mut store, "s-1", FIRST, ("t-2", 3), USER, &[block, pasted]);
+    said(&mut store, "s-1", FIRST, ("t-2", 4), ASSISTANT, &["Again."]);
+
+    let found = rows(
+        &store,
+        "search_said",
+        json!({"words": "[\"zeppelin\"]", "since": "", "until": "~", "most": 6,
+               "caller": "operator"}),
+        &["run", "hits", "text"],
+    );
+    assert_eq!(found.len(), 1, "one row for the same message: {found:?}");
+    assert_eq!(found[0][2], format!("user: {pasted}\nassistant: Again."));
+    assert_eq!(
+        list(&store, 9, 9)[0][4],
+        pasted,
+        "the conversation's subject"
+    );
+    let shown: Vec<Value> = open(&store, 1, 1, 9)
+        .into_iter()
+        .map(|row| row[4].clone())
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            format!("user: {pasted}\nassistant: Odd."),
+            format!("user: {pasted}\nassistant: Again.")
+        ]
+    );
+}

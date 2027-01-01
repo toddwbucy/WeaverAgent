@@ -402,11 +402,7 @@ fn assembly_sees_only_message_kinds() {
         .author_fault(&mut recorder, Subsystem::Spu, Some(&turn), &report)
         .expect("fault authored");
 
-    let prompt = assemble(
-        recorder.structure().expect("the serving record"),
-        "you are an agent",
-        &[],
-    );
+    let prompt = assemble(recorder.structure().expect("the serving record"), &[]);
     let rendered = prompt.render();
     assert_eq!(prompt.messages.len(), 1, "only the message kind entered");
     assert!(
@@ -491,12 +487,10 @@ fn assembly_is_deterministic() {
     }
     let a = assemble(
         recorder.structure().expect("the serving record"),
-        "identity",
         &["schema".to_string()],
     );
     let b = assemble(
         recorder.structure().expect("the serving record"),
-        "identity",
         &["schema".to_string()],
     );
     assert_eq!(
@@ -580,17 +574,12 @@ fn prompt_part_order_is_fixed() {
         .unwrap();
     let rendered = assemble(
         recorder.structure().expect("the serving record"),
-        "IDENTITY",
         &["SCHEMA".to_string()],
     )
     .render();
-    let identity = rendered.find("IDENTITY").expect("identity present");
     let body = rendered.find("body").expect("message present");
     let schema = rendered.find("SCHEMA").expect("schema present");
-    assert!(
-        identity < body && body < schema,
-        "identity, then messages, then schemas"
-    );
+    assert!(body < schema, "messages, then schemas");
 }
 
 /// A fault is authored by this crate and its payload is carried unchanged:
@@ -736,11 +725,7 @@ fn undecodable_message_records_are_counted() {
             )),
         )
         .unwrap();
-    let prompt = assemble(
-        recorder.structure().expect("the serving record"),
-        "identity",
-        &[],
-    );
+    let prompt = assemble(recorder.structure().expect("the serving record"), &[]);
     assert_eq!(prompt.messages.len(), 1, "the sound message entered");
     assert_eq!(prompt.undecodable, 1, "the hole is counted, not silent");
 }
@@ -809,11 +794,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
                 )),
             )
             .unwrap();
-        assemble(
-            recorder.structure().expect("the serving record"),
-            "identity",
-            &[],
-        )
+        assemble(recorder.structure().expect("the serving record"), &[])
     };
     assert_eq!(
         prompt_with_hole.undecodable, 1,

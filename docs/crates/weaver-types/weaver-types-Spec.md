@@ -150,7 +150,12 @@ read with Python's `tomllib`, which reads 1.1 from Python 3.15 and 1.0 before it
 Neither holds a narrower rule of its own, so a declaration in syntax that only 1.1 has
 is read on one machine and refused on another. Admin's parser is the authority on what a
 declaration says, and syntax only 1.1 has, a multiline inline table or a `\e` escape
-among it, is outside what the program guarantees. **A path in a declaration carries no
+among it, is outside what the program guarantees. **Only a table stands where a table
+belongs**: a number, an array or any other value in the place of one of the declaration's
+tables refuses `BadValue` naming the table, one of the consults' as
+`spu-instruction.consults`. One check judges every table before any key is read, because
+the deserializer would take an array for a table's members in their order, and the checks
+of a key's range read by name. **A path in a declaration carries no
 control character**, on the operator's ruling of 2026-09-28: a path is refused by name
 where one does, because admin's parser, the deploy script and the coordinator loop must
 agree on what a path is. `loop-file` is retired on the operator's ruling of 2026-10-20
@@ -3098,7 +3103,7 @@ pub enum LifecycleRefusal {
     NoSuchAgent,
     CarriedWork,
     OutOfOrder,
-    DescriptorsUnusable,
+    DescriptorsUnusable { word: Option<String> },
     BoundaryUnverified,
     ConfigInvalid { field: Option<FieldName> },
     ArtifactUnresolvable,
@@ -3362,6 +3367,7 @@ pub enum FaultCase {
     LoopNotStarted,
     StateLost,
     StateAnswerPastBound,
+    StateUnanswered,
 }
 ```
 
@@ -3385,6 +3391,15 @@ member's answer does not fit in one frame** (`weaver-coordinator-state-contract`
 The member lives and the run serves on: the ask alone has no answer. It carries the
 turn of the pass that asked, and none at the enter, where the `identity` ask's refuses
 the load.
+
+**`StateUnanswered` is the fault the coordinator loop authors where the state member did
+not answer an ask of a turn inside its bound**, on the operator's approval of 2027-01-01
+(#1120): one for each such ask, before the record of what the loop was given for it. The
+payload is
+`{"case":"state_unanswered","account":{"organ":"state","ask":"query","waited_ms":2000}}`.
+The channel stands and the next ask is sent, so a member that hangs is said at each ask
+that it costs, and `StateLost` is not said until the channel itself is lost
+(`weaver-coordinator-state-contract` section 2).
 
 **`LoopBroken` is the fault the relay authors where a pass breaks**, on the operator's
 ruling of 2026-12-02: its account is the break's reason line of
@@ -3623,6 +3638,12 @@ processes of an ended run that still stand in the agent's cgroup, filled where `
 (`weaver-admin-Spec` section 6.1, A3). It names pids the caller ends with `unload`, as
 before, and its shape is unchanged, so no new variant is needed. The coordinator loop
 sends it empty, as does `show`'s rung (0), the holder there being another invocation.
+
+**`DescriptorsUnusable` may carry `word`**, on the operator's approval of 2027-01-01
+(#874): where the weaver-admin service refused the record's intake, the service's own
+word, as its `refused` line gives it (`weaver-admin-operator-contract` section 5). For
+every other cause the member is left off the wire, so those answers keep their bytes. The
+type does not close the set of words, since the service's contract does.
 
 **Four more cases join it on the same ruling, each one fact.** `InvocationInFlight` says
 another invocation holds this agent's invocation lock, so this one touched nothing, per

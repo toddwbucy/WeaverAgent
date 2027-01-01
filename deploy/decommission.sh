@@ -52,8 +52,7 @@
 # and the purge.
 # The sudo rules `/etc/sudoers.d/weaver-*` and the run directories under each
 # coordination root go with the agent. The weaver-admin service's two units go
-# with the box's accounts they name, archived, disabled, stopped and removed,
-# and stay where the purge removes neither (#687).
+# wherever they stand, archived, disabled, stopped and removed (#687, #856).
 # The two connectors and their three units go with the stack, each only where it
 # still has the digest that the stack record's `connectors` holds: a file that
 # another install put there since is named and stays (deploy/connectors.sh).
@@ -250,6 +249,11 @@ for b in "${!KEPT_BIN_DIRS[@]}"; do BIN_DIRS["$b"]=1; done
 declare -A PREFIXES=()
 for b in "${!BIN_DIRS[@]}"; do PREFIXES["$(dirname "$b")"]=1; done
 [ -z "$RECORD_PREFIX" ] || PREFIXES["$RECORD_PREFIX"]=1
+# **One of the system's own directories is refused by name** (#162,
+# admin-service.sh), before anything is planned, archived or removed.
+for p in "${!PREFIXES[@]}"; do
+  ! system_dir "$p" || die "$p is one of the system's own directories, never an install prefix, so nothing is planned, archived or removed. The stack record's prefix key names it, or a binary key of the record or of a config root names a file in a folder of it: set that key to where the install stands, then run this again"
+done
 
 # Agents: roots, allow-lists, and accounts.
 declare -A AGENTS=()
@@ -465,35 +469,19 @@ while read -r _ p; do
 done <<<"$CONNECTOR_RECORDED"
 # **The weaver-admin service's units go with the box's accounts** (#687, the
 # operator contract section 8): the socket and the service the stack scripts
-# lay in ADMIN_UNIT_DIR, each found where it stands. They name the weaver-admin
-# and weaver-admincon accounts, so where the purge removes either, the archive
-# keeps them and lists them, and the purge disables and stops both before any
-# root goes, removes their files with the other paths, and has systemd read its
-# units again before the accounts go. Where it removes neither (no box account
-# stood at the archive), the units stay as they are: never enabled without the
-# accounts, they are laid again by the next install. Never refused as still
-# active: the purge is what stops them.
-# **units_go_with USER...: 0 where the users the purge removes hold an
-# account the units name**, weaver-admin or weaver-admincon, and 1 otherwise.
-units_go_with() {
-  local u
-  for u; do
-    case $u in weaver-admin | weaver-admincon) return 0 ;; esac
-  done
-  return 1
-}
+# lay in ADMIN_UNIT_DIR, each found where it stands. The archive keeps them and
+# lists them, and the purge disables and stops both before any root goes,
+# removes their files with the other paths, and has systemd read its units again
+# before the accounts they name go. **They go where no such account stands too**
+# (#856): a stack taken down before its first agent has the units and no
+# account. Never refused as still active: the purge is what stops them.
 ADMIN_UNIT_PATHS=()
 for u in $ADMIN_UNITS; do
   if [ -e "$ADMIN_UNIT_DIR/$u" ]; then ADMIN_UNIT_PATHS+=("$ADMIN_UNIT_DIR/$u"); fi
 done
-ADMIN_UNITS_TAKEN=()
-if units_go_with "${WEAVER_USERS[@]}"; then ADMIN_UNITS_TAKEN=("${ADMIN_UNIT_PATHS[@]}"); fi
+ADMIN_UNITS_TAKEN=("${ADMIN_UNIT_PATHS[@]}")
 for p in "${ADMIN_UNIT_PATHS[@]}"; do
-  if [ ${#ADMIN_UNITS_TAKEN[@]} -gt 0 ]; then
-    plan "$p  $(systemctl is-active "${p##*/}" 2>/dev/null || true); the purge disables and stops it, and removes it with the box's accounts"
-  else
-    plan "$p  $(systemctl is-active "${p##*/}" 2>/dev/null || true); stays: the purge removes no account it names"
-  fi
+  plan "$p  $(systemctl is-active "${p##*/}" 2>/dev/null || true); the purge disables and stops it, and removes it"
 done
 [ ${#ADMIN_UNIT_PATHS[@]} -gt 0 ] || plan "no weaver-admin service units in $ADMIN_UNIT_DIR"
 

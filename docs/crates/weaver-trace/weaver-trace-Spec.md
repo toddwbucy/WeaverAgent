@@ -1778,8 +1778,8 @@ the digest form only where the line still passes the bound with the value digest
 Exactly one form of each is present. **A `translate` ask's record carries
 `translate_ns`**, the adapter decode's time, and **a `script` ask's carries
 `script_ns`**, the script's own time (`weaver-coordinator-loop-contract` section 2.5). Both
-are absent on every other `loop.ask`, never cross to the loop, and a replay sets them
-aside (that contract's section 6, step 1). **Specified, not yet built:** no build writes
+are absent on every other `loop.ask` and never cross to the loop. **Specified, not yet
+built:** no build writes
 `translate_ns` or `script_ns`; they arrive with the `translate` and `script` asks, in
 the code act of the loop contract's version 7 (its section 2.5). **The line bound is
 `LOOP_ASK_LINE_BOUND`, 1 MiB (1048576 bytes)**, a constant of this crate beside the
@@ -1985,7 +1985,9 @@ act's as admin saw it:
   exactly one of the two.
 - `run`, the run reference the act stood (a `load`'s or an `install-state`'s run) or
   directed (an `unload`'s, a `force-unload`'s, a `stop`'s or a `save-point`'s), absent
-  where it touched none. This is how the act relates to the run it started: the record names
+  where it touched none. Of a directed run it is the one that the agent's cgroup was made
+  for, while that cgroup stands, and else the one the clean-unload marker stands open on.
+  This is how the act relates to the run it started: the record names
   that run, while the envelope's `causal_parent` names the `load` of the run that
   carried it.
 - `save_point`, the name of the save point the act published or named, an
@@ -2011,15 +2013,15 @@ say when the act ran.
 
 **Readers meet it as any added kind** (section 3's growth by addition). WeaverAnalysis's
 semantic readers skip a kind they do not know and its reconstruction keeps it raw
-(`weaver-analysis-Spec` section 2, this tree's copy), and no `admin.act` precedes `load`,
-so its first-event rule still finds `load` first. **It never crosses the tee into
-state, whatever the election**, as `save_point` does not, and `distill` refuses the kind
-before the election is consulted: it is admin's record of the agent, which the agent's
-loop must never read back through a holding, a `shape` or a `recall`, since the agent
-cannot reach its own record (`weaver-coordinator-state-contract` section 3). **It stays outside replay
-equality whole**: it records admin's acts around a run, which differ between any two
-runs as the clocks do, so the replay identity sets every `admin.act` event aside
-(`weaver-coordinator-loop-contract` section 6, step 1).
+(`weaver-analysis-Spec` section 2, this tree's copy), and no `admin.act` precedes
+`load`, so its first-event rule still finds `load` first. **It never crosses the tee
+into state, whatever the election**, as `save_point` does not, and `distill` refuses the
+kind before the election is consulted: it is admin's record of the agent, which the
+agent's loop must never read back through a holding, a `shape` or a `recall`, since the
+agent cannot reach its own record (`weaver-coordinator-state-contract` section 3). **It
+stays outside replay equality whole**: it records admin's acts around a run, which
+differ between any two runs as the clocks do, so a comparison of two runs sets every
+`admin.act` event aside.
 
 **The turn's path and its matches take four kinds**, on the operator's approval of
 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16. That Spec's
@@ -2135,8 +2137,8 @@ members:
   tells a landed save or append by its match.
 - **A Stopped match's bound:** `bound`, its `name` (`hop_budget`, `turn_actions`,
   `turn_bytes`, `turn_internal_ms` or `repeat`) and the `value` it would have passed.
-  For `turn_internal_ms` the value is an elapsed time, and a replay sets it aside
-  (`weaver-coordinator-loop-contract` section 6, step 1).
+  For `turn_internal_ms` the value is an elapsed time, which differs between any two
+  runs.
   For `repeat`, `earlier` names the match that already ran the action with the same
   arguments (VB-BUDGET).
 - **A Failed match's cause:** `cause`: `timeout`, `digest`, `statement_bound`,
@@ -3742,6 +3744,13 @@ split of section 3 governs these fields, the declared shape being `weaver-types-
 section 2's and the term's meaning the contract's, and what this section owns is their
 spelling here, snake_case, because this type is the opener's wire form and the custodian
 parses it by these names.
+
+**An ask that was cut detaches the tee as its own failed write does** (#730, on the
+operator's approval of 2027-01-01). The coordinator loop's asks go out on the same
+channel. Whoever sends them shares a mark with the tee, `CutMark`, and sets it where the
+channel took an ask only in part. From then on the tee feeds nothing, `tee_standing`
+answers false, and the first line after it is `tee_lost_at`. An ask of which no byte
+went out sets no mark, since the channel then stands whole.
 
 **`opener` renders the seam's first frame.** One function, over the session, the
 election and, where the enter carried one, the laid schema, its bytes and their sha256

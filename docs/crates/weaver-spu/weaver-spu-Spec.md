@@ -840,6 +840,16 @@ would fail the judgment as well as the resolution is what makes the refusal's id
 report which step ran first, and a test that asserted only that the header parses would
 pass with the whole ordering inverted.
 
+**A context longer than the model was trained for refuses the load**, on the operator's
+approval of 2027-01-01 (#1127), before any device is asked. On the GGUF path the header
+names the length, `<arch>.context_length`. Past it the engine refuses nothing and only
+writes a warning to its log, and the model's answers past that length may be poor. **A
+file that names a stretching of its positions loads**, since such a model may be run
+longer: an `<arch>.rope.scaling.type` other than `none`, or, where no type is named, an
+`<arch>.rope.scaling.factor` or the older `<arch>.rope.scale_linear` other than 0 and 1.
+A file that names no length is not judged. The refusal says both numbers. The native
+path judges its config's `max_position_embeddings` (section 3.1.5).
+
 **The binding's `sha256` and `file-type` are carried, and not judged here**, on the
 operator's ruling of 2026-12-09 that precision is declared with the model
 (`weaver-types-Spec` section 2). They are confirmed against the artifact by admin's
@@ -2242,9 +2252,16 @@ limits.** A tool call and its result: Qwen's rows write the call's two members i
 another order than the form does. Granite's row and Nemotron's are compared with calls
 too. And an earlier answer that holds a thought: the forms of Qwen 3, Granite and
 Nemotron drop the thought when the user speaks again, while the live cache keeps what
-the model drew and a rebuilt turn repeats the cache. The rows of Granite and Nemotron
-open with an empty thought, so a model of them seldom meets this. Qwen 3's row leaves
-the thought to the model, so its talks do.
+the model drew and a rebuilt turn repeats the cache. All three open with an empty
+thought, so a model of them seldom meets this.
+
+**Qwen 3 runs with thinking off** (#1068, the operator's approval of 2027-01-01). The
+opener is the registry row's, and where the chat form is one of Qwen 3's four,
+`family::opener` opens the turn with the empty thought that the form writes for
+`enable_thinking=false`. It goes by the form and not by the kind, since `qwen3moe`
+carries Qwen3-Coder's form too, which has no thoughts and opens bare. **A named limit
+stays:** these forms drop the empty thought from an earlier answer, as a rebuilt turn
+does, while the live cache keeps it. Nothing was run on a card.
 
 **The weights hash judges the chat form in the very bytes that it hashes**: a GGUF's
 header, and the two files beside a safetensors export, must say what the header read
@@ -3741,8 +3758,7 @@ record is then byte-identical to the record before the carrier, with three excep
   envelope's `session`, `run`, `wall_ms` and `monotonic_ns`, and the measurement's
   `timings`.
 - The `admin.act` events either record holds after its `load` are set aside whole,
-  both records holding the same number of them, as the replay identity requires
-  (`weaver-coordinator-loop-contract` section 6, step 1).
+  both records holding the same number of them, since each takes a sequence.
 - The carrier adds two members to the record, and only on a refused append: the
   `refusal` event's ask carries the set and the bound the directive was sent
   (`weaver-types-Spec` section 4.4). A run with no refused append writes no byte that

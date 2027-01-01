@@ -948,15 +948,15 @@ Queries read memory alone, and the drive is never read during a turn. Only the c
 is written, never the whole state again. The writer judges nothing: it writes what
 landed, and a change that did not land joins no queue.
 
-**One wait stands, once for each file: its making**, until the file's head and its name
-are synced. **A run's first file is made before the member answers `restored`**, for
-which the coordinator loop waits 120 seconds, so no question of two seconds stands
-behind a slow drive. A question behind the run's first change did until 2026-12-30: on
-that day a folder's sync took two seconds, `grants` went unanswered, and the load was
-refused. **The first change after a save point taken while the agent runs still waits**
-for its file, and what is asked of the state member meanwhile waits with it. Measured on
-2026-12-29 on a virtual machine's virtual disk: about 7 ms, and 32 ms the slowest of
-120. A slow drive makes it as long as its syncs take, which can be seconds.
+**One wait stands, for a run's first file: its making**, until the file's head and its
+name are synced. **That file is made before the member answers `restored`**, for which
+the coordinator loop waits 120 seconds, so no question of two seconds stands behind a
+slow drive. A question behind the run's first change did until 2026-12-30: on that day a
+folder's sync took two seconds, `grants` went unanswered, and the load was refused.
+**After a save point taken while the agent runs, nothing waits** (#1063). The writer's
+own thread makes the next file before it writes the first change, and a file that it
+cannot make stops the writer for the run, as a failed write does. Another thread removes
+the older files. The member's end waits for both, within its 20 seconds.
 
 **The file stands in the state member's own room and names the save point it follows**,
 by that save point's SHA, or none where the run began with no save point. Its name is
@@ -1067,7 +1067,7 @@ the same.
 The invariants, in every state:
 
 - Nothing in the agent waits for the writer. The answer of `restored` waits for the
-  making of the run's first file, and one change for that of each later one.
+  making of the run's first file, and nothing waits for that of a later one.
 - The drive is never read during a turn.
 - The file holds changes in the order they landed, with no hole, and never the whole
   state.
@@ -1661,8 +1661,8 @@ a query's time in the member: a run past it is interrupted and answers `interrup
 the member answers inside the coordinator loop's two seconds and a query never holds the
 serve loop, save where the distillates landed ahead of the ask take the time, since the
 clock starts at the member's read of the ask, or where the 1000 steps between two of the
-handler's calls run past the two seconds: the coordinator loop then retires the seam as
-for any late answer (`weaver-coordinator-loop-contract` section 2.2). The values are the
+handler's calls run past the two seconds: the coordinator loop then drops the late answer
+by its number (`weaver-coordinator-loop-contract` section 2.2). The values are the
 acts' and a measurement may move them, the meanings being the elections.
 
 **The preload door lands its distillates through the same path the first door does, and

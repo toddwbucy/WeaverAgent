@@ -124,9 +124,14 @@ FILES_MOST = 4096
 # shared libraries: LIBRARY: invalid ELF header" on standard output, and a library cut
 # short printed nothing on either.
 LDD_STATIC = "\tnot a dynamic executable"
-LDD_FOUND = re.compile(r"\t(\S+) => (/\S+) \(0x[0-9a-f]+\)")
-LDD_MISSING = re.compile(r"\t(\S+) => not found")
-LDD_LOADER = re.compile(r"\t(/\S+) \(0x[0-9a-f]+\)")
+# The rows it prints of a program it lists, measured with glibc 2.44's ldd on 2027-01-01:
+# a library by its path, which may hold a space, one not found, the loader by its path, the
+# kernel's vdso, and a static-pie program's one line. Any other row is not read, so the
+# list is not taken as whole.
+LDD_FOUND = re.compile(r"\t(.+?) => (/.+) \(0x[0-9a-f]+\)")
+LDD_MISSING = re.compile(r"\t(.+) => not found")
+LDD_LOADER = re.compile(r"\t(/.+) \(0x[0-9a-f]+\)")
+LDD_NO_FILE = re.compile(r"\tlinux-vdso\.so\.1 \(0x[0-9a-f]+\)|\tstatically linked")
 # A report is one JSON object within 64 KiB (WeaverTools docs/profiles/weaver-survey-format.md,
 # section 2, and WeaverWeb's src/link/box_commands.rs:255-282 at its survey reader's head).
 REPORT_MOST = 64 * 1024
@@ -515,7 +520,8 @@ def digest(path):
 def libraries(ldd, path, folder=None):
     """What LDD lists for a program: the paths found, and the names not found. A file
     that is not a dynamic program lists nothing. None where LDD fails otherwise, so a
-    dynamic program whose libraries the loader refuses is never taken for a script.
+    dynamic program whose libraries the loader refuses is never taken for a script, and
+    None where it prints a row of no known shape.
     LDD is the path the walk checked, never one found on this account's PATH. It is
     given nothing of this account's environment: LC_ALL, and FOLDER as the loader's
     path where it is given (glibc's ldd needs no PATH, measured on 2026-11-27)."""
@@ -539,6 +545,9 @@ def libraries(ldd, path, folder=None):
             found.append(m.group(m.lastindex))
         elif LDD_MISSING.fullmatch(line):
             missing.append(LDD_MISSING.fullmatch(line).group(1))
+        elif line and not LDD_NO_FILE.fullmatch(line):
+            sys.stderr.write("read-lines: ldd printed a row of no known shape for %s: %s\n" % (path, ascii(line[:400])))
+            return None
     return found, missing
 
 

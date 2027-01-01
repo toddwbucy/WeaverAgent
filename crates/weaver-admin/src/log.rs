@@ -187,6 +187,66 @@ pub fn open_append(path: &Path, owner: Option<(u32, u32)>) -> std::io::Result<st
     Ok(file)
 }
 
+/// The size at which a process's log turns over, Spec section 8.
+pub const TURNOVER: u64 = 10 * 1024 * 1024;
+
+/// **Opens a process's log and turns it over at [`TURNOVER`]** (Spec section
+/// 8; #1005): `worker.log`, `state.log` and `shell-con.log`, each opened at a
+/// load, and never `admin.log`, which stays whole.
+///
+/// The log is opened and judged by [`open_append`]. Where it is at the size or
+/// past it, it is renamed to its name with `.1`, which replaces an older one,
+/// and a new log is opened at the name. **A turnover that fails refuses
+/// nothing**: the log is answered as it stands, with the reason beside it for
+/// the caller to write to `admin.log`.
+pub fn open_turning(
+    path: &Path,
+    owner: Option<(u32, u32)>,
+) -> std::io::Result<(std::fs::File, Option<String>)> {
+    let standing = open_append(path, owner)?;
+    let bytes = match standing.metadata() {
+        Ok(opened) => opened.len(),
+        Err(e) => return Ok((standing, Some(unturned(path, &e)))),
+    };
+    if bytes < TURNOVER {
+        return Ok((standing, None));
+    }
+    let mut older = path.as_os_str().to_owned();
+    older.push(".1");
+    Ok(turn_over(path, Path::new(&older), standing, || {
+        open_append(path, owner)
+    }))
+}
+
+/// Renames the standing log to `older` and answers the new one that `open`
+/// makes. Where that fails the standing one takes its name again, so that the
+/// log a process writes to is the one at the name.
+fn turn_over(
+    path: &Path,
+    older: &Path,
+    standing: std::fs::File,
+    open: impl FnOnce() -> std::io::Result<std::fs::File>,
+) -> (std::fs::File, Option<String>) {
+    if let Err(e) = std::fs::rename(path, older) {
+        return (standing, Some(unturned(path, &e)));
+    }
+    match open() {
+        Ok(new) => (new, None),
+        Err(e) => {
+            let mut said = unturned(path, &e);
+            if let Err(e) = std::fs::rename(older, path) {
+                said.push_str(&format!(", and it stands as {}: {e}", older.display()));
+            }
+            (standing, Some(said))
+        }
+    }
+}
+
+/// The words of a turnover that failed.
+fn unturned(path: &Path, why: &std::io::Error) -> String {
+    format!("{} did not turn over: {why}", path.display())
+}
+
 /// **The opened log's standing** (#98): one link, and owned by `creator`,
 /// this crate's euid, which a file this open made carries, or by the owner
 /// asked for. Answers the refusal's words otherwise.
@@ -295,8 +355,16 @@ impl OperationsLog {
         let mut rendered = serde_json::to_string(&serde_json::Value::Object(line))
             .map_err(std::io::Error::other)?;
         rendered.push('\n');
-        self.file.write_all(rendered.as_bytes())?;
-        self.file.flush()
+        // A short write is the line's failure and is never made whole by a
+        // second one, which another writer's line could come before.
+        let wrote = self.file.write(rendered.as_bytes())?;
+        if wrote < rendered.len() {
+            return Err(std::io::Error::other(format!(
+                "the log took {wrote} of a line's {} bytes",
+                rendered.len()
+            )));
+        }
+        Ok(())
     }
 }
 

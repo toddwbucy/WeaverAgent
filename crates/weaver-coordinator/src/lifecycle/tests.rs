@@ -2206,7 +2206,10 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         Ok(_) => panic!("the bogus fan-out cannot succeed"),
     };
     assert!(
-        matches!(refusal, LifecycleRefusal::DescriptorsUnusable),
+        matches!(
+            refusal,
+            LifecycleRefusal::DescriptorsUnusable { word: None }
+        ),
         "{refusal:?}"
     );
     let held = crate::scratch::read_sink(&sink_path).expect("the sink reads back");
@@ -2472,7 +2475,9 @@ fn member_lines(far: std::os::unix::net::UnixStream) -> impl Iterator<Item = Str
             filtered_answer(&line, NOTHING_FILTERED)
         };
         if let Some(answer) = answer {
-            let _ = answers.write_all(format!("{answer}\n").as_bytes());
+            let _ = answers.write_all(
+                format!("{}\n", crate::replay::tests::numbered(&line, &answer)).as_bytes(),
+            );
         }
         Some(line)
     })
@@ -2817,7 +2822,12 @@ fn enter_against_a_member_filtering(
             } else {
                 continue;
             };
-            if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+            if answers
+                .write_all(
+                    format!("{}\n", crate::replay::tests::numbered(&line, answer)).as_bytes(),
+                )
+                .is_err()
+            {
                 break;
             }
         }
@@ -3478,7 +3488,10 @@ fn a_restored_disagreement_refuses_before_the_load() {
     ] {
         let (events, refusal, _) = enter_against_a_member_answering(named(), false, answer);
         assert!(
-            matches!(refusal, Some(LifecycleRefusal::DescriptorsUnusable)),
+            matches!(
+                refusal,
+                Some(LifecycleRefusal::DescriptorsUnusable { word: None })
+            ),
             "{why} refuses: {refusal:?}"
         );
         assert!(
@@ -3508,7 +3521,10 @@ fn a_restored_disagreement_refuses_before_the_load() {
         r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"files":null}}}}"#,
     );
     assert!(
-        matches!(refusal, Some(LifecycleRefusal::DescriptorsUnusable)),
+        matches!(
+            refusal,
+            Some(LifecycleRefusal::DescriptorsUnusable { word: None })
+        ),
         "a restored save point the enter does not name refuses: {refusal:?}"
     );
 }
@@ -3605,7 +3621,10 @@ fn a_load_names_what_it_landed_and_lands_nothing_unasked() {
         r#"{"answer":{"restored":{"changes":{"run":"unasked","count":1,"sequence":2}}}}"#,
     );
     assert!(
-        matches!(refusal, Some(LifecycleRefusal::DescriptorsUnusable)),
+        matches!(
+            refusal,
+            Some(LifecycleRefusal::DescriptorsUnusable { word: None })
+        ),
         "{refusal:?}"
     );
     assert!(events.is_empty(), "{events:?}");
@@ -6418,7 +6437,7 @@ fn a_writer_that_never_drains_is_forfeited_at_the_deadline() {
     );
     assert_eq!(
         left,
-        Err(LifecycleRefusal::DescriptorsUnusable),
+        Err(LifecycleRefusal::DescriptorsUnusable { word: None }),
         "no unload on the stream, no Left"
     );
     assert!(started.elapsed() < std::time::Duration::from_secs(3));
@@ -6498,7 +6517,7 @@ fn unload_is_terminal_under_recorder_pressure() {
     );
     assert_eq!(
         left,
-        Err(LifecycleRefusal::DescriptorsUnusable),
+        Err(LifecycleRefusal::DescriptorsUnusable { word: None }),
         "the sink stalled"
     );
     let events = record_then_drop(run, reader);
@@ -6539,7 +6558,10 @@ fn a_spu_that_never_answers_release_reads_unconfirmed() {
     );
     // The deadline spent here leaves the drain none, so `unload` has not
     // reached the stream and the leave answers no `Left` (I2).
-    assert_eq!(left, Err(LifecycleRefusal::DescriptorsUnusable));
+    assert_eq!(
+        left,
+        Err(LifecycleRefusal::DescriptorsUnusable { word: None })
+    );
     assert!(started.elapsed() < std::time::Duration::from_secs(3));
     let (unload, _) = unload_of(&run);
     assert_eq!(
@@ -6582,7 +6604,10 @@ fn an_organ_that_never_exits_is_killed_then_reaped() {
     );
     // The deadline spent here leaves the drain none, so `unload` has not
     // reached the stream and the leave answers no `Left` (I2).
-    assert_eq!(left, Err(LifecycleRefusal::DescriptorsUnusable));
+    assert_eq!(
+        left,
+        Err(LifecycleRefusal::DescriptorsUnusable { word: None })
+    );
     assert!(started.elapsed() < std::time::Duration::from_secs(3));
     assert_eq!(
         nix::sys::signal::kill(pid, None),
@@ -7370,7 +7395,12 @@ fn saving_member(run: &mut Run) {
             } else {
                 continue;
             };
-            if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+            if answers
+                .write_all(
+                    format!("{}\n", crate::replay::tests::numbered(&line, &answer)).as_bytes(),
+                )
+                .is_err()
+            {
                 break;
             }
         }
@@ -10632,7 +10662,7 @@ fn a_leave_over_a_latched_record_refuses_descriptors_unusable() {
     latch_by_refusal(&mut run);
     assert_eq!(
         leave(&mut run, None, true),
-        Err(LifecycleRefusal::DescriptorsUnusable)
+        Err(LifecycleRefusal::DescriptorsUnusable { word: None })
     );
 }
 
@@ -10764,7 +10794,7 @@ fn the_leaves_callers_are_refused_over_a_latched_record() {
     );
     assert_eq!(
         admin.recv().expect("an answer").payload,
-        weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable)
+        weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable { word: None })
     );
 }
 

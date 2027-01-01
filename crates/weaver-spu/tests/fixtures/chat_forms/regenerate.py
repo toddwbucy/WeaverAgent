@@ -18,15 +18,20 @@ from jinja2.sandbox import ImmutableSandboxedEnvironment
 assert jinja2.__version__ == "3.1.6", jinja2.__version__
 
 HERE = Path(__file__).resolve().parent
-# The forms the SPU serves with thinking off: Granite's one and Nemotron's three.
-THINKING_OFF = {
+# The forms whose calls the comparison covers: Granite's one and Nemotron's three.
+CALLS = {
     "f0ba43f79b3cabca5e5a7584c77aec92f49feae45cdf7779c87d9fc54cd90258",
     "ab7813c3abdd9cb655905a410728b26c7884eca45ddfab8d9f931553485a7862",
     "b3043677cd5fc67fbe753fb974b947e4c7789664e85cfccdb2b644cfd19b9c4a",
     "174391c306dcfb075b593e0d17e7410c48b92360543f70664a116c505984f129",
 }
-# The forms whose calls the comparison covers.
-CALLS = THINKING_OFF
+# The forms the SPU serves with thinking off: those, and Qwen 3's four.
+THINKING_OFF = CALLS | {
+    "57f1fd00f0013a2be96aa79b857391f27e23df5b5f847072b524c897e24d0361",
+    "5da44855ab7e0641774d5ed0ff0b4f89671d01df7d316e54d06557a962211cb4",
+    "87a2728cb8dc9fe424d624542f6060ec05a1d285ebbec578bb078900e33396b5",
+    "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+}
 
 
 def tojson(value, ensure_ascii=False, indent=None, separators=None, sort_keys=False):

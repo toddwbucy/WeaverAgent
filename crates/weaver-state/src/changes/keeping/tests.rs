@@ -178,7 +178,7 @@ fn a_save_point_never_acknowledged_is_given_up_at_the_bound() {
 /// the load is still unanswered, and the first change, the `load` event that
 /// the `grants` ask stands behind, waits for no sync at all. Perturbation:
 /// make the file at the first change, as before 2026-12-30, and that change
-/// waits for three.
+/// waits for two.
 #[test]
 fn the_first_change_waits_for_no_sync_of_a_slow_drive() {
     let slow = Duration::from_millis(300);
@@ -187,8 +187,8 @@ fn the_first_change_waits_for_no_sync_of_a_slow_drive() {
     let began = Instant::now();
     let mut run = stand(&room, SERVING, &mut Vec::new());
     let (made, _) = super::super::SYNCS.get();
-    assert_eq!(made, 3, "the file and its name are on the drive");
-    assert!(began.elapsed() >= 3 * slow);
+    assert_eq!(made, 2, "the file and its name are on the drive");
+    assert!(began.elapsed() >= 2 * slow);
     assert_eq!(room.names(), ["changes-1"]);
 
     let began = Instant::now();
@@ -202,4 +202,61 @@ fn the_first_change_waits_for_no_sync_of_a_slow_drive() {
     assert!(room.names().is_empty());
     stand(&room, SERVING, &mut Vec::new()).leave();
     assert!(room.names().is_empty(), "nor one that changed nothing");
+}
+
+/// **A save point taken while the agent runs, and the change after it, wait
+/// for no sync either** (#1063), and the member's end finds the older file gone
+/// and the new one whole. Perturbation: make the file, or remove the older
+/// ones, on this thread, and the syncs are counted here.
+#[test]
+fn a_save_and_the_change_after_it_wait_for_no_sync_of_a_slow_drive() {
+    let room = Room::new("slow-save");
+    let mut run = stand(&room, SERVING, &mut Vec::new());
+    assert!(run.landed(b"one", false));
+    assert!(run.landed(b"end", true));
+    super::super::SYNCS.set((0, Duration::from_millis(300)));
+    for digest in [[7; 32], [8; 32]] {
+        run.taken();
+        run.proved(digest);
+        assert!(run.landed(b"two", false));
+        assert!(run.landed(b"end", true));
+    }
+    let (waited, _) = super::super::SYNCS.get();
+    super::super::SYNCS.set((0, Duration::ZERO));
+    assert_eq!(waited, 0);
+    run.leave();
+    assert_eq!(room.names(), ["changes-3"]);
+    let mut landed = Vec::new();
+    Keeping::stand(
+        room.dir.as_fd(),
+        Follows::SavePoint([8; 32]),
+        SERVING,
+        |change| change == b"end",
+        |change| {
+            landed.push(change.to_vec());
+            Ok(())
+        },
+    )
+    .expect("stands")
+    .leave();
+    assert_eq!(landed, [&b"two"[..], b"end"]);
+}
+
+/// **A file that the writer's thread cannot make stops the writing and says
+/// why**, as one that a load cannot make does. Perturbation: let the thread end
+/// without a word, and the changes wait for a writer that is gone.
+#[test]
+fn a_file_that_the_thread_cannot_make_stops_the_writing() {
+    let room = Room::new("thread-refused");
+    let mut run = stand(&room, SERVING, &mut Vec::new());
+    assert!(run.landed(b"end", true));
+    run.taken();
+    std::fs::write(room.path.join("changes-2"), b"another's").expect("writes");
+    run.proved([7; 32]);
+    assert!(run.landed(b"end", true));
+    assert!(!run.drain(Instant::now() + Duration::from_secs(20)));
+    let why = run.behind().stopped.expect("it stopped");
+    assert!(why.contains("changes-2: name:"), "{why}");
+    run.leave();
+    assert_eq!(room.names(), ["changes-2"], "the older file alone is gone");
 }
