@@ -2588,6 +2588,15 @@ fn the_log_carries_lines_as_appended() {
         client.line(),
         format!(r#"{{"log":{{"line":{{"uid":{other},"verb":"show"}},"through_service":false}}}}"#)
     );
+    // **The verb is not judged**, so an old line that names one that is gone
+    // passes as written, and so do the lines after it.
+    fx.append(&format!("{{\"uid\":{uid},\"verb\":\"plan-update\"}}\n"));
+    assert_eq!(
+        client.line(),
+        format!(
+            r#"{{"log":{{"line":{{"uid":{uid},"verb":"plan-update"}},"through_service":true}}}}"#
+        )
+    );
     fx.append("not an object\n");
     assert_eq!(
         client.line(),

@@ -144,18 +144,20 @@ runs as root for one purpose, parsing a declaration, and the shipped-dependency 
 pull request #725 measured it at six crates compiled for every binary that links this
 crate under the deploy's unified build. The `toml` crate, Cargo's own format, is safe
 Rust, and five crates compiled where the YAML parser was six. **Declarations are written
-in the TOML 1.0 grammar**, the subset every reader in the suite shares: admin's `toml`
-crate reads TOML 1.1, the deploy script and the experiment harness read with Python's
-`tomllib`, which reads 1.0, and a declaration only one of them can read is one the
-others refuse. Admin's parser is the authority on what a declaration says, and syntax
-only 1.1 has, a multiline inline table or a `\e` escape among it, is outside what the
-program guarantees. **A path in a declaration carries no control character**, on the
-operator's ruling of 2026-09-28: a path is refused by name where one does, because
-admin's parser, the deploy script and the coordinator loop must agree on what a path is.
-`loop-file` is retired on the operator's ruling of 2026-10-20 (#180), and a
-configuration carrying it refuses as an unknown field, naming the key. JSON stays
-rejected on the criterion's comments clause: it has none, and a trailing-comma error at
-three in the morning on a file that gates a load is a bad way to learn about JSON.
+in the TOML 1.0 grammar**, which every reader in the suite reads on every Python:
+admin's `toml` crate reads TOML 1.1, and the deploy script and the experiment harness
+read with Python's `tomllib`, which reads 1.1 from Python 3.15 and 1.0 before it.
+Neither holds a narrower rule of its own, so a declaration in syntax that only 1.1 has
+is read on one machine and refused on another. Admin's parser is the authority on what a
+declaration says, and syntax only 1.1 has, a multiline inline table or a `\e` escape
+among it, is outside what the program guarantees. **A path in a declaration carries no
+control character**, on the operator's ruling of 2026-09-28: a path is refused by name
+where one does, because admin's parser, the deploy script and the coordinator loop must
+agree on what a path is. `loop-file` is retired on the operator's ruling of 2026-10-20
+(#180), and a configuration carrying it refuses as an unknown field, naming the key.
+JSON stays rejected on the criterion's comments clause: it has none, and a
+trailing-comma error at three in the morning on a file that gates a load is a bad way to
+learn about JSON.
 
 ```graph
 node: types-config-format-toml
@@ -321,13 +323,11 @@ of the newest run the holdings carry, which a save point carries across loads. T
 store keeps the history of what the loads seated and decides none of them, per
 `weaver-state-PRD` section 4.
 
-**`[state-management]` is the declaration's table for the loop's settings**,
-and its grammar is this crate's, on the operator's ruling of 2026-10-02 on #58's sixth
-question, and its meaning is `weaver-coordinator-Spec`'s, with the loop. It is an optional
-top-level table: absent, every setting stands at its compiled default. Its members
-arrive with the act that gives the loop its settings, each a typed key this section then names,
-and until then the table carries no key, so any member refuses `UnknownField` under the
-unknown-key rule below, as every key no organ registered does.
+**The declaration has no table for the loop's settings.** A loop's choices stand in its
+own wire file. The `[state-management]` table that the operator's ruling of 2026-10-02
+on #58's sixth question gave the declaration was never built, and a declaration that
+carries a key under it refuses `UnknownField` under the unknown-key rule below, as every
+key no organ registered does.
 
 **The declaration carries no identity**, on the operator's ruling of 2026-10-06 (#1).
 The decoder's section carries neither the inline `[[spu-instruction.decoder.identity]]`
@@ -956,9 +956,8 @@ number and shell-con builds its own to it (`weaver-gate-Spec` sections 8 and 8.2
   the gate seam.
 - **The unit is bytes** because neither the gate nor the coordinator loop holds a
   tokenizer.
-- **Its longer-lived home** is the per-tool table `[state-management.tools.<tool>]` of
-  `state-management-spec-05`'s TOOL-CLOCK, into which a per-tool `answer-bytes` would
-  retire this key.
+- **One key serves every tool.** `state-management-spec-05`'s TOOL-CLOCK describes a
+  table for each tool, and no code reads one.
 
 **`turn-tool-seconds` is the most time one turn's tool calls may take together**, on the
 operator's approval of 2026-12-25. It is a top-level key beside `tool-answer-bytes`: an

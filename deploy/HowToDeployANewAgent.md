@@ -1074,8 +1074,11 @@ made from, with that commit's scripts. `update-stack.sh` refuses while the accou
 stands.
 
 `deploy/decommission.sh` takes every agent off a box, archiving first, and refuses while
-`show` reports any of them running. To take one agent down by hand, remove the pieces of
-section 0 in reverse. Unload it, and check `show` reads unloaded with no constituent.
+`show` reports any of them running. `tools/take-down/take-down.sh` takes one agent off and
+leaves the stack: it plans by default, acts with `--apply`, and does not stop the agent's
+two connectors, which the line below does first. To take one agent down by hand, remove
+the pieces of section 0 in reverse. Unload it, and check `show` reads unloaded with no
+constituent.
 Remove its sudo rule `/etc/sudoers.d/weaver-<name>` first, so the service can run
 nothing more on it, then disable and stop its two connectors
 (`sudo systemctl disable --now weaver-web-admin-con@<name>.service weaver-web-gate-con@<name>.path weaver-web-gate-con@<name>.service`),
