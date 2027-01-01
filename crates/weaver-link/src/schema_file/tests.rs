@@ -942,3 +942,39 @@ fn a_saved_version_is_read_by_the_rules_of_its_day() {
     let event = TEMPLATE_1.replace("name = \"entries\"", "name = \"event\"");
     assert!(parse_saved(event.as_bytes()).is_err());
 }
+
+/// **A list's entries are all tables before any entry is judged**, as the
+/// agent's parse has it: a faulty first entry and a second that is no table
+/// name the second. Perturbation: drop any one list's check, and that list
+/// names its first entry.
+#[test]
+fn a_list_entry_that_is_no_table_is_named_before_any_entry() {
+    let table = one_table(KEY_COLUMN);
+    let cases = [
+        ("table.1", "table = [{}, 1]\n".to_owned()),
+        (
+            "table.0.column.1",
+            "[[table]]\nname = \"t\"\nkey = \"k\"\ncolumn = [{}, 1]\n".to_owned(),
+        ),
+        ("query.1", "query = [{}, 1]\n".to_owned()),
+        (
+            "query.0.parameters.1",
+            "[[query]]\nname = \"q\"\nsql = \"select 1\"\nparameters = [{}, 1]\n".to_owned(),
+        ),
+        ("append.1", "append = [{}, 1]\n".to_owned()),
+        (
+            "append.0.binding.1",
+            "[[table]]\nname = \"t\"\nkey = \"k\"\n\
+             [[table.column]]\nname = \"k\"\ntype = \"integer\"\nrequired = true\n\
+             [[append]]\nname = \"a\"\ntable = \"t\"\nbinding = [{}, 1]\n"
+                .to_owned(),
+        ),
+        ("write.1", format!("write = [{{}}, 1]\n{table}")),
+    ];
+    let named: Vec<String> = cases
+        .iter()
+        .map(|(_, source)| refusal(source).field)
+        .collect();
+    let want: Vec<&str> = cases.iter().map(|(field, _)| *field).collect();
+    assert_eq!(named, want);
+}

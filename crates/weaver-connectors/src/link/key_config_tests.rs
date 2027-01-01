@@ -495,3 +495,28 @@ fn request_lays_a_key_without_the_folders_default_access_list() {
     );
     client::read_trusted(&key_file, Held::Key, &Trust::connector()).unwrap();
 }
+
+/// **A `key_file` whose path is not UTF-8 is refused by name**, and no
+/// config is written. Perturbation: write the path lossily, and `adopt` is
+/// done with another file named.
+#[test]
+fn adopt_refuses_a_key_file_path_that_is_not_utf_8() {
+    use std::os::unix::ffi::OsStrExt;
+    let b = bench();
+    let (_, gate_key, gate_line) = b.requested(Plane::Gate);
+    let answer = b.answer(&b.authority, Plane::Gate, &gate_key);
+    let out = b.path("out.toml");
+    let adopted = key_config::adopt(&Adopting {
+        plane: Plane::Gate,
+        request: &gate_line,
+        answer: &answer,
+        key_file: Path::new(std::ffi::OsStr::from_bytes(b"/nowhere/\xff.key")),
+        out: &out,
+    });
+    assert!(
+        matches!(&adopted, Err(AdoptRefused::Usage(why)) if why.contains("key_file is not UTF-8")),
+        "adopted: {}",
+        adopted.is_ok()
+    );
+    assert!(!out.exists(), "no config is written");
+}
