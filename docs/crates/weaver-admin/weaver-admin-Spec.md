@@ -1525,14 +1525,15 @@ by which root finds the holder, `fuser -v` on the lock file.
 
 **An agent reported unloaded while any constituent still runs is the one report this
 verb must never produce**: where the lock is still held after the escalation, the verb
-refuses `WorkerWouldNotExit` and answers no state, which the rollback of this section
-records as an act it could not undo, per charter section 5. **The escalation writes no
-cgroup**: its lock-free phase ends the run lock's holders, and the conclusion that
-follows it, under the invocation lock and the marker-write rule, kills the agent's
-cgroup whole (section 6.1, the run end). So what no holder scan names, an organ outliving
-the worker by its death signal's instant or a tool that left its execution, is ended
-too, and a cgroup that does not empty within the containment bound refuses
-`WorkerWouldNotExit` the same way.
+refuses `WorkerWouldNotExit`, or `LockHolderUnknown` where no holder of the scope's was
+found, and answers no state, which the rollback of this section records as an act it
+could not undo, per charter section 5. **The escalation writes no cgroup**: its
+lock-free phase ends the run lock's holders, and the conclusion that follows it, under
+the invocation lock and the marker-write rule, kills the agent's cgroup whole (section
+6.1, the run end). So what no holder scan names, an organ outliving the worker by its
+death signal's instant or a tool that left its execution, is ended too, and a cgroup
+that does not empty within the containment bound refuses `WorkerWouldNotExit` the same
+way.
 
 **The waits of a load between the run lock and the scope**, read in the code on
 2026-12-29, since the escalation cannot end a load there:
@@ -5513,7 +5514,9 @@ collects an emptied scope with its empty children.
     says what the trace holds (section 3, the rollback), not what is contained, so a
     run end that refuses leaves it written. An escalation that leaves the run lock
     held runs no run end, the cgroup and its record left for the next `unload`, and
-    the rollback refuses `WorkerWouldNotExit`. **An escalation's conclusion ends the
+    the rollback refuses what the escalation refused (section 3): `LockHolderUnknown`
+    where it found no holder in the agent's scope and signalled nothing, and
+    `WorkerWouldNotExit` where a holder was signalled and stayed. **An escalation's conclusion ends the
     run its record names**, whatever the marker names: what the escalation ended is
     whatever held the run lock, and a load killed between its record and its marker
     leaves the marker on an earlier run. An `unload` or `force-unload` over an ended
@@ -5739,7 +5742,7 @@ scope.
 | the run's constituents all end, after a leave or a death | A2 | A1 where nothing of the agent is left, else A3 | the run lock frees. The organs end by their death signal, and `tools/` is left as the worker left it |
 | admin's run end (a conclusion under the invocation lock) | A3, A1, or A4 left by an earlier run end, once the run lock frees | A4 (where populated), then A0 | `cgroup.kill` on the agent's cgroup, re-issued where A4 was left (it is idempotent), the wait, the removal finished and the record's, then publication, the marker and the answer |
 | admin's run end, the record naming another load's run | any | unchanged | nothing: the cgroup is that load's, whatever the marker says |
-| a load's rollback | A2, then A3, A1 or A4 once the run lock frees | A0 | the run end of the cgroup this load made, whatever the marker says: the kill, the wait, the removal and the record's. **The rollback's marker is written first** (section 3, the rollback), since it says what the trace holds and not what is contained, so a run end that refuses leaves it written, and an invocation killed between the two leaves a record the next verb ends. **An escalation that leaves the run lock held runs no run end**: the cgroup and its record are left for the next `unload`, and the rollback refuses `WorkerWouldNotExit` |
+| a load's rollback | A2, then A3, A1 or A4 once the run lock frees | A0 | the run end of the cgroup this load made, whatever the marker says: the kill, the wait, the removal and the record's. **The rollback's marker is written first** (section 3, the rollback), since it says what the trace holds and not what is contained, so a run end that refuses leaves it written, and an invocation killed between the two leaves a record the next verb ends. **An escalation that leaves the run lock held runs no run end**: the cgroup and its record are left for the next `unload`, and the rollback refuses what the escalation refused, `LockHolderUnknown` or `WorkerWouldNotExit` |
 | admin's run end, a rollback's included, not empty within the bound | A3, A1, or A4 left by an earlier run end, once the run lock frees, its kill delivered (A4) | A4 | refuses `WorkerWouldNotExit`, naming the pids, nothing published and no marker written, a rollback's marker excepted (its row above) |
 | admin's run end, a rollback's included, its write of `cgroup.kill` failing | A3, A1, or A4 left by an earlier run end, once the run lock frees | A4 by the fallback's kills, or as it was | the pinned fallback over the agent's cgroup and its descendants, repeated within the bound. Both failing refuses `WorkerWouldNotExit` |
 | admin's run end, a rollback's included, a removal failing other than with `ENOENT` | A3, A1, or A4 left by an earlier run end, once the run lock frees, killed and emptied | A1 partly removed | refuses `BoundaryUnverified`, naming the cgroup, the record kept for the next `unload`, nothing published, a rollback's marker excepted (its row above) |
