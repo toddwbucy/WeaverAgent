@@ -729,7 +729,8 @@ cat >"$B/ldd" <<'LDDEOF'
 # as glibc's ldd prints them (2026-11-26). A file it names nothing for is not dynamic (1).
 # "PROGRAM broken LIBRARY" is a library the loader refuses: the line glibc 2.44's ldd
 # printed on the build machine for a library of 200 bytes that are no ELF file, on
-# standard output, and exit 1. "PROGRAM via LIBRARY" is a library in a folder no loader
+# standard output, and exit 1. "PROGRAM raw TEXT" is a line printed as written, after a
+# tab, @R@ in it the world's root. "PROGRAM via LIBRARY" is a library in a folder no loader
 # entry names: found only where LD_LIBRARY_PATH names its folder, under the world's root,
 # and printed "NAME => not found" otherwise, as the loader prints it.
 # The walk's reader gives ldd no environment of its own (read-lines.py, libraries), so the
@@ -745,6 +746,7 @@ while read -r prog lib name; do
     n=$((n + 1))
     if [ "$lib" = broken ]; then
         printf '%s: error while loading shared libraries: %s: invalid ELF header\n' "$f" "$R$name"; exit 1
+    elif [ "$lib" = raw ]; then printf '\t%s\n' "${name//@R@/$R}"
     elif [ "$lib" = not-found ]; then printf '\t%s => not found\n' "$name"
     elif [ "$lib" = via ]; then
         # A folder named with a slash at its end is the same folder, as the loader reads it.
@@ -3575,6 +3577,25 @@ want "W3: a program whose libraries do not load is refused, by its name" refused
 lacks "  and no disk is touched" refused-library-unloadable '== The disks =='
 grep -q 'read-lines: ldd exited 1 on .*weaver-spu: .*invalid ELF header' "$S/w/d10/root/var/lib/weaver-setup/files.log" \
     && ok "  and what ldd printed is in the log" || bad "an unloadable program: ldd's words not in the log"
+# every row ldd prints is read, and a row of no shape it prints is never passed over
+SPU=/opt/weaver/bin/weaver-spu AT='(0x00007f0000001000)'
+world r1; mkdir -p "$S/w/r1/root/usr/lib64/a b"; echo "a library" >"$S/w/r1/root/usr/lib64/a b/libodd.so.1"
+echo "$SPU raw libodd.so.1 => @R@/usr/lib64/a b/libodd.so.1 $AT" >>"$S/w/r1/libs"
+mf r1; echo changed >>"$S/w/r1/root/usr/lib64/a b/libodd.so.1"
+rc=$(rc_of walk root r1 refused-library-path-space "A library whose path holds a space differs from the appliance's record." </dev/null)
+want "W3: a library whose path holds a space is compared, and refused where it differs" refused-library-path-space 2 "$rc" \
+    '^These files are not as this appliance was made:$' '^  and 1 more, listed in /var/lib/weaver-setup/files\.log$'
+world r2; echo "$SPU raw libodd.so.1 => @R@/usr/lib64/libweaver-model.so.1" >>"$S/w/r2/libs"
+rc=$(rc_of walk root r2 refused-library-row "ldd prints a row for the model's program that is of no shape it prints." </dev/null)
+want "W3: a program with a row of no shape ldd prints is refused, by its name" refused-library-row 2 "$rc" \
+    '^  /opt/weaver/bin/weaver-spu  \(a program whose libraries do not load\)$'
+grep -q 'read-lines: ldd printed a row of no known shape for .*weaver-spu: .*libodd' "$S/w/r2/root/var/lib/weaver-setup/files.log" \
+    && ok "  and the row is in the log" || bad "an unread row of ldd: not in the log"
+world r3; for row in "linux-vdso.so.1 $AT" "@R@/usr/lib64/libweaver-model.so.1 $AT" "statically linked"; do echo "$SPU raw $row"; done >>"$S/w/r3/libs"
+rc=$(rc_of walk root r3 files-checked-rows "ldd prints its vdso, its loader by its path and a static program's line." </dev/null)
+want "W3: the vdso's row, the loader's and a static program's are read" files-checked-rows 1 "$rc" \
+    '^Setup.s files and the programs it calls are as this appliance was made\.$'
+
 # the list of cards, and the three programs beside the worker
 world d11; mf d11; echo 8.6 >"$S/w/d11/root/etc/weaver-setup/card-capabilities"
 rc=$(rc_of walk root d11 refused-cards-differ "The list of cards differs from the appliance's record." </dev/null)

@@ -201,7 +201,9 @@ as expected".
     that are no ELF file printed "PROGRAM: error while loading shared libraries: LIBRARY:
     invalid ELF header" on standard output, and a library cut short printed nothing. Both
     are named "(a program whose libraries do not load)", and `ldd`'s words go to
-    `files.log`.
+    `files.log`. So is a program for which `ldd` prints a row of no shape it is known to
+    print: a library by its path, which may hold a space, one not found, the loader by its
+    path, `linux-vdso.so.1`, and "statically linked".
   - **What is refused, by name:** a file that differs, one the MANIFEST does not list, one
     missing or not readable, a library not found, a program whose libraries do not load,
     and a link in the agent's libraries' folder to a file outside it. Ten at most are on the screen and every one in `files.log`: "These files are not

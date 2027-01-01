@@ -756,6 +756,8 @@ finish@@the steps' order"
  "a machine with no tool's part is asked@@$F@@    if [ -n \"\$shell\" ] && [ -n \"\$python\" ]; then
 @@    if false; then
 @@a machine with no part of any tool asks nothing"
+ "an ldd row of no known shape is passed over@@walk/read-lines.py@@        elif line and not LDD_NO_FILE.fullmatch(line):@@        elif False:@@a program with a row of no shape ldd prints is refused"
+ "a library path with a space is not read@@walk/read-lines.py@@LDD_FOUND = re.compile(r\"\\t(.+?) => (/.+) @@LDD_FOUND = re.compile(r\"\\t(\\S+) => (/\\S+) @@a library whose path holds a space is compared"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file
 # it perturbs, before any row runs: a row that matches nothing, or two places or more, is
