@@ -191,21 +191,21 @@ the agent's root names as its `territory`,
 `/var/lib/weaver-agent/<agent>/weaver-<agent>/` as the deploy scripts lay it out, per
 `weaver-admin-Spec` section 9. It is root's, which the operator edits with `sudoedit`
 and the access group reads, and never readable by the agent: it is
-`root:weaver-<agent>-admin 0640`, and no uid of the agent holds the access
-group, the state member passing the territory by its state group alone. **The declaration says how the agent is built; state says who it is**:
-the system prompt is an entry in state management, entered through admin's
-`install-state` verb on the operator's ruling of 2026-12-02 and carried by the agent's
-save points, per `weaver-admin-Spec` and `weaver-coordinator-Spec` section 6.1:
-`install-state` reads it on standard input while the agent is unloaded, admin-con reaching the verb through
-`weaver-admin-operator-contract` version 4's `install_prompt` ask, and no load reads
-it from the territory or from any file. The directory's place stays operator
-provisioning, outside what
-this program governs, per `weaver-admin-PRD` section 1. Admin resolves an agent name to
-exactly one declaration
-and refuses a load where it resolves to none. **The keys that name the programs admin
-starts stay in the root**, root-owned, and never in this directory, per
-`weaver-admin-Spec` section 9: the declaration is data the operator edits, and which
-binary runs under the agent's identity is placed where the admission is.
+`root:weaver-<agent>-admin 0640`, and no uid of the agent holds the access group, the
+state member passing the territory by its state group alone. **The declaration says how
+the agent is built; state says who it is**: the system prompt is an entry in state
+management, entered through admin's `install-state` verb on the operator's ruling of
+2026-12-02 and carried by the agent's save points, per `weaver-admin-Spec` and
+`weaver-coordinator-Spec` section 6.1: `install-state` reads it on standard input while
+the agent is unloaded, admin-con reaching the verb through
+`weaver-admin-operator-contract`'s `install_prompt` ask, and no load reads it from the
+territory or from any file. The directory's place stays operator provisioning, outside
+what this program governs, per `weaver-admin-PRD` section 1. Admin resolves an agent
+name to exactly one declaration and refuses a load where it resolves to none. **The keys
+that name the programs admin starts stay in the root**, root-owned, and never in this
+directory, per `weaver-admin-Spec` section 9: the declaration is data the operator
+edits, and which binary runs under the agent's identity is placed where the admission
+is.
 
 ```rust
 pub struct AgentConfig {
