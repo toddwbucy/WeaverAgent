@@ -428,10 +428,10 @@ pub(crate) fn lay(
     // **A frame that asks for `routes` refuses a schema that declares none**
     // (`state-management-spec-15` VB-ROUTE, `weaver-admin-operator-contract`
     // section 8.16, the planning seat's answer of 2026-12-17): the service
-    // asks so on a version 9 connection, where the gate admits only by a
-    // route, so an agent laid without the table could admit no one. A frame
-    // that does not ask lays as version 8 does. The grammar reads either
-    // file, so the refusal is the laying's (`weaver-types-Spec` section 2.1).
+    // asks so, since the gate admits only by a route, so an agent laid without
+    // the table could admit no one. A frame that does not ask, a root shell's,
+    // lays such a schema. The grammar reads either file, so the refusal is the
+    // laying's (`weaver-types-Spec` section 2.1).
     if routes_required && !parsed.declares_routes() {
         diag!("weaver-admin: lay-schema: the frame asks for routes and the schema declares none");
         return Err(LifecycleRefusal::SchemaRefused {

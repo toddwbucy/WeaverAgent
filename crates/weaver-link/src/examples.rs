@@ -64,7 +64,7 @@ takes = ["id", "rule"]
 "#;
 
 /// The contract's example frame (section 8.14), 162 bytes, as the
-/// service transcript's `seed_state` line names it.
+/// service transcript's `install_state` line names it.
 pub const EXAMPLE_FRAME: &str = r#"{"prompt":"You are a careful assistant.","entries":[{"key":"approved-verbs","value":{"verbs":["add","check"]}},{"key":"rules","value":"Answer in one sentence."}]}"#;
 
 /// **The schema file the transcript's `lay_schema` carries**: WeaverAgent's

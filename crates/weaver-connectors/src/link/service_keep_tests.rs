@@ -19,9 +19,8 @@ fn person() -> Principal {
     }
 }
 
-fn service(speaks: u64) -> (FakeService, ServiceInvoker) {
-    let fake = FakeService::start(&admin_service::lines(speaks), "unloaded");
-    fake.with(|s| s.speaks = speaks);
+fn service() -> (FakeService, ServiceInvoker) {
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let mut invoker = ServiceInvoker::new(&fake.socket, AGENT, SOON);
     invoker.poll = Duration::from_millis(50);
     (fake, invoker)
@@ -58,11 +57,11 @@ fn mark(digit: &str, owner: &str) -> SavePointMark {
 /// without `marks`.
 #[tokio::test]
 async fn each_form_reaches_the_service_and_is_answered() {
-    let (fake, invoker) = service(14);
+    let (fake, invoker) = service();
     fake.with(|s| {
         s.save_points = json!({"kind": "save_points", "lines": [{"sha256": "a".repeat(64)}]})
     });
-    assert_eq!(invoker.grants().await.unwrap().len(), 25);
+    assert_eq!(invoker.grants().await.unwrap().len(), 24);
     assert!(invoker.speaks_keep());
     let kept = |keep: u64, marks: Value| {
         (
@@ -112,7 +111,7 @@ async fn each_form_reaches_the_service_and_is_answered() {
 /// Perturbation: drop the fake's bound.
 #[tokio::test]
 async fn a_refusal_is_carried_as_it_came() {
-    let (fake, invoker) = service(14);
+    let (fake, invoker) = service();
     fake.with(|s| {
         s.save_points = json!({"kind": "save_points", "lines": [{"sha256": "a".repeat(64)}]});
         s.marks = (0..100u64)
@@ -131,7 +130,7 @@ async fn a_refusal_is_carried_as_it_came() {
 /// Perturbation: drop the invoker's `admitted` check.
 #[tokio::test]
 async fn a_value_out_of_shape_is_not_sent() {
-    let (fake, invoker) = service(14);
+    let (fake, invoker) = service();
     for asked in [
         KeepAsk::Keep(0),
         KeepAsk::Keep(1001),
@@ -145,23 +144,4 @@ async fn a_value_out_of_shape_is_not_sent() {
         fake.with(|s| s.asked.is_empty()),
         "no connection was opened"
     );
-}
-
-/// **A service of version 13 is opened at 13 and sent no such ask**: it is
-/// asked 14 once more and held at 13, and the invoker states no `keep`.
-///
-/// Perturbations: drop `Sent::needs`'s arm, or state `keep` from version 13.
-#[tokio::test]
-async fn a_version_13_service_is_sent_no_keep() {
-    let (fake, invoker) = service(13);
-    assert_eq!(invoker.grants().await.unwrap().len(), 24);
-    invoker.grants().await.unwrap();
-    assert_eq!(fake.with(|s| s.asked.clone()), [14, 13, 14, 13]);
-    assert_eq!(invoker.version(), Some(13));
-    assert!(!invoker.speaks_keep());
-    assert!(invoker.speaks_replay());
-    let fault = ask(&invoker, &KeepAsk::Keep(2)).await.unwrap_err();
-    assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-    assert!(fault.message.contains("speaks version 13"), "{fault:?}");
-    assert!(fake.with(|s| s.keeps.is_empty()));
 }

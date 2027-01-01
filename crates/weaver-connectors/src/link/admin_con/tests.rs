@@ -71,7 +71,6 @@ async fn the_drain_ends_at_its_bound_over_a_source_that_never_runs_dry() {
         link.connect(FromClient::Hello {
             agent: "karl".into(),
             plane: Plane::Admin,
-            tail: None,
             ceiling: None,
             door: None,
             no_transfer: None,

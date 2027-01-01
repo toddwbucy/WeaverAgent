@@ -3,19 +3,19 @@
 
 use super::admin_service::word;
 
-/// **The twenty-one words are spelled as the contract's section 8.2 writes
+/// **The twenty words are spelled as the contract's section 8.2 writes
 /// them**, each constant checked once against the literal, so the fake and
 /// the client cannot agree on a misspelling. They are every word a
-/// connector can be refused with at version 11. The section's table holds
-/// two more: `stopping`, which answers an `intake` opening alone, admin's
-/// own, and `buffer_short`, which answers an ask of version 12 or an
+/// connector can be refused with. The section's table holds two more:
+/// `stopping`, which answers an `intake` opening alone, admin's own, and
+/// `buffer_short`, which answers an ask written ahead of its code or an
 /// `intake` opening. The count is of the constants the module declares, so
 /// a word added there is spelled here.
 ///
 /// Perturbation (measured 2026-12-27): spell `AGENT_UNKNOWN` as
 /// `unknown_agent`, and its row fails.
 #[test]
-fn the_twenty_one_words_are_spelled_as_the_contract_writes_them() {
+fn the_twenty_words_are_spelled_as_the_contract_writes_them() {
     let spelled = [
         (word::OPENING_MALFORMED, "opening_malformed"),
         (word::OPENING_LATE, "opening_late"),
@@ -23,7 +23,6 @@ fn the_twenty_one_words_are_spelled_as_the_contract_writes_them() {
         (word::PURPOSE_UNKNOWN, "purpose_unknown"),
         (word::NAME_REFUSED, "name_refused"),
         (word::FULL, "full"),
-        (word::RELAY_UNREACHABLE, "relay_unreachable"),
         (word::LOG_UNREAD, "log_unread"),
         (word::ASK_UNKNOWN, "ask_unknown"),
         (word::ASK_MALFORMED, "ask_malformed"),
@@ -151,16 +150,16 @@ fn the_save_points_ask_is_spelled_in_three_forms() {
     }
 }
 
-/// **Version 14's grants name twenty-five lines**, `keep-save-points` after
-/// `replay` (section 8.22).
+/// **A grants answer names twenty-four lines**, `keep-save-points` after
+/// `replay` at the end, and no `seed` (section 8.3).
 ///
 /// Perturbation: leave `KEEP_LINES` out of `lines`.
 #[test]
-fn version_14_names_twenty_five_lines() {
+fn the_grants_name_twenty_four_lines() {
     use super::admin_service::{VERSION, lines};
     assert_eq!(VERSION, 14);
-    let at14 = lines(14);
-    assert_eq!(at14.len(), 25);
-    assert_eq!(&at14[23..], ["replay", "keep-save-points"]);
-    assert_eq!(lines(13), &at14[..24]);
+    let lines = lines();
+    assert_eq!(lines.len(), 24);
+    assert_eq!(&lines[22..], ["replay", "keep-save-points"]);
+    assert!(!lines.contains(&"seed"));
 }

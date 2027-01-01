@@ -1980,7 +1980,7 @@ class PlanTests(unittest.TestCase):
                      "BOX_PASSWD", "BOX_GROUP", "EXTRA_PASSWD", "STANDING_PASSWD", "GATECON_GROUPS", "ADMINCON_GROUPS",
                      "ADMIN_GROUPS", "GATECON_JOINED", "ADMIN_JOINED",
                      "LD_LIBRARY_PATH", "LD_PRELOAD", "NO_NVIDIA", "LDD_RUNTIME", "FIXTURE_DRIVERS", "SUDO_NOPASS", "RM_RF_FAIL",
-                     "NVCC_PREPEND_FLAGS", "NVCC_APPEND_FLAGS", "NVCC_CCBIN", "CUDA_PATH", "CUDA_ROOT",
+                     "NVCC_PREPEND_FLAGS", "NVCC_APPEND_FLAGS", "NVCC_CCBIN",
                      "FIXTURE_SELINUX", "FIXTURE_SELINUX_STANDS", "FIXTURE_SEMODULES", "SEMODULE_FAIL",
                      "RESTORECON_FAIL", "MAKE_FAIL", "FIXTURE_POLICY"):
             self.env.pop(name, None)
@@ -3801,7 +3801,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertFalse(any("psql" in c or "systemctl" in c for c in calls), calls)
         self.assertTrue(any(c[:12] == look_as("weaver-m1", "-x", "")[:12] for c in calls))
         self.assert_rule(["show", "validate", "load", "unload", "stop", "save-point", "restore", "force-unload",
-                          "read-loop", "install-loop", "gate-request", "gate-adopt", "seed", "read-prompt",
+                          "read-loop", "install-loop", "gate-request", "gate-adopt", "read-prompt",
                           "list-save-points", "check-model", "lay-schema", "install-state",
                           "release-turn", "refuse-turn", "install-tables", "set-conversation",
                           "remove-loop", "replay", "keep-save-points"])
@@ -4142,21 +4142,20 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_the_connector_role_chooses_the_rules_lines(self):
         # weaver-admin-Spec section 2: the observer's rule grants `show`,
         # `read-loop`, `read-prompt` and `list-save-points`, the operator's
-        # adds the twenty-one that change the agent, lay or remove its loop or
+        # adds the twenty that change the agent, lay or remove its loop or
         # its schema, enroll its gate-con, install its state or its tables,
         # check its model, answer a held turn, set a channel's conversation,
         # replay a run or set the save points it keeps as root, each a fixed
         # line (the operator contract sections 2, 8.9, 8.11, 8.12, 8.13, 8.16
-        # to 8.19, 8.21 and 8.22, twenty-five in all). An observer is never
-        # granted `seed`, `install-state`, `lay-schema`, `check-model`,
+        # to 8.19, 8.21 and 8.22, twenty-four in all). An observer is never
+        # granted `install-state`, `lay-schema`, `check-model`,
         # `remove-loop`, `replay`, `keep-save-points` or any of version 9's
         # four. Perturbation: ignore --connector-role and the observer gets all
-        # twenty-five.
+        # twenty-four.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--connector-role", "observer", "--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_rule(["show", "read-loop", "read-prompt", "list-save-points"])
-        self.assertNotIn(" seed m1", self.rule.read_text())
         self.assertNotIn(" check-model m1", self.rule.read_text())
         self.assertNotIn(" install-state m1", self.rule.read_text())
         self.assertNotIn(" lay-schema m1", self.rule.read_text())
@@ -27165,7 +27164,7 @@ class PromptTrialTests(unittest.TestCase):
         self.sha = hashlib.sha256(self.PROMPT).hexdigest()
         self.save_point = "0004-20261205T000000Z.save-point"
         self.named = "0005-20261205T000001Z.save-point"
-        self.grants = ["show", "load", "restore", "read-loop", "seed", "read-prompt",
+        self.grants = ["show", "load", "restore", "read-loop", "install-state", "read-prompt",
                        "list-save-points"]
         self.loop_laid = True
         self.grants_answer = None
@@ -27192,7 +27191,7 @@ class PromptTrialTests(unittest.TestCase):
                 reader = conn.makefile("rb")
                 opening = json.loads(reader.readline())
                 self.asks.append(opening)
-                conn.sendall(b'{"open":{"version":4,"instance":"0123456789abcdef"}}\n')
+                conn.sendall(b'{"open":{"version":14,"instance":"0123456789abcdef"}}\n')
                 prompt_line = None
                 while True:
                     raw = reader.readline()
@@ -27216,7 +27215,7 @@ class PromptTrialTests(unittest.TestCase):
                             send({"loop": {"none": {}}})
                     elif tag == "install_prompt":
                         self.fed = reader.read(ask[tag]["length"])
-                        send({"ran": {"verb": "seed", "exit_code": self.seed_exit,
+                        send({"ran": {"verb": "install-state", "exit_code": self.seed_exit,
                                       "answer": self.seed_answer, "stderr": ""}})
                     elif tag == "prompt":
                         body = self.frame_bytes or self.PROMPT
@@ -27263,7 +27262,7 @@ class PromptTrialTests(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         for step in ("1", "2", "3", "4", "5", "6"):
             self.assertIn(f"PASS {step}:", out)
-        self.assertEqual(self.asks[0], {"weaver_admin": {"version": 4, "purpose": "control",
+        self.assertEqual(self.asks[0], {"weaver_admin": {"version": 14, "purpose": "control",
                                                          "agent": "a1"}})
         self.assertEqual([next(iter(a)) for a in self.asks[1:]],
                          ["grants", "loop", "install_prompt", "prompt", "save_points",
@@ -27284,18 +27283,21 @@ class PromptTrialTests(unittest.TestCase):
         self.seed_answer = {"kind": "out_of_order"}
         rc, out = self.service_trial()
         self.assertEqual(rc, 1, out)
-        self.assertIn("FAIL seed refused at exit 1", out)
+        self.assertIn("FAIL install-state refused at exit 1", out)
         self.assertNotIn("PASS 2", out)
         self.assertEqual([next(iter(a)) for a in self.asks[1:]],
                          ["grants", "loop", "install_prompt"])
 
-    def test_twelve_grants_stop_the_trial_naming_the_recreation(self):
-        # An agent made before version 4 holds no seed, read-prompt or
-        # list-save-points line: the trial stops before any run.
-        self.grants = ["show", "load", "restore", "read-loop", "gate-adopt"]
+    def test_an_older_agents_grants_stop_the_trial_naming_the_recreation(self):
+        # An agent made before `install-state` holds the operator's `load` and
+        # no install-state line: the trial stops before any run. Perturbation:
+        # judge an observer by the install-state line alone, and this agent
+        # is called an observer's.
+        self.grants = ["show", "load", "restore", "read-loop", "read-prompt",
+                       "list-save-points"]
         rc, out = self.service_trial()
         self.assertEqual(rc, 1, out)
-        self.assertIn("FAIL 1: the grants lack seed, read-prompt, list-save-points", out)
+        self.assertIn("FAIL 1: the grants lack install-state", out)
         self.assertIn("is recreated", out)
         self.assertEqual([next(iter(a)) for a in self.asks[1:]], ["grants"])
 
@@ -27309,7 +27311,7 @@ class PromptTrialTests(unittest.TestCase):
         rows = [
             (lambda: setattr(self, "grants", ["show", "read-loop", "read-prompt",
                                                "list-save-points"]),
-             "an observer's rule never grants seed", ["grants"], True),
+             "an observer's rule never grants install-state", ["grants"], True),
             (lambda: setattr(self, "grants_answer",
                              {"refused": {"word": "grants_unread", "detail": "late"}}),
              "the grants were not read", ["grants"], True),
@@ -27333,7 +27335,7 @@ class PromptTrialTests(unittest.TestCase):
         del self.seed_answer["save_point"]
         rc, out = self.service_trial()
         self.assertEqual(rc, 1, out)
-        self.assertIn("FAIL 2: seed answered", out)
+        self.assertIn("FAIL 2: install-state answered", out)
 
     def test_a_frame_of_other_bytes_fails_the_read_back(self):
         # A prompt frame whose bytes do not digest to the seed's sha256 fails

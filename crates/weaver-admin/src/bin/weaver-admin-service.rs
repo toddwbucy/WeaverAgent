@@ -2,60 +2,32 @@
 //! section 8 and `weaver-admin-Spec` sections 1 and 2: admin's second binary,
 //! kept standing by systemd under the weaver-admin account, which holds every
 //! agent's sudo rule and is every agent's trace's custodian. It answers the
-//! admin connector on one local socket. Version 1 carries four exchanges: the
-//! grants, a verb, the trace from a position, and the agent's `admin.log`
-//! lines. Version 2 adds two, the loop in and out on a control connection
-//! (section 8.9): `install_loop` and `loop`, each run as a fixed root line,
-//! and its grants name ten lines where version 1's name eight. Version 3
-//! adds gate-con's enrollment (section 8.11): `gate_request` and
-//! `gate_adopt`, each run as a fixed root line, the adopt framed as an
-//! `install_loop` is at its own bound, and its grants name twelve. Version 4
-//! adds the prompt and a previous state (section 8.12): `install_prompt`,
-//! framed as an `install_loop` is and run as the verb `seed`, `prompt` and
-//! `save_points`, run as `read-prompt` and `list-save-points` beside any run,
-//! and `restore_named`, run as the verb `restore` with the save point on its
-//! standard input, and its grants name fifteen. Version 5 adds the model's
-//! check at pairing (section 8.13): `check_model`, a verb ask by the root
-//! line `check-model`, and its grants name sixteen. Version 6 adds the
-//! agent's state, seeded (section 8.14): `seed_state`, framed as an
-//! `install_prompt` is at its own bound and run as the verb `seed` with the
-//! state form's line, and its grants name the same sixteen. Version 7 adds
-//! the run's time (section 8.15): `ran` and `fault` carry `started_ms` and
-//! `elapsed_ms` after `verb`, `ended` is rendered at the asking connection's
-//! version, and its grants name the same sixteen. Version 8 adds the schema
-//! laid and Install state (section 8.16): `lay_schema`, framed at its own
-//! bound with the schema's `version` and `origin` and run as the root line
-//! `lay-schema`, and `install_state`, `seed_state` renamed and run as
-//! `install-state`, which `install_prompt` also runs at version 8; its
-//! grants name eighteen, `seed` staying among them as `install-state`'s
-//! alias, which `seed_state` still runs. Version 9 adds three control asks
-//! (sections 8.17 to 8.19): `held_turn`, run as `release-turn` or
-//! `refuse-turn` by its answer with the held turn's line on standard input,
-//! `install_tables`, framed as `install_state` is and run as
-//! `install-tables` with the tables form's line, and `set_conversation`, run
-//! as `set-conversation` with the setting's line; its grants name
-//! twenty-two, and its `lay_schema` line asks that the schema declare
-//! `routes`. Version 10 names the loop (section 8.9): `install_loop` carries
-//! the loop's `name` and `max_decodes` on the root program's frame line,
-//! `loop` reads one loop back by name, and `loops` lists every laid loop,
-//! both run as `read-loop` with their one line on standard input, and
-//! `remove_loop` removes one laid loop, run as `remove-loop` with its name's
-//! line on standard input; its grants name twenty-three, `remove-loop` after
-//! version 9's, and below it the unnamed `install_loop` and `loop` answer as
-//! for the loop `default`. Version 11 replaces the trace connection with the
-//! feed (section 8.5, module `feed`): the service takes each run's record from
-//! an intake that root's uid alone opens, numbers and chains its lines, holds
-//! them in RAM until the connector reports them taken, and sends them from the
-//! number the connector names; `trace_full` sets the full-buffer setting and
-//! the buffer's size, and its grants name the same twenty-three. At versions 1
-//! to 10 a trace opening is refused `relay_unreachable`. Version 13 adds
-//! `replay` (section 8.21), and version 14 `keep_save_points` (section 8.22),
-//! run as `keep-save-points` with its one line on standard input; their
-//! grants name twenty-four and twenty-five. It runs the
-//! root program `weaver-admin` only through sudo, one fixed line per verb or
-//! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
-//! files with the root program, the name rule and the random source, and
-//! links nothing else of it.
+//! admin connector on one local socket, at one version of the contract
+//! (section 8.2). A control connection reads the grants (section 8.3), runs a
+//! verb (section 8.4) and runs each of the other asks as one fixed root line:
+//! the loops in, out, listed and removed (section 8.9), gate-con's enrollment
+//! (section 8.11), the prompt, the save points and a named restore (section
+//! 8.12), the model's check (section 8.13), the schema and the state installed
+//! (section 8.16), a held turn's answer, the tables and a channel's
+//! conversation (sections 8.17 to 8.19), a replay (section 8.21) and the save
+//! points kept (section 8.22). An ask that frames bytes names their length and
+//! digest, and the root program is handed both with the bytes. Every final
+//! line carries the run's time (section 8.15).
+//!
+//! The trace is the feed (section 8.5, module `feed`): the service takes each
+//! run's record from an intake that root's uid alone opens, numbers and chains
+//! its lines, holds them in RAM until the connector reports them taken, and
+//! sends them from the number the connector names; `trace_full` sets the
+//! full-buffer setting and the buffer's size. A log connection carries the
+//! agent's `admin.log` lines (section 8.6).
+//!
+//! **An opening at another version is refused `version_unknown`**, naming
+//! the versions spoken (section 8.2): the service and the connector come in
+//! one install, so neither steps down to the other. It runs the root
+//! program `weaver-admin` only through sudo, one fixed line per verb or
+//! root line, and reads that line's grant with `sudo -n -l` in every
+//! request. It shares two files with the root program, the name rule and
+//! the random source, and links nothing else of it.
 //!
 //! **What systemd hands it**: the listening socket at descriptor 3, by socket
 //! activation (`LISTEN_FDS=1`, `LISTEN_PID` its own), and one optional
@@ -89,112 +61,40 @@ mod feed;
 
 const LISTENER_FD: RawFd = 3;
 
-/// The contract version this service speaks, section 8.2, and every version
-/// at or below it but [`UNSPOKEN`], each answered as it was written.
+/// The contract version this service speaks, section 8.2.
 const VERSION: u64 = 14;
 
-/// **Version 12 is written ahead of its code** (section 8.20), so an opening
-/// that names it is refused as one past [`VERSION`] is (section 8.21).
-const UNSPOKEN: u64 = 12;
-
-/// The first version that speaks `replay` (section 8.21).
-const REPLAY: u64 = 13;
-
-/// The first version that speaks `keep_save_points` (section 8.22).
-const KEEP: u64 = 14;
-
-/// The first version whose `ran` and `fault` carry the run's time,
-/// `started_ms` and `elapsed_ms` (section 8.15).
-const TIMED: u64 = 7;
+/// **The lowest version this service still answers**, section 8.2.
+const LOWEST_VERSION: u64 = 14;
 
 /// Every version spoken, a `version_unknown`'s `versions`.
 fn versions() -> String {
-    let spoken: Vec<String> = (1..=VERSION)
-        .filter(|v| *v != UNSPOKEN)
-        .map(|v| v.to_string())
-        .collect();
+    let spoken: Vec<String> = (LOWEST_VERSION..=VERSION).map(|v| v.to_string()).collect();
     format!("[{}]", spoken.join(","))
 }
 const PURPOSES: [&str; 3] = ["control", "trace", "log"];
 
-/// **The first version with the feed** (section 8.5): a trace opening below
-/// it is refused `relay_unreachable`, and root's `intake` and the control ask
-/// `trace_full` are of it.
-const FEED: u64 = 11;
-
-/// **Version 2's two root lines** (section 8.9), named after the eight in a
-/// grants answer of a version 2 connection: the lines `install_loop` and
-/// `loop` run. Neither is a verb of the `verb` ask.
-const LOOP_LINES: [&str; 2] = ["install-loop", "read-loop"];
-
-/// **Version 3's two root lines** (section 8.11), named after the loop's two
-/// in a grants answer of a version 3 connection: the lines `gate_request` and
-/// `gate_adopt` run. Neither is a verb of the `verb` ask.
-const GATE_LINES: [&str; 2] = ["gate-request", "gate-adopt"];
-
-/// **Version 4's three lines** (section 8.12), named after gate-con's two in
-/// a grants answer of a version 4 connection: `seed`, which `install_prompt`
-/// runs, and `read-prompt` and `list-save-points`, which `prompt` and
-/// `save_points` run. `restore_named` runs the verb `restore`, among the
-/// eight. None of the three is a verb of the `verb` ask.
-const PROMPT_LINES: [&str; 3] = ["seed", "read-prompt", "list-save-points"];
-
-/// **Version 5's one line** (section 8.13), named after the prompt's three
-/// in a grants answer of a version 5 connection: `check-model`, which
-/// `check_model` runs, one of machine A's runs as a verb's is. It is no verb
-/// of the `verb` ask.
-const CHECK_LINES: [&str; 1] = ["check-model"];
-
-/// **Version 8's two lines** (section 8.16), named after `check-model` in a
-/// grants answer of a version 8 connection: `lay-schema`, which `lay_schema`
-/// runs, and `install-state`, which `install_state` and, at version 8,
-/// `install_prompt` run. `seed` stays among version 4's lines as
-/// `install-state`'s alias, which `seed_state` runs. Neither is a verb of the
-/// `verb` ask.
-const SCHEMA_LINES: [&str; 2] = ["lay-schema", "install-state"];
-
-/// The first version that speaks the schema laid and Install state, and
-/// whose `install_prompt` runs `install-state` (section 8.16).
-const INSTALL_STATE: u64 = 8;
-
-/// **Version 9's four lines** (sections 8.17 to 8.19), named after
-/// `install-state` in a grants answer of a version 9 connection:
-/// `release-turn` and `refuse-turn`, which `held_turn` runs by its answer,
-/// `install-tables`, which `install_tables` runs, and `set-conversation`,
-/// which `set_conversation` runs. None is a verb of the `verb` ask.
-const CONTROL_LINES: [&str; 4] = [
+/// **The root lines beside the eight verbs**, in the order a grants answer
+/// names them after the eight (section 8.3). None is a verb of the `verb` ask:
+/// each is run by the ask that the contract's section for it names.
+const ROOT_LINES: [&str; 16] = [
+    "install-loop",
+    "read-loop",
+    "gate-request",
+    "gate-adopt",
+    "read-prompt",
+    "list-save-points",
+    "check-model",
+    "lay-schema",
+    "install-state",
     "release-turn",
     "refuse-turn",
     "install-tables",
     "set-conversation",
+    "remove-loop",
+    "replay",
+    "keep-save-points",
 ];
-
-/// The first version that speaks the held turn, the nine tables installed
-/// alone and a channel's conversation (sections 8.17 to 8.19), and whose
-/// `lay_schema` line asks that the schema declare `routes` (section 8.16).
-const CONTROL_ASKS: u64 = 9;
-
-/// The first version that names the loop (section 8.9): `install_loop` and
-/// `loop` carry `name`, `loops` lists the laid loops, and `remove_loop`
-/// removes one.
-const NAMED_LOOPS: u64 = 10;
-
-/// **Version 10's one line** (section 8.9), named after version 9's four in
-/// a grants answer of a version 10 connection: `remove-loop`, which
-/// `remove_loop` runs, a verb's run of machine A (section 8.4), busy beside
-/// any run but a `show` or a read. It is no verb of the `verb` ask.
-const NAMED_LINES: [&str; 1] = ["remove-loop"];
-
-/// **Version 13's one line** (section 8.21), named after `remove-loop` in a
-/// grants answer of a version 13 connection: `replay`, which the ask of that
-/// name runs, a verb's run of machine A. It is no verb of the `verb` ask.
-const REPLAY_LINES: [&str; 1] = ["replay"];
-
-/// **Version 14's one line** (section 8.22), named after `replay` in a grants
-/// answer of a version 14 connection: `keep-save-points`, which
-/// `keep_save_points` runs, a verb's run of machine A. It is no verb of the
-/// `verb` ask.
-const KEEP_LINES: [&str; 1] = ["keep-save-points"];
 
 /// `read-loop`'s line for the list, the `loops` ask's.
 const LIST_LINE: &str = r#"{"list":{}}"#;
@@ -220,7 +120,7 @@ const FRAME_BOUND: usize = 262_144;
 /// carries it, and judges the characters, which the service does not.
 const PROMPT_FRAME_BOUND: usize = 32_768;
 
-/// A `seed_state`'s bytes, section 8.14: 1 to 262144, the root program's
+/// An `install_state`'s bytes, section 8.16: 1 to 262144, the root program's
 /// bound on the state form. The service judges neither the object nor the
 /// digest.
 const STATE_FRAME_BOUND: usize = 262_144;
@@ -345,30 +245,13 @@ struct Run {
 struct Agent {
     standing: Vec<Run>,
     /// The last final line of a run that ended, a `show` or a `read-loop`
-    /// excepted, kept in both renderings (section 8.15).
-    ended: Option<Ended>,
+    /// excepted, with the run's time (section 8.15).
+    ended: Option<String>,
     control: usize,
     log_generation: u64,
     /// The agent's feed, its setting and size, its intake and its trace
     /// connection (section 8.5).
     trace: feed::Trace,
-}
-
-/// **A run's final line as each version renders it** (section 8.15): with
-/// the run's time for a connection of version 7 or later, without it below.
-struct Ended {
-    timed: String,
-    untimed: String,
-}
-
-impl Ended {
-    fn at(&self, version: u64) -> &str {
-        if version >= TIMED {
-            &self.timed
-        } else {
-            &self.untimed
-        }
-    }
 }
 
 type Ids = Box<dyn Fn() -> std::io::Result<String> + Send + Sync>;
@@ -649,12 +532,12 @@ impl Service {
         }
     }
 
-    /// The `open` line, naming the version the connection opened at.
-    fn open_line(&self, version: u64) -> String {
+    /// The `open` line, naming the version spoken.
+    fn open_line(&self) -> String {
         message(
             "open",
             &[
-                ("version", version.to_string()),
+                ("version", VERSION.to_string()),
                 ("instance", js(&self.instance)),
             ],
         )
@@ -980,13 +863,13 @@ struct Peer {
 }
 
 impl Peer {
-    /// The purposes this peer may open at `version`.
-    fn purposes(self, version: u64) -> Vec<&'static str> {
+    /// The purposes this peer may open.
+    fn purposes(self) -> Vec<&'static str> {
         let mut list = Vec::new();
         if self.connector {
             list.extend(PURPOSES);
         }
-        if self.root && version >= FEED {
+        if self.root {
             list.push("intake");
         }
         list
@@ -996,13 +879,12 @@ impl Peer {
 struct Opening {
     purpose: &'static str,
     agent: String,
-    version: u64,
 }
 
 /// **The opening line judged**, section 8.2, in the order of its table:
-/// shape and version, then a version above this one, then the purpose, then
+/// shape and version, then a version not spoken, then the purpose, then
 /// the name. Each uid's opening of another's purpose is `purpose_unknown`
-/// (section 8.1), its `purposes` the peer's own at the version named.
+/// (section 8.1), its `purposes` the peer's own.
 fn judge_opening(line: &[u8], peer: Peer) -> Result<Opening, Refusal> {
     let malformed = |detail: &str| Refusal::new("opening_malformed", detail);
     let value: Value =
@@ -1027,19 +909,19 @@ fn judge_opening(line: &[u8], peer: Peer) -> Result<Opening, Refusal> {
         .get("agent")
         .and_then(Value::as_str)
         .ok_or_else(|| malformed("the line lacks its agent"))?;
-    if version > VERSION || version == UNSPOKEN {
+    if !(LOWEST_VERSION..=VERSION).contains(&version) {
         let mut refusal = Refusal::new(
             "version_unknown",
-            format!("this service speaks versions 1 to {VERSION} but {UNSPOKEN}"),
+            format!("this service speaks version {VERSION} alone"),
         );
         refusal.extra = Some(("versions", versions()));
         return Err(refusal);
     }
-    let purposes = peer.purposes(version);
+    let purposes = peer.purposes();
     let Some(purpose) = purposes.iter().copied().find(|p| *p == purpose) else {
         let mut refusal = Refusal::new(
             "purpose_unknown",
-            format!("the purpose is not one of version {version}'s"),
+            "the purpose is not one this peer may open",
         );
         let list: Vec<String> = purposes.iter().map(|p| js(p)).collect();
         refusal.extra = Some(("purposes", format!("[{}]", list.join(","))));
@@ -1054,7 +936,6 @@ fn judge_opening(line: &[u8], peer: Peer) -> Result<Opening, Refusal> {
     Ok(Opening {
         purpose,
         agent: agent.to_string(),
-        version,
     })
 }
 
@@ -1095,26 +976,10 @@ fn connection(service: &Arc<Service>, mut stream: UnixStream, accepted: Instant,
     };
     let _ = stream.set_read_timeout(None);
     match opening.purpose {
-        "control" => control(service, stream, &opening.agent, opening.version, pending),
-        "log" => log(
-            service,
-            stream,
-            &opening.agent,
-            opening.version,
-            pending,
-            arrived,
-        ),
-        "intake" => feed::intake(service, stream, &opening.agent, opening.version, pending),
-        _ if opening.version >= FEED => {
-            feed::trace(service, stream, &opening.agent, opening.version, pending)
-        }
-        _ => refuse(
-            stream,
-            Refusal::new(
-                "relay_unreachable",
-                "the relay is retired: the trace is the feed of version 11",
-            ),
-        ),
+        "control" => control(service, stream, &opening.agent, pending),
+        "log" => log(service, stream, &opening.agent, pending, arrived),
+        "intake" => feed::intake(service, stream, &opening.agent, pending),
+        _ => feed::trace(service, stream, &opening.agent, pending),
     }
 }
 
@@ -1195,11 +1060,10 @@ enum Ask {
         principal: String,
     },
     Run,
-    /// Version 2's `install_loop`, version 3's `gate_adopt`, version 4's
-    /// `install_prompt`, version 6's `seed_state` or version 8's
-    /// `install_state` or `lay_schema`: the frame's line judged, its bytes to
-    /// come, for the root line `line`, `form` what else the root program's
-    /// line names.
+    /// An `install_loop`, a `gate_adopt`, an `install_prompt`, an
+    /// `install_state`, a `lay_schema` or an `install_tables`: the frame's line
+    /// judged, its bytes to come, for the root line `line`, `form` what else
+    /// the root program's line names.
     Framed {
         line: &'static str,
         length: usize,
@@ -1207,16 +1071,15 @@ enum Ask {
         principal: String,
         form: FrameForm,
     },
-    /// Version 2's `loop`, version 3's `gate_request`, version 4's
-    /// `prompt` or `save_points`, or version 5's `check_model`: the root line
-    /// `line`, a verb ask in everything else.
+    /// A `gate_request`, a `prompt`, a `save_points` or a `check_model`: the
+    /// root line `line`, a verb ask in everything else.
     RootLine {
         line: &'static str,
         principal: String,
     },
-    /// Version 4's `restore_named`, the verb `restore` with the one line
-    /// `{"save_point":"<value>"}`, version 9's `held_turn`, the line of its
-    /// answer with `{"run":"<run>","turn":"<turn>"}`, or version 9's
+    /// A `restore_named`, the verb `restore` with the one line
+    /// `{"save_point":"<value>"}`, a `held_turn`, the line of its
+    /// answer with `{"run":"<run>","turn":"<turn>"}`, or a
     /// `set_conversation`, `set-conversation` with
     /// `{"channel":P,"conversation":"<c>"}`: the root line `line`, its
     /// standard input the one line `said` and the end of input.
@@ -1225,7 +1088,7 @@ enum Ask {
         said: String,
         principal: String,
     },
-    /// Version 13's `replay` (section 8.21): the root line of that name, its
+    /// A `replay` (section 8.21): the root line of that name, its
     /// standard input the line `said`, then `frames` frames as the connector
     /// sends them, one at a time.
     Series {
@@ -1233,9 +1096,9 @@ enum Ask {
         frames: u64,
         principal: String,
     },
-    /// Version 11's `trace_full` (section 8.5.4): the setting and the size
-    /// asked, each optional, the size judged against the ceiling where the
-    /// ceiling is known. It runs no root line, and no grant names it.
+    /// A `trace_full` (section 8.5.4): the setting and the size asked, each
+    /// optional, the size judged against the ceiling where the ceiling is
+    /// known. It runs no root line, and no grant names it.
     TraceFull {
         on_full: Option<feed::OnFull>,
         buffer: Option<Value>,
@@ -1243,25 +1106,20 @@ enum Ask {
 }
 
 /// **What the root program's frame line names beside the count and the
-/// digest** (sections 8.9, 8.14 and 8.16).
+/// digest** (sections 8.9 and 8.16).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum FrameForm {
     /// `{"length":N,"sha256":"<hex>"}` alone.
     Plain,
-    /// `,"form":"state"`, the state form of sections 8.14 and 8.16.
+    /// `,"form":"state"`, an `install_state`'s (section 8.16).
     State,
-    /// `,"form":"schema","version":V,"origin":"<string>"`, a `lay_schema`'s,
-    /// then `,"routes":"required"` where the connection is of version 9 or
-    /// later (section 8.16).
-    Schema {
-        version: u64,
-        origin: String,
-        routes: bool,
-    },
+    /// `,"form":"schema","version":V,"origin":"<string>","routes":"required"`,
+    /// a `lay_schema`'s (section 8.16).
+    Schema { version: u64, origin: String },
     /// `,"form":"tables"`, an `install_tables`'s (section 8.18).
     Tables,
     /// `,"name":"<name>"` then, where the ask named one,
-    /// `,"max_decodes":C`, an `install_loop`'s (section 8.9, version 10).
+    /// `,"max_decodes":C`, an `install_loop`'s (section 8.9).
     Loop {
         name: String,
         max_decodes: Option<u64>,
@@ -1274,21 +1132,10 @@ impl FrameForm {
         match self {
             FrameForm::Plain => String::new(),
             FrameForm::State => r#","form":"state""#.into(),
-            FrameForm::Schema {
-                version,
-                origin,
-                routes,
-            } => {
-                format!(
-                    r#","form":"schema","version":{version},"origin":{}{}"#,
-                    js(origin),
-                    if *routes {
-                        r#","routes":"required""#
-                    } else {
-                        ""
-                    }
-                )
-            }
+            FrameForm::Schema { version, origin } => format!(
+                r#","form":"schema","version":{version},"origin":{},"routes":"required""#,
+                js(origin)
+            ),
             FrameForm::Tables => r#","form":"tables""#.into(),
             FrameForm::Loop { name, max_decodes } => {
                 let mut members = format!(r#","name":{}"#, js(name));
@@ -1391,15 +1238,20 @@ fn hex64(text: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// **An ask judged at the version its connection opened at**, section 8.2:
-/// an ask whose body names `length` is malformed but an `install_loop` at
-/// version 2 or later, a `gate_adopt` at version 3 or later, an
-/// `install_prompt` at version 4 or later, a `seed_state` at version 6 or
-/// later and an `install_state` or a `lay_schema` at version 8 or later, and
-/// an ask of a later version is unknown, `check_model` among them below
-/// version 5, `seed_state` below version 6 and the two of version 8 below
-/// it.
-fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
+/// The asks that frame bytes behind their line (section 8.2).
+const FRAMED: [&str; 6] = [
+    "install_loop",
+    "gate_adopt",
+    "install_prompt",
+    "install_state",
+    "lay_schema",
+    "install_tables",
+];
+
+/// **An ask judged**, section 8.2: one whose body names `length` is malformed
+/// where the ask frames no bytes, and one the contract does not name is
+/// unknown.
+fn judge_ask(line: &[u8]) -> Result<Ask, Judged> {
     let malformed = |detail: &str| Judged::Close(Refusal::new("ask_malformed", detail));
     let value: Value =
         serde_json::from_slice(line).map_err(|_| malformed("the line does not parse"))?;
@@ -1417,38 +1269,10 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     if !members_once(line) {
         return Err(malformed("the line names a member twice"));
     }
-    let loop_asks = version >= 2;
-    let gate_asks = version >= 3;
-    let prompt_asks = version >= 4;
-    let check_asks = version >= 5;
-    let state_asks = version >= 6;
-    let schema_asks = version >= INSTALL_STATE;
-    let control_asks = version >= CONTROL_ASKS;
-    let named_loops = version >= NAMED_LOOPS;
-    let framed = (loop_asks && tag == "install_loop")
-        || (gate_asks && tag == "gate_adopt")
-        || (prompt_asks && tag == "install_prompt")
-        || (state_asks && tag == "seed_state")
-        || (schema_asks && (tag == "install_state" || tag == "lay_schema"))
-        || (control_asks && tag == "install_tables");
-    if body.contains_key("length") && !framed {
-        return Err(malformed(match version {
-            1 => "an ask naming length is not of version 1",
-            2 => "an ask naming length is an install_loop alone",
-            3 => "an ask naming length is an install_loop or a gate_adopt alone",
-            4 | 5 => {
-                "an ask naming length is an install_loop, a gate_adopt or an install_prompt alone"
-            }
-            6 | 7 => {
-                "an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone"
-            }
-            8 => {
-                "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state or a lay_schema alone"
-            }
-            _ => {
-                "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state, a lay_schema or an install_tables alone"
-            }
-        }));
+    if body.contains_key("length") && !FRAMED.contains(&tag) {
+        return Err(malformed(
+            "an ask naming length is an install_loop, a gate_adopt, an install_prompt, an install_state, a lay_schema or an install_tables alone",
+        ));
     }
     match tag {
         "grants" => Ok(Ask::Grants),
@@ -1456,56 +1280,36 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         // **A line that frames nothing closes the connection** (sections
         // 8.9 and 8.11, `judge_frame`), since what follows it can no longer
         // be told from a line.
-        // **At version 10 an install names its loop and may name its cap**
-        // (section 8.9); below it the loop is `default` at the default cap.
-        "install_loop" if loop_asks => {
+        // **An install names its loop and may name its cap** (section 8.9).
+        "install_loop" => {
             let ask = judge_frame(body, "install-loop", FRAME_BOUND)?;
-            let form = if named_loops {
-                FrameForm::Loop {
-                    name: judge_loop_name(body)?,
-                    max_decodes: match body.get("max_decodes") {
-                        None => None,
-                        Some(cap) => Some(
-                            cap.as_u64()
-                                .filter(|cap| weaver_types::laid_loop::decodes_admitted(*cap))
-                                .ok_or_else(|| {
-                                    malformed(
-                                        "the loop's max_decodes is not an integer from 1 to 63",
-                                    )
-                                })?,
-                        ),
-                    },
-                }
-            } else {
-                FrameForm::Loop {
-                    name: weaver_types::laid_loop::DEFAULT_NAME.into(),
-                    max_decodes: None,
-                }
+            let form = FrameForm::Loop {
+                name: judge_loop_name(body)?,
+                max_decodes: match body.get("max_decodes") {
+                    None => None,
+                    Some(cap) => Some(
+                        cap.as_u64()
+                            .filter(|cap| weaver_types::laid_loop::decodes_admitted(*cap))
+                            .ok_or_else(|| {
+                                malformed("the loop's max_decodes is not an integer from 1 to 63")
+                            })?,
+                    ),
+                },
             };
             Ok(with_form(ask, form))
         }
-        "gate_adopt" if gate_asks => judge_frame(body, "gate-adopt", GATE_FRAME_BOUND),
-        // **At version 8 `install_prompt` runs `install-state`**, `seed`
-        // renamed (section 8.16), and below it the `seed` line as written.
-        "install_prompt" if prompt_asks => judge_frame(
-            body,
-            if schema_asks { "install-state" } else { "seed" },
-            PROMPT_FRAME_BOUND,
-        ),
-        // **`seed_state` is the verb `seed` with the state form's line**
-        // (section 8.14): the frame judged alone, the object carried
-        // untouched to the root program, which judges it. At version 8 it is
-        // `install_state`'s alias, still on the `seed` line (section 8.16).
-        "seed_state" if state_asks => {
-            judge_frame(body, "seed", STATE_FRAME_BOUND).map(|ask| with_form(ask, FrameForm::State))
-        }
-        // **`install_state` is `seed_state` renamed** (section 8.16): the same
-        // frame and bound, run on `install-state`.
-        "install_state" if schema_asks => judge_frame(body, "install-state", STATE_FRAME_BOUND)
+        "gate_adopt" => judge_frame(body, "gate-adopt", GATE_FRAME_BOUND),
+        // **`install_prompt` runs `install-state`** (section 8.16) with a
+        // plain frame, the prompt's text.
+        "install_prompt" => judge_frame(body, "install-state", PROMPT_FRAME_BOUND),
+        // **`install_state` frames the state form** (section 8.16): the frame
+        // judged alone, the object carried untouched to the root program,
+        // which judges it.
+        "install_state" => judge_frame(body, "install-state", STATE_FRAME_BOUND)
             .map(|ask| with_form(ask, FrameForm::State)),
         // **`lay_schema` frames the schema file** (section 8.16) at its own
         // bound, with `version` and `origin` under `[state-schema]`'s rules.
-        "lay_schema" if schema_asks => {
+        "lay_schema" => {
             let version = body
                 .get("version")
                 .and_then(Value::as_u64)
@@ -1521,25 +1325,17 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                     malformed("the frame's origin is not 1 to 255 printable ASCII bytes")
                 })?
                 .to_string();
-            judge_frame(body, "lay-schema", SCHEMA_FRAME_BOUND).map(|ask| {
-                with_form(
-                    ask,
-                    FrameForm::Schema {
-                        version,
-                        origin,
-                        routes: control_asks,
-                    },
-                )
-            })
+            judge_frame(body, "lay-schema", SCHEMA_FRAME_BOUND)
+                .map(|ask| with_form(ask, FrameForm::Schema { version, origin }))
         }
         // **`install_tables` is `install_state`'s frame carrying tables
         // only** (section 8.18), at the state form's bound, run on
         // `install-tables` with the tables form's line.
-        "install_tables" if control_asks => judge_frame(body, "install-tables", STATE_FRAME_BOUND)
+        "install_tables" => judge_frame(body, "install-tables", STATE_FRAME_BOUND)
             .map(|ask| with_form(ask, FrameForm::Tables)),
         // **`held_turn` runs the line of its answer** (section 8.17), the
         // held turn's run and turn on standard input, the principal left out.
-        "held_turn" if control_asks => {
+        "held_turn" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             let line = match body.get("answer").and_then(Value::as_str) {
@@ -1566,7 +1362,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         }
         // **`set_conversation` runs `set-conversation`** (section 8.19), the
         // channel and its conversation, or `null`, on standard input.
-        "set_conversation" if control_asks => {
+        "set_conversation" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             let channel = body
@@ -1597,7 +1393,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         // **`keep_save_points` runs `keep-save-points`** (section 8.22): the
         // number, one mark or one mark lifted, spelled again as the root
         // program takes it, on its standard input.
-        "keep_save_points" if version >= KEEP => {
+        "keep_save_points" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             let mut asked = body.clone();
@@ -1616,7 +1412,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 principal,
             })
         }
-        "prompt" | "save_points" if prompt_asks => {
+        "prompt" | "save_points" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             Ok(Ask::RootLine {
@@ -1628,7 +1424,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 principal,
             })
         }
-        "restore_named" if prompt_asks => {
+        "restore_named" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             let save_point = body
@@ -1642,26 +1438,22 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 principal,
             })
         }
-        // **`loop` reads one loop back by name** (section 8.9, version 10),
-        // `default` below it, its name on `read-loop`'s standard input.
-        "loop" if loop_asks => {
+        // **`loop` reads one loop back by name** (section 8.9), its
+        // name on `read-loop`'s standard input.
+        "loop" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
-            let name = if named_loops {
-                judge_loop_name(body)?
-            } else {
-                weaver_types::laid_loop::DEFAULT_NAME.into()
-            };
+            let name = judge_loop_name(body)?;
             Ok(Ask::Lined {
                 line: "read-loop",
                 said: object(&[("name", js(&name))]),
                 principal,
             })
         }
-        // **`remove_loop` removes one laid loop** (section 8.9, version 10),
-        // run as the line `remove-loop` with the loop's name on its standard
-        // input, under its own grant; a verb's run of machine A.
-        "remove_loop" if named_loops => {
+        // **`remove_loop` removes one laid loop** (section 8.9), run as the
+        // line `remove-loop` with the loop's name on its standard input, under
+        // its own grant; a verb's run of machine A.
+        "remove_loop" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             let name = judge_loop_name(body)?;
@@ -1671,9 +1463,9 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 principal,
             })
         }
-        // **`loops` lists the laid loops** (section 8.9, version 10), run as
+        // **`loops` lists the laid loops** (section 8.9), run as
         // `read-loop` with the list's line, under its grant.
-        "loops" if named_loops => {
+        "loops" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             Ok(Ask::Lined {
@@ -1683,8 +1475,8 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
             })
         }
         // **`trace_full` reads or sets the agent's trace setting and size**
-        // (section 8.5.4, version 11): `on_full`, `buffer`, both or neither.
-        "trace_full" if version >= FEED => {
+        // (section 8.5.4): `on_full`, `buffer`, both or neither.
+        "trace_full" => {
             if body.keys().any(|k| k != "on_full" && k != "buffer") {
                 return Err(malformed(
                     "the trace_full names a member other than on_full and buffer",
@@ -1703,7 +1495,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 buffer: body.get("buffer").cloned(),
             })
         }
-        "check_model" if check_asks => {
+        "check_model" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             Ok(Ask::RootLine {
@@ -1711,8 +1503,8 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 principal,
             })
         }
-        "replay" if version >= REPLAY => judge_replay(body),
-        "gate_request" if gate_asks => {
+        "replay" => judge_replay(body),
+        "gate_request" => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
             Ok(Ask::RootLine {
@@ -1736,7 +1528,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         }
         _ => Err(Judged::Stand(Refusal::new(
             "ask_unknown",
-            format!("the ask is not one of version {version}'s"),
+            "the ask is not one of the contract's",
         ))),
     }
 }
@@ -1762,8 +1554,8 @@ fn judge_hold_part(text: &str) -> bool {
     (1..=HOLD_PART_BOUND).contains(&text.len()) && !text.chars().any(char::is_control)
 }
 
-/// **A loop's name in an ask's body** (section 8.9, version 10): 1 to 64
-/// bytes of `a` to `z`, `0` to `9` and `-`, else `ask_malformed`.
+/// **A loop's name in an ask's body** (section 8.9): 1 to 64 bytes of `a`
+/// to `z`, `0` to `9` and `-`, else `ask_malformed`.
 fn judge_loop_name(body: &serde_json::Map<String, Value>) -> Result<String, Judged> {
     body.get("name")
         .and_then(Value::as_str)
@@ -1909,13 +1701,7 @@ impl Drop for ControlSlot<'_> {
     }
 }
 
-fn control(
-    service: &Arc<Service>,
-    mut stream: UnixStream,
-    agent: &str,
-    version: u64,
-    mut pending: Vec<u8>,
-) {
+fn control(service: &Arc<Service>, mut stream: UnixStream, agent: &str, mut pending: Vec<u8>) {
     let bound = service.timing.send;
     if let Some(size) = service.control_send_buffer {
         let _ = nix::sys::socket::setsockopt(&stream, nix::sys::socket::sockopt::SndBuf, &size);
@@ -1939,7 +1725,7 @@ fn control(
         agent,
         counted,
     };
-    if send_within(&mut stream, &service.open_line(version), bound).is_err() {
+    if send_within(&mut stream, &service.open_line(), bound).is_err() {
         return;
     }
     loop {
@@ -1955,7 +1741,7 @@ fn control(
             Err(_) => return,
         };
         let asked = Instant::now();
-        let ask = match judge_ask(&line, version) {
+        let ask = match judge_ask(&line) {
             Ok(ask) => ask,
             Err(Judged::Close(refusal)) => return refuse_within(stream, refusal, bound),
             Err(Judged::Stand(refusal)) => {
@@ -1966,12 +1752,10 @@ fn control(
             }
         };
         let flow = match ask {
-            Ask::Run => {
-                match send_within(&mut stream, &service.run_answer(agent, version), bound) {
-                    Ok(()) => Flow::Stands,
-                    Err(_) => Flow::Ends,
-                }
-            }
+            Ask::Run => match send_within(&mut stream, &service.run_answer(agent), bound) {
+                Ok(()) => Flow::Stands,
+                Err(_) => Flow::Ends,
+            },
             // **A `trace_full` is answered at once** (section 8.5.4): for a
             // name of no agent it is `agent_unknown`, since the service holds
             // no setting for a name it keeps no entry for, and an answer
@@ -2016,7 +1800,7 @@ fn control(
                 let (tx, rx) = mpsc::channel();
                 let (svc, name) = (Arc::clone(service), agent.to_string());
                 std::thread::spawn(move || {
-                    let _ = tx.send(svc.grants(&name, version, asked));
+                    let _ = tx.send(svc.grants(&name, asked));
                 });
                 match outstanding(&mut stream, &pending, &rx) {
                     Waited::Got(line) => match send_within(&mut stream, &line, bound) {
@@ -2036,7 +1820,6 @@ fn control(
                 principal,
                 asked,
                 Input::None,
-                version,
             ),
             Ask::RootLine { line, principal } => asked_run(
                 service,
@@ -2047,7 +1830,6 @@ fn control(
                 principal,
                 asked,
                 Input::None,
-                version,
             ),
             Ask::Series {
                 said,
@@ -2062,7 +1844,6 @@ fn control(
                 principal,
                 asked,
                 (format!("{said}\n").into_bytes(), frames),
-                version,
             ),
             // **A `restore_named` is the verb `restore`** (section 8.12), a
             // `held_turn` the line of its answer (section 8.17) and a
@@ -2082,16 +1863,13 @@ fn control(
                 principal,
                 asked,
                 Input::Whole(format!("{said}\n").into_bytes()),
-                version,
             ),
-            // **The ask arrives with its last byte** (sections 8.9, 8.11,
-            // 8.12 and 8.14, K10), an `install_loop`'s, a `gate_adopt`'s, an
-            // `install_prompt`'s or a `seed_state`'s: every
-            // byte up to the frame's length is the frame's and none is a
-            // line, and the grant's 10 seconds run from the last byte. The
-            // root program is handed exactly the frame's two values and the
-            // bytes, the principal left out, and a `seed_state`'s line names
-            // the state form.
+            // **The ask arrives with its last byte** (sections 8.9, 8.11, 8.12
+            // and 8.16, K10): every byte up to the frame's length is the
+            // frame's and none is a line, and the grant's 10 seconds run from
+            // the last byte. The root program is handed exactly the frame's two
+            // values and the bytes, the principal left out, and its line names
+            // the form.
             Ask::Framed {
                 line,
                 length,
@@ -2137,7 +1915,6 @@ fn control(
                         principal,
                         Instant::now(),
                         Input::Whole(input),
-                        version,
                     )
                 }
             },
@@ -2193,7 +1970,6 @@ fn begin_run(
     principal: String,
     asked: Instant,
     input: Input,
-    version: u64,
 ) -> Result<Asked, Flow> {
     let watch = match stream.try_clone() {
         Ok(watch) => watch,
@@ -2214,16 +1990,7 @@ fn begin_run(
     let (tx, events) = mpsc::channel();
     let (svc, name, flag) = (Arc::clone(service), agent.to_string(), Arc::clone(&closed));
     std::thread::spawn(move || {
-        svc.verb(
-            &name,
-            verb,
-            &principal,
-            asked,
-            (&flag, watch),
-            input,
-            version,
-            &tx,
-        )
+        svc.verb(&name, verb, &principal, asked, (&flag, watch), input, &tx)
     });
     Ok(Asked { events, closed })
 }
@@ -2243,11 +2010,8 @@ fn asked_run(
     principal: String,
     asked: Instant,
     input: Input,
-    version: u64,
 ) -> Flow {
-    match begin_run(
-        service, stream, agent, verb, principal, asked, input, version,
-    ) {
+    match begin_run(service, stream, agent, verb, principal, asked, input) {
         Ok(run) => carry(service, stream, pending, &run),
         Err(flow) => flow,
     }
@@ -2312,7 +2076,6 @@ fn asked_series(
     principal: String,
     asked: Instant,
     (line, frames): (Vec<u8>, u64),
-    version: u64,
 ) -> Flow {
     let (pieces, taken) = mpsc::channel();
     let (say, fed) = mpsc::channel();
@@ -2321,9 +2084,7 @@ fn asked_series(
         pieces: taken,
         fed: say,
     };
-    let run = match begin_run(
-        service, stream, agent, verb, principal, asked, input, version,
-    ) {
+    let run = match begin_run(service, stream, agent, verb, principal, asked, input) {
         Ok(run) => run,
         Err(flow) => return flow,
     };
@@ -2984,56 +2745,13 @@ impl Service {
         grant
     }
 
-    /// **The grants ask**, section 8.3: the reads of the version opened, the
-    /// eight, at version 2 the loop's two lines after them, at version 3
-    /// gate-con's two after those, at version 4 the prompt's three after
-    /// those, at version 5 `check-model` after those, at version 8
-    /// `lay-schema` and `install-state` after it, and at version 9
-    /// `release-turn`, `refuse-turn`, `install-tables` and `set-conversation`
-    /// after those, at version 10 `remove-loop` after those, at version 13
-    /// `replay` and at version 14 `keep-save-points` after those, all by 10
-    /// seconds from the
-    /// ask, or `grants_unread`, never a shorter list.
-    fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
+    /// **The grants ask**, section 8.3: the eight verbs and the root lines
+    /// after them, all read by 10 seconds from the ask, or `grants_unread`,
+    /// never a shorter list.
+    fn grants(&self, agent: &str, asked: Instant) -> String {
         let deadline = asked + self.timing.grant;
         let mut granted = Vec::new();
-        let loop_lines: &[&str] = if version >= 2 { &LOOP_LINES } else { &[] };
-        let gate_lines: &[&str] = if version >= 3 { &GATE_LINES } else { &[] };
-        let prompt_lines: &[&str] = if version >= 4 { &PROMPT_LINES } else { &[] };
-        let check_lines: &[&str] = if version >= 5 { &CHECK_LINES } else { &[] };
-        let schema_lines: &[&str] = if version >= INSTALL_STATE {
-            &SCHEMA_LINES
-        } else {
-            &[]
-        };
-        let control_lines: &[&str] = if version >= CONTROL_ASKS {
-            &CONTROL_LINES
-        } else {
-            &[]
-        };
-        let named_lines: &[&str] = if version >= NAMED_LOOPS {
-            &NAMED_LINES
-        } else {
-            &[]
-        };
-        let keep_lines: &[&str] = if version >= KEEP { &KEEP_LINES } else { &[] };
-        let replay_lines: &[&str] = if version >= REPLAY {
-            &REPLAY_LINES
-        } else {
-            &[]
-        };
-        for verb in VERBS
-            .iter()
-            .chain(loop_lines)
-            .chain(gate_lines)
-            .chain(prompt_lines)
-            .chain(check_lines)
-            .chain(schema_lines)
-            .chain(control_lines)
-            .chain(named_lines)
-            .chain(replay_lines)
-            .chain(keep_lines)
-        {
+        for verb in VERBS.iter().chain(&ROOT_LINES) {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
                 Grant::NotGranted => {}
@@ -3044,7 +2762,7 @@ impl Service {
     }
 
     /// The `run` ask's answer, machine A read (section 8.4).
-    fn run_answer(&self, agent: &str, version: u64) -> String {
+    fn run_answer(&self, agent: &str) -> String {
         self.with_agent(agent, |a| {
             let standing: Vec<String> = a
                 .standing
@@ -3065,12 +2783,7 @@ impl Service {
                 &[
                     ("instance", js(&self.instance)),
                     ("standing", format!("[{}]", standing.join(","))),
-                    (
-                        "ended",
-                        a.ended
-                            .as_ref()
-                            .map_or_else(|| "null".into(), |e| e.at(version).to_string()),
-                    ),
+                    ("ended", a.ended.clone().unwrap_or_else(|| "null".into())),
                 ],
             )
         })
@@ -3079,8 +2792,9 @@ impl Service {
     /// **Machine A takes a run**, section 8.8: a `show`, a `read-loop`, a
     /// `read-prompt` or a `list-save-points` beside anything and held by
     /// nothing, a `force-unload` beside a lone `unload`, any other verb, an
-    /// `install-loop`, a `gate-request`, a `gate-adopt` and a `seed` among
-    /// them, only where none stands. The id is drawn here, before the root program starts.
+    /// `install-loop`, a `gate-request`, a `gate-adopt` and an `install-state`
+    /// among them, only where none stands. The id is drawn here, before the
+    /// root program starts.
     fn take_run(&self, agent: &str, verb: &'static str) -> Result<String, Refusal> {
         self.with_agent(agent, |a| {
             if !beside(verb) {
@@ -3108,14 +2822,14 @@ impl Service {
         })
     }
 
-    /// **A verb ask**, section 8.4: the grant read in the request, then
-    /// machine A, then the root program through sudo, carried to its end
-    /// whether or not the connection stands. Sections 8.9's and 8.11's asks
-    /// run here by their root lines: `install-loop` and `gate-adopt` with
-    /// `input` as the root program's standard input, `read-loop`, whose
-    /// answer is a frame, and `gate-request`. Section 8.12's run here too:
-    /// `seed` and `restore` with their input, `read-prompt`, whose answer is
-    /// a frame, and `list-save-points`.
+    /// **A verb ask**, section 8.4: the grant read in the request, then machine
+    /// A, then the root program through sudo, carried to its end whether or not
+    /// the connection stands. Sections 8.9's and 8.11's asks run here by their
+    /// root lines: `install-loop` and `gate-adopt` with `input` as the root
+    /// program's standard input, `read-loop`, whose answer is a frame, and
+    /// `gate-request`. Section 8.12's run here too: `install-state` and
+    /// `restore` with their input, `read-prompt`, whose answer is a frame, and
+    /// `list-save-points`.
     #[allow(clippy::too_many_arguments)]
     fn verb(
         &self,
@@ -3125,16 +2839,14 @@ impl Service {
         asked: Instant,
         (closed, watch): (&AtomicBool, UnixStream),
         input: Input,
-        version: u64,
         tx: &mpsc::Sender<Event>,
     ) {
         let refused = |refusal: Refusal| {
             let _ = tx.send(Event::Final(refusal.line()));
         };
-        // **What a `read-loop` was asked** (section 8.9, version 10), the
-        // list or one loop by name, read from the line the service handed
-        // it, its answer judged against what was asked. Below version 10 the
-        // line names `default`.
+        // **What a `read-loop` was asked** (section 8.9), the list or one loop
+        // by name, read from the line the service handed it, its answer judged
+        // against what was asked.
         let said = match &input {
             Input::Whole(bytes) => weaver_types::laid_loop::read_loop_line(bytes).ok(),
             Input::None | Input::Series { .. } => None,
@@ -3148,16 +2860,7 @@ impl Service {
         match self.read_grant(agent, verb, asked + self.timing.grant) {
             Grant::Granted => {}
             Grant::NotGranted => {
-                let detail = if LOOP_LINES.contains(&verb)
-                    || GATE_LINES.contains(&verb)
-                    || PROMPT_LINES.contains(&verb)
-                    || CHECK_LINES.contains(&verb)
-                    || SCHEMA_LINES.contains(&verb)
-                    || CONTROL_LINES.contains(&verb)
-                    || NAMED_LINES.contains(&verb)
-                    || REPLAY_LINES.contains(&verb)
-                    || KEEP_LINES.contains(&verb)
-                {
+                let detail = if ROOT_LINES.contains(&verb) {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {
                     "the verb's grant read answers not granted".into()
@@ -3298,36 +3001,28 @@ impl Service {
         }
         let out = std::mem::take(&mut *out.lock().unwrap_or_else(|p| p.into_inner()));
         let err = std::mem::take(&mut *err.lock().unwrap_or_else(|p| p.into_inner()));
-        // **Each answer is rendered both ways** (section 8.15): with the
-        // run's time, which `ended` keeps and a connection of version 7 or
-        // later is sent, and without it, for an older connection.
-        let answer = |time: Option<(u64, u64)>| {
-            if verb == "read-loop" {
-                loop_answer(&id, verb, status, &out, &err, time, (&loop_asked, version))
-            } else if verb == "read-prompt" {
-                prompt_answer(&id, verb, status, &out, &err, time)
-            } else {
-                let (line, outcome) = final_line(&id, verb, status, &out, &err, time);
-                (Event::Final(line), outcome)
-            }
+        // **Every final line carries the run's time** (section 8.15).
+        let time = (started_ms, elapsed_ms);
+        let (event, outcome) = if verb == "read-loop" {
+            loop_answer(&id, verb, status, &out, &err, time, &loop_asked)
+        } else if verb == "read-prompt" {
+            prompt_answer(&id, verb, status, &out, &err, time)
+        } else {
+            let (line, outcome) = final_line(&id, verb, status, &out, &err, time);
+            (Event::Final(line), outcome)
         };
-        let (timed, outcome) = answer(Some((started_ms, elapsed_ms)));
-        let (untimed, _) = answer(None);
         // A run machine A holds ends in a final line, the frame being a
         // `read-loop`'s or a `read-prompt`'s alone, both held by nothing.
         if !beside(verb)
-            && let (Event::Final(timed), Event::Final(untimed)) = (&timed, &untimed)
+            && let Event::Final(line) = &event
         {
             self.with_agent(agent, |a| {
                 a.standing.retain(|r| r.id != id);
-                a.ended = Some(Ended {
-                    timed: timed.clone(),
-                    untimed: untimed.clone(),
-                });
+                a.ended = Some(line.clone());
             });
         }
         self.record_run(&id, agent, verb, principal, &outcome);
-        let _ = tx.send(if version >= TIMED { timed } else { untimed });
+        let _ = tx.send(event);
     }
 
     /// **A feed reserved before its child starts**, as a drain is: the
@@ -3385,18 +3080,22 @@ impl Service {
 }
 
 /// **The members a `ran` or a `fault` opens with**: the run and the verb,
-/// then, where `time` is given, `started_ms` and `elapsed_ms` (section 8.15).
-fn final_members(id: &str, verb: &str, time: Option<(u64, u64)>) -> Vec<(&'static str, String)> {
-    let mut members = vec![("run", js(id)), ("verb", js(verb))];
-    if let Some((started_ms, elapsed_ms)) = time {
-        members.push(("started_ms", started_ms.to_string()));
-        members.push(("elapsed_ms", elapsed_ms.to_string()));
-    }
-    members
+/// then the run's time, `started_ms` and `elapsed_ms` (section 8.15).
+fn final_members(
+    id: &str,
+    verb: &str,
+    (started_ms, elapsed_ms): (u64, u64),
+) -> Vec<(&'static str, String)> {
+    vec![
+        ("run", js(id)),
+        ("verb", js(verb)),
+        ("started_ms", started_ms.to_string()),
+        ("elapsed_ms", elapsed_ms.to_string()),
+    ]
 }
 
-/// **A `fault`**, section 8.4, its run's time where `time` is given.
-fn fault_line(id: &str, verb: &str, time: Option<(u64, u64)>, detail: &str) -> String {
+/// **A `fault`**, section 8.4, with its run's time.
+fn fault_line(id: &str, verb: &str, time: (u64, u64), detail: &str) -> String {
     let mut members = final_members(id, verb, time);
     members.push(("detail", js(detail)));
     message("fault", &members)
@@ -3412,7 +3111,7 @@ fn final_line(
     status: Option<ExitStatus>,
     out: &Kept,
     err: &Kept,
-    time: Option<(u64, u64)>,
+    time: (u64, u64),
 ) -> (String, String) {
     let fault = |detail: String| {
         let line = fault_line(id, verb, time, &detail);
@@ -3460,7 +3159,7 @@ fn final_line(
 
 /// **A `read-loop`'s final line**, section 8.9: at exit 0, a `loop_laid`
 /// header and exactly the bytes it names, their count and sha256 agreeing,
-/// sent as the `loop` frame, which names the loop and its cap at version 10;
+/// sent as the `loop` frame, which names the loop and its cap;
 /// `no_loop` alone, sent as `loop` `none`; or, where the list was asked,
 /// `loops_listed`, at most eight loops in name order with no bytes after,
 /// sent as `loops`. A refusal at exit 1 travels as `ran`, and any other end,
@@ -3472,8 +3171,8 @@ fn loop_answer(
     status: Option<ExitStatus>,
     out: &Kept,
     err: &Kept,
-    time: Option<(u64, u64)>,
-    (asked, version): (&weaver_types::laid_loop::LoopRead, u64),
+    time: (u64, u64),
+    asked: &weaver_types::laid_loop::LoopRead,
 ) -> (Event, String) {
     let listing = matches!(asked, weaver_types::laid_loop::LoopRead::List);
     if status.and_then(|s| s.code()) != Some(0) {
@@ -3559,17 +3258,13 @@ fn loop_answer(
             if format!("{:x}", Sha256::digest(rest)) != sha256 {
                 return fault("the bytes' sha256 is not the one its header names");
             }
-            let mut members = vec![
+            let members = [
                 ("length", count.to_string()),
                 ("sha256", js(sha256)),
                 ("laid", js(laid)),
+                ("name", js(&name)),
+                ("max_decodes", cap.to_string()),
             ];
-            // **An older connection's frame keeps its three members** (the
-            // planning seat's answer of 2026-12-17): it asked for `default`.
-            if version >= NAMED_LOOPS {
-                members.push(("name", js(&name)));
-                members.push(("max_decodes", cap.to_string()));
-            }
             let line = message("loop", &members);
             (Event::Framed(line, rest.to_vec()), "ran, loop sent".into())
         }
@@ -3642,7 +3337,7 @@ fn prompt_answer(
     status: Option<ExitStatus>,
     out: &Kept,
     err: &Kept,
-    time: Option<(u64, u64)>,
+    time: (u64, u64),
 ) -> (Event, String) {
     if status.and_then(|s| s.code()) != Some(0) {
         let (line, outcome) = final_line(id, verb, status, out, err, time);
@@ -3995,7 +3690,6 @@ fn log(
     service: &Arc<Service>,
     mut stream: UnixStream,
     agent: &str,
-    version: u64,
     pending: Vec<u8>,
     arrived: Instant,
 ) {
@@ -4041,7 +3735,7 @@ fn log(
             )),
         );
     };
-    if send(&mut stream, &service.open_line(version)).is_err() {
+    if send(&mut stream, &service.open_line()).is_err() {
         return;
     }
     // **The newer connection replaces the older only once it has opened**:

@@ -2,32 +2,21 @@
 //!
 //! **The service's kept transcript** (`weaver-admin-operator-contract`
 //! section 8.10): `tests/fixtures/service-transcript.ndjson` is WeaverAgent's
-//! own transcript of its service, versions 1 to 11, 13 and 14, the same bytes as
+//! own transcript of its service, the same bytes as
 //! `crates/weaver-admin/tests/fixtures/`' own, and pinned here by SHA-256.
-//! admin-con speaks version 14, as the transcript does: its one opening refused
-//! `version_unknown` asks 12 and names 1 to 11, 13 and 14. Each line is one JSON
+//! It speaks version 14 alone, as admin-con does. Each line is one JSON
 //! object: the `case`, who sent the line (`connector`, `service`, or, for
 //! the one intake, `root` and `worker`), and the `line` itself.
 //!
-//! It is read four ways: every line a connector sends that this
-//! repository's types can say is said byte for byte; every line the service
-//! sends parses to this repository's type for it, version 5's answers to the
-//! model's check read as the check's outcomes, version 6's to the seed as
-//! the seed's, version 7's final lines with the run's time, version 8's
-//! as the schema's lay and the state's install, version 9's as a held
-//! turn's answer, the tables' install and a channel's conversation,
-//! version 10's as the loops by name, listed and removed, and version 11's
-//! as the trace's settings; admin-con's own invoker, asking a verb at
-//! version 7, asking the model's check, the state's seed, version 4's three
-//! reads and a restore, and at version 8 the schema's lay, the state's
-//! install and the seed on its alias, at version 9 a held turn's answer, the
-//! tables' install and a channel's conversation, at version 10 a loop
-//! installed, read, listed and removed by name, and at version 11 the
-//! trace's settings, of a server that answers from the transcript alone,
-//! sends exactly the transcript's lines and the frames of the digests its
-//! lines name; and admin-con's own client of the feed, of the same server,
-//! sends the transcript's `from` and `taken` and reads its feed whole. The
-//! listener's catch keeps the same feed in `catch_tests`.
+//! It is read three ways: every line a connector sends that this
+//! repository's types can say is said byte for byte; admin-con's own
+//! invoker, opening at version 14 against a server that answers from the
+//! transcript alone, asks a verb, the prompt's read, the save points, the
+//! schema's lay, the state's install, a held turn's answer, the tables'
+//! install, a channel's conversation, the loops by name, the trace's
+//! settings, a replay and the save points kept, and sends exactly the
+//! transcript's lines and the frames of the digests its lines name; and the
+//! fixture is pinned.
 //!
 //! **The transcript's service is WeaverAgent's under test**, whose buffer
 //! runs from 32768 to 65536 bytes, below the contract's least of 33554432
@@ -45,28 +34,21 @@ use super::tests::SOON;
 /// **The transcript's SHA-256**, compared with WeaverAgent's at every push
 /// word. A change on WeaverAgent's side moves it in a commit of its own.
 pub(crate) const TRANSCRIPT_SHA256: &str =
-    "0fb82aab8597832dbf51362e357d3d443cec6621ff33eacef36b2dfae087fb0c";
+    "86ed6a380ba045a8a6b88f577c4ec7a3d40c229d478407d9d1382d2fbadf9cc3";
 
 /// The connector's lines no type of this repository can say, in the
 /// transcript's order: the contract's deliberate refusals (a purpose it does
 /// not have, an ask it does not have, an ask naming `length` that frames no
-/// bytes, a seed naming no frame, `lay_schema` asked at version 7 naming no
-/// frame, and a held turn naming its turn as a number).
-const UNSAYABLE: [&str; 10] = [
+/// bytes, and a held turn naming its turn as a number).
+const UNSAYABLE: [&str; 4] = [
     "opening refused: purpose",
     "ask unknown",
-    "length outside install_loop",
-    "length outside install_loop and gate_adopt",
-    "length outside the three framed asks",
-    "length outside the four framed asks",
-    "seed state at version 5",
     "length outside the six framed asks",
-    "lay schema at version 7",
     "held turn malformed",
 ];
 
-/// **The frames of version 13's `replay`**, which are no ask: the connection
-/// says them, as [`the_invoker_speaks_version_13s_replay`] drives.
+/// **The frames of a `replay`**, which are no ask: the connection
+/// says them, as [`the_invoker_speaks_a_replay`] drives.
 const FRAMES: [&str; 4] = [
     "replay",
     "replay refused: stream",
@@ -75,12 +57,10 @@ const FRAMES: [&str; 4] = [
 ];
 
 /// The connector's lines on the feed's connection, in the transcript's
-/// order. They are no control ask: the feed's own client says them, driven
-/// in [`the_feeds_client_speaks_the_transcripts_feed`], but the last, a
-/// `taken` above the highest line sent, which the client never writes.
+/// order. They are no control ask: the feed's own client says them.
 const FEED_ASKS: [&str; 4] = ["feed", "feed taken", "feed again", "feed taken malformed"];
 
-/// **The transcript is its pin**, 296 lines, each from the connector or the
+/// **The transcript is its pin**, 198 lines, each from the connector or the
 /// service, but the intake's two, admin's opening and the worker's line,
 /// which are no connector's.
 ///
@@ -90,7 +70,7 @@ const FEED_ASKS: [&str; 4] = ["feed", "feed taken", "feed again", "feed taken ma
 fn the_transcript_is_its_pin() {
     assert_eq!(admin_service::sha256_hex(TRANSCRIPT), TRANSCRIPT_SHA256);
     let said = said();
-    assert_eq!(said.len(), 296);
+    assert_eq!(said.len(), 198);
     let others: Vec<(&str, &str)> = said
         .iter()
         .filter(|s| s.from != "connector" && s.from != "service")
@@ -103,13 +83,12 @@ fn the_transcript_is_its_pin() {
 /// byte**: parsed to the opening's type or to an ask and written again by
 /// the one writer the connector uses, it is the transcript's line; the lines
 /// no type can say are exactly the contract's deliberate refusals. So the
-/// member order, the names and the nesting of every ask of versions 1 to 8,
+/// member order, the names and the nesting of every ask recorded,
 /// `install_prompt`, `prompt`, `save_points`, `restore_named`,
-/// `check_model`, `seed_state`, `lay_schema` and `install_state` among them,
-/// are the service's, and so are those of version 9's `held_turn`,
-/// `install_tables` and `set_conversation`, version 10's `install_loop`
-/// and `loop` by name, `loops` and `remove_loop`, and version 11's
-/// `trace_full`. The feed's own lines are no control ask and are listed.
+/// `check_model`, `lay_schema`, `install_state`, `held_turn`,
+/// `install_tables`, `set_conversation`, `install_loop` and `loop` by name,
+/// `loops`, `remove_loop` and `trace_full` among them, are the service's.
+/// The feed's own lines are no control ask and are listed.
 ///
 /// Perturbation (measured 2026-12-05): order `restore_named`'s members
 /// principal first, and its line is named. Perturbation (measured
@@ -123,8 +102,7 @@ fn every_connector_line_our_types_can_say_is_said_byte_for_byte() {
     let mut feed = false;
     for s in said().into_iter().filter(|s| s.from == "connector") {
         if let Ok(opening) = serde_json::from_str::<OpeningLine>(&s.line) {
-            feed = opening.weaver_admin.purpose == admin_service::Purpose::Trace
-                && opening.weaver_admin.version == admin_service::FEED_VERSION;
+            feed = opening.weaver_admin.purpose == admin_service::Purpose::Trace;
         } else if feed {
             fed.push(s.case);
             continue;
@@ -167,10 +145,6 @@ fn every_connector_line_our_types_can_say_is_said_byte_for_byte() {
             asks.iter().any(|a| matches!(a, Ask::CheckModel { .. })),
         ),
         (
-            "seed_state",
-            asks.iter().any(|a| matches!(a, Ask::SeedState { .. })),
-        ),
-        (
             "lay_schema",
             asks.iter().any(|a| matches!(a, Ask::LaySchema { .. })),
         ),
@@ -194,12 +168,12 @@ fn every_connector_line_our_types_can_say_is_said_byte_for_byte() {
         (
             "install_loop by name",
             asks.iter()
-                .any(|a| matches!(a, Ask::InstallLoop { name: Some(n), .. } if n == "triage")),
+                .any(|a| matches!(a, Ask::InstallLoop { name, .. } if name == "triage")),
         ),
         (
             "loop by name",
             asks.iter()
-                .any(|a| matches!(a, Ask::Loop { name: Some(n), .. } if n == "triage")),
+                .any(|a| matches!(a, Ask::Loop { name, .. } if name == "triage")),
         ),
         (
             "replay",
@@ -227,33 +201,19 @@ fn every_connector_line_our_types_can_say_is_said_byte_for_byte() {
 /// own example, 152 bytes of the digest its line names.
 const TABLES: &[u8] = br#"{"entries":{"routes":[{"position":0,"caller_kind":"uid","caller":4000,"loop":"ste-default","approved_by":"pe-1","approved_at":"2026-12-17T00:00:00Z"}]}}"#;
 
-/// **admin-con's invoker speaks version 8's lines**: against the same
-/// server, opened at 8 as below a service of version 8, it reads the
-/// eighteen's grants (the transcript's four
-/// at 8), states `move`, lays the example schema (`schema_laid`, its
-/// version 3 and origin as the line names them), installs the seed's
-/// example as the state (`state_seeded`, run on `install-state`) and seeds
-/// it on its alias, and every line it sent is one of the transcript's.
+/// **admin-con's invoker speaks the schema's lay and the state's install**:
+/// against the same server it lays the example schema (`schema_laid`, its
+/// version 3 and origin as the line names them) and installs the example
+/// state (`state_seeded`, run on `install-state`), and every line it sent is
+/// one of the transcript's.
 ///
 /// Perturbation (measured 2026-12-15): order `lay_schema`'s members
 /// version after origin, and the server holds no such line, closes, and the
 /// lay is not answered.
 #[tokio::test]
-async fn the_invoker_speaks_version_8s_lines() {
+async fn the_invoker_speaks_the_lays_and_the_installs_lines() {
     let (_dir, socket, strays) = replay_server();
     let invoker = ServiceInvoker::new(&socket, "a1", SOON);
-    invoker.opens_below("0123456789abcdef", 8);
-    let grants = tokio::time::timeout(SOON, invoker.grants())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        grants,
-        ["seed", "check-model", "lay-schema", "install-state"]
-    );
-    assert_eq!(invoker.version(), Some(8));
-    assert!(invoker.speaks_seed());
-    assert!(invoker.speaks_move());
     let person = Principal::Person {
         person_id: "pe-0123456789abcdef".into(),
     };
@@ -291,14 +251,6 @@ async fn the_invoker_speaks_version_8s_lines() {
     .unwrap();
     assert_eq!(installed.exit_code, Some(0), "{installed:?}");
     assert_eq!(installed.answer.unwrap()["kind"], "state_seeded");
-    let seeded = tokio::time::timeout(
-        SOON,
-        invoker.seed_state("a1", &admin_service::sha256_hex(seed), seed, &person),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    assert_eq!(seeded.exit_code, Some(0), "{seeded:?}");
     assert!(
         strays.lock().unwrap().is_empty(),
         "{:?}",
@@ -307,18 +259,11 @@ async fn the_invoker_speaks_version_8s_lines() {
 }
 
 /// **admin-con's invoker speaks the transcript's lines**: against a server
-/// answering from the transcript alone, opened at 7 as below a service of
-/// version 7, it reads the grants
-/// (`load` and `unload`, the transcript's grant at 7), asks a `load` that
-/// ran and an `unload` that faulted, each with the run's time (the `load`'s
-/// carried beside its answer, the `unload`'s said in its fault), asks the
-/// model's check
-/// (`model_checked` at exit 0), seeds the contract's example
-/// (`state_seeded` at exit 0, its frame of the digest its line names),
-/// reads the prompt (none), lists the
-/// save points (empty), and names a save point (`restore_unnamed`, after the
-/// baseline every verb takes), and every line it sent is one of the
-/// transcript's.
+/// answering from the transcript alone, it reads the grants, asks a `load`
+/// that ran and an `unload` that faulted, each with the run's time (the
+/// `load`'s carried beside its answer, the `unload`'s said in its fault),
+/// reads the prompt (none) and lists the save points, and every line it sent
+/// is one of the transcript's.
 ///
 /// Perturbation (measured 2026-12-05): send the listing as a `verb` ask of
 /// `list-save-points`, and the server finds no such line of the transcript
@@ -327,17 +272,11 @@ async fn the_invoker_speaks_version_8s_lines() {
 async fn the_invoker_speaks_the_transcripts_lines() {
     let (_dir, socket, strays) = replay_server();
     let invoker = ServiceInvoker::new(&socket, "a1", SOON);
-    // **As after a service of version 7 refused 8**: the transcript holds
-    // version 7's verbs with the run's time, and no verb at version 8.
-    invoker.opens_below("0123456789abcdef", 7);
     let grants = tokio::time::timeout(SOON, invoker.grants())
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(grants, ["load", "unload"]);
-    assert_eq!(invoker.version(), Some(7));
-    assert!(invoker.speaks_prompt());
-    assert!(invoker.speaks_seed());
+    assert_eq!(grants, ["show", "load", "unload"]);
     let person = Principal::Person {
         person_id: "pe-0123456789abcdef".into(),
     };
@@ -366,22 +305,6 @@ async fn the_invoker_speaks_the_transcripts_lines() {
         }
         other => panic!("{other:?}"),
     }
-    let checked = tokio::time::timeout(SOON, invoker.check_model("a1", &person))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(checked.exit_code, Some(0), "{checked:?}");
-    assert_eq!(checked.answer.unwrap()["kind"], "model_checked");
-    let seed = weaver_link::examples::EXAMPLE_FRAME.as_bytes();
-    let seeded = tokio::time::timeout(
-        SOON,
-        invoker.seed_state("a1", &admin_service::sha256_hex(seed), seed, &person),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    assert_eq!(seeded.exit_code, Some(0), "{seeded:?}");
-    assert_eq!(seeded.answer.unwrap()["kind"], "state_seeded");
     let read = tokio::time::timeout(SOON, invoker.read_prompt("a1", &Principal::Server))
         .await
         .unwrap();
@@ -392,13 +315,35 @@ async fn the_invoker_speaks_the_transcripts_lines() {
         .unwrap();
     assert_eq!(listed.exit_code, Some(0), "{listed:?}");
     assert_eq!(listed.answer.unwrap()["kind"], "save_points");
+    assert!(
+        strays.lock().unwrap().is_empty(),
+        "{:?}",
+        strays.lock().unwrap()
+    );
+}
+
+/// **The recorded model's check and restore by name**: the check is
+/// `model_checked` at exit 0 and the restore `restore_unnamed`, after the
+/// baseline every verb takes.
+#[tokio::test]
+async fn the_invoker_reads_the_recorded_check_and_restore() {
+    let (_dir, socket, strays) = replay_server();
+    let invoker = ServiceInvoker::new(&socket, "a1", SOON);
+    let person = Principal::Person {
+        person_id: "pe-0123456789abcdef".into(),
+    };
+    let checked = tokio::time::timeout(SOON, invoker.check_model("a1", &person))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(checked.exit_code, Some(0), "{checked:?}");
+    assert_eq!(checked.answer.unwrap()["kind"], "model_checked");
     let named = tokio::time::timeout(
         SOON,
         invoker.restore_named("a1", "0003-20261204T231500Z.save-point", &Principal::Server),
     )
     .await
     .unwrap();
-    let named: Result<_, VerbFault> = named;
     let named = named.unwrap();
     assert_eq!(named.exit_code, Some(1), "{named:?}");
     assert_eq!(named.answer.unwrap()["kind"], "restore_unnamed");
@@ -409,46 +354,26 @@ async fn the_invoker_speaks_the_transcripts_lines() {
     );
 }
 
-/// **admin-con's invoker speaks versions 9 and 10's lines**: against the
-/// same server, opened at 9 as below a service of version 9, it reads the
-/// four lines the transcript grants at 9, releases a held turn
-/// (`turn_released` naming the run and turn sent), installs the tables
-/// (`tables_installed`, its frame of the digest its line names) and sets
-/// channel 0's conversation (`conversation_kept` at `next_load`); then,
-/// opened at 10 as below a service of version 10, it installs the loop `triage` with no cap
-/// (`loop_installed` naming its cap of 8), reads it back by name (its
-/// bytes), reads a loop not laid (none), lists the laid loops (two, in name
-/// order), and removes `triage` (`loop_removed`) and a loop not laid
-/// (`no_loop`); and every line it sent is one of the transcript's.
-///
-/// Perturbation (measured 2026-12-18): send the named install's ask with
-/// no `name` at version 10, and the server holds no such line, closes, and
-/// the install did not run.
+/// **admin-con's invoker speaks a held turn's, the tables', a
+/// conversation's and the named loops' lines**: against the same server it
+/// releases a held turn (`turn_released` naming the run and turn sent),
+/// installs the tables (`tables_installed`, its frame of the digest its line
+/// names), sets channel 0's conversation (`conversation_kept` at
+/// `next_load`), installs the loop `triage` with no cap (`loop_installed`
+/// naming its cap of 8), reads it back by name (its bytes), reads a loop not
+/// laid (none), lists the laid loops (two, in name order), and removes
+/// `triage` (`loop_removed`) and a loop not laid (`no_loop`); and every line
+/// it sent is one of the transcript's.
 #[tokio::test]
-async fn the_invoker_speaks_version_9_and_10s_lines() {
+async fn the_invoker_speaks_the_holds_and_the_named_loops_lines() {
     let (_dir, socket, strays) = replay_server();
     let person = Principal::Person {
         person_id: "pe-0123456789abcdef".into(),
     };
-    let at9 = ServiceInvoker::new(&socket, "a1", SOON);
-    at9.opens_below("0123456789abcdef", 9);
-    let grants = tokio::time::timeout(SOON, at9.grants())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        grants,
-        [
-            "release-turn",
-            "refuse-turn",
-            "install-tables",
-            "set-conversation"
-        ]
-    );
-    assert_eq!(at9.version(), Some(9));
+    let invoker = ServiceInvoker::new(&socket, "a1", SOON);
     let released = tokio::time::timeout(
         SOON,
-        at9.held_turn(
+        invoker.held_turn(
             "a1",
             admin_service::HeldAnswer::Release,
             "r-1",
@@ -465,7 +390,7 @@ async fn the_invoker_speaks_version_9_and_10s_lines() {
     );
     let tables = tokio::time::timeout(
         SOON,
-        at9.install_tables("a1", &admin_service::sha256_hex(TABLES), TABLES, &person),
+        invoker.install_tables("a1", &admin_service::sha256_hex(TABLES), TABLES, &person),
     )
     .await
     .unwrap()
@@ -474,7 +399,7 @@ async fn the_invoker_speaks_version_9_and_10s_lines() {
     assert_eq!(tables.answer.unwrap()["kind"], "tables_installed");
     let kept = tokio::time::timeout(
         SOON,
-        at9.set_conversation("a1", 0, Some("c-2026-12-16-a"), &person),
+        invoker.set_conversation("a1", 0, Some("c-2026-12-16-a"), &person),
     )
     .await
     .unwrap()
@@ -489,11 +414,9 @@ async fn the_invoker_speaks_version_9_and_10s_lines() {
         }))
     );
 
-    let at10 = ServiceInvoker::new(&socket, "a1", SOON);
-    at10.opens_below(INSTANCE, 10);
     let installed = tokio::time::timeout(
         SOON,
-        at10.install_named_loop(
+        invoker.install_named_loop(
             "a1",
             "triage",
             None,
@@ -505,7 +428,6 @@ async fn the_invoker_speaks_version_9_and_10s_lines() {
     .await
     .unwrap()
     .unwrap();
-    assert_eq!(at10.version(), Some(10));
     let answer = installed.answer.unwrap();
     assert_eq!(
         (answer["kind"].as_str(), answer["max_decodes"].as_u64()),
@@ -513,7 +435,7 @@ async fn the_invoker_speaks_version_9_and_10s_lines() {
     );
     let read = tokio::time::timeout(
         SOON,
-        at10.read_named_loop("a1", "triage", &Principal::Server),
+        invoker.read_named_loop("a1", "triage", &Principal::Server),
     )
     .await
     .unwrap()
@@ -524,12 +446,12 @@ async fn the_invoker_speaks_version_9_and_10s_lines() {
     }
     let absent = tokio::time::timeout(
         SOON,
-        at10.read_named_loop("a1", "absent", &Principal::Server),
+        invoker.read_named_loop("a1", "absent", &Principal::Server),
     )
     .await
     .unwrap();
     assert!(matches!(absent, Ok(LoopRead::None)), "{absent:?}");
-    let listed = tokio::time::timeout(SOON, at10.list_loops("a1", &Principal::Server))
+    let listed = tokio::time::timeout(SOON, invoker.list_loops("a1", &Principal::Server))
         .await
         .unwrap()
         .unwrap();
@@ -541,10 +463,11 @@ async fn the_invoker_speaks_version_9_and_10s_lines() {
         other => panic!("{other:?}"),
     }
     for (name, kind) in [("triage", "loop_removed"), ("absent", "no_loop")] {
-        let removed = tokio::time::timeout(SOON, at10.remove_loop("a1", name, &Principal::Server))
-            .await
-            .unwrap()
-            .unwrap();
+        let removed =
+            tokio::time::timeout(SOON, invoker.remove_loop("a1", name, &Principal::Server))
+                .await
+                .unwrap()
+                .unwrap();
         assert_eq!(removed.exit_code, Some(0), "{removed:?}");
         assert_eq!(removed.answer.unwrap()["kind"], kind, "{name}");
     }
@@ -555,26 +478,22 @@ async fn the_invoker_speaks_version_9_and_10s_lines() {
     );
 }
 
-/// **admin-con's invoker speaks version 11's settings**: against the same
-/// server, opened at version 11, a read is answered
-/// `unknown`, since the transcript's service is one under test whose sizes
-/// are below the contract's least and the answer is not taken; a size it
-/// refuses comes back `buffer_refused` naming the ceiling; an agent it holds
-/// no entry for comes back `agent_unknown`; and every line sent is one of
-/// the transcript's.
+/// **admin-con's invoker speaks the trace's settings**: against the same
+/// server, a read is answered `unknown`, since the transcript's service is
+/// one under test whose sizes are below the contract's least and the answer
+/// is not taken; a size it refuses comes back `buffer_refused` naming the
+/// ceiling; and every line sent is one of the transcript's.
 ///
 /// Perturbation (measured 2026-12-27): write an unset `buffer` as null, and
 /// the server holds no such line and the stray is named.
 #[tokio::test]
-async fn the_invoker_speaks_version_11s_settings() {
+async fn the_invoker_speaks_the_settings_lines() {
     let (_dir, socket, strays) = replay_server();
     let a1 = ServiceInvoker::new(&socket, "a1", SOON);
-    a1.opens_below("0123456789abcdef", 11);
     let read = tokio::time::timeout(SOON, a1.trace_full(None, None))
         .await
         .unwrap()
         .unwrap_err();
-    assert_eq!(a1.version(), Some(11));
     assert_eq!(read.kind, VerbFault::UNKNOWN, "{read:?}");
     assert!(read.message.contains("buffer: 65536"), "{read:?}");
     let refused = tokio::time::timeout(SOON, a1.trace_full(None, Some(1)))
@@ -588,8 +507,19 @@ async fn the_invoker_speaks_version_11s_settings() {
             ceiling: Some(65536),
         })
     );
+    assert!(
+        strays.lock().unwrap().is_empty(),
+        "{:?}",
+        strays.lock().unwrap()
+    );
+}
+
+/// **An agent the service holds no entry for comes back `agent_unknown`**
+/// to a `trace_full`.
+#[tokio::test]
+async fn the_invoker_reads_the_recorded_agent_unknown() {
+    let (_dir, socket, strays) = replay_server();
     let nobody = ServiceInvoker::new(&socket, "nobody", SOON);
-    nobody.opens_below("0123456789abcdef", 11);
     let unknown = tokio::time::timeout(SOON, nobody.trace_full(Some(OnFull::MarkGap), None))
         .await
         .unwrap()
@@ -608,23 +538,18 @@ async fn the_invoker_speaks_version_11s_settings() {
     );
 }
 
-/// **admin-con's invoker speaks version 13's replay**: against the same
-/// server, opened at admin-con's own version, a stream of one frame goes out as its line, the frame's line and its bytes,
-/// each the transcript's, and `agent_running` comes back as admin wrote it.
+/// **admin-con's invoker speaks a replay**: against the same server, a
+/// stream of one frame goes out as its line, the frame's line and its
+/// bytes, each the transcript's, and `agent_running` comes back as admin
+/// wrote it.
 ///
 /// Perturbation: order the frame's members by name, and the server holds no
 /// such line, closes, and the stray is named.
 #[tokio::test]
-async fn the_invoker_speaks_version_13s_replay() {
+async fn the_invoker_speaks_a_replay() {
     const ONE: &[u8] = b"{\"run\":{}}\n{\"frame\"";
     let (_dir, socket, strays) = replay_server();
     let a1 = ServiceInvoker::new(&socket, "a1", SOON);
-    let grants = tokio::time::timeout(SOON, a1.grants())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(a1.version(), Some(admin_service::VERSION));
-    assert!(grants.contains(&"keep-save-points".to_string()));
     let named = super::replay::Named {
         source: super::replay::Source {
             session: "s-a1".into(),
@@ -657,14 +582,14 @@ async fn the_invoker_speaks_version_13s_replay() {
     );
 }
 
-/// **admin-con's invoker speaks version 14's save points kept**: the number
+/// **admin-con's invoker speaks the save points kept**: the number
 /// and a mark go out as the transcript's lines, and each answer comes back as
 /// admin wrote it, `not here` among them.
 ///
 /// Perturbation: write a mark's owner first, and the server holds no such
 /// line, closes, and the stray is named.
 #[tokio::test]
-async fn the_invoker_speaks_version_14s_save_points_kept() {
+async fn the_invoker_speaks_the_save_points_kept() {
     use super::admin_service::{KeepAsk, SavePointMark};
     let (_dir, socket, strays) = replay_server();
     let a1 = ServiceInvoker::new(&socket, "a1", SOON);

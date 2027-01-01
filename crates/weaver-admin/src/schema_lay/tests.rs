@@ -767,10 +767,10 @@ fn the_lays_line_names_what_it_wrote() {
 }
 
 /// **Each word of the install pair names its own line**, the same verb:
-/// `install-state` and its alias `seed` parse to their requests, are spelled
+/// `install-state` and `install-tables` parse to their requests, are spelled
 /// as typed in the records, and hold the invocation lock under their own
-/// word. Perturbation: spell the alias's word `install-state`, and the
-/// `seed` rows fail.
+/// word. `seed`, the word `install-state` had, is no verb. Perturbation:
+/// spell one word as the other, and its row fails.
 #[test]
 fn each_install_word_names_its_own_line() {
     use crate::prompt_seed::InstallWord;
@@ -781,7 +781,11 @@ fn each_install_word_names_its_own_line() {
             InstallWord::InstallState,
             HolderVerb::InstallState,
         ),
-        ("seed", InstallWord::Seed, HolderVerb::Seed),
+        (
+            "install-tables",
+            InstallWord::InstallTables,
+            HolderVerb::InstallTables,
+        ),
     ] {
         let request =
             crate::surface::parse_arguments([word.to_string(), "alpha".to_string()]).unwrap();
@@ -790,6 +794,8 @@ fn each_install_word_names_its_own_line() {
         assert_eq!(install.holder(), holder);
         assert_eq!(holder.spelled(), word);
     }
+    assert!(crate::surface::parse_arguments(["seed".to_string(), "alpha".to_string()]).is_err());
+    assert_eq!(HolderVerb::from_spelled("seed"), None);
     let request =
         crate::surface::parse_arguments(["lay-schema".to_string(), "alpha".to_string()]).unwrap();
     assert_eq!(
@@ -872,7 +878,7 @@ fn a_lay_refuses_a_query_over_a_hidden_table_naming_it() {
     ));
 }
 
-/// The frame of `bytes` with the version 9 member.
+/// The frame of `bytes` with the member that asks for `routes`.
 fn framed_asking_routes(bytes: &[u8]) -> Vec<u8> {
     let plain = framed(bytes, 1, "sv-1");
     let end = plain.iter().position(|b| *b == b'\n').unwrap();
@@ -885,13 +891,13 @@ fn framed_asking_routes(bytes: &[u8]) -> Vec<u8> {
 /// **A frame that asks for `routes` refuses a schema with none**
 /// (`weaver-admin-operator-contract` section 8.16, the planning seat's
 /// answer of 2026-12-17): `,"routes":"required"` ends the line the service
-/// writes on a version 9 connection, and under it a schema declaring no
-/// `routes` refuses `SchemaRefused` naming `routes`, nothing written. A frame
-/// without it lays template 1 as version 8 does, and a frame with it lays
-/// the nine tables. The member spelled any other way, or out of its place, is
-/// out of form. Perturbations: refuse with no regard to the member, and
-/// template 1 refuses under the plain frame; ignore the member, and template
-/// 1 is laid under it.
+/// writes, and under it a schema declaring no `routes` refuses
+/// `SchemaRefused` naming `routes`, nothing written. A frame without it
+/// lays template 1, and a frame with it lays the nine tables. The member
+/// spelled any other way, or out of its place, is out of form.
+/// Perturbations: refuse with no regard to the member, and template 1
+/// refuses under the plain frame; ignore the member, and template 1 is laid
+/// under it.
 #[test]
 fn a_frame_asking_for_routes_refuses_a_schema_with_none() {
     let nine = include_bytes!("../../../weaver-types/tests/fixtures/schema-nine-tables.toml");

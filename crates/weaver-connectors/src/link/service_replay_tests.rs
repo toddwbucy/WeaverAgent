@@ -12,7 +12,6 @@ use super::service_invoker::ServiceInvoker;
 use super::tests::SOON;
 use serde_json::{Value, json};
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 
 const AGENT: &str = "karl";
 
@@ -44,9 +43,8 @@ pub(super) fn named(bytes: &[u8]) -> Named {
     }
 }
 
-fn service(speaks: u64) -> (FakeService, ServiceInvoker, Entries) {
-    let fake = FakeService::start(&admin_service::lines(speaks), "unloaded");
-    fake.with(|s| s.speaks = speaks);
+fn service() -> (FakeService, ServiceInvoker, Entries) {
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let mut invoker = ServiceInvoker::new(&fake.socket, AGENT, SOON);
     invoker.poll = Duration::from_millis(50);
     let entries = Entries::new("admin-con");
@@ -79,7 +77,7 @@ async fn a_stream_goes_to_the_service_in_the_contracts_frames() {
         (FRAME_BYTES, vec![FRAME_BYTES]),
         (2 * FRAME_BYTES + 5, vec![FRAME_BYTES, FRAME_BYTES, 5]),
     ] {
-        let (fake, invoker, entries) = service(13);
+        let (fake, invoker, entries) = service();
         assert_eq!(invoker.grants().await.unwrap().len(), 24);
         assert!(invoker.speaks_replay());
         let answer = json!({"kind": "replaying", "run": "r-9", "turns": 7});
@@ -115,7 +113,7 @@ async fn a_stream_goes_to_the_service_in_the_contracts_frames() {
 /// a `fed` is the ask's answer, untouched, and no further frame is sent.
 #[tokio::test]
 async fn an_answer_before_the_last_frame_is_the_asks_answer() {
-    let (fake, invoker, entries) = service(13);
+    let (fake, invoker, entries) = service();
     let refusal = json!({"kind": "replay_refused", "cause": "input"});
     fake.with(|s| {
         s.replay_answer = (1, refusal.clone());
@@ -135,7 +133,7 @@ async fn an_answer_before_the_last_frame_is_the_asks_answer() {
 /// service's `run` answer, as every verb's is, and its end is the answer.
 #[tokio::test]
 async fn a_service_lost_between_frames_is_read_by_its_run() {
-    let (fake, invoker, _entries) = service(13);
+    let (fake, invoker, _entries) = service();
     fake.with(|s| {
         s.replay_answer = (1, json!({"kind": "replay_refused", "cause": "frame"}));
         s.replay_cut = Some(1);
@@ -144,58 +142,4 @@ async fn a_service_lost_between_frames_is_read_by_its_run() {
     let outcome = replay(&invoker, &named(&bytes), &bytes).await.unwrap();
     assert_eq!(outcome.answer.unwrap()["cause"], "frame");
     assert_eq!(fake.with(|s| s.replay_frames.len()), 1);
-}
-
-/// **A service below version 13 is sent no replay**, and states none. It is
-/// asked the connector's own version, 14 since 2026-12-31, once more, and
-/// held at 11 from then on.
-#[tokio::test]
-async fn a_version_11_service_is_sent_no_replay() {
-    let (fake, invoker, _entries) = service(11);
-    assert_eq!(invoker.grants().await.unwrap().len(), 23);
-    invoker.grants().await.unwrap();
-    assert_eq!(fake.with(|s| s.asked.clone()), [14, 11, 14, 11]);
-    assert!(!invoker.speaks_replay());
-    let bytes = stream(9);
-    let fault = replay(&invoker, &named(&bytes), &bytes).await.unwrap_err();
-    assert_eq!(fault.kind, VerbFault::NOT_STARTED);
-    assert!(fault.message.contains("no replay"), "{fault:?}");
-    assert!(fake.with(|s| s.replays.is_empty()));
-}
-
-/// **A service of version 12 alone is opened at 11**, since admin-con does not
-/// speak 12. Perturbation: take the highest version named, and the second
-/// opening asks 12.
-#[tokio::test]
-async fn a_service_of_version_12_is_opened_at_11() {
-    let dir = crate::test_dir::socket_dir().unwrap();
-    let socket = dir.path().join(crate::test_dir::SOCKET);
-    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
-    let served = tokio::spawn(async move {
-        let mut asked = Vec::new();
-        for answer in [
-            json!({"refused": {"word": "version_unknown", "detail": "d",
-                "versions": (1..=12).collect::<Vec<u64>>()}}),
-            json!({"open": {"version": 11, "instance": "0123456789abcdef"}}),
-        ] {
-            let (stream, _) = listener.accept().await.unwrap();
-            let mut stream = tokio::io::BufReader::new(stream);
-            let mut line = String::new();
-            stream.read_line(&mut line).await.unwrap();
-            let opening: Value = serde_json::from_str(&line).unwrap();
-            asked.push(opening["weaver_admin"]["version"].as_u64().unwrap());
-            let answer = format!("{answer}\n");
-            stream.get_mut().write_all(answer.as_bytes()).await.unwrap();
-        }
-        asked
-    });
-    let invoker = ServiceInvoker::new(&socket, AGENT, SOON);
-    let _ = tokio::time::timeout(SOON, invoker.grants())
-        .await
-        .expect("the opening ends");
-    let asked = tokio::time::timeout(SOON, served)
-        .await
-        .expect("both openings came");
-    assert_eq!(asked.unwrap(), [14, 11]);
-    assert_eq!(invoker.version(), Some(11));
 }

@@ -60,26 +60,6 @@ const CALLS: &[(&str, &str, Why)] = &[
     ), // trace_full's connection and answer, a fault past it
     (
         "crates/weaver-connectors/src/link/admin_con.rs",
-        "dial_relay",
-        Socket,
-    ), // the confirming opening, short of the caller's deadline
-    (
-        "crates/weaver-connectors/src/link/admin_con.rs",
-        "measure",
-        Socket,
-    ),
-    (
-        "crates/weaver-connectors/src/link/admin_con.rs",
-        "measure",
-        Socket,
-    ),
-    (
-        "crates/weaver-connectors/src/link/admin_con.rs",
-        "verify",
-        Socket,
-    ),
-    (
-        "crates/weaver-connectors/src/link/admin_con.rs",
         "run",
         Reads,
     ), // the ceiling's listing
@@ -95,19 +75,14 @@ const CALLS: &[(&str, &str, Why)] = &[
     ), // the relay within the stop's grace
     (
         "crates/weaver-connectors/src/link/admin_con.rs",
-        "relay",
+        "carry",
         Join,
     ), // a verb's answer, `unknown` at the bound
     (
         "crates/weaver-connectors/src/link/admin_con.rs",
-        "relay",
+        "carry",
         Join,
     ), // the stop's grace
-    (
-        "crates/weaver-connectors/src/link/admin_con.rs",
-        "drain",
-        Socket,
-    ),
     (
         "crates/weaver-connectors/src/link/admin_con.rs",
         "drain_feed",
@@ -229,8 +204,6 @@ const CALLS: &[(&str, &str, Why)] = &[
         "over",
         Socket,
     ),
-    ("crates/weaver-connectors/src/link/relay.rs", "dial", Socket), // the request within a second of the service's open
-    ("crates/weaver-connectors/src/link/relay.rs", "dial", Socket),
     (
         "crates/weaver-connectors/src/link/service_invoker.rs",
         "ask_verb",

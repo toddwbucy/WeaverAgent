@@ -95,18 +95,19 @@ enum Asked {
     Report(weaver_types::DeliveryReport),
 }
 
-/// The line's parse, per `weaver-gate-Spec` section 4. A report is a line of
-/// its own form (`weaver-gate-world-contract` section 2). A request is one JSON object,
-/// one `text` member, a string, and at most `conversation`, `person` and `run`
-/// beside it. **Every `system` line
-/// is refused** (`weaver-coordinator-Spec` section 6.1, the operator's ruling of
-/// 2026-12-02): a line carrying `role`, of any value, from any dialer, is a
-/// refused turn naming the role, the system prompt entering state through
-/// admin's `seed` verb alone. An unknown member and a repeated member refuse
-/// too. **The line decodes typed**, as the floor's `TurnRequest`, because a
-/// value's map collapses a repeated member to its last spelling. Every
-/// failure is the refused turn's reason, content the harness authors, never a
-/// channel fault, which is the layer split the frame election bought.
+/// The line's parse, per `weaver-gate-Spec` section 4. A report is a line
+/// of its own form (`weaver-gate-world-contract` section 2). A request is
+/// one JSON object, one `text` member, a string, and at most
+/// `conversation`, `person` and `run` beside it. **Every `system` line is
+/// refused** (`weaver-coordinator-Spec` section 6.1, the operator's ruling
+/// of 2026-12-02): a line carrying `role`, of any value, from any dialer,
+/// is a refused turn naming the role, the system prompt entering state
+/// through admin's `install-state` verb alone. An unknown member and a
+/// repeated member refuse too. **The line decodes typed**, as the floor's
+/// `TurnRequest`, because a value's map collapses a repeated member to its
+/// last spelling. Every failure is the refused turn's reason, content the
+/// harness authors, never a channel fault, which is the layer split the
+/// frame election bought.
 fn parse_line(frame: &weaver_types::TurnFrame) -> Result<Asked, String> {
     let Some(octets) = frame.octets() else {
         return Err("the frame's carriage is not the canonical encoding".into());

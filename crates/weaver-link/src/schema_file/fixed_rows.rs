@@ -11,8 +11,7 @@
 //!
 //! - `routes`: `position` 0 or more; `caller_kind` `uid` or `group`;
 //!   `caller` 0 to 4294967295, which every uid and gid lies within; `loop`
-//!   a loop's name, `[a-z0-9-]{1,64}`, judged for its form alone until the
-//!   operator contract's version 10 lays loops by name. **At most 16
+//!   a loop's name, `[a-z0-9-]{1,64}`, judged for its form alone. **At most 16
 //!   `group` rows** ([`GROUP_ROUTES_BOUND`]), counted across the table: a
 //!   save or an import that would make a 17th is refused, and Install
 //!   state refuses naming the 17th in the order it sends them.

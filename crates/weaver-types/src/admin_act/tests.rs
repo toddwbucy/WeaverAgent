@@ -242,6 +242,19 @@ fn the_byte_bound_is_256_records_of_the_record_bound_and_a_line_feed() {
     assert_eq!(HANDED_ACTS_BYTES, 1_048_832);
 }
 
+/// **A record of the verb `install-state` had is taken still**: an act that
+/// ran before the update is handed after it. Perturbation: judge against
+/// `ADMIN_VERBS` alone, and the record of `seed` is refused `Verb`.
+#[test]
+fn a_record_of_a_retired_verb_judges() {
+    for verb in RETIRED_VERBS {
+        assert!(!ADMIN_VERBS.contains(&verb), "{verb}");
+        let mut old = record();
+        old.verb = verb.into();
+        assert_eq!(judge(&line(&old)), Ok(old));
+    }
+}
+
 #[test]
 fn every_read_is_a_verb() {
     for read in READ_VERBS {
