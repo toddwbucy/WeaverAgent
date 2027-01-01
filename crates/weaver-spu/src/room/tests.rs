@@ -1,9 +1,11 @@
 use super::*;
 
 /// One metadata value of a fixture.
+#[derive(Clone)]
 pub(crate) enum Meta {
     Text(&'static str),
     U32(u32),
+    F32(f32),
     U32s(Vec<u32>),
 }
 
@@ -30,6 +32,10 @@ pub(crate) fn gguf(values: &[(&str, Meta)], tensors: &[(&str, &[u64], u32)]) -> 
             Meta::U32(n) => {
                 out.extend_from_slice(&4u32.to_le_bytes());
                 out.extend_from_slice(&n.to_le_bytes());
+            }
+            Meta::F32(f) => {
+                out.extend_from_slice(&6u32.to_le_bytes());
+                out.extend_from_slice(&f.to_le_bytes());
             }
             Meta::U32s(ns) => {
                 out.extend_from_slice(&9u32.to_le_bytes());

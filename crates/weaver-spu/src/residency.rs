@@ -985,6 +985,18 @@ impl Residency {
         // the expensive lie the rule forbids and what section 10's watch
         // perturbs.
         readout::judge(readout, declaration).map_err(AdmitRefusal::Readout)?;
+        // **The context against the file's own number** (Spec section 3): past
+        // it the engine only writes a warning to its log and runs on. The
+        // native loader judges its config's.
+        if let Some(trained) = header.trained_context
+            && u64::from(positions) > trained
+        {
+            return Err(AdmitRefusal::LoadFailed {
+                detail: format!(
+                    "a context of {positions} is past the {trained} tokens that the model was trained for, and its file names no stretching of its positions"
+                ),
+            });
+        }
         judge_distinct(&binding.devices)?;
         // **PAIR-1: the mask, before any device query.** Free: it reads two
         // variables of this process.
