@@ -2805,7 +2805,7 @@ chartered at section 3.2 of the charter and is the floor's:
 | `result` | `content` |
 | `refused` | `reason` |
 | `errored` | `detail` |
-| `killed` | `partial`, a string or `null`, and `by`: `clock`, `cancel`, `unload`, `flow_failure`, `fault` or `memory` |
+| `killed` | `partial`, a string or `null`, and `by`: `clock`, `cancel`, `unload`, `fault` or `memory` |
 
 Both carry `exchange` beside these where the call was sent (above, `exchange`), once a
 build writes it.

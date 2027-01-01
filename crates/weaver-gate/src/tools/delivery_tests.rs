@@ -721,15 +721,14 @@ fn a_short_stream_crosses_whole_beside_a_long_one() {
 }
 
 /// **The worst the two captures can render still answers, with its exit
-/// account, and a killed partial cut under `unload` still sends once
-/// `send_answer` names the flow failure**: both streams full of a control
-/// byte, six times their size in the message.
+/// account, and a killed partial still sends with an unload heard before the
+/// send**: both streams full of a control byte, six times their size in the
+/// message.
 ///
 /// Perturbation: take the account's room after the cut and not before, and
-/// the result with an account renders past the bound; size the reserve
-/// with `unload`'s own word, and the upgraded partial does.
+/// the result with an account renders past the bound.
 #[test]
-fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
+fn the_worst_captures_answer_with_their_account_and_after_an_unload() {
     let worst = captured(&[1u8; SHELL_OUTPUT_BOUND], true);
     let content = answers(&worst, &worst);
     // The room is used: the frame's reserve is the only slack.
@@ -746,7 +745,7 @@ fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
             exchange: exchange(),
             position: Position::Continue,
             payload: Payload::ToolInterrupt {
-                by: KillCause::FlowFailure,
+                by: KillCause::Unload,
             },
         })
         .expect("the interrupt is sent");
@@ -764,7 +763,7 @@ fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
         harness.recv().expect("one message").payload,
         Payload::ToolAnswer(ToolOutcome::Killed {
             partial: Some(partial),
-            by: KillCause::FlowFailure,
+            by: KillCause::Unload,
         })
     );
 }

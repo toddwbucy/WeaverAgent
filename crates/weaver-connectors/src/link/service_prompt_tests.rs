@@ -2,8 +2,7 @@
 //!
 //! **The prompt and a previous state through admin-con's invoker** (Spec
 //! 7.4; `weaver-admin-operator-contract` section 8.12): `install_prompt`,
-//! `prompt`, `save_points` and `restore_named` against the fake service, at
-//! version 4 and on a version 3 service, which is never sent any of them.
+//! `prompt`, `save_points` and `restore_named` against the fake service.
 
 use super::admin_con::Invoker;
 use super::admin_service::{self, Refused, word};
@@ -19,25 +18,6 @@ use tokio::sync::Notify;
 
 const AGENT: &str = "karl";
 
-/// The fifteen lines a version 4 service may grant, in the grants' order.
-const FIFTEEN: [&str; 15] = [
-    "show",
-    "validate",
-    "load",
-    "unload",
-    "stop",
-    "save-point",
-    "restore",
-    "force-unload",
-    "install-loop",
-    "read-loop",
-    "gate-request",
-    "gate-adopt",
-    "seed",
-    "read-prompt",
-    "list-save-points",
-];
-
 fn person() -> Principal {
     Principal::Person {
         person_id: "pe-0123456789abcdef".to_owned(),
@@ -46,12 +26,6 @@ fn person() -> Principal {
 
 /// An invoker of the fake, its entries attached, its poll short.
 fn invoker(fake: &FakeService) -> (ServiceInvoker, Entries) {
-    // **Version 4's prompt, at a service of version 7**, whose prompt runs
-    // on `seed`; at version 8 it runs on `install-state` (the contract's
-    // section 8.16), which `admin_con_lays_the_schema_and_installs_the_state_at_version_8`
-    // carries.
-    // A test that set an earlier version keeps it.
-    fake.with(|s| s.speaks = s.speaks.min(7));
     let mut invoker = ServiceInvoker::new(&fake.socket, AGENT, SOON);
     invoker.poll = Duration::from_millis(50);
     let entries = Entries::new("admin-con");
@@ -75,13 +49,14 @@ fn text(text: &str) -> (Vec<u8>, String) {
     (bytes, sha)
 }
 
-async fn seed(invoker: &ServiceInvoker, sha: &str, bytes: &[u8]) -> Result<VerbOutcome, VerbFault> {
-    tokio::time::timeout(
-        SOON,
-        invoker.install_prompt(AGENT, sha, bytes, false, &person()),
-    )
-    .await
-    .expect("the install was answered in time")
+async fn install(
+    invoker: &ServiceInvoker,
+    sha: &str,
+    bytes: &[u8],
+) -> Result<VerbOutcome, VerbFault> {
+    tokio::time::timeout(SOON, invoker.install_prompt(AGENT, sha, bytes, &person()))
+        .await
+        .expect("the install was answered in time")
 }
 
 async fn read(invoker: &ServiceInvoker) -> Result<PromptRead, VerbFault> {
@@ -117,7 +92,7 @@ fn line(name: &str, ordinal: u64, loadable: serde_json::Value) -> serde_json::Va
 
 /// **A prompt goes in as sent and reads back as kept** (Spec 7.4; the
 /// contract's section 8.12): before any install the read answers none; the
-/// install is a verb ask by `seed`, answered by the root program's
+/// install is a verb ask by `install-state`, answered by the root program's
 /// `prompt_seeded` naming the digest, the byte count and the save point,
 /// with the bytes the service received; the read answers those bytes, their
 /// digest and that save point; the principal reaches the service with each.
@@ -128,13 +103,13 @@ fn line(name: &str, ordinal: u64, loadable: serde_json::Value) -> serde_json::Va
 /// bytes, and the service refuses it `ask_malformed`.
 #[tokio::test]
 async fn a_prompt_goes_in_as_sent_and_reads_back_as_kept() {
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     fake.with(|s| s.bytes_wait = Duration::from_millis(500));
     let (invoker, entries) = invoker(&fake);
     assert!(matches!(read(&invoker).await.unwrap(), PromptRead::None));
     let mark = crate::test_log::global_capture().mark();
     let (bytes, sha) = text("MARKER-of-the-prompt-text: you are a careful agent.\n");
-    let done = seed(&invoker, &sha, &bytes).await.unwrap();
+    let done = install(&invoker, &sha, &bytes).await.unwrap();
     assert_eq!(done.exit_code, Some(0), "{done:?}");
     let answer = done.answer.unwrap();
     assert_eq!(answer["kind"], "prompt_seeded");
@@ -155,13 +130,13 @@ async fn a_prompt_goes_in_as_sent_and_reads_back_as_kept() {
         other => panic!("{other:?}"),
     }
     let ran: Vec<String> = fake.with(|s| s.ran.iter().map(|(v, _)| v.clone()).collect());
-    assert_eq!(ran, vec!["read-prompt", "seed", "read-prompt"]);
+    assert_eq!(ran, vec!["read-prompt", "install-state", "read-prompt"]);
     assert!(fake.with(|s| s.ran.iter().all(|(_, p)| *p == person())));
     {
         let capture = crate::test_log::global_capture();
         assert!(
             capture
-                .logged(mark, &["seed", &sha], Duration::from_secs(5))
+                .logged(mark, &["install-state", &sha], Duration::from_secs(5))
                 .await,
             "the install's line names its digest"
         );
@@ -189,7 +164,7 @@ async fn a_prompt_goes_in_as_sent_and_reads_back_as_kept() {
 /// and its row is red.
 #[tokio::test]
 async fn the_prompts_four_answers_are_read() {
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let (invoker, entries) = invoker(&fake);
     let (bytes, sha) = text("one prompt\n");
     let held = sha.clone();
@@ -304,7 +279,7 @@ async fn a_prompt_answer_outside_its_shapes_is_a_fault() {
             "unknown save_point",
         ),
     ] {
-        let fake = FakeService::start(&FIFTEEN, "unloaded");
+        let fake = FakeService::start(&admin_service::lines(), "unloaded");
         fake.script(Script::of(Some("read-prompt"), Act::PromptRaw(raw)));
         let (invoker, entries) = invoker(&fake);
         let fault = read(&invoker).await.unwrap_err();
@@ -328,7 +303,7 @@ async fn an_unreadable_line_on_a_prompts_read_is_a_fault() {
         (b"{\"prompt\":{}}\n".to_vec(), "a malformed line"),
         (past, "byte bound"),
     ] {
-        let fake = FakeService::start(&FIFTEEN, "unloaded");
+        let fake = FakeService::start(&admin_service::lines(), "unloaded");
         fake.script(Script::of(Some("read-prompt"), Act::PromptRaw(raw)));
         let (invoker, entries) = invoker(&fake);
         let fault = read(&invoker).await.unwrap_err();
@@ -347,7 +322,7 @@ async fn an_unreadable_line_on_a_prompts_read_is_a_fault() {
 /// service receives the bytes.
 #[tokio::test]
 async fn the_prompts_digest_is_checked_before_a_byte_is_written() {
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let (invoker, _) = invoker(&fake);
     let (bytes, _) = text("prompt one\n");
     let (_, other) = text("prompt two\n");
@@ -358,7 +333,7 @@ async fn the_prompts_digest_is_checked_before_a_byte_is_written() {
         (other.as_str(), &[][..], "outside 1 to"),
         (past_sha.as_str(), past.as_slice(), "outside 1 to"),
     ] {
-        let fault = seed(&invoker, sha, bytes).await.unwrap_err();
+        let fault = install(&invoker, sha, bytes).await.unwrap_err();
         assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
         assert!(fault.message.contains(says), "{says}: {fault:?}");
     }
@@ -376,16 +351,16 @@ async fn the_prompts_digest_is_checked_before_a_byte_is_written() {
 #[tokio::test]
 async fn the_prompts_bound_is_32768_bytes() {
     assert_eq!(admin_service::PROMPT_BOUND, 32_768);
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     fake.with(|s| s.bytes_wait = Duration::from_millis(500));
     let (invoker, _) = invoker(&fake);
     let most = vec![b'p'; 32_768];
-    let done = seed(&invoker, &admin_service::sha256_hex(&most), &most)
+    let done = install(&invoker, &admin_service::sha256_hex(&most), &most)
         .await
         .unwrap();
     assert_eq!(done.exit_code, Some(0), "{done:?}");
     let past = vec![b'p'; 32_769];
-    let fault = seed(&invoker, &admin_service::sha256_hex(&past), &past)
+    let fault = install(&invoker, &admin_service::sha256_hex(&past), &past)
         .await
         .unwrap_err();
     assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
@@ -403,7 +378,7 @@ async fn the_prompts_bound_is_32768_bytes() {
 #[tokio::test]
 async fn a_reads_bound_is_262144_bytes() {
     assert_eq!(admin_service::PROMPT_READ_BOUND, 262_144);
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let (invoker, entries) = invoker(&fake);
     let bytes = vec![b'k'; 40_000];
     let sha = admin_service::sha256_hex(&bytes);
@@ -510,26 +485,27 @@ fn a_prompts_carried_length_is_its_json_string_form() {
     );
 }
 
-/// **The root program's refusal of a seed is carried as it stands**, and a
-/// seed the service does not grant is `not_granted` (the contract's section
+/// **The root program's refusal of a prompt is carried as it stands**, and
+/// an install the service does not grant is `not_granted` (the contract's section
 /// 8.12): text that is not UTF-8 is `prompt_refused` naming `encoding`, at
-/// exit 1, nothing kept; a service granting the twelve refuses `seed`.
+/// exit 1, nothing kept; a service granting the first twelve lines refuses
+/// `install-state` and `read-prompt`.
 #[tokio::test]
-async fn a_seeds_refusals_are_carried() {
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
+async fn a_prompts_refusals_are_carried() {
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let (invoker, _) = invoker(&fake);
     let bytes = vec![0xff, 0xfe, b'\n'];
     let sha = admin_service::sha256_hex(&bytes);
-    let done = seed(&invoker, &sha, &bytes).await.unwrap();
+    let done = install(&invoker, &sha, &bytes).await.unwrap();
     assert_eq!(done.exit_code, Some(1), "{done:?}");
     assert_eq!(done.answer.as_ref().unwrap()["kind"], "prompt_refused");
     assert_eq!(done.answer.unwrap()["cause"], "encoding");
     assert_eq!(fake.with(|s| s.prompt.clone()), FakePrompt::None);
 
-    let twelve = FakeService::start(&FIFTEEN[..12], "unloaded");
+    let twelve = FakeService::start(&admin_service::lines()[..12], "unloaded");
     let (invoker, _) = self::invoker(&twelve);
     let (bytes, sha) = text("a prompt\n");
-    let fault = seed(&invoker, &sha, &bytes).await.unwrap_err();
+    let fault = install(&invoker, &sha, &bytes).await.unwrap_err();
     assert_eq!(fault.kind, VerbFault::NOT_GRANTED, "{fault:?}");
     let fault = read(&invoker).await.unwrap_err();
     assert_eq!(fault.kind, VerbFault::NOT_GRANTED, "{fault:?}");
@@ -546,7 +522,7 @@ async fn a_seeds_refusals_are_carried() {
 /// listing's lines with no wait, and the silent one never ends.
 #[tokio::test]
 async fn the_save_points_are_a_read_as_show_is() {
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let lines = json!({"kind": "save_points", "lines": [
         line("0001-a.save-point", 1, json!(true)),
         line("0002-b.save-point", 2, json!("its file does not digest to its line")),
@@ -572,7 +548,13 @@ async fn the_save_points_are_a_read_as_show_is() {
     }
     let done = listed(&invoker).await.unwrap();
     assert_eq!(done.exit_code, Some(0), "{done:?}");
-    assert_eq!(done.answer.unwrap(), lines);
+    // The service says how many it keeps and each line's marks beside them.
+    let mut answered = lines.clone();
+    answered["keep"] = json!(10);
+    for line in answered["lines"].as_array_mut().unwrap() {
+        line["marks"] = json!([]);
+    }
+    assert_eq!(done.answer.unwrap(), answered);
     release.notify_one();
     assert_eq!(load.await.unwrap().unwrap().exit_code, Some(0));
 
@@ -623,7 +605,7 @@ async fn the_save_points_are_a_read_as_show_is() {
 /// empty name reaches the service.
 #[tokio::test]
 async fn a_save_point_is_named_for_the_next_load() {
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let listing = json!({"kind": "save_points", "lines": [
         line("0001-a.save-point", 1, json!(true)),
         line("0002-b.save-point", 2, json!("its file is missing")),
@@ -681,42 +663,12 @@ async fn a_save_point_is_named_for_the_next_load() {
     assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
 }
 
-/// **A version 3 service is sent no ask of version 4** (Spec 7.4): the
-/// invoker opens at 4, is refused, and opens at 3; each of the four asks is
-/// then `not_started` naming the version, and nothing of them reaches the
-/// service.
-///
-/// Perturbation (measured 2026-12-05): drop `Sent::needs`'s arm for the
-/// prompt, and the seed's line reaches the version 3 service, which refuses
-/// it `ask_unknown`.
-#[tokio::test]
-async fn a_version_3_service_is_sent_no_ask_of_version_4() {
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
-    fake.with(|s| s.speaks = 3);
-    let (invoker, entries) = invoker(&fake);
-    let (bytes, sha) = text("a prompt\n");
-    let faults = [
-        seed(&invoker, &sha, &bytes).await.unwrap_err(),
-        read(&invoker).await.unwrap_err(),
-        listed(&invoker).await.unwrap_err(),
-        restore(&invoker, "0001-a.save-point").await.unwrap_err(),
-    ];
-    for fault in &faults {
-        assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
-        assert!(fault.message.contains("speaks version 3"), "{fault:?}");
-    }
-    assert_eq!(invoker.version(), Some(3));
-    assert!(fake.with(|s| s.prompts.is_empty() && s.restores.is_empty()));
-    assert!(fake.with(|s| s.ran.is_empty()), "nothing ran");
-    assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
-}
-
 /// **A refusal by the service before a start is carried by its word** for
-/// the asks of version 4 as for every verb: a scripted `grant_unread` on
+/// the prompt's asks as for every verb: a scripted `grant_unread` on
 /// the listing and on a restore is `not_started`.
 #[tokio::test]
 async fn a_refusal_before_a_start_is_carried() {
-    let fake = FakeService::start(&FIFTEEN, "unloaded");
+    let fake = FakeService::start(&admin_service::lines(), "unloaded");
     let (invoker, _) = invoker(&fake);
     for verb in ["list-save-points", "restore"] {
         fake.script(Script::of(

@@ -1,219 +1,137 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":12,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 14 but 12\",\"versions\":[1,2,3,4,5,6,7,8,9,10,11,13,14]}}"}
-{"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
-{"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":13,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks version 14 alone\",\"versions\":[14]}}"}
+{"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one this peer may open\",\"purposes\":[\"control\",\"trace\",\"log\",\"intake\"]}}"}
+{"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
 {"case":"opening refused: name","from":"service","line":"{\"refused\":{\"word\":\"name_refused\",\"detail\":\"the name fails the root program's rule\"}}"}
-{"case":"opening refused: relay","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"trace\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: relay","from":"service","line":"{\"refused\":{\"word\":\"relay_unreachable\",\"detail\":\"the relay is retired: the trace is the feed of version 11\"}}"}
-{"case":"control","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control","from":"service","line":"{\"open\":{\"version\":1,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"control","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control","from":"service","line":"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"grants","from":"connector","line":"{\"grants\":{}}"}
 {"case":"grants","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"load\",\"unload\"]}}"}
 {"case":"baseline","from":"connector","line":"{\"run\":{}}"}
 {"case":"baseline","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":null}}"}
 {"case":"verb ran","from":"connector","line":"{\"verb\":{\"verb\":\"load\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"verb ran","from":"service","line":"{\"started\":{\"run\":\"0000000000000001\"}}"}
-{"case":"verb ran","from":"service","line":"{\"ran\":{\"run\":\"0000000000000001\",\"verb\":\"load\",\"exit_code\":0,\"answer\":{\"lifecycle-answer\":{\"agent\":\"a1\",\"state\":\"Serving\"}},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"verb ran","from":"service","line":"{\"ran\":{\"run\":\"0000000000000001\",\"verb\":\"load\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"lifecycle-answer\":{\"agent\":\"a1\",\"state\":\"Serving\"}},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"verb not granted","from":"connector","line":"{\"verb\":{\"verb\":\"stop\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"verb not granted","from":"service","line":"{\"refused\":{\"word\":\"not_granted\",\"detail\":\"the verb's grant read answers not granted\"}}"}
 {"case":"verb unknown","from":"connector","line":"{\"verb\":{\"verb\":\"reboot\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"verb unknown","from":"service","line":"{\"refused\":{\"word\":\"verb_unknown\",\"detail\":\"the verb is not one of the eight\"}}"}
 {"case":"ask unknown","from":"connector","line":"{\"pairing\":{}}"}
-{"case":"ask unknown","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 1's\"}}"}
+{"case":"ask unknown","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of the contract's\"}}"}
 {"case":"verb standing","from":"connector","line":"{\"verb\":{\"verb\":\"unload\",\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"verb standing","from":"service","line":"{\"started\":{\"run\":\"0000000000000002\"}}"}
-{"case":"busy","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"busy","from":"service","line":"{\"open\":{\"version\":1,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"busy","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"busy","from":"service","line":"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"busy","from":"connector","line":"{\"verb\":{\"verb\":\"load\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"busy","from":"service","line":"{\"refused\":{\"word\":\"busy\",\"detail\":\"another run of the agent stands\",\"run\":\"0000000000000002\"}}"}
 {"case":"run standing","from":"connector","line":"{\"run\":{}}"}
-{"case":"run standing","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[{\"run\":\"0000000000000002\",\"verb\":\"unload\",\"started_ms\":1795651200000}],\"ended\":{\"ran\":{\"run\":\"0000000000000001\",\"verb\":\"load\",\"exit_code\":0,\"answer\":{\"lifecycle-answer\":{\"agent\":\"a1\",\"state\":\"Serving\"}},\"stderr\":\"\",\"stderr_cut\":false}}}}"}
-{"case":"verb standing","from":"service","line":"{\"ran\":{\"run\":\"0000000000000002\",\"verb\":\"unload\",\"exit_code\":0,\"answer\":{\"verb\":\"unload\",\"agent\":\"a1\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"run standing","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[{\"run\":\"0000000000000002\",\"verb\":\"unload\",\"started_ms\":1795651200000}],\"ended\":{\"ran\":{\"run\":\"0000000000000001\",\"verb\":\"load\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"lifecycle-answer\":{\"agent\":\"a1\",\"state\":\"Serving\"}},\"stderr\":\"\",\"stderr_cut\":false}}}}"}
+{"case":"verb standing","from":"service","line":"{\"ran\":{\"run\":\"0000000000000002\",\"verb\":\"unload\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"verb\":\"unload\",\"agent\":\"a1\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"run ended","from":"connector","line":"{\"run\":{}}"}
-{"case":"run ended","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":{\"ran\":{\"run\":\"0000000000000002\",\"verb\":\"unload\",\"exit_code\":0,\"answer\":{\"verb\":\"unload\",\"agent\":\"a1\"},\"stderr\":\"\",\"stderr_cut\":false}}}}"}
-{"case":"log","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"log\",\"agent\":\"a1\"}}"}
-{"case":"log","from":"service","line":"{\"open\":{\"version\":1,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"run ended","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":{\"ran\":{\"run\":\"0000000000000002\",\"verb\":\"unload\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"verb\":\"unload\",\"agent\":\"a1\"},\"stderr\":\"\",\"stderr_cut\":false}}}}"}
+{"case":"log","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"log\",\"agent\":\"a1\"}}"}
+{"case":"log","from":"service","line":"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"log","from":"service","line":"{\"log\":{\"line\":{\"wall_ms\":1,\"command\":\"weaver-admin load a1\",\"uid\":992,\"verb\":\"load\",\"agent\":\"a1\",\"outcome\":\"ready\"},\"through_service\":true}}"}
 {"case":"log","from":"service","line":"{\"log\":{\"text\":\"a line that is no object\",\"through_service\":false}}"}
 {"case":"log","from":"service","line":"{\"log\":{\"oversized\":9000}}"}
 {"case":"log","from":"service","line":"{\"log\":{\"discontinuity\":\"truncated\"}}"}
-{"case":"loop at version 1","from":"connector","line":"{\"loop\":{\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"loop at version 1","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 1's\"}}"}
-{"case":"control at version 2","from":"connector","line":"{\"weaver_admin\":{\"version\":2,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 2","from":"service","line":"{\"open\":{\"version\":2,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 2","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 2","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"load\",\"unload\",\"read-loop\"]}}"}
-{"case":"loop none","from":"connector","line":"{\"loop\":{\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"loop none","from":"service","line":"{\"started\":{\"run\":\"0000000000000003\"}}"}
-{"case":"loop none","from":"service","line":"{\"loop\":{\"none\":{}}}"}
 {"case":"verb names a root line","from":"connector","line":"{\"verb\":{\"verb\":\"read-loop\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"verb names a root line","from":"service","line":"{\"refused\":{\"word\":\"verb_unknown\",\"detail\":\"the verb is not one of the eight\"}}"}
-{"case":"length outside install_loop","from":"connector","line":"{\"loop\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"length outside install_loop","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop alone\"}}"}
-{"case":"control at version 3","from":"connector","line":"{\"weaver_admin\":{\"version\":3,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 3","from":"service","line":"{\"open\":{\"version\":3,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 3","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 3","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"gate-request\"]}}"}
 {"case":"gate request","from":"connector","line":"{\"gate_request\":{\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"gate request","from":"service","line":"{\"started\":{\"run\":\"0000000000000004\"}}"}
-{"case":"gate request","from":"service","line":"{\"ran\":{\"run\":\"0000000000000004\",\"verb\":\"gate-request\",\"exit_code\":0,\"answer\":{\"kind\":\"gate_request\",\"request\":\"PEM\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"gate request","from":"service","line":"{\"started\":{\"run\":\"0000000000000003\"}}"}
+{"case":"gate request","from":"service","line":"{\"ran\":{\"run\":\"0000000000000003\",\"verb\":\"gate-request\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"gate_request\",\"request\":\"PEM\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"gate adopt not granted","from":"connector","line":"{\"gate_adopt\":{\"length\":32,\"sha256\":\"f5d1ea906728b798183696176e2afc366da70b48e7bf5418e02c5fbd90a02ad5\",\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"gate adopt not granted","from":"service","line":"{\"refused\":{\"word\":\"not_granted\",\"detail\":\"the grant read of the root line gate-adopt answers not granted\"}}"}
-{"case":"length outside install_loop and gate_adopt","from":"connector","line":"{\"gate_request\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"length outside install_loop and gate_adopt","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop or a gate_adopt alone\"}}"}
-{"case":"control at version 4","from":"connector","line":"{\"weaver_admin\":{\"version\":4,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 4","from":"service","line":"{\"open\":{\"version\":4,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 4","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 4","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"restore\",\"read-prompt\",\"list-save-points\"]}}"}
 {"case":"prompt none","from":"connector","line":"{\"prompt\":{\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"prompt none","from":"service","line":"{\"started\":{\"run\":\"0000000000000005\"}}"}
+{"case":"prompt none","from":"service","line":"{\"started\":{\"run\":\"0000000000000004\"}}"}
 {"case":"prompt none","from":"service","line":"{\"prompt\":{\"none\":{}}}"}
 {"case":"save points","from":"connector","line":"{\"save_points\":{\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"save points","from":"service","line":"{\"started\":{\"run\":\"0000000000000006\"}}"}
-{"case":"save points","from":"service","line":"{\"ran\":{\"run\":\"0000000000000006\",\"verb\":\"list-save-points\",\"exit_code\":0,\"answer\":{\"kind\":\"save_points\",\"lines\":[]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"save points","from":"service","line":"{\"started\":{\"run\":\"0000000000000005\"}}"}
+{"case":"save points","from":"service","line":"{\"ran\":{\"run\":\"0000000000000005\",\"verb\":\"list-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points\",\"lines\":[]},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"restore named","from":"connector","line":"{\"restore_named\":{\"save_point\":\"0003-20261204T231500Z.save-point\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"restore named","from":"service","line":"{\"started\":{\"run\":\"0000000000000007\"}}"}
-{"case":"restore named","from":"service","line":"{\"ran\":{\"run\":\"0000000000000007\",\"verb\":\"restore\",\"exit_code\":1,\"answer\":{\"kind\":\"restore_unnamed\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"restore named","from":"service","line":"{\"started\":{\"run\":\"0000000000000006\"}}"}
+{"case":"restore named","from":"service","line":"{\"ran\":{\"run\":\"0000000000000006\",\"verb\":\"restore\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"restore_unnamed\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"install prompt not granted","from":"connector","line":"{\"install_prompt\":{\"length\":43,\"sha256\":\"b5b3681f91e0291950b5f2f9c82fe28b85bc1aec02e7b8e1c6ed35ad1c65fcfb\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"install prompt not granted","from":"service","line":"{\"refused\":{\"word\":\"not_granted\",\"detail\":\"the grant read of the root line seed answers not granted\"}}"}
-{"case":"length outside the three framed asks","from":"connector","line":"{\"prompt\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"length outside the three framed asks","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop, a gate_adopt or an install_prompt alone\"}}"}
-{"case":"control at version 5","from":"connector","line":"{\"weaver_admin\":{\"version\":5,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 5","from":"service","line":"{\"open\":{\"version\":5,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 5","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 5","from":"service","line":"{\"grants\":{\"verbs\":[\"check-model\"]}}"}
+{"case":"install prompt not granted","from":"service","line":"{\"refused\":{\"word\":\"not_granted\",\"detail\":\"the grant read of the root line install-state answers not granted\"}}"}
 {"case":"model checked","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"model checked","from":"service","line":"{\"started\":{\"run\":\"0000000000000008\"}}"}
-{"case":"model checked","from":"service","line":"{\"ran\":{\"run\":\"0000000000000008\",\"verb\":\"check-model\",\"exit_code\":0,\"answer\":{\"kind\":\"model_checked\",\"file_type\":\"bf16\",\"files\":1,\"artifact\":\"/mnt/weaver/models/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"model checked","from":"service","line":"{\"started\":{\"run\":\"0000000000000007\"}}"}
+{"case":"model checked","from":"service","line":"{\"ran\":{\"run\":\"0000000000000007\",\"verb\":\"check-model\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"model_checked\",\"file_type\":\"bf16\",\"files\":1,\"artifact\":\"/mnt/weaver/models/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"model mismatch","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"model mismatch","from":"service","line":"{\"started\":{\"run\":\"0000000000000009\"}}"}
-{"case":"model mismatch","from":"service","line":"{\"ran\":{\"run\":\"0000000000000009\",\"verb\":\"check-model\",\"exit_code\":1,\"answer\":{\"kind\":\"model_mismatch\",\"check\":\"file-type\",\"declared\":\"bf16\",\"found\":\"1\",\"path\":\"/mnt/weaver/models/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"model mismatch","from":"service","line":"{\"started\":{\"run\":\"0000000000000008\"}}"}
+{"case":"model mismatch","from":"service","line":"{\"ran\":{\"run\":\"0000000000000008\",\"verb\":\"check-model\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"model_mismatch\",\"check\":\"file-type\",\"declared\":\"bf16\",\"found\":\"1\",\"path\":\"/mnt/weaver/models/base.gguf\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"model unread","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"model unread","from":"service","line":"{\"started\":{\"run\":\"000000000000000a\"}}"}
-{"case":"model unread","from":"service","line":"{\"ran\":{\"run\":\"000000000000000a\",\"verb\":\"check-model\",\"exit_code\":1,\"answer\":{\"kind\":\"model_unread\",\"path\":\"/mnt/weaver/models/base.gguf\",\"reason\":\"custody\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
-{"case":"check model at version 4","from":"connector","line":"{\"weaver_admin\":{\"version\":4,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"check model at version 4","from":"service","line":"{\"open\":{\"version\":4,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"check model at version 4","from":"connector","line":"{\"check_model\":{\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"check model at version 4","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 4's\"}}"}
-{"case":"control at version 6","from":"connector","line":"{\"weaver_admin\":{\"version\":6,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 6","from":"service","line":"{\"open\":{\"version\":6,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 6","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 6","from":"service","line":"{\"grants\":{\"verbs\":[\"seed\"]}}"}
-{"case":"state seeded","from":"connector","line":"{\"seed_state\":{\"length\":162,\"sha256\":\"e15cdda360dbe4582c7ffe62a86cbb8faf9831a0935676fedcfa73d80440c3ab\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"state seeded","from":"service","line":"{\"started\":{\"run\":\"000000000000000b\"}}"}
-{"case":"state seeded","from":"service","line":"{\"ran\":{\"run\":\"000000000000000b\",\"verb\":\"seed\",\"exit_code\":0,\"answer\":{\"kind\":\"state_seeded\",\"sha256\":\"9c5ab41ee45930a8ce4973daee1d72bc0164db48b195d20a0f21a934ba7974c1\",\"bytes\":28,\"save_point\":\"0003-20261204T231500Z.save-point\",\"entries\":[{\"key\":\"approved-verbs\",\"sha256\":\"746893adf5324bf6abc137ac11afd8754753ba0dfc8b111e5b4a32fe9b5a9af3\",\"bytes\":25},{\"key\":\"rules\",\"sha256\":\"1cceca80d0174a47cc75897521e5eeb23c6290ba52c71e4cd1de6ac89df50f67\",\"bytes\":25}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
-{"case":"state refused: entries","from":"connector","line":"{\"seed_state\":{\"length\":162,\"sha256\":\"e15cdda360dbe4582c7ffe62a86cbb8faf9831a0935676fedcfa73d80440c3ab\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"state refused: entries","from":"service","line":"{\"started\":{\"run\":\"000000000000000c\"}}"}
-{"case":"state refused: entries","from":"service","line":"{\"ran\":{\"run\":\"000000000000000c\",\"verb\":\"seed\",\"exit_code\":1,\"answer\":{\"kind\":\"prompt_refused\",\"cause\":\"entries\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
-{"case":"length outside the four framed asks","from":"connector","line":"{\"prompt\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"length outside the four framed asks","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone\"}}"}
-{"case":"seed state at version 5","from":"connector","line":"{\"weaver_admin\":{\"version\":5,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"seed state at version 5","from":"service","line":"{\"open\":{\"version\":5,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"seed state at version 5","from":"connector","line":"{\"seed_state\":{\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"seed state at version 5","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 5's\"}}"}
-{"case":"control at version 7","from":"connector","line":"{\"weaver_admin\":{\"version\":7,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 7","from":"service","line":"{\"open\":{\"version\":7,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 7","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 7","from":"service","line":"{\"grants\":{\"verbs\":[\"load\",\"unload\"]}}"}
-{"case":"verb ran with its time","from":"connector","line":"{\"verb\":{\"verb\":\"load\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"verb ran with its time","from":"service","line":"{\"started\":{\"run\":\"000000000000000d\"}}"}
-{"case":"verb ran with its time","from":"service","line":"{\"ran\":{\"run\":\"000000000000000d\",\"verb\":\"load\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"lifecycle-answer\":{\"agent\":\"a1\",\"state\":\"Serving\"}},\"stderr\":\"\",\"stderr_cut\":false}}"}
-{"case":"verb fault with its time","from":"connector","line":"{\"verb\":{\"verb\":\"unload\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"verb fault with its time","from":"service","line":"{\"started\":{\"run\":\"000000000000000e\"}}"}
-{"case":"verb fault with its time","from":"service","line":"{\"fault\":{\"run\":\"000000000000000e\",\"verb\":\"unload\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"detail\":\"its standard output carries no object\"}}"}
-{"case":"run ended at version 7","from":"connector","line":"{\"run\":{}}"}
-{"case":"run ended at version 7","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":{\"fault\":{\"run\":\"000000000000000e\",\"verb\":\"unload\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"detail\":\"its standard output carries no object\"}}}}"}
-{"case":"run ended at version 6","from":"connector","line":"{\"weaver_admin\":{\"version\":6,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"run ended at version 6","from":"service","line":"{\"open\":{\"version\":6,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"run ended at version 6","from":"connector","line":"{\"run\":{}}"}
-{"case":"run ended at version 6","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":{\"fault\":{\"run\":\"000000000000000e\",\"verb\":\"unload\",\"detail\":\"its standard output carries no object\"}}}}"}
-{"case":"control at version 8","from":"connector","line":"{\"weaver_admin\":{\"version\":8,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 8","from":"service","line":"{\"open\":{\"version\":8,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 8","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 8","from":"service","line":"{\"grants\":{\"verbs\":[\"seed\",\"check-model\",\"lay-schema\",\"install-state\"]}}"}
+{"case":"model unread","from":"service","line":"{\"started\":{\"run\":\"0000000000000009\"}}"}
+{"case":"model unread","from":"service","line":"{\"ran\":{\"run\":\"0000000000000009\",\"verb\":\"check-model\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"model_unread\",\"path\":\"/mnt/weaver/models/base.gguf\",\"reason\":\"custody\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"verb fault","from":"connector","line":"{\"verb\":{\"verb\":\"unload\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"verb fault","from":"service","line":"{\"started\":{\"run\":\"000000000000000a\"}}"}
+{"case":"verb fault","from":"service","line":"{\"fault\":{\"run\":\"000000000000000a\",\"verb\":\"unload\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"detail\":\"its standard output carries no object\"}}"}
 {"case":"schema laid","from":"connector","line":"{\"lay_schema\":{\"length\":100,\"sha256\":\"345237336dc56ab2389b155cd1abc5780890c646cd5b45cc6291a61dc8e2d136\",\"version\":3,\"origin\":\"sv-0123456789abcdef\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"schema laid","from":"service","line":"{\"started\":{\"run\":\"000000000000000f\"}}"}
-{"case":"schema laid","from":"service","line":"{\"ran\":{\"run\":\"000000000000000f\",\"verb\":\"lay-schema\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"schema_laid\",\"sha256\":\"345237336dc56ab2389b155cd1abc5780890c646cd5b45cc6291a61dc8e2d136\",\"bytes\":100,\"version\":3,\"origin\":\"sv-0123456789abcdef\",\"again\":false},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"schema laid","from":"service","line":"{\"started\":{\"run\":\"000000000000000b\"}}"}
+{"case":"schema laid","from":"service","line":"{\"ran\":{\"run\":\"000000000000000b\",\"verb\":\"lay-schema\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"schema_laid\",\"sha256\":\"345237336dc56ab2389b155cd1abc5780890c646cd5b45cc6291a61dc8e2d136\",\"bytes\":100,\"version\":3,\"origin\":\"sv-0123456789abcdef\",\"again\":false},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"schema refused: grammar","from":"connector","line":"{\"lay_schema\":{\"length\":100,\"sha256\":\"345237336dc56ab2389b155cd1abc5780890c646cd5b45cc6291a61dc8e2d136\",\"version\":3,\"origin\":\"sv-0123456789abcdef\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"schema refused: grammar","from":"service","line":"{\"started\":{\"run\":\"0000000000000010\"}}"}
-{"case":"schema refused: grammar","from":"service","line":"{\"ran\":{\"run\":\"0000000000000010\",\"verb\":\"lay-schema\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"schema_refused\",\"cause\":\"grammar\",\"field\":\"table.0.name\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"schema refused: grammar","from":"service","line":"{\"started\":{\"run\":\"000000000000000c\"}}"}
+{"case":"schema refused: grammar","from":"service","line":"{\"ran\":{\"run\":\"000000000000000c\",\"verb\":\"lay-schema\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"schema_refused\",\"cause\":\"grammar\",\"field\":\"table.0.name\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"state installed","from":"connector","line":"{\"install_state\":{\"length\":162,\"sha256\":\"e15cdda360dbe4582c7ffe62a86cbb8faf9831a0935676fedcfa73d80440c3ab\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"state installed","from":"service","line":"{\"started\":{\"run\":\"0000000000000011\"}}"}
-{"case":"state installed","from":"service","line":"{\"ran\":{\"run\":\"0000000000000011\",\"verb\":\"install-state\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state_seeded\",\"sha256\":\"9c5ab41ee45930a8ce4973daee1d72bc0164db48b195d20a0f21a934ba7974c1\",\"bytes\":28,\"save_point\":\"0003-20261204T231500Z.save-point\",\"entries\":[{\"key\":\"approved-verbs\",\"sha256\":\"746893adf5324bf6abc137ac11afd8754753ba0dfc8b111e5b4a32fe9b5a9af3\",\"bytes\":25},{\"key\":\"rules\",\"sha256\":\"1cceca80d0174a47cc75897521e5eeb23c6290ba52c71e4cd1de6ac89df50f67\",\"bytes\":25}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
-{"case":"seed state as the alias","from":"connector","line":"{\"seed_state\":{\"length\":162,\"sha256\":\"e15cdda360dbe4582c7ffe62a86cbb8faf9831a0935676fedcfa73d80440c3ab\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"seed state as the alias","from":"service","line":"{\"started\":{\"run\":\"0000000000000012\"}}"}
-{"case":"seed state as the alias","from":"service","line":"{\"ran\":{\"run\":\"0000000000000012\",\"verb\":\"seed\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state_seeded\",\"sha256\":\"9c5ab41ee45930a8ce4973daee1d72bc0164db48b195d20a0f21a934ba7974c1\",\"bytes\":28,\"save_point\":\"0003-20261204T231500Z.save-point\",\"entries\":[{\"key\":\"approved-verbs\",\"sha256\":\"746893adf5324bf6abc137ac11afd8754753ba0dfc8b111e5b4a32fe9b5a9af3\",\"bytes\":25},{\"key\":\"rules\",\"sha256\":\"1cceca80d0174a47cc75897521e5eeb23c6290ba52c71e4cd1de6ac89df50f67\",\"bytes\":25}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"state installed","from":"service","line":"{\"started\":{\"run\":\"000000000000000d\"}}"}
+{"case":"state installed","from":"service","line":"{\"ran\":{\"run\":\"000000000000000d\",\"verb\":\"install-state\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state_seeded\",\"sha256\":\"9c5ab41ee45930a8ce4973daee1d72bc0164db48b195d20a0f21a934ba7974c1\",\"bytes\":28,\"save_point\":\"0003-20261204T231500Z.save-point\",\"entries\":[{\"key\":\"approved-verbs\",\"sha256\":\"746893adf5324bf6abc137ac11afd8754753ba0dfc8b111e5b4a32fe9b5a9af3\",\"bytes\":25},{\"key\":\"rules\",\"sha256\":\"1cceca80d0174a47cc75897521e5eeb23c6290ba52c71e4cd1de6ac89df50f67\",\"bytes\":25}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"state refused: entries","from":"connector","line":"{\"install_state\":{\"length\":162,\"sha256\":\"e15cdda360dbe4582c7ffe62a86cbb8faf9831a0935676fedcfa73d80440c3ab\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"state refused: entries","from":"service","line":"{\"started\":{\"run\":\"000000000000000e\"}}"}
+{"case":"state refused: entries","from":"service","line":"{\"ran\":{\"run\":\"000000000000000e\",\"verb\":\"install-state\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"prompt_refused\",\"cause\":\"entries\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"length outside the six framed asks","from":"connector","line":"{\"prompt\":{\"length\":1,\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"length outside the six framed asks","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state or a lay_schema alone\"}}"}
-{"case":"lay schema at version 7","from":"connector","line":"{\"weaver_admin\":{\"version\":7,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"lay schema at version 7","from":"service","line":"{\"open\":{\"version\":7,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"lay schema at version 7","from":"connector","line":"{\"lay_schema\":{\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"lay schema at version 7","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 7's\"}}"}
-{"case":"control at version 9","from":"connector","line":"{\"weaver_admin\":{\"version\":9,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 9","from":"service","line":"{\"open\":{\"version\":9,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 9","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 9","from":"service","line":"{\"grants\":{\"verbs\":[\"release-turn\",\"refuse-turn\",\"install-tables\",\"set-conversation\"]}}"}
+{"case":"length outside the six framed asks","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"an ask naming length is an install_loop, a gate_adopt, an install_prompt, an install_state, a lay_schema or an install_tables alone\"}}"}
 {"case":"held turn released","from":"connector","line":"{\"held_turn\":{\"answer\":\"release\",\"run\":\"r-1\",\"turn\":\"7\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"held turn released","from":"service","line":"{\"started\":{\"run\":\"0000000000000013\"}}"}
-{"case":"held turn released","from":"service","line":"{\"ran\":{\"run\":\"0000000000000013\",\"verb\":\"release-turn\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"turn_released\",\"run\":\"r-1\",\"turn\":\"7\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"held turn released","from":"service","line":"{\"started\":{\"run\":\"000000000000000f\"}}"}
+{"case":"held turn released","from":"service","line":"{\"ran\":{\"run\":\"000000000000000f\",\"verb\":\"release-turn\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"turn_released\",\"run\":\"r-1\",\"turn\":\"7\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"held turn not held","from":"connector","line":"{\"held_turn\":{\"answer\":\"release\",\"run\":\"r-1\",\"turn\":\"7\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"held turn not held","from":"service","line":"{\"started\":{\"run\":\"0000000000000014\"}}"}
-{"case":"held turn not held","from":"service","line":"{\"ran\":{\"run\":\"0000000000000014\",\"verb\":\"release-turn\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"not_held\",\"run\":\"r-1\",\"turn\":\"7\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"held turn not held","from":"service","line":"{\"started\":{\"run\":\"0000000000000010\"}}"}
+{"case":"held turn not held","from":"service","line":"{\"ran\":{\"run\":\"0000000000000010\",\"verb\":\"release-turn\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"not_held\",\"run\":\"r-1\",\"turn\":\"7\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"tables installed","from":"connector","line":"{\"install_tables\":{\"length\":152,\"sha256\":\"bd6adb553466d71b84462ee7f10a41b54c0f5970488b240963042784a7414e5f\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"tables installed","from":"service","line":"{\"started\":{\"run\":\"0000000000000015\"}}"}
-{"case":"tables installed","from":"service","line":"{\"ran\":{\"run\":\"0000000000000015\",\"verb\":\"install-tables\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"tables_installed\",\"sha256\":\"bd6adb553466d71b84462ee7f10a41b54c0f5970488b240963042784a7414e5f\",\"bytes\":152,\"save_point\":\"0004-20261217T000000Z.save-point\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"tables installed","from":"service","line":"{\"started\":{\"run\":\"0000000000000011\"}}"}
+{"case":"tables installed","from":"service","line":"{\"ran\":{\"run\":\"0000000000000011\",\"verb\":\"install-tables\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"tables_installed\",\"sha256\":\"bd6adb553466d71b84462ee7f10a41b54c0f5970488b240963042784a7414e5f\",\"bytes\":152,\"save_point\":\"0004-20261217T000000Z.save-point\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"tables refused: a row","from":"connector","line":"{\"install_tables\":{\"length\":152,\"sha256\":\"bd6adb553466d71b84462ee7f10a41b54c0f5970488b240963042784a7414e5f\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"tables refused: a row","from":"service","line":"{\"started\":{\"run\":\"0000000000000016\"}}"}
-{"case":"tables refused: a row","from":"service","line":"{\"ran\":{\"run\":\"0000000000000016\",\"verb\":\"install-tables\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"tables_refused\",\"cause\":\"check\",\"table\":\"routes\",\"row\":0,\"check\":\"route_own_principal\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"tables refused: a row","from":"service","line":"{\"started\":{\"run\":\"0000000000000012\"}}"}
+{"case":"tables refused: a row","from":"service","line":"{\"ran\":{\"run\":\"0000000000000012\",\"verb\":\"install-tables\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"tables_refused\",\"cause\":\"check\",\"table\":\"routes\",\"row\":0,\"check\":\"route_own_principal\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"conversation kept","from":"connector","line":"{\"set_conversation\":{\"channel\":0,\"conversation\":\"c-2026-12-16-a\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"conversation kept","from":"service","line":"{\"started\":{\"run\":\"0000000000000017\"}}"}
-{"case":"conversation kept","from":"service","line":"{\"ran\":{\"run\":\"0000000000000017\",\"verb\":\"set-conversation\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"conversation_kept\",\"channel\":0,\"conversation\":\"c-2026-12-16-a\",\"at\":\"next_load\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
-{"case":"held turn malformed","from":"connector","line":"{\"weaver_admin\":{\"version\":9,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"held turn malformed","from":"service","line":"{\"open\":{\"version\":9,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"conversation kept","from":"service","line":"{\"started\":{\"run\":\"0000000000000013\"}}"}
+{"case":"conversation kept","from":"service","line":"{\"ran\":{\"run\":\"0000000000000013\",\"verb\":\"set-conversation\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"conversation_kept\",\"channel\":0,\"conversation\":\"c-2026-12-16-a\",\"at\":\"next_load\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"held turn malformed","from":"connector","line":"{\"held_turn\":{\"answer\":\"release\",\"run\":\"r-1\",\"turn\":7,\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"held turn malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the turn is not a string of 1 to 256 bytes without a control character\"}}"}
-{"case":"conversation malformed","from":"connector","line":"{\"weaver_admin\":{\"version\":9,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"conversation malformed","from":"service","line":"{\"open\":{\"version\":9,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"conversation malformed","from":"connector","line":"{\"set_conversation\":{\"channel\":0,\"conversation\":\"c 1\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"conversation malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the conversation is not null or 1 to 64 bytes of ASCII letters, digits, ., _ and -\"}}"}
-{"case":"control at version 10","from":"connector","line":"{\"weaver_admin\":{\"version\":10,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 10","from":"service","line":"{\"open\":{\"version\":10,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"loop installed by name","from":"connector","line":"{\"install_loop\":{\"length\":41,\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"name\":\"triage\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"loop installed by name","from":"service","line":"{\"started\":{\"run\":\"0000000000000018\"}}"}
-{"case":"loop installed by name","from":"service","line":"{\"ran\":{\"run\":\"0000000000000018\",\"verb\":\"install-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"loop_installed\",\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"bytes\":41,\"name\":\"triage\",\"max_decodes\":8},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"loop installed by name","from":"service","line":"{\"started\":{\"run\":\"0000000000000014\"}}"}
+{"case":"loop installed by name","from":"service","line":"{\"ran\":{\"run\":\"0000000000000014\",\"verb\":\"install-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"loop_installed\",\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"bytes\":41,\"name\":\"triage\",\"max_decodes\":8},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"loop read by name","from":"connector","line":"{\"loop\":{\"name\":\"triage\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"loop read by name","from":"service","line":"{\"started\":{\"run\":\"0000000000000019\"}}"}
+{"case":"loop read by name","from":"service","line":"{\"started\":{\"run\":\"0000000000000015\"}}"}
 {"case":"loop read by name","from":"service","line":"{\"loop\":{\"length\":41,\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"laid\":\"2026-11-29T23:30:00Z\",\"name\":\"triage\",\"max_decodes\":8}}"}
 {"case":"loop not laid","from":"connector","line":"{\"loop\":{\"name\":\"absent\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"loop not laid","from":"service","line":"{\"started\":{\"run\":\"000000000000001a\"}}"}
+{"case":"loop not laid","from":"service","line":"{\"started\":{\"run\":\"0000000000000016\"}}"}
 {"case":"loop not laid","from":"service","line":"{\"loop\":{\"none\":{}}}"}
 {"case":"loops listed","from":"connector","line":"{\"loops\":{\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"loops listed","from":"service","line":"{\"started\":{\"run\":\"000000000000001b\"}}"}
+{"case":"loops listed","from":"service","line":"{\"started\":{\"run\":\"0000000000000017\"}}"}
 {"case":"loops listed","from":"service","line":"{\"loops\":[{\"name\":\"default\",\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"bytes\":41,\"laid\":\"2026-11-29T23:30:00Z\",\"max_decodes\":8},{\"name\":\"triage\",\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"bytes\":41,\"laid\":\"2026-11-29T23:30:00Z\",\"max_decodes\":3}]}"}
 {"case":"loop removed","from":"connector","line":"{\"remove_loop\":{\"name\":\"triage\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"loop removed","from":"service","line":"{\"started\":{\"run\":\"000000000000001c\"}}"}
-{"case":"loop removed","from":"service","line":"{\"ran\":{\"run\":\"000000000000001c\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"loop_removed\",\"name\":\"triage\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"loop removed","from":"service","line":"{\"started\":{\"run\":\"0000000000000018\"}}"}
+{"case":"loop removed","from":"service","line":"{\"ran\":{\"run\":\"0000000000000018\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"loop_removed\",\"name\":\"triage\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"loop to remove not laid","from":"connector","line":"{\"remove_loop\":{\"name\":\"absent\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"loop to remove not laid","from":"service","line":"{\"started\":{\"run\":\"000000000000001d\"}}"}
-{"case":"loop to remove not laid","from":"service","line":"{\"ran\":{\"run\":\"000000000000001d\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"no_loop\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"loop to remove not laid","from":"service","line":"{\"started\":{\"run\":\"0000000000000019\"}}"}
+{"case":"loop to remove not laid","from":"service","line":"{\"ran\":{\"run\":\"0000000000000019\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"no_loop\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"loop installed malformed","from":"connector","line":"{\"install_loop\":{\"length\":41,\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"name\":\"TRIAGE\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"loop installed malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the loop's name is not 1 to 64 bytes of a to z, 0 to 9 and -, other than wires\"}}"}
-{"case":"control at version 11","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 11","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"trace_full read","from":"connector","line":"{\"trace_full\":{}}"}
 {"case":"trace_full read","from":"service","line":"{\"trace_full\":{\"on_full\":\"hold\",\"buffer\":65536,\"ceiling\":65536}}"}
 {"case":"trace_full refused","from":"connector","line":"{\"trace_full\":{\"buffer\":1}}"}
 {"case":"trace_full refused","from":"service","line":"{\"refused\":{\"word\":\"buffer_refused\",\"detail\":\"the buffer is not an integer from 32768 to the ceiling\",\"ceiling\":65536}}"}
-{"case":"trace_full of no agent","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"nobody\"}}"}
-{"case":"trace_full of no agent","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"trace_full of no agent","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"control\",\"agent\":\"nobody\"}}"}
+{"case":"trace_full of no agent","from":"service","line":"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"trace_full of no agent","from":"connector","line":"{\"trace_full\":{\"on_full\":\"mark_gap\"}}"}
 {"case":"trace_full of no agent","from":"service","line":"{\"refused\":{\"word\":\"agent_unknown\",\"detail\":\"no agent of this name stands\"}}"}
-{"case":"intake","from":"root","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"intake\",\"agent\":\"a1\"}}"}
-{"case":"intake","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"intake","from":"root","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"intake\",\"agent\":\"a1\"}}"}
+{"case":"intake","from":"service","line":"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"intake","from":"worker","line":"{\"kind\":\"load\",\"seq\":0}"}
-{"case":"feed","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"trace\",\"agent\":\"a1\"}}"}
-{"case":"feed","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"feed","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"trace\",\"agent\":\"a1\"}}"}
+{"case":"feed","from":"service","line":"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"feed","from":"connector","line":"{\"from\":{\"n\":1}}"}
 {"case":"feed","from":"service","line":"{\"n\":1,\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"feed\":{\"agent\":\"a1\",\"instance\":\"0123456789abcdef\"}}"}
 {"case":"feed","from":"service","line":"{\"n\":2,\"prev\":\"10d66a9ee68b85b11ee106faba4cc1578e0ab222505e73dc67a7fe1074040925\",\"run\":{\"started\":\"2026-11-26T00:00:00Z\",\"on_full\":\"hold\",\"buffer\":65536}}"}
@@ -226,71 +144,55 @@
 {"case":"feed again","from":"service","line":"{\"n\":4,\"prev\":\"ce8e209223012c2eb5312c602860d498b5c0cbf946f2dde9862ddca44f09b5e5\",\"end\":{\"reason\":\"closed\"}}"}
 {"case":"feed taken malformed","from":"connector","line":"{\"taken\":{\"n\":9}}"}
 {"case":"feed taken malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the taken is above the highest line sent\"}}"}
-{"case":"replay below version 13","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"replay below version 13","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"replay below version 13","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":null,\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":1,\"bytes\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"replay below version 13","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 11's\"}}"}
-{"case":"control at version 13","from":"connector","line":"{\"weaver_admin\":{\"version\":13,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 13","from":"service","line":"{\"open\":{\"version\":13,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 13","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 13","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"load\",\"unload\",\"replay\"]}}"}
-{"case":"run at version 13","from":"connector","line":"{\"run\":{}}"}
-{"case":"run at version 13","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":{\"ran\":{\"run\":\"000000000000001d\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"no_loop\"},\"stderr\":\"\",\"stderr_cut\":false}}}}"}
+{"case":"replay","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"replay","from":"service","line":"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"replay","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":null,\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":2,\"bytes\":26,\"sha256\":\"7336363957c7471cb9bdbf6c0c3ed32f0ee93cb5f0007c7ee0156b241a0ac209\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"replay","from":"service","line":"{\"started\":{\"run\":\"000000000000001e\"}}"}
+{"case":"replay","from":"service","line":"{\"started\":{\"run\":\"000000000000001a\"}}"}
 {"case":"replay","from":"connector","line":"{\"frame\":{\"n\":1,\"length\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\"}}"}
 {"case":"replay","from":"service","line":"{\"fed\":{\"n\":1}}"}
 {"case":"replay","from":"connector","line":"{\"frame\":{\"n\":2,\"length\":7,\"sha256\":\"dd9fc67a5606de84eeefe6df345e60a289f71211db8258967eb18ca774382a62\"}}"}
 {"case":"replay","from":"service","line":"{\"fed\":{\"n\":2}}"}
-{"case":"replay","from":"service","line":"{\"ran\":{\"run\":\"000000000000001e\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"replaying\",\"run\":\"2026-12-30T05:02:41.870Z-a1-fedcba9876543210-replay\",\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"replay","from":"service","line":"{\"ran\":{\"run\":\"000000000000001a\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"replaying\",\"run\":\"2026-12-30T05:02:41.870Z-a1-fedcba9876543210-replay\",\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"replay refused: stream","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":null,\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":2,\"bytes\":26,\"sha256\":\"7336363957c7471cb9bdbf6c0c3ed32f0ee93cb5f0007c7ee0156b241a0ac209\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"replay refused: stream","from":"service","line":"{\"started\":{\"run\":\"000000000000001f\"}}"}
+{"case":"replay refused: stream","from":"service","line":"{\"started\":{\"run\":\"000000000000001b\"}}"}
 {"case":"replay refused: stream","from":"connector","line":"{\"frame\":{\"n\":1,\"length\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\"}}"}
 {"case":"replay refused: stream","from":"service","line":"{\"fed\":{\"n\":1}}"}
 {"case":"replay refused: stream","from":"connector","line":"{\"frame\":{\"n\":2,\"length\":7,\"sha256\":\"dd9fc67a5606de84eeefe6df345e60a289f71211db8258967eb18ca774382a62\"}}"}
 {"case":"replay refused: stream","from":"service","line":"{\"fed\":{\"n\":2}}"}
-{"case":"replay refused: stream","from":"service","line":"{\"ran\":{\"run\":\"000000000000001f\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"replay_refused\",\"cause\":\"stream\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"replay refused: stream","from":"service","line":"{\"ran\":{\"run\":\"000000000000001b\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"replay_refused\",\"cause\":\"stream\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"replay refused: go_on","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":{\"tools\":\"on\"},\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":1,\"bytes\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"replay refused: go_on","from":"service","line":"{\"started\":{\"run\":\"0000000000000020\"}}"}
+{"case":"replay refused: go_on","from":"service","line":"{\"started\":{\"run\":\"000000000000001c\"}}"}
 {"case":"replay refused: go_on","from":"connector","line":"{\"frame\":{\"n\":1,\"length\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\"}}"}
 {"case":"replay refused: go_on","from":"service","line":"{\"fed\":{\"n\":1}}"}
-{"case":"replay refused: go_on","from":"service","line":"{\"ran\":{\"run\":\"0000000000000020\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"replay_refused\",\"cause\":\"go_on\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"replay refused: go_on","from":"service","line":"{\"ran\":{\"run\":\"000000000000001c\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"replay_refused\",\"cause\":\"go_on\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"replay refused: running","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":null,\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":1,\"bytes\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\",\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"replay refused: running","from":"service","line":"{\"started\":{\"run\":\"0000000000000021\"}}"}
+{"case":"replay refused: running","from":"service","line":"{\"started\":{\"run\":\"000000000000001d\"}}"}
 {"case":"replay refused: running","from":"connector","line":"{\"frame\":{\"n\":1,\"length\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\"}}"}
 {"case":"replay refused: running","from":"service","line":"{\"fed\":{\"n\":1}}"}
-{"case":"replay refused: running","from":"service","line":"{\"ran\":{\"run\":\"0000000000000021\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"agent_running\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"replay refused: running","from":"service","line":"{\"ran\":{\"run\":\"000000000000001d\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"agent_running\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"show while a replay stands","from":"connector","line":"{\"verb\":{\"verb\":\"show\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"show while a replay stands","from":"service","line":"{\"started\":{\"run\":\"0000000000000022\"}}"}
-{"case":"show while a replay stands","from":"service","line":"{\"ran\":{\"run\":\"0000000000000022\",\"verb\":\"show\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state\",\"state\":\"active\",\"replay\":{\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1,\"done\":0,\"outcome\":null}},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"show while a replay stands","from":"service","line":"{\"started\":{\"run\":\"000000000000001e\"}}"}
+{"case":"show while a replay stands","from":"service","line":"{\"ran\":{\"run\":\"000000000000001e\",\"verb\":\"show\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state\",\"state\":\"active\",\"replay\":{\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1,\"done\":0,\"outcome\":null}},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"show while a replay stands","from":"connector","line":"{\"verb\":{\"verb\":\"show\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
-{"case":"show while a replay stands","from":"service","line":"{\"started\":{\"run\":\"0000000000000023\"}}"}
-{"case":"show while a replay stands","from":"service","line":"{\"ran\":{\"run\":\"0000000000000023\",\"verb\":\"show\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state\",\"state\":\"idle\",\"replay\":{\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1,\"done\":1,\"outcome\":{\"kind\":\"certified\"}}},\"stderr\":\"\",\"stderr_cut\":false}}"}
-{"case":"keep below version 14","from":"connector","line":"{\"weaver_admin\":{\"version\":13,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"keep below version 14","from":"service","line":"{\"open\":{\"version\":13,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"keep below version 14","from":"connector","line":"{\"keep_save_points\":{\"keep\":10,\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"keep below version 14","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 13's\"}}"}
-{"case":"control at version 14","from":"connector","line":"{\"weaver_admin\":{\"version\":14,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"control at version 14","from":"service","line":"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"}
-{"case":"grants at version 14","from":"connector","line":"{\"grants\":{}}"}
-{"case":"grants at version 14","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"load\",\"unload\",\"list-save-points\",\"keep-save-points\"]}}"}
+{"case":"show while a replay stands","from":"service","line":"{\"started\":{\"run\":\"000000000000001f\"}}"}
+{"case":"show while a replay stands","from":"service","line":"{\"ran\":{\"run\":\"000000000000001f\",\"verb\":\"show\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state\",\"state\":\"idle\",\"replay\":{\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1,\"done\":1,\"outcome\":{\"kind\":\"certified\"}}},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"keep: the number","from":"connector","line":"{\"keep_save_points\":{\"keep\":10,\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"keep: the number","from":"service","line":"{\"started\":{\"run\":\"0000000000000024\"}}"}
-{"case":"keep: the number","from":"service","line":"{\"ran\":{\"run\":\"0000000000000024\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points_kept\",\"keep\":10,\"marks\":[]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep: the number","from":"service","line":"{\"started\":{\"run\":\"0000000000000020\"}}"}
+{"case":"keep: the number","from":"service","line":"{\"ran\":{\"run\":\"0000000000000020\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points_kept\",\"keep\":10,\"marks\":[]},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"keep: a mark","from":"connector","line":"{\"keep_save_points\":{\"mark\":{\"save_point\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"owner\":\"person\"},\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"keep: a mark","from":"service","line":"{\"started\":{\"run\":\"0000000000000025\"}}"}
-{"case":"keep: a mark","from":"service","line":"{\"ran\":{\"run\":\"0000000000000025\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points_kept\",\"keep\":10,\"marks\":[{\"save_point\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"owner\":\"person\"}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep: a mark","from":"service","line":"{\"started\":{\"run\":\"0000000000000021\"}}"}
+{"case":"keep: a mark","from":"service","line":"{\"ran\":{\"run\":\"0000000000000021\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points_kept\",\"keep\":10,\"marks\":[{\"save_point\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"owner\":\"person\"}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"keep: not here","from":"connector","line":"{\"keep_save_points\":{\"mark\":{\"save_point\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"owner\":\"person\"},\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"keep: not here","from":"service","line":"{\"started\":{\"run\":\"0000000000000026\"}}"}
-{"case":"keep: not here","from":"service","line":"{\"ran\":{\"run\":\"0000000000000026\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_point_not_here\",\"save_point\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep: not here","from":"service","line":"{\"started\":{\"run\":\"0000000000000022\"}}"}
+{"case":"keep: not here","from":"service","line":"{\"ran\":{\"run\":\"0000000000000022\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_point_not_here\",\"save_point\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"keep: past the last mark","from":"connector","line":"{\"keep_save_points\":{\"mark\":{\"save_point\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"owner\":\"person\"},\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"keep: past the last mark","from":"service","line":"{\"started\":{\"run\":\"0000000000000027\"}}"}
-{"case":"keep: past the last mark","from":"service","line":"{\"ran\":{\"run\":\"0000000000000027\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"keep_refused\",\"cause\":\"count\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep: past the last mark","from":"service","line":"{\"started\":{\"run\":\"0000000000000023\"}}"}
+{"case":"keep: past the last mark","from":"service","line":"{\"ran\":{\"run\":\"0000000000000023\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"keep_refused\",\"cause\":\"count\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"keep: a mark lifted","from":"connector","line":"{\"keep_save_points\":{\"unmark\":{\"save_point\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"owner\":\"person\"},\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"keep: a mark lifted","from":"service","line":"{\"started\":{\"run\":\"0000000000000028\"}}"}
-{"case":"keep: a mark lifted","from":"service","line":"{\"ran\":{\"run\":\"0000000000000028\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points_kept\",\"keep\":10,\"marks\":[]},\"stderr\":\"\",\"stderr_cut\":false}}"}
-{"case":"save points at version 14","from":"connector","line":"{\"save_points\":{\"principal\":{\"kind\":\"server\"}}}"}
-{"case":"save points at version 14","from":"service","line":"{\"started\":{\"run\":\"0000000000000029\"}}"}
-{"case":"save points at version 14","from":"service","line":"{\"ran\":{\"run\":\"0000000000000029\",\"verb\":\"list-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points\",\"keep\":10,\"lines\":[{\"name\":\"20261231T070000Z-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.save-point\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ordinal\":1,\"taken\":\"2026-12-31T07:00:00Z\",\"how\":\"published\",\"prompt\":null,\"loadable\":true,\"marks\":[\"person\"]}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"keep: a mark lifted","from":"service","line":"{\"started\":{\"run\":\"0000000000000024\"}}"}
+{"case":"keep: a mark lifted","from":"service","line":"{\"ran\":{\"run\":\"0000000000000024\",\"verb\":\"keep-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points_kept\",\"keep\":10,\"marks\":[]},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"save points with their marks","from":"connector","line":"{\"save_points\":{\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"save points with their marks","from":"service","line":"{\"started\":{\"run\":\"0000000000000025\"}}"}
+{"case":"save points with their marks","from":"service","line":"{\"ran\":{\"run\":\"0000000000000025\",\"verb\":\"list-save-points\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"save_points\",\"keep\":10,\"lines\":[{\"name\":\"20261231T070000Z-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.save-point\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ordinal\":1,\"taken\":\"2026-12-31T07:00:00Z\",\"how\":\"published\",\"prompt\":null,\"loadable\":true,\"marks\":[\"person\"]}]},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"keep malformed","from":"connector","line":"{\"keep_save_points\":{\"keep\":0,\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"keep malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the ask is not one of keep, 1 to 1000, mark and unmark, each a save point's sha256 and its owner\"}}"}

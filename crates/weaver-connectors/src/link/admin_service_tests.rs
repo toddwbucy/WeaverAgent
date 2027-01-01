@@ -10,7 +10,6 @@ use super::admin_service::{
     self, ANSWER_WAIT, Ask, ControlLine, Discontinuity, Final, LineError, LogEvent, LogLine,
     OPENING_BOUND, OpenError, Opened, Purpose, word,
 };
-use super::fake_relay::FakeRelay;
 use super::fake_service::{Act, Cut, FakeService, Grants, Script, raw_opening};
 use super::frames::Principal;
 use std::sync::Arc;
@@ -28,21 +27,15 @@ fn person() -> Principal {
     }
 }
 
-/// **The version the fake speaks**, which every opening here asks: the
-/// connector's own may be past it, as against a service not yet moved.
-fn spoken(fake: &FakeService) -> u64 {
-    fake.with(|s| s.speaks)
-}
-
 async fn open(fake: &FakeService, purpose: Purpose) -> admin_service::Connection {
-    match admin_service::open(&fake.socket, purpose, AGENT, spoken(fake), SHORT).await {
+    match admin_service::open(&fake.socket, purpose, AGENT, SHORT).await {
         Ok(Opened::Open(connection)) => connection,
         other => panic!("the opening was not answered open: {other:?}"),
     }
 }
 
 async fn refused(fake: &FakeService, purpose: Purpose) -> admin_service::Refused {
-    match admin_service::open(&fake.socket, purpose, AGENT, spoken(fake), SHORT).await {
+    match admin_service::open(&fake.socket, purpose, AGENT, SHORT).await {
         Ok(Opened::Refused(refusal)) => refusal,
         other => panic!("the opening was not refused: {other:?}"),
     }
@@ -58,7 +51,7 @@ async fn next(connection: &mut admin_service::Connection) -> ControlLine {
 
 /// **Every word that can answer an opening is read by the client, at each
 /// purpose it can answer**: the six of any purpose at control, trace and
-/// log, `relay_unreachable` at trace and `log_unread` at log.
+/// log, and `log_unread` at log.
 #[tokio::test]
 async fn every_opening_word_is_read_at_each_purpose_it_answers() {
     let fake = FakeService::start(&["show"], "idle");
@@ -66,9 +59,8 @@ async fn every_opening_word_is_read_at_each_purpose_it_answers() {
     for purpose in [Purpose::Control, Purpose::Trace, Purpose::Log] {
         let mut words: Vec<&str> = word::OPENING.to_vec();
         match purpose {
-            Purpose::Trace => words.push(word::RELAY_UNREACHABLE),
             Purpose::Log => words.push(word::LOG_UNREAD),
-            Purpose::Control => {}
+            Purpose::Control | Purpose::Trace => {}
         }
         for w in words {
             fake.refuse(Some(purpose), w);
@@ -87,7 +79,7 @@ async fn every_opening_word_is_read_at_each_purpose_it_answers() {
     let mut want: Vec<(Purpose, String)> = Vec::new();
     for (purpose, own) in [
         (Purpose::Control, None),
-        (Purpose::Trace, Some("relay_unreachable")),
+        (Purpose::Trace, None),
         (Purpose::Log, Some("log_unread")),
     ] {
         want.extend(
@@ -119,7 +111,7 @@ async fn a_read_dropped_mid_line_is_taken_up_where_it_stood() {
         reader.read_line(&mut opening).await.unwrap();
         stream
             .write_all(
-                b"{\"open\":{\"version\":1,\"instance\":\"0123456789ABCDEF\"}}\n{\"grants\":{\"ve",
+                b"{\"open\":{\"version\":14,\"instance\":\"0123456789ABCDEF\"}}\n{\"grants\":{\"ve",
             )
             .await
             .unwrap();
@@ -127,15 +119,7 @@ async fn a_read_dropped_mid_line_is_taken_up_where_it_stood() {
         stream.write_all(b"rbs\":[\"show\"]}}\n").await.unwrap();
         stream
     });
-    let mut c = match admin_service::open(
-        &socket,
-        Purpose::Control,
-        AGENT,
-        admin_service::FIRST_VERSION,
-        SHORT,
-    )
-    .await
-    {
+    let mut c = match admin_service::open(&socket, Purpose::Control, AGENT, SHORT).await {
         Ok(Opened::Open(c)) => c,
         other => panic!("{other:?}"),
     };
@@ -157,7 +141,7 @@ async fn a_read_dropped_mid_line_is_taken_up_where_it_stood() {
 }
 
 /// **The fake judges an opening line as the contract's table does**: a line
-/// that does not parse, a version above its own naming `versions`, an
+/// that does not parse, a version other than its own naming `versions`, an
 /// unknown purpose naming `purposes`, a refused name, and no line in time.
 ///
 /// **This checks the fake alone**: raw lines, and none of the client's code.
@@ -172,19 +156,16 @@ async fn the_fake_judges_an_opening_by_the_table() {
     let answer = read(
         raw_opening(
             &fake.socket,
-            b"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"a1\"}}\n",
+            b"{\"weaver_admin\":{\"version\":13,\"purpose\":\"control\",\"agent\":\"a1\"}}\n",
         )
         .await,
     );
     assert_eq!(answer["refused"]["word"], word::VERSION_UNKNOWN);
-    assert_eq!(
-        answer["refused"]["versions"],
-        serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-    );
+    assert_eq!(answer["refused"]["versions"], serde_json::json!([14]));
     let answer = read(
         raw_opening(
             &fake.socket,
-            b"{\"weaver_admin\":{\"version\":1,\"purpose\":\"loop\",\"agent\":\"a1\"}}\n",
+            b"{\"weaver_admin\":{\"version\":14,\"purpose\":\"loop\",\"agent\":\"a1\"}}\n",
         )
         .await,
     );
@@ -196,7 +177,7 @@ async fn the_fake_judges_an_opening_by_the_table() {
     let answer = read(
         raw_opening(
             &fake.socket,
-            b"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}\n",
+            b"{\"weaver_admin\":{\"version\":14,\"purpose\":\"control\",\"agent\":\"admin\"}}\n",
         )
         .await,
     );
@@ -216,12 +197,12 @@ async fn an_answer_past_its_bound_is_malformed() {
     let fake = FakeService::start(&["show"], "idle");
     let pad = "x".repeat(OPENING_BOUND);
     let mut raw = serde_json::to_vec(&serde_json::json!({
-        "open": {"version": 1, "instance": "0123456789abcdef", "pad": pad}
+        "open": {"version": 14, "instance": "0123456789abcdef", "pad": pad}
     }))
     .unwrap();
     raw.push(b'\n');
     fake.with(|s| s.raw_answer = Some(raw));
-    match admin_service::open(&fake.socket, Purpose::Control, AGENT, spoken(&fake), SHORT).await {
+    match admin_service::open(&fake.socket, Purpose::Control, AGENT, SHORT).await {
         Err(OpenError::Malformed(why)) => assert!(why.contains("4096"), "{why}"),
         other => panic!("an answer past its bound was taken: {other:?}"),
     }
@@ -235,29 +216,28 @@ async fn an_answer_of_another_shape_or_time_is_named() {
     let fake = FakeService::start(&["show"], "idle");
     for (raw, says) in [
         (
-            &b"{\"open\":{\"version\":10,\"instance\":\"0123456789abcdef\"}}"[..],
+            &b"{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}"[..],
             "newline",
         ),
         (
-            b"{\"open\":{\"version\":2,\"instance\":\"0123456789abcdef\"}}\n",
+            b"{\"open\":{\"version\":13,\"instance\":\"0123456789abcdef\"}}\n",
             "version",
         ),
         (
-            b"{\"open\":{\"version\":10,\"instance\":\"0123\"}}\n",
+            b"{\"open\":{\"version\":14,\"instance\":\"0123\"}}\n",
             "instance",
         ),
         (b"{\"opened\":{}}\n", "parse"),
     ] {
         fake.with(|s| s.raw_answer = Some(raw.to_vec()));
-        match admin_service::open(&fake.socket, Purpose::Control, AGENT, spoken(&fake), SHORT).await
-        {
+        match admin_service::open(&fake.socket, Purpose::Control, AGENT, SHORT).await {
             Err(OpenError::Malformed(why)) => assert!(why.contains(says), "{why}"),
             other => panic!("{says}: {other:?}"),
         }
     }
     fake.with(|s| s.raw_answer = Some(Vec::new()));
     assert_eq!(
-        admin_service::open(&fake.socket, Purpose::Control, AGENT, spoken(&fake), SHORT)
+        admin_service::open(&fake.socket, Purpose::Control, AGENT, SHORT)
             .await
             .unwrap_err(),
         OpenError::Closed
@@ -271,7 +251,6 @@ async fn an_answer_of_another_shape_or_time_is_named() {
             &fake.socket,
             Purpose::Control,
             AGENT,
-            spoken(&fake),
             Duration::from_millis(100)
         )
         .await
@@ -280,12 +259,12 @@ async fn an_answer_of_another_shape_or_time_is_named() {
     );
     let gone = fake.socket.with_file_name("n");
     assert!(matches!(
-        admin_service::open(&gone, Purpose::Control, AGENT, spoken(&fake), SHORT).await,
+        admin_service::open(&gone, Purpose::Control, AGENT, SHORT).await,
         Err(OpenError::Unreachable(_))
     ));
     let long = "a".repeat(OPENING_BOUND);
     assert_eq!(
-        admin_service::open(&fake.socket, Purpose::Control, &long, spoken(&fake), SHORT)
+        admin_service::open(&fake.socket, Purpose::Control, &long, SHORT)
             .await
             .unwrap_err(),
         OpenError::TooLong
@@ -330,12 +309,12 @@ async fn a_line_is_read_within_its_bound_and_never_past_it() {
 #[test]
 fn the_contracts_example_lines_parse() {
     let ran: ControlLine = serde_json::from_str(
-        r#"{"ran":{"run":"0123456789abcdef","verb":"load","exit_code":0,"answer":{"kind":"answered"},"stderr":"...","stderr_cut":false}}"#,
+        r#"{"ran":{"run":"0123456789abcdef","verb":"load","started_ms":1795651200000,"elapsed_ms":1840,"exit_code":0,"answer":{"kind":"answered"},"stderr":"...","stderr_cut":false}}"#,
     )
     .unwrap();
     assert!(matches!(ran, ControlLine::Ran(r) if r.verb == "load" && !r.stderr_cut));
     let run: ControlLine = serde_json::from_str(
-        r#"{"run":{"instance":"0123456789abcdef","standing":[{"run":"0123456789abcdef","verb":"unload","started_ms":1795651200000}],"ended":{"ran":{"run":"fedcba9876543210","verb":"load","exit_code":1,"answer":{}}}}}"#,
+        r#"{"run":{"instance":"0123456789abcdef","standing":[{"run":"0123456789abcdef","verb":"unload","started_ms":1795651200000}],"ended":{"ran":{"run":"fedcba9876543210","verb":"load","started_ms":1795651200000,"elapsed_ms":1840,"exit_code":1,"answer":{}}}}}"#,
     )
     .unwrap();
     let ControlLine::Run(run) = run else {
@@ -633,13 +612,8 @@ async fn a_run_stands_from_its_grant_and_a_later_run_ask_names_it() {
 /// nowhere and sent to no one.
 #[tokio::test]
 async fn a_restart_closes_every_connection_and_forgets_its_runs() {
-    let dir = crate::test_dir::tempdir().unwrap();
-    let file = dir.path().join("trace.ndjson");
-    std::fs::write(&file, b"{\"n\":1}\n").unwrap();
-    let mut relay = FakeRelay::new(&file);
-    relay.start();
     let fake = FakeService::start(&["show", "load"], "idle");
-    fake.with(|s| s.relay = Some(relay.socket.clone()));
+    fake.with(|s| s.feed_idle = Duration::from_millis(20));
     let release = Arc::new(Notify::new());
     let mut script = Script::answer(Some("load"), serde_json::json!({"kind": "loaded"}));
     script.release = Some(release.clone());
@@ -650,12 +624,12 @@ async fn a_restart_closes_every_connection_and_forgets_its_runs() {
     let mut trace = open(&fake, Purpose::Trace).await.into_inner();
     trace
         .get_mut()
-        .write_all(b"{\"offset\":0}\n")
+        .write_all(b"{\"from\":{\"n\":1}}\n")
         .await
         .unwrap();
-    let mut header = String::new();
-    trace.read_line(&mut header).await.unwrap();
-    assert!(header.contains("\"header\""), "{header}");
+    let mut idle = String::new();
+    trace.read_line(&mut idle).await.unwrap();
+    assert!(idle.contains("\"idle\""), "{idle}");
     c.ask(&Ask::Verb {
         verb: "load".into(),
         principal: person(),
@@ -796,7 +770,7 @@ async fn the_fake_judges_the_principal_the_grant_and_the_agent_as_a_service() {
     .await
     .unwrap();
     assert!(matches!(next(&mut c).await, ControlLine::Refused(r) if r.word == word::NOT_GRANTED));
-    match admin_service::open(&fake.socket, Purpose::Control, "a2", spoken(&fake), SHORT).await {
+    match admin_service::open(&fake.socket, Purpose::Control, "a2", SHORT).await {
         Ok(Opened::Refused(r)) => assert_eq!(r.word, word::NAME_REFUSED),
         other => panic!("another agent was admitted: {other:?}"),
     }
@@ -840,53 +814,6 @@ async fn a_control_connection_takes_one_ask_at_a_time() {
     assert_eq!(
         tokio::time::timeout(SHORT, c.next_control()).await.unwrap(),
         Ok(None)
-    );
-}
-
-/// **A trace connection is the relay's wire after `open`**, the relay
-/// dialed first; with no relay it is refused `relay_unreachable`; a relay
-/// that died closes before the header and then refuses; a passed window
-/// closes before the header and then admits.
-#[tokio::test]
-async fn a_trace_connection_is_the_relays_wire_after_open() {
-    let dir = crate::test_dir::tempdir().unwrap();
-    let file = dir.path().join("trace.ndjson");
-    std::fs::write(&file, b"{\"n\":1}\n").unwrap();
-    let mut relay = FakeRelay::new(&file);
-    relay.start();
-    let fake = FakeService::start(&["show"], "idle");
-    assert_eq!(
-        refused(&fake, Purpose::Trace).await.word,
-        word::RELAY_UNREACHABLE
-    );
-    fake.with(|s| s.relay = Some(relay.socket.clone()));
-    let header = async || {
-        let mut stream = open(&fake, Purpose::Trace).await.into_inner();
-        stream
-            .get_mut()
-            .write_all(b"{\"offset\":0}\n")
-            .await
-            .unwrap();
-        let mut line = String::new();
-        let n = tokio::time::timeout(SHORT, stream.read_line(&mut line))
-            .await
-            .unwrap()
-            .unwrap();
-        (n, line)
-    };
-    let (_, line) = header().await;
-    assert!(line.contains("\"header\""), "{line}");
-    fake.window_passes_next();
-    assert_eq!(header().await.0, 0, "a close before any header byte");
-    assert!(
-        header().await.1.contains("\"header\""),
-        "the next is admitted"
-    );
-    fake.relay_dies_next();
-    assert_eq!(header().await.0, 0, "a close before any header byte");
-    assert_eq!(
-        refused(&fake, Purpose::Trace).await.word,
-        word::RELAY_UNREACHABLE
     );
 }
 

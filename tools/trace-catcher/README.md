@@ -65,7 +65,7 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     a trace connection, the feed lines pass `feed.check_feed`, and an intake carries
     `hold` and `go` alone.
 - `rows_service.py` holds the rows on the service alone: A01 to A11 and A13 to A15,
-  F01, E06, E15, T01, T02, T04, T05, T12, T14, M05 and N01 to N03, with cta1 and cta2
+  F01, E06, E15, T02, T04, T05, T12, T14, M05 and N01 to N03, with cta1 and cta2
   made and never loaded. T14 asks `trace_full` for a name of
   no agent, which is refused `agent_unknown` (section 8.5.4).
 - `rows_inject.py` holds the injector's rows, I01 to I10. Root's own intake writes a

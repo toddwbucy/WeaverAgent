@@ -683,21 +683,19 @@ in admin's operations log.
 
 **The prompt is not such a fact, because it is state**, on the operator's ruling of
 2026-10-06 (#1), which supersedes the ruling of 2026-10-02 that made it a file the load
-was given. The system prompt enters state management through admin's `seed` verb, on
-the operator's ruling of 2026-12-02 (`weaver-admin-Spec`), and is held by the member, so
-the record of which prompt was in force is the turnless `message.system` event the
-coordinator loop authors in the seed's run, where the prompt entered, and a save point
-carries it. A load authors no prefix, on the operator's
-ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are
-not tied together once the agent is unloaded, but for one tie since his ruling of
-2026-12-29: a pack of old traces names the save point it ends at, and the agent keeps
-that one for as long as the pack's mark names it, and records its seating as the
-`recall` of
-the identity ask beside the lineage the `load` event names, so a reader of one run
-reaches the prefix through the save point the run started from. The `load` event names
-the declaration by digest and no prompt. Absence means a record older than the act and
-is read as the digest being unrecoverable, never as a default. `weaver-trace-Spec`
-section 3 carries the member.
+was given. The system prompt enters state management through admin's `install-state`
+verb, on the operator's ruling of 2026-12-02 (`weaver-admin-Spec`), and is held by the
+member, so the record of which prompt was in force is the turnless `message.system`
+event the coordinator loop authors in the seed's run, where the prompt entered, and a
+save point carries it. A load authors no prefix, on the operator's ruling of 2026-10-06
+(later, #1) that a session's trace and the state it loaded from are not tied together
+once the agent is unloaded, but for one tie since his ruling of 2026-12-29: a pack of
+old traces names the save point it ends at, and the agent keeps that one for
+as long as the pack's mark names it, and records its seating as the `recall` of the
+identity ask beside the lineage the `load` event names, so a reader of one run reaches the prefix through the save point the run started
+from. The `load` event names the declaration by digest and no prompt. Absence means a
+record older than the act and is read as the digest being unrecoverable, never as a
+default. `weaver-trace-Spec` section 3 carries the member.
 
 **A replay under the wrong projection does not fail.** It lands, the loop asks,
 an answer comes back, and what the run produces is a plausible replay of a
@@ -1284,7 +1282,7 @@ remedy is a contribution rather than a new shape.** The prefix is a system
 message and section 3.1 already carries `message.system`, so the prefix is
 written as the kind it is, turnless, through the coordinator loop's identity door: on
 the operator's ruling of 2026-12-02 the prompt enters the agent's state through
-admin's `seed` verb, as the turnless `message.system` of a run under the
+admin's `install-state` verb, as the turnless `message.system` of a run under the
 `Seeding` binding, and that event is the prefix's one appearance on the trace.
 **A load records its seating and not the text**,
 on the operator's

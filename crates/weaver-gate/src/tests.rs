@@ -92,9 +92,7 @@ fn a_cancel_past_the_answer_is_dropped_in_tools() {
             3 => Some(Payload::ToolInterrupt {
                 by: weaver_types::KillCause::Unload,
             }),
-            4 => Some(Payload::ToolInterrupt {
-                by: weaver_types::KillCause::FlowFailure,
-            }),
+            4 => Some(Payload::ToolCancel),
             _ => None,
         };
         if let Some(payload) = late {
@@ -968,10 +966,8 @@ fn the_tools_handle_never_reaches_the_shell_in_tools() {
 #[test]
 fn idle_controls_require_a_known_answer_and_valid_cause() {
     let answered = BTreeSet::from([7]);
-    for by in [
-        weaver_types::KillCause::Unload,
-        weaver_types::KillCause::FlowFailure,
-    ] {
+    {
+        let by = weaver_types::KillCause::Unload;
         let mut envelope = OrganEnvelope {
             exchange: ExchangeId {
                 opener: Opener::Coordinator,

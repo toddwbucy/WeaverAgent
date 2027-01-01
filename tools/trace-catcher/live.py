@@ -52,7 +52,7 @@ import fixture  # noqa: E402
 import standins  # noqa: E402
 import wire  # noqa: E402
 
-VERSION = 11
+VERSION = 14
 UNIT = "weaver-admin.service"
 SERVICE_ACCOUNT = "weaver-admin"
 CONNECTOR = "weaver-admincon"
@@ -62,7 +62,7 @@ MIN_BUFFER = 33554432
 OWN_ROOM = 65536
 # Section 8.2's words, the table in full.
 WORDS = ("opening_malformed", "opening_late", "version_unknown", "purpose_unknown",
-         "name_refused", "log_unread", "relay_unreachable", "full", "ask_unknown",
+         "name_refused", "log_unread", "full", "ask_unknown",
          "ask_malformed", "ask_outstanding", "grants_unread", "verb_unknown", "not_granted",
          "grant_unread", "busy", "stopping", "buffer_full", "not_started", "buffer_refused",
          "agent_unknown", "log_behind")
@@ -452,7 +452,7 @@ class Control:
     def framed(self, ask, data, timeout=120, **members):
         """A framed ask (section 8.9's frame): its line, then exactly its bytes."""
         # Built here, not by `wire.ask`, whose first parameter is `name`: the ask
-        # names a loop by a member of that name (section 8.9, version 10).
+        # names a loop by a member of that name (section 8.9).
         body = {"length": len(data), "sha256": hashlib.sha256(data).hexdigest(), **members,
                 "principal": SERVER}
         line = json.dumps({ask: body}, separators=(",", ":")).encode() + b"\n"

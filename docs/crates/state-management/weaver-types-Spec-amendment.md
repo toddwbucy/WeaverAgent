@@ -524,7 +524,7 @@ external:{name:String,arguments:String} or
 review:{setup:ReviewSetupRef,work:WorkRef,command:String}. PairStarted's statement is a
 StatementRef or null (Spec 05 PAIR-IDENTITY), and the recall lane and request are
 retired with Spec 02 RECALL. PairFailure is externally tagged timeout:{}, cancelled:{},
-unload:{}, flow_failure:{}, gate_fault:{}, not_granted:{},
+unload:{}, gate_fault:{}, not_granted:{},
 not_dispatched:{cause:NonDispatchCause}, or abandoned_at_load:{}. NonDispatchCause is
 pass_purpose, plan_break, round_limit, stop, unload or no_gate. lane/request equality
 and the terminal rules are Spec 05's guards. Both endpoints use these floor definitions.
@@ -634,12 +634,11 @@ kind refusal. There is no protocol repair refusal, since classifier repair is re
 **TYPES-RECALL-REFUSAL.** Retired with classifier repair, as HARNESS-RECALL-REFUSAL
 is: no RecallRequestRefusal or RefusalRecord::RecallRequest stands. [READ-3, CLASS-9]
 
-ToolInterrupt becomes `ToolInterrupt { by: KillCause }`, allowing only unload or
-flow_failure on this command. Add KillCause::FlowFailure with wire spelling
-flow_failure. It means the live gate contained the call because the serving flow failed.
-Keep Fault's existing meaning: the gate died before answering, so the coordinator loop
+ToolInterrupt becomes `ToolInterrupt { by: KillCause }`, allowing only unload on this
+command. A flow halt's own cause joins with the act that builds the halt
+(`contract-amendments.md` section 4). Keep Fault's existing meaning: the gate died before answering, so the coordinator loop
 reports an indeterminate outcome. Fault, Clock and Cancel are not accepted
-interrupt-command causes. A FlowFailure outcome is terminal and is never retried
+interrupt-command causes. A flow halt's outcome is terminal and is never retried
 automatically as an interrupted unload. [FLOW-4, FLOW-5, PAIR-2] Cancel keeps its
 existing command. The gate returns its existing Killed {by} only after containment. A
 fault interrupt never authorizes an unload retry. TRACE-HALT owns the UnloadClose
@@ -651,7 +650,7 @@ operator_leave spelling. [GATE-1, FLOW-4, FLOW-5, PAIR-2]
 | --- | --- | --- |
 | TYPES-CODEC | Shared raw-spelling round trips and duplicate-key corpus at every nesting level | Deserialize through Value, accept duplicate control keys, or accept extra variant field |
 | TYPES-LIMITS | Exact-bound and one-byte-over socket fixtures | Permit over-bound allocation or silently truncate |
-| TYPES-INPUT | Round trips consumed by coordinator loop and gate | Conflate live-gate flow_failure with gate-death fault, encode it as unload, or lose input attribution |
+| TYPES-INPUT | Round trips consumed by coordinator loop and gate | Conflate a contained kill with gate-death fault, or lose input attribution |
 | TYPES-WORLD-REQUEST | RefusalRecord round trip and trace payload fixture with WorldRequest and NoResidency | Render another lifecycle ask, lose the input.offered causal parent, or add a directive or world message |
 
 The fixture dictionary is exactly scheme_id fixture-read/1 with verbs [read] and a

@@ -203,7 +203,6 @@ pub async fn run(
             std::future::ready(Ok(FromClient::Hello {
                 agent: link.agent.clone(),
                 plane: Plane::Gate,
-                tail: None,
                 ceiling: None,
                 door: None,
                 // **What the gate of this build takes on a line.** gate-con

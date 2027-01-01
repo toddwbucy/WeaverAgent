@@ -817,8 +817,7 @@ pub fn fixed_table(name: &str) -> Option<&'static FixedTable> {
 pub const LOOPS_LAID: usize = crate::laid_loop::LOOPS_LAID;
 
 /// **A loop's decode cap**, 1 to 63, 8 where its install states none
-/// (`weaver-admin-operator-contract` section 8.9, version 10), the laid
-/// loops' own.
+/// (`weaver-admin-operator-contract` section 8.9), the laid loops' own.
 pub const MAX_DECODES: std::ops::RangeInclusive<u8> = 1..=crate::laid_loop::DECODES_MAX;
 
 /// The cap where an install states none, the laid loops' own.

@@ -805,10 +805,6 @@ sudo cat -- "$T/system-prompt.md" \
 | sudo "$ADMIN" install-state $N
 ```
 
-`install-state` is `seed` renamed, and `seed` stays its alias: the same verb under
-either word, whose records name the word typed. `seed`'s removal moves to a later
-version of the service, not yet named.
-
 It answers `{"kind":"prompt_seeded","sha256":...,"bytes":...,"save_point":...}`: the
 prompt's digest and size and the save point now the manifest's latest. The prompt is at
 most 32768 bytes counted as JSON escapes it (a quote, a backslash, a tab, a line feed or
@@ -860,9 +856,8 @@ and no key value twice. Anything else under that key refuses `prompt_refused` na
 `entries`, before any lock: under template 1 an entry keyed `entries` is that table's
 rows, not a value. An entry whose key names no table lands as before. `install-state`
 refuses `config_invalid` naming `state-schema` until the agent's schema is laid.
-Admin-con reaches it through the service's version 8, `install_state`, or its
-alias `seed_state`, which version 6 added (`weaver-admin-operator-contract` sections 8.14
-and 8.16).
+Admin-con reaches it through the service's ask `install_state`
+(`weaver-admin-operator-contract` sections 8.14 and 8.16).
 
 **Lay the state schema through admin, with the agent unloaded** (`weaver-admin-Spec`
 section 4, the operator's rulings of 2026-12-11). `lay-schema` reads a `schema.toml`
@@ -882,7 +877,7 @@ sudo cat -- <schema.toml> \
 | sudo "$ADMIN" lay-schema $N
 ```
 
-Admin-con reaches it through the service's version 8, `lay_schema`
+Admin-con reaches it through the service's ask `lay_schema`
 (`weaver-admin-operator-contract` section 8.16).
 
 **`create-agent.sh` has laid one already** (the operator's word of 2026-12-12): template
@@ -894,26 +889,16 @@ whose schema Weaver Web lays through `lay_schema`. The line above is for an agen
 with `--no-schema`, one whose lay was refused at creation, or one made before the
 schema.
 
-Admin-con reaches the same line through the service's version 4
-(`weaver-admin-operator-contract` section 8.12): `install_prompt` runs `seed`, and from
-version 8 `install-state`, `prompt`
-reads back the prompt the next load seats, `save_points` lists what a load can restore,
-and `restore_named` names one. An agent made before version 4 has no `seed`,
-`read-prompt` or `list-save-points` line in its sudo rule, and is recreated. One made
-before version 8 has no `install-state` or `lay-schema` line, so on a connection of
-version 8 its `install_prompt` answers `not_granted`, and it is recreated too. One made
-before version 9 has no `release-turn`, `refuse-turn`, `install-tables` or
-`set-conversation` line, so on a connection of version 9 a `held_turn`, an
-`install_tables` or a `set_conversation` answers `not_granted`, and it is recreated too
-(`weaver-admin-operator-contract` sections 8.17 to 8.19). One made before version 10
-has no `remove-loop` line, so on a connection of version 10 a `remove_loop` answers
-`not_granted`, and it is recreated too (section 8.9). One made before the
-`keep-save-points` verb has no `keep-save-points` line, so that ask answers
-`not_granted`, and it is recreated, or its rule takes the line by hand as
-`REDEPLOY.md` shows for `replay`. `deploy/prompt-trial.py` drives version 4's four
-asks against the standing service as the connector's account; its header gives the
-command line. Its `seated` door, which read the next load's `seated` from a trace file,
-refuses as retired until Weaver Web exports a run record.
+Admin-con reaches the same line through the service (`weaver-admin-operator-contract`
+section 8.12): `install_prompt` runs `install-state`, `prompt` reads back the prompt the
+next load seats, `save_points` lists what a load can restore, and `restore_named` names
+one. An agent made before one of the operator role's lines was added has no such line in
+its sudo rule, so an ask of it answers `not_granted`. That agent is recreated, or its
+rule takes the line by hand as `REDEPLOY.md` shows for `replay`.
+`deploy/prompt-trial.py` drives the prompt's four asks against the standing service as
+the connector's account; its header gives the command line. Its `seated` door, which
+read the next load's `seated` from a trace file, refuses as retired until Weaver Web
+exports a run record.
 
 **The gate refuses every `system` line**, from every dialer, root's and the operator's
 included: the line is answered `{"kind":"refused", ...}` naming the role, and the agent
@@ -1050,13 +1035,11 @@ for the box's weaver-admin account, which `weaver-admin-service` runs as:
 
 ```text
 Defaults:weaver-admin !pam_session
-weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>, /opt/weaver/bin/weaver-admin release-turn <name>, /opt/weaver/bin/weaver-admin refuse-turn <name>, /opt/weaver/bin/weaver-admin install-tables <name>, /opt/weaver/bin/weaver-admin set-conversation <name>, /opt/weaver/bin/weaver-admin remove-loop <name>, /opt/weaver/bin/weaver-admin replay <name>, /opt/weaver/bin/weaver-admin keep-save-points <name>
+weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>, /opt/weaver/bin/weaver-admin release-turn <name>, /opt/weaver/bin/weaver-admin refuse-turn <name>, /opt/weaver/bin/weaver-admin install-tables <name>, /opt/weaver/bin/weaver-admin set-conversation <name>, /opt/weaver/bin/weaver-admin remove-loop <name>, /opt/weaver/bin/weaver-admin replay <name>, /opt/weaver/bin/weaver-admin keep-save-points <name>
 ```
 
-That is the operator role's twenty-five lines, `seed` staying as `install-state`'s
-alias, whose removal moves to a later version of the service, not yet named. The
-observer role's rule grants `show`, `read-loop`, `read-prompt` and `list-save-points`
-alone, and never `seed`, `install-state`, `lay-schema`, `check-model`, `release-turn`,
+That is the operator role's twenty-four lines. The observer role's rule grants `show`, `read-loop`, `read-prompt` and `list-save-points`
+alone, and never `install-state`, `lay-schema`, `check-model`, `release-turn`,
 `refuse-turn`, `install-tables`, `set-conversation`, `remove-loop`, `replay` or
 `keep-save-points`. Each grant is one
 fixed command line, so the service can pass no argument of its own, and it runs them

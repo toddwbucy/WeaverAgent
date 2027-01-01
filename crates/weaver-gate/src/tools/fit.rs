@@ -15,11 +15,10 @@ use weaver_types::{MAX_ENVELOPE_BYTES, TOOL_ANSWER_BYTES, TOOL_ANSWER_LEAD};
 /// **The bytes of the message that are not the answer's text**: the envelope
 /// with an empty text, at its longest. That is the exchange with the longest
 /// opener's word and a 20-digit ordinal, the longest position, the payload's
-/// tag, and the `Killed` outcome with the longest `by` word, because
-/// `send_answer` may rewrite `unload` to the flow failure's word after the
-/// text is cut. The text's two quotes are counted here. The suite renders
+/// tag, and the `Killed` outcome with the longest `by` word. The text's two
+/// quotes are counted here. The suite renders
 /// that envelope and every other and holds this number to the longest.
-pub(super) const ENVELOPE_RESERVE: usize = 184;
+pub(super) const ENVELOPE_RESERVE: usize = 178;
 
 /// **The message's room**: the most bytes an answer's text may take as the
 /// message renders it. A text within it sends whatever exchange and outcome

@@ -202,8 +202,6 @@ OUTCOMES = (
     ("a call the stop killed", {"outcome": "killed", "by": "cancel"}, killed(GONE, "cancel"), None),
     ("a call the unload killed", {"outcome": "killed", "by": "unload"},
      killed("the command was interrupted by the agent's unload", "unload"), None),
-    ("a call contained after the state flow failed", {"outcome": "killed", "by": "flow_failure"},
-     killed("the command was contained after the agent's state flow failed", "unload"), None),
     ("a call open when the gate failed", {"outcome": "killed", "by": "fault"},
      "the gate failed with the command open, and its outcome is unknown, with no output before the kill", None),
 )

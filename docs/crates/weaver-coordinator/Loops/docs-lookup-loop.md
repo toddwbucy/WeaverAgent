@@ -82,7 +82,7 @@ that marks an outcome, and the two readings agree by this table, but in two rows
 | the clock killed the call | `the command ran past the clock and was killed`, then what it had printed | **failure** | `killed` by `clock`, **failure** |
 | the turn's total tool time ended it | `the turn's total tool time ran out and the command was killed`, then what it had printed | cannot say | `killed` by `clock`, **failure** |
 | the limit on memory ended it | `the command ran out of memory and was killed; use less memory`, then what it had printed | cannot say | `killed` by `memory`, **failure** |
-| the stop, the unload, a flow failure or a fault ended it | another sentence | cannot say | `killed` by another cause, cannot say |
+| the stop, the unload or a fault ended it | another sentence | cannot say | `killed` by another cause, cannot say |
 | the call was refused | `the call was refused: ` and the reason | cannot say | `refused`, counted apart |
 | the machinery failed | `the tool machinery failed: ` and the detail | cannot say | `errored`, counted apart |
 

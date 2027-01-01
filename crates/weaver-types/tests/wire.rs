@@ -1899,25 +1899,20 @@ fn the_tools_containment_case_crosses_snake_case() {
 }
 
 /// The cause is required on the coordinated gate wire. A legacy unit frame
-/// must never silently become an unload, and a flow failure stays distinct.
+/// must never silently become an unload, and a retired word is no cause.
 #[test]
-fn typed_tool_interrupt_pins_both_causes_and_refuses_missing_cause() {
-    for (by, name) in [
-        (weaver_types::KillCause::Unload, "unload"),
-        (weaver_types::KillCause::FlowFailure, "flow_failure"),
-    ] {
-        let payload = Payload::ToolInterrupt { by };
-        let json = serde_json::to_string(&payload).unwrap();
-        assert_eq!(
-            json,
-            format!(r#"{{"kind":"tool_interrupt","body":{{"by":"{name}"}}}}"#)
-        );
-        assert_eq!(serde_json::from_str::<Payload>(&json).unwrap(), payload);
-    }
+fn typed_tool_interrupt_pins_its_cause_and_refuses_a_missing_or_retired_one() {
+    let payload = Payload::ToolInterrupt {
+        by: weaver_types::KillCause::Unload,
+    };
+    let json = serde_json::to_string(&payload).unwrap();
+    assert_eq!(json, r#"{"kind":"tool_interrupt","body":{"by":"unload"}}"#);
+    assert_eq!(serde_json::from_str::<Payload>(&json).unwrap(), payload);
     for json in [
         r#"{"kind":"tool_interrupt"}"#,
         r#"{"kind":"tool_interrupt","body":{}}"#,
         r#"{"kind":"tool_interrupt","body":{"by":"unknown"}}"#,
+        r#"{"kind":"tool_interrupt","body":{"by":"flow_failure"}}"#,
     ] {
         assert!(serde_json::from_str::<Payload>(json).is_err(), "{json}");
     }

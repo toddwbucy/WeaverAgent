@@ -393,10 +393,7 @@ fn idle_tool_control(
     answered_tools: &BTreeSet<u64>,
 ) -> Result<bool, ChannelFault> {
     if let Payload::ToolInterrupt { by } = &envelope.payload
-        && !matches!(
-            by,
-            weaver_types::KillCause::Unload | weaver_types::KillCause::FlowFailure
-        )
+        && *by != weaver_types::KillCause::Unload
     {
         return Err(ChannelFault::Undecodable);
     }

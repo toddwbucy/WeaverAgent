@@ -44,12 +44,8 @@ pub enum Request {
     RemoveLoop(AgentName),
     /// Enter the system prompt, or the prompt and the agent's named state,
     /// from the frame on standard input, under one `Seeding` run, per
-    /// `weaver-admin-Spec` section 4: `seed` renamed on the operator's ruling
-    /// of 2026-12-11.
+    /// `weaver-admin-Spec` section 4.
     InstallState(AgentName),
-    /// `install-state`'s alias while the service speaks version 8: the same
-    /// verb on its own fixed line.
-    Seed(AgentName),
     /// Install the nine tables alone from the frame on standard input, under
     /// one tables-form `Seeding` run that restores the latest save point and
     /// keeps the rest of the agent's state, per `weaver-admin-Spec` section 4,
@@ -109,7 +105,6 @@ impl Request {
             Request::ReadLoop(_) => "read-loop",
             Request::RemoveLoop(_) => "remove-loop",
             Request::InstallState(_) => "install-state",
-            Request::Seed(_) => "seed",
             Request::InstallTables(_) => "install-tables",
             Request::ReleaseTurn(_) => "release-turn",
             Request::RefuseTurn(_) => "refuse-turn",
@@ -138,7 +133,6 @@ impl Request {
             | Request::ForceUnload(agent)
             | Request::InstallLoop(agent)
             | Request::InstallState(agent)
-            | Request::Seed(agent)
             | Request::InstallTables(agent)
             | Request::ReleaseTurn(agent)
             | Request::RefuseTurn(agent)
@@ -191,7 +185,6 @@ where
         "read-loop" => Ok(Request::ReadLoop(named(rest)?)),
         "remove-loop" => Ok(Request::RemoveLoop(named(rest)?)),
         "install-state" => Ok(Request::InstallState(named(rest)?)),
-        "seed" => Ok(Request::Seed(named(rest)?)),
         "install-tables" => Ok(Request::InstallTables(named(rest)?)),
         "release-turn" => Ok(Request::ReleaseTurn(named(rest)?)),
         "refuse-turn" => Ok(Request::RefuseTurn(named(rest)?)),
