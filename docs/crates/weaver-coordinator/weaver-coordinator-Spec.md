@@ -3000,8 +3000,8 @@ reads it to yield a prompt of its own to the seated one, and the deployed loop's
 it is its workflow document's (`Loops/basic-inference-loop.md` section 6).
 `src/lifecycle/seated_tests.rs` drives the read through a real enter against a stand-in
 SPU process, up to the gate's fork, and then the deployed loop through the frame path,
-and each of the three perturbations fails it: push the compiled prompt unconditionally,
-read the assembled identity, or read `prefix_tokens`.
+and each of the two perturbations fails it: push the compiled prompt unconditionally, or
+read `prefix_tokens`.
 
 **The seat carries the write port, 2026-12-03, with `weaver-coordinator-loop-contract`
 version 3**, on the planning seat's acceptance of act 4's plan. `Ports` grows one call,
