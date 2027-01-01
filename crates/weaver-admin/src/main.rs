@@ -3143,7 +3143,7 @@ fn send_enter(
         .map(|bytes| {
             acts::sealed_memfd(c"weaver-laid-schema", bytes).map_err(|why| {
                 diag!("weaver-admin: the laid schema's memfd: {why}");
-                LifecycleRefusal::DescriptorsUnusable
+                LifecycleRefusal::DescriptorsUnusable { word: None }
             })
         })
         .transpose()?;
@@ -3153,7 +3153,7 @@ fn send_enter(
         .map(|canonical| {
             acts::sealed_memfd(c"weaver-admin-acts", canonical.as_bytes()).map_err(|why| {
                 diag!("weaver-admin: the act records' memfd: {why}");
-                LifecycleRefusal::DescriptorsUnusable
+                LifecycleRefusal::DescriptorsUnusable { word: None }
             })
         })
         .transpose()?;
@@ -3161,7 +3161,7 @@ fn send_enter(
         .map(|bytes| {
             acts::sealed_memfd(c"weaver-replay", bytes).map_err(|why| {
                 diag!("weaver-admin: the replay's memfd: {why}");
-                LifecycleRefusal::DescriptorsUnusable
+                LifecycleRefusal::DescriptorsUnusable { word: None }
             })
         })
         .transpose()?;
@@ -3174,7 +3174,7 @@ fn send_enter(
             schema.as_ref().map(|memfd| memfd.as_fd()),
             acts.or(stream).as_ref().map(|memfd| memfd.as_fd()),
         )
-        .map_err(|_| LifecycleRefusal::DescriptorsUnusable)
+        .map_err(|_| LifecycleRefusal::DescriptorsUnusable { word: None })
 }
 
 /// **The entries' memfd** (Spec section 4, step 5): exactly their canonical
@@ -3184,7 +3184,7 @@ fn send_enter(
 fn sealed_entries(canonical: &str) -> Result<std::os::fd::OwnedFd, LifecycleRefusal> {
     acts::sealed_memfd(c"weaver-seed-entries", canonical.as_bytes()).map_err(|why| {
         diag!("weaver-admin: the entries' memfd: {why}");
-        LifecycleRefusal::DescriptorsUnusable
+        LifecycleRefusal::DescriptorsUnusable { word: None }
     })
 }
 

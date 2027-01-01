@@ -2522,7 +2522,7 @@ fn a_joined_force_concludes_where_the_holder_did_not() {
 /// the drain's, and the lower's (`weaver-coordinator-Spec` section 6).
 fn refusals_past_the_seal() -> [LifecycleRefusal; 2] {
     [
-        LifecycleRefusal::DescriptorsUnusable,
+        LifecycleRefusal::DescriptorsUnusable { word: None },
         LifecycleRefusal::OrganRefused {
             organ: weaver_types::RefusingOrgan::Gate,
             reason: Box::new(LifecycleRefusal::Malformed),
@@ -3839,7 +3839,7 @@ fn the_marker_where_the_run_already_ended() {
                 replay: None,
                 changes: None,
             }),
-            weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable),
+            weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable { word: None }),
         ],
     );
     // **The holder goes down once the leave is answered** (#113, section
@@ -3869,7 +3869,7 @@ fn the_marker_where_the_run_already_ended() {
     let _ = worker.join();
     assert!(matches!(
         answered,
-        Err(LifecycleRefusal::DescriptorsUnusable)
+        Err(LifecycleRefusal::DescriptorsUnusable { word: None })
     ));
     assert_eq!(
         save_points::read_marker(&config.root),

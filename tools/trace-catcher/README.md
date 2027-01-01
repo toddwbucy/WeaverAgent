@@ -119,7 +119,8 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
   - B04 counts the driver's turns, then at most the graceful leave's own wind-down
     turn (`weaver-coordinator-Spec` section 6), which every graceful unload runs and no
     dialer asked. A refusal is read as admin answers it, `{"kind":
-    "descriptors_unusable"}`.
+    "descriptors_unusable"}`, with the service's `word` where the service refused the
+    intake. T10's fixture is older than that member.
   - The fixtures of the buffer's rows and the restarts' are CT4's first live
     session's, 2026-12-20, one per row from this branch's catcher: 16 of the 19 pass,
     and B11 to B13 skip, the stub's largest turn writing 8130081 bytes.

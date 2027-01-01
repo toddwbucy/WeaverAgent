@@ -235,7 +235,7 @@ fn a_tables_form_enter_is_judged_before_load() {
             tables_payload(&form, 9),
             form.clone(),
             ReadBack::Honest,
-            LifecycleRefusal::DescriptorsUnusable,
+            LifecycleRefusal::DescriptorsUnusable { word: None },
         ),
     ];
     for (name, payload, held, read_back, refusal) in cases {
@@ -334,7 +334,10 @@ fn a_tables_form_read_back_refuses_a_restored_write() {
 fn a_tables_form_run_whose_identity_goes_unanswered_refuses() {
     let form = canonical(NINE);
     let seeded = install(tables_payload(&form, 9), &form, ReadBack::RestoredMute);
-    assert_eq!(seeded.refusal, Some(LifecycleRefusal::DescriptorsUnusable));
+    assert_eq!(
+        seeded.refusal,
+        Some(LifecycleRefusal::DescriptorsUnusable { word: None })
+    );
     assert!(seeded.left.is_none(), "the enter never stood");
     assert_eq!(
         kinds(&seeded.events),
@@ -358,7 +361,10 @@ fn a_tables_form_run_whose_identity_goes_unanswered_refuses() {
 fn a_tables_form_run_whose_identity_is_past_the_bound_says_so() {
     let form = canonical(NINE);
     let seeded = install(tables_payload(&form, 9), &form, ReadBack::RestoredPastBound);
-    assert_eq!(seeded.refusal, Some(LifecycleRefusal::DescriptorsUnusable));
+    assert_eq!(
+        seeded.refusal,
+        Some(LifecycleRefusal::DescriptorsUnusable { word: None })
+    );
     assert_eq!(kinds(&seeded.events), ["load", "fault", "unload"]);
     assert_eq!(super::past_bound_faults(&seeded.events), 1);
 }

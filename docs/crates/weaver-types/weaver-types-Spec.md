@@ -3103,7 +3103,7 @@ pub enum LifecycleRefusal {
     NoSuchAgent,
     CarriedWork,
     OutOfOrder,
-    DescriptorsUnusable,
+    DescriptorsUnusable { word: Option<String> },
     BoundaryUnverified,
     ConfigInvalid { field: Option<FieldName> },
     ArtifactUnresolvable,
@@ -3628,6 +3628,12 @@ processes of an ended run that still stand in the agent's cgroup, filled where `
 (`weaver-admin-Spec` section 6.1, A3). It names pids the caller ends with `unload`, as
 before, and its shape is unchanged, so no new variant is needed. The coordinator loop
 sends it empty, as does `show`'s rung (0), the holder there being another invocation.
+
+**`DescriptorsUnusable` may carry `word`**, on the operator's approval of 2027-01-01
+(#874): where the weaver-admin service refused the record's intake, the service's own
+word, as its `refused` line gives it (`weaver-admin-operator-contract` section 5). For
+every other cause the member is left off the wire, so those answers keep their bytes. The
+type does not close the set of words, since the service's contract does.
 
 **Four more cases join it on the same ruling, each one fact.** `InvocationInFlight` says
 another invocation holds this agent's invocation lock, so this one touched nothing, per

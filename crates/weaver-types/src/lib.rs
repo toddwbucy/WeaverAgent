@@ -101,7 +101,7 @@
 //!         LifecycleRefusal::NoSuchAgent => "no_such_agent",
 //!         LifecycleRefusal::CarriedWork => "carried_work",
 //!         LifecycleRefusal::OutOfOrder => "out_of_order",
-//!         LifecycleRefusal::DescriptorsUnusable => "descriptors_unusable",
+//!         LifecycleRefusal::DescriptorsUnusable { .. } => "descriptors_unusable",
 //!         LifecycleRefusal::BoundaryUnverified => "boundary_unverified",
 //!         LifecycleRefusal::ConfigInvalid { .. } => "config_invalid",
 //!         LifecycleRefusal::ArtifactUnresolvable => "artifact_unresolvable",

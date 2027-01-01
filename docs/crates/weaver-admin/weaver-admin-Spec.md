@@ -4121,7 +4121,8 @@ lock, before it forks the worker:
 2. It sends the opening line, `{"weaver_admin":{"version":11,"purpose":"intake",
    "agent":"<agent>"}}`, and reads the service's answer within 10 seconds. The answer is
    `{"open":{"version":11,"instance":"<16 hex>"}}`, or a `refused` line, which refuses
-   the load `DescriptorsUnusable` naming the service's word. **A series' run alone opens
+   the load `DescriptorsUnusable` naming the service's word, in the answer's member
+   `word`. **A series' run alone opens
    at version 12 and names the series**,
    `{"weaver_admin":{"version":12,"purpose":"intake","agent":"<agent>",
    "series":{"bytes":B,"entries":N}}}`, `B` and `N` its first line's (section 4.1), and

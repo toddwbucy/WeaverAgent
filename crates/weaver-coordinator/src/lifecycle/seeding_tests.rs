@@ -484,7 +484,7 @@ fn a_seeding_enter_that_does_not_judge_refuses_before_load() {
         let expected = if member {
             LifecycleRefusal::Malformed
         } else {
-            LifecycleRefusal::DescriptorsUnusable
+            LifecycleRefusal::DescriptorsUnusable { word: None }
         };
         assert_eq!(seeded.refusal, Some(expected), "{what} refuses");
         assert!(

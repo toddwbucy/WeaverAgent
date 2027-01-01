@@ -74,8 +74,21 @@ pub fn open(agent: &AgentName) -> Result<OwnedFd, LifecycleRefusal> {
                 "weaver-admin: the weaver-admin service answered the record's intake out of shape"
             ),
         }
-        LifecycleRefusal::DescriptorsUnusable
+        refusal(unopened)
     })
+}
+
+/// The load's refusal for an intake that did not open. **The service's own word
+/// stands in it where the service refused**, so a reader of the answer knows
+/// whether to take lines, wait or come back. Every other cause is admin's own
+/// reading of a silence, and names no word.
+pub(crate) fn refusal(unopened: Unopened) -> LifecycleRefusal {
+    LifecycleRefusal::DescriptorsUnusable {
+        word: match unopened {
+            Unopened::Refused(word) => Some(word),
+            Unopened::NoService(_) | Unopened::NoAnswer | Unopened::OutOfShape => None,
+        },
+    }
 }
 
 /// [`open`] at a named socket and bound, so a test can stand a service.

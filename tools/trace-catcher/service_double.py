@@ -744,10 +744,11 @@ class Service:
         return run
 
     @staticmethod
-    def refused_load():
+    def refused_load(word=None):
         """Admin's answer to a load or a leave its sink refused: the floor's
-        `LifecycleRefusal::DescriptorsUnusable`, which names no cause."""
-        return 1, {"kind": "descriptors_unusable"}
+        `LifecycleRefusal::DescriptorsUnusable`, which carries the service's word
+        where the service refused the run's intake."""
+        return 1, {"kind": "descriptors_unusable", **({"word": word} if word else {})}
 
     def verb(self, agent, verb):
         if verb == "show":
@@ -769,7 +770,7 @@ class Service:
             run = self.open_intake(agent)
             if isinstance(run, str):
                 agent.state = "unloaded"
-                return self.refused_load()
+                return self.refused_load(run)
             proc = subprocess.Popen([self.worker_binary, "1000"])
             agent.state, agent.worker, agent.leaving = "idle", proc, False
             agent.run = run
