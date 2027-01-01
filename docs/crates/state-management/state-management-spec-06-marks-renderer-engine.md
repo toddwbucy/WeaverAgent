@@ -21,7 +21,8 @@ FLOW-7]
 20:22 UTC. The coordinator loop refuses every mark (`weaver-coordinator-Spec-amendment`
 HARNESS-MARKS), and the clauses below stand unbuilt until marks come back. Meanwhile an
 agent records a fact through a behaviour row's save (`state-management-spec-15`
-VB-SAVE). [MARK-1]
+VB-SAVE). The first code of marks was removed on the operator's approval of 2027-01-01,
+and commit 441fb923374156d204117489d09bb9fedd12dadd is the last that holds it. [MARK-1]
 
 The baseline is main 2eb5c5a2. The decoder already holds a hot resident sequence and
 implements Flush and Elide. Its family library renders and tokenizes. The coordinator
