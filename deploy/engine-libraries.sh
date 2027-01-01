@@ -32,8 +32,7 @@ LDSO_CONF=/etc/ld.so.conf.d/weaver.conf
 # PATH belongs to. NVCC_CCBIN is the host compiler nvcc builds the engine's
 # kernels with; unset, it is NVCC_CCBIN_DEFAULT, and `host_compiler` refuses
 # either where it names no executable file on this box, before the long
-# build. weaver-spu's own kernels are not among them: its build script hands
-# nvcc the C++ compiler the cc crate chose (`-ccbin`), which overrides it.
+# build.
 NVCC_CCBIN_DEFAULT=/usr/bin/g++-15
 
 # toolkit_top: the CUDA toolkit the build's nvcc belongs to. The nvcc on PATH,

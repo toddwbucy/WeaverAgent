@@ -92,9 +92,9 @@ process/*
 # beside the set it scaffolded, and puts an audit inside the graph it audits.
 docs/project/
 
-# **Test fixtures are data, not corpus.** Five numeric tables under
-# `crates/weaver-spu/tests/fixtures/gptoss/` - twenty three lines across the
-# five, nine chunks in the graph - were ingested as documents, while the
+# **Test fixtures are data, not corpus.** Five numeric tables that
+# stood under `crates/weaver-spu/tests/fixtures/` until 2027-01-01 - twenty three
+# lines across the five, nine chunks in the graph - were ingested as documents, while the
 # `.ndjson` fixtures under `weaver-analysis` were not, by extension alone. One
 # pattern for the class the tree has, `tests/fixtures/` at any depth. It is
 # not a spelling family the way the archive stanza is: no crate spells it

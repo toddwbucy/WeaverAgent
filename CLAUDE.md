@@ -111,9 +111,8 @@ line is a Unix domain socket, and there is no listening network socket anywhere.
 - **`weaver-spu`** holds the model. One binary the harness forks and execs; the seam is a
   socket, and nothing links the crate. A second bin, `weaver-spu-classify`, sits behind
   the `cuda` feature (Spec section 11). Backends: `gguf` (llama.cpp,
-  on by default, builds the C++ toolchain) and `cuda` (candle plus the crate's own
-  kernels under `kernels/`; `build.rs` compiles them only when the feature is on).
-  `kernels/PROVENANCE.md` records what hardware has run what.
+  on by default, builds the C++ toolchain) and `cuda` (candle).
+  `crates/weaver-spu/HARDWARE.md` records what hardware has run what.
 - **`weaver-gate`** is the world-facing organ: it admits a dialer by uid, relays one JSON
   line in and one out, and holds the tool hooks.
 - **`weaver-state`** is state management's store: an in-memory embedded SQLite in the

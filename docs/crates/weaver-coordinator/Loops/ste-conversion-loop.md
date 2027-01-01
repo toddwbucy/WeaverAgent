@@ -988,7 +988,7 @@ They supply no default bound and change no conversion-loss threshold.
 [trace-base]: ../../weaver-trace/weaver-trace-Spec.md
 [trace-spec]: ../../state-management/weaver-trace-Spec-amendment.md
 [qualification]: ../../state-management/state-management-spec-09-qualification-costs.md
-[hardware]: ../../../../crates/weaver-spu/kernels/PROVENANCE.md
+[hardware]: ../../../../crates/weaver-spu/HARDWARE.md
 [epic]: https://github.com/toddwbucy/WeaverAgent/issues/437
 [parent]: https://github.com/toddwbucy/WeaverAgent/issues/423
 [i432]: https://github.com/toddwbucy/WeaverAgent/issues/432
