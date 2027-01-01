@@ -6,6 +6,7 @@
 
 use super::tests::{ScratchTools, bare, exchange, pair};
 use super::*;
+use crate::test_folder::Folder;
 use std::cell::RefCell;
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
@@ -319,7 +320,7 @@ fn containment_drains_all_queued_controls_and_changes_no_cause() {
 }
 
 struct EventsInstrument {
-    path: std::path::PathBuf,
+    path: Folder,
     tools: Tools,
 }
 
@@ -327,20 +328,10 @@ impl EventsInstrument {
     fn populated() -> Self {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let ordinal = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "weaver-interrupt-events-{}-{ordinal}",
-            std::process::id()
-        ));
-        std::fs::create_dir(&path).unwrap();
+        let path = Folder::new(&format!("weaver-interrupt-events-{ordinal}"));
         std::fs::write(path.join("cgroup.events"), "populated 1\n").unwrap();
-        let tools = Tools::from_owned(std::fs::File::open(&path).unwrap().into());
+        let tools = Tools::from_owned(std::fs::File::open(&*path).unwrap().into());
         Self { path, tools }
-    }
-}
-
-impl Drop for EventsInstrument {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
     }
 }
 

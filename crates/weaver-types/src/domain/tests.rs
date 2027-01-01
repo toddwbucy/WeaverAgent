@@ -8,12 +8,15 @@ impl Attributes {
     fn of(name: &str, context: Option<&str>) -> Self {
         let folder =
             std::env::temp_dir().join(format!("weaver-domain-{}-{name}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        // The value stands first, so a failure below removes the folder too.
+        let made = Attributes(folder);
+        let folder = &made.0;
+        std::fs::create_dir_all(folder).unwrap();
         if let Some(context) = context {
             std::fs::write(folder.join("current"), context).unwrap();
         }
         std::fs::write(folder.join("exec"), "").unwrap();
-        Attributes(folder)
+        made
     }
 
     /// What was written last, over a file that a shorter write does not cut.
