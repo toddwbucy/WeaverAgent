@@ -289,3 +289,24 @@ The tests prove that gate-con states the word and nothing of the admin plane's; 
 hello above parses; that all three names go from the frame to the line at the gate, and
 that a frame without them makes the line that holds the text alone; and that the bound
 is judged with the names in the line.
+
+## 8. The trace's door in the hello
+
+This section is new text. It replaces, in section 7.2 of `weaver-web-Spec`, that a hello
+or a `door` frame carries a `tail`, and that `caught_up` ends a replay of the trace.
+
+**An admin hello says `"door":false`, always.** admin-con opens the trace only after the
+hello's answer, when the server has named the next line. Then the `door` frame says that
+it stands open, with its time. Neither carries a `tail`, and no frame `caught_up` exists:
+both were the old trace relay's.
+
+**The member stays although it never changes.** A server of before this act takes a hello
+with no `tail` only where the hello says that the door is closed. It refuses one that says
+open, and one that names no door, and the appliance would lose its connection. The member
+may leave once no such server stands.
+
+An admin-con of before may still send a `tail`. A server that does not know a member reads
+past it.
+
+The tests prove that the hello says so with an agent laid and with none, and that
+`caught_up` does not parse.

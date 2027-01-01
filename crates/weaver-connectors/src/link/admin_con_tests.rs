@@ -2429,6 +2429,43 @@ async fn a_grants_answer_of_nothing_is_said_in_the_hello() {
     con.stop().await;
 }
 
+/// **Every hello of admin-con says `"door":false` and no `tail`**
+/// (`weaver-link-Spec` section 8), with an agent laid and with none, and
+/// whether the service holds the feed or not. A server of before this act
+/// takes a hello with no `tail` only where it says that the door is closed.
+/// It refuses an open door with no `tail`, and an admin hello that names no
+/// door, so an updated appliance would lose its connection.
+///
+/// Perturbations: say the door open, or leave it out, and each row fails.
+#[tokio::test]
+async fn every_hello_says_the_door_closed_for_a_server_of_before() {
+    for (laid, speaks) in [
+        (true, super::admin_service::VERSION),
+        (true, 10),
+        (false, super::admin_service::VERSION),
+    ] {
+        let server = FakeServer::start().await;
+        let trace = Trace::new();
+        let invoker = Service::new(&["show"], "idle");
+        invoker.fake.with(|s| s.speaks = speaks);
+        let mut cfg = prompt_config(&server, &trace);
+        if !laid {
+            cfg.admin_socket = None;
+        }
+        let con = Running::start(cfg, invoker.clone());
+        let (hello, reader, write) = tokio::time::timeout(SOON, server.admit_hello(15))
+            .await
+            .expect("a hello");
+        let hello = serde_json::to_value(&hello).unwrap();
+        let row = format!("laid {laid}, version {speaks}: {hello}");
+        assert_eq!(hello["door"], serde_json::json!(false), "{row}");
+        assert!(hello.get("tail").is_none(), "{row}");
+        drop(reader);
+        drop(write);
+        con.stop().await;
+    }
+}
+
 /// **A shutdown ends a connector that has no answer to `grants`** (Spec
 /// 8), at once, whether it waits out a backoff or the ask itself.
 ///
