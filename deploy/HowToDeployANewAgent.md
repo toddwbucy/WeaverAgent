@@ -1128,7 +1128,7 @@ one's. **The box's three accounts stay**: they serve every other agent, and remo
 agent's groups below takes them out of the agent's groups. So do the weaver-admin
 service's units, `weaver-admin.socket` and `weaver-admin.service`, which name two of
 those accounts and serve every agent. `decommission.sh` disables, stops and removes
-them only with the box's accounts (`REDEPLOY.md` section 2). `weaver-<name>-admincon` is
+them with the whole stack (`REDEPLOY.md` section 2). `weaver-<name>-admincon` is
 listed for an agent an earlier `create-agent.sh` laid with one, and the relay's account
 `weaver-<name>-relay` and the trace group `weaver-<name>-trace` for an agent laid before
 the trace streamed to Weaver Web:

@@ -188,7 +188,7 @@ the archive and the purge (#99 area 2 review, H4). The archive holds:
   `territory-<path>` for each root's own territory outside them, `var-lib-weaver`,
   `legacy-logs` (every legacy log a box from before #50 names, in one archive),
   `home-weaver-users`, `tmp-weaver`, and `systemd-weaver-admin`, the weaver-admin
-  service's two units, where the purge removes a box account they name (section 2). A name built from a path carries the whole path,
+  service's two units where they stand (section 2). A name built from a path carries the whole path,
   its slashes made dashes (`agent-var-lib-weaver-agent-m1`), and a name an archive
   already holds takes the first free `-2`, `-3`, so no archive is ever written over
   another.
@@ -289,23 +289,21 @@ may run.
 **The SELinux module stays loaded** after a purge, and the plan prints the command that
 removes it (`weaver-admin-Spec` section 12.6).
 
-**The weaver-admin service's units go with the box's accounts** (#687). The socket and
-the service name the `weaver-admin` and `weaver-admincon` accounts, so the archive keeps
-and lists `weaver-admin.socket` and `weaver-admin.service` only where it lists one of
-those accounts for removal. The purge then disables and stops both together with
+**The weaver-admin service's units go with the box's accounts** (#687). The archive
+keeps and lists `weaver-admin.socket` and `weaver-admin.service` wherever they stand.
+That holds for a stack taken down before its first agent too, where the accounts that
+they name were never made (#856). The purge then disables and stops both together with
 `systemctl disable --now`, before step 1, so the service runs nothing more and its
 account can go. It removes the two files in step 3 and has systemd read its units again
 before step 4. A disable that systemctl refuses stops the purge there, with root's
 record kept, since `weaver-admin` cannot go while its service runs. A listed unit whose
-file is already gone, removed by hand or by an earlier run, is stopped there too wherever
-systemd still reads it as running, and a stop refused stops the purge the same way, as
-does a state systemctl cannot read at all (the manager out of reach). A
+file is already gone, removed by hand or by an earlier run, is stopped there too
+wherever systemd still reads it as running, and a stop refused stops the purge the same
+way, as does a state systemctl cannot read at all (the manager out of reach). A
 daemon-reload that fails stops the purge before step 4, root's record kept and every
 account standing, and the rerun, which disables only a unit whose file still stands,
-reloads again before any account goes. Where the list names no box account (none stood at the archive),
-the units stay: never enabled without the accounts, they are laid again by the next
-install. A single agent taken down by hand leaves them with the box's accounts
-(`HowToDeployANewAgent.md` section 7).
+reloads again before any account goes. A single agent taken down by hand leaves them
+with the box's accounts (`HowToDeployANewAgent.md` section 7).
 
 **The door** (#140). The sudo rules go first, and only rules this purge judged: a first
 run removes a rule its PURGE-LIST names, every rule judged before any goes, and refuses
