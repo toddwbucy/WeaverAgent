@@ -7,6 +7,7 @@ pub(crate) enum Meta {
     U32(u32),
     F32(f32),
     U32s(Vec<u32>),
+    Texts(Vec<String>),
 }
 
 /// A GGUF directory with the given metadata and tensors, each tensor's data
@@ -36,6 +37,14 @@ pub(crate) fn gguf(values: &[(&str, Meta)], tensors: &[(&str, &[u64], u32)]) -> 
             Meta::F32(f) => {
                 out.extend_from_slice(&6u32.to_le_bytes());
                 out.extend_from_slice(&f.to_le_bytes());
+            }
+            Meta::Texts(texts) => {
+                out.extend_from_slice(&9u32.to_le_bytes());
+                out.extend_from_slice(&8u32.to_le_bytes());
+                out.extend_from_slice(&(texts.len() as u64).to_le_bytes());
+                for s in texts {
+                    text(&mut out, s);
+                }
             }
             Meta::U32s(ns) => {
                 out.extend_from_slice(&9u32.to_le_bytes());
