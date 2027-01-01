@@ -467,6 +467,7 @@ fn generated(
             capacity,
             scale: None,
             invalid_utf8: Vec::new(),
+            difference: None,
         }));
         if frame.len() <= DECODE_MESSAGE_BOUND || sizes.pad == 0 && sizes.emission == 0 {
             return frame;
