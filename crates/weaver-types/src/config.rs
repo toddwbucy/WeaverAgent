@@ -1151,6 +1151,7 @@ fn moved_to_python(field: &str) -> bool {
 /// ```
 #[cfg(feature = "config")]
 pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
+    check_declared_tables(source)?;
     check_provided_engine(source)?;
     check_lifecycle_bounds(source)?;
     check_shell_con_bounds(source)?;
@@ -1180,6 +1181,66 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     check_tool_set(&config)?;
     check_gate_gids(&config)?;
     Ok(config)
+}
+
+/// The declaration's tables, a parent before its children; `*` is each name
+/// under `consults`.
+#[cfg(feature = "config")]
+const DECLARED_TABLES: [&str; 19] = [
+    "spu-instruction",
+    "spu-instruction.decoder",
+    "spu-instruction.decoder.model-binding",
+    "spu-instruction.decoder.model-binding.adapter",
+    "spu-instruction.decoder.tunable-values",
+    "spu-instruction.decoder.field-election",
+    "spu-instruction.classify",
+    "spu-instruction.classify.model-binding",
+    "spu-instruction.consults",
+    "spu-instruction.consults.*",
+    "spu-instruction.consults.*.model-binding",
+    "spu-instruction.consults.*.tunable-values",
+    "gate-instruction",
+    "gate-instruction.access-rule",
+    "lifecycle",
+    "state-store",
+    "state-schema",
+    "shell-con",
+    "shell-con.python",
+];
+
+/// **Only a table stands where a table belongs**, per `weaver-types-Spec`
+/// section 2, refusing `BadValue` naming the table. The deserializer takes an
+/// array for a struct's members in their order, while the checks below read
+/// the members by their keys, so an array would pass every range they hold.
+/// A consult's table is named `spu-instruction.consults`, since a name that
+/// the operator wrote is not echoed before it is judged. A source that does
+/// not read as TOML is left to the parse, which names its own fault.
+#[cfg(feature = "config")]
+fn check_declared_tables(source: &str) -> Result<(), ConfigError> {
+    fn stands(table: &toml::Table, path: &[&str]) -> bool {
+        let Some((name, below)) = path.split_first() else {
+            return true;
+        };
+        table
+            .iter()
+            .filter(|(key, _)| *name == "*" || key == name)
+            .all(|(_, value)| value.as_table().is_some_and(|inner| stands(inner, below)))
+    }
+    let Ok(table) = source.parse::<toml::Table>() else {
+        return Ok(());
+    };
+    let wrong = DECLARED_TABLES
+        .into_iter()
+        .find(|path| !stands(&table, &path.split('.').collect::<Vec<_>>()));
+    match wrong {
+        None => Ok(()),
+        Some(path) => Err(ConfigError {
+            field: Some(FieldName(
+                path.split(".*").next().unwrap_or(path).to_string(),
+            )),
+            kind: ConfigErrorKind::BadValue,
+        }),
+    }
 }
 
 /// **A path in a declaration carries no control character**, per

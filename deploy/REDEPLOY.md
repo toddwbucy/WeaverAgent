@@ -45,9 +45,11 @@ base with its territory, the sudo rules `/etc/sudoers.d/weaver-*`, the
 install prefixes the roots name, every agent with its accounts, whether each agent runs
 (asked of the installed admin with `show`), any `weaver-worker@<agent>.service` unit a
 box from before #50 still carries, and the territories, record and log directories.
-Discovery is by rule, not by one layout. The agents are the roots' names, the names of
-every `weaver-*` account and group with its reserved suffix stripped, and the
-allow-lists and declarations of the box-wide layout before 2026-10-01. If it lists
+A prefix that is one of the system's own directories, such as `/usr`, `/usr/local` or
+`/opt`, is refused by name before anything is planned, and a directory below one, such
+as `/opt/weaver`, is taken. Discovery is by rule, not by one layout. The agents are the
+roots' names, the names of every `weaver-*` account and group with its reserved suffix
+stripped, and the allow-lists and declarations of the box-wide layout before 2026-10-01. If it lists
 something this runbook does not mention, the runbook is what gets amended.
 
 **The plan's one write is admin's own.** Each agent's `show` is one of admin's verbs,
@@ -169,7 +171,7 @@ each sudo rule is first moved to `.weaver-<agent>.decommissioning`, a name sudo 
 reads, and every agent is asked again, a run found restoring the rules and refusing. The
 rules stay disabled until the purge removes them, and moving one back serves its agent
 again without a purge. **An archive that dies or is stopped before it is whole puts the
-rules back itself.** A rule an `update-stack.sh --install` held as
+rules back itself.** A rule a `create-agent.sh` or an `update-stack.sh --install` held as
 `.weaver-<agent>.updating` and never put back, the run killed inside its window, is
 found, archived and purged the same way. **A territory is archived and purged only where it stands as
 `create-agent.sh` lays it**: each root's territory is looked at as root, and one that is
@@ -186,7 +188,7 @@ the archive and the purge (#99 area 2 review, H4). The archive holds:
   `territory-<path>` for each root's own territory outside them, `var-lib-weaver`,
   `legacy-logs` (every legacy log a box from before #50 names, in one archive),
   `home-weaver-users`, `tmp-weaver`, and `systemd-weaver-admin`, the weaver-admin
-  service's two units, where the purge removes a box account they name (section 2). A name built from a path carries the whole path,
+  service's two units where they stand (section 2). A name built from a path carries the whole path,
   its slashes made dashes (`agent-var-lib-weaver-agent-m1`), and a name an archive
   already holds takes the first free `-2`, `-3`, so no archive is ever written over
   another.
@@ -287,23 +289,21 @@ may run.
 **The SELinux module stays loaded** after a purge, and the plan prints the command that
 removes it (`weaver-admin-Spec` section 12.6).
 
-**The weaver-admin service's units go with the box's accounts** (#687). The socket and
-the service name the `weaver-admin` and `weaver-admincon` accounts, so the archive keeps
-and lists `weaver-admin.socket` and `weaver-admin.service` only where it lists one of
-those accounts for removal. The purge then disables and stops both together with
+**The weaver-admin service's units go with the box's accounts** (#687). The archive
+keeps and lists `weaver-admin.socket` and `weaver-admin.service` wherever they stand.
+That holds for a stack taken down before its first agent too, where the accounts that
+they name were never made (#856). The purge then disables and stops both together with
 `systemctl disable --now`, before step 1, so the service runs nothing more and its
 account can go. It removes the two files in step 3 and has systemd read its units again
 before step 4. A disable that systemctl refuses stops the purge there, with root's
 record kept, since `weaver-admin` cannot go while its service runs. A listed unit whose
-file is already gone, removed by hand or by an earlier run, is stopped there too wherever
-systemd still reads it as running, and a stop refused stops the purge the same way, as
-does a state systemctl cannot read at all (the manager out of reach). A
+file is already gone, removed by hand or by an earlier run, is stopped there too
+wherever systemd still reads it as running, and a stop refused stops the purge the same
+way, as does a state systemctl cannot read at all (the manager out of reach). A
 daemon-reload that fails stops the purge before step 4, root's record kept and every
 account standing, and the rerun, which disables only a unit whose file still stands,
-reloads again before any account goes. Where the list names no box account (none stood at the archive),
-the units stay: never enabled without the accounts, they are laid again by the next
-install. A single agent taken down by hand leaves them with the box's accounts
-(`HowToDeployANewAgent.md` section 7).
+reloads again before any account goes. A single agent taken down by hand leaves them
+with the box's accounts (`HowToDeployANewAgent.md` section 7).
 
 **The door** (#140). The sudo rules go first, and only rules this purge judged: a first
 run removes a rule its PURGE-LIST names, every rule judged before any goes, and refuses
@@ -465,8 +465,9 @@ What it does, so the log can say which step a failure was at:
 1. Prints the box facts and refuses if there is no `nvcc`, if the CCCL version nvcc
    reads cannot be read or lies outside the 3.1.4-3.3.4 window, if `NVCC_CCBIN` (an
    absolute path or a name on `PATH`, never nvcc's directory form) names no executable
-   file, if the stack record `/etc/weaver/stack` or `<prefix>/bin`
-   already stands, or if `/etc/weaver/admin` holds anything. It refuses too where the
+   file, if the prefix is one of the system's own directories (`/usr`, `/usr/local` and
+   `/opt` are three; a directory below one is taken), if the stack record `/etc/weaver/stack`
+   or `<prefix>/bin` already stands, or if `/etc/weaver/admin` holds anything. It refuses too where the
    shell's build lacks a tool (`build-busybox.sh --preflight`: tar with bzip2, make, a C
    compiler that links statically, python3, and curl unless `BUSYBOX_TARBALL` names
    the tarball), or the SELinux module's build lacks one (`make`, `m4`, `checkmodule`,

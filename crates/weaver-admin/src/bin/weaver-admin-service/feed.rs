@@ -982,12 +982,15 @@ impl Service {
 // ---------------------------------------------------------------------------
 
 /// One trace connection's place: where it sends from, the highest line it
-/// sent, whether its reader has ended, whether the last thing it sent was an
+/// sent, the highest whose write has returned, the highest `taken` that waits
+/// for its line's write, whether its reader has ended, whether the last thing it sent was an
 /// `idle` that still answers its reader, and the writer both sides share, so a
 /// refusal never lands inside a line.
 struct Place {
     cursor: u64,
     highest: u64,
+    whole: u64,
+    waiting: u64,
     ended: bool,
     rested: bool,
 }
@@ -1095,6 +1098,8 @@ pub(super) fn trace(
         place: Mutex::new(Place {
             cursor: from,
             highest: 0,
+            whole: 0,
+            waiting: 0,
             ended: false,
             rested: false,
         }),
@@ -1215,25 +1220,55 @@ impl Service {
     /// **A `taken`** (section 8.5.3): every line through `n` let go, the
     /// agent's and not the connection's. One at or below the last taken is
     /// ignored; one above the highest line sent on this connection is false.
+    /// **A line whose write has not returned is not let go yet** (#863): its
+    /// `taken` waits for [`Service::written`], since a write that fails leaves
+    /// a line to send again. It is no fault, since a connector can answer a
+    /// whole line before its write returns here.
     fn taken(&self, agent: &str, conn: &Conn, n: u64) -> bool {
         let mut agents = self.lock_agents();
-        let highest = conn.place.lock().unwrap_or_else(|p| p.into_inner()).highest;
-        if n > highest {
-            return false;
+        let through = {
+            let mut place = conn.place.lock().unwrap_or_else(|p| p.into_inner());
+            if n > place.highest {
+                return false;
+            }
+            if n > place.whole {
+                place.waiting = place.waiting.max(n);
+            }
+            n.min(place.whole)
+        };
+        Service::let_go(&mut agents, agent, through);
+        true
+    }
+
+    /// Line `n` written whole on this connection, and a `taken` that waited
+    /// for it applied.
+    fn written(&self, agent: &str, conn: &Conn, n: u64) {
+        let mut agents = self.lock_agents();
+        let through = {
+            let mut place = conn.place.lock().unwrap_or_else(|p| p.into_inner());
+            place.whole = place.whole.max(n);
+            place.waiting.min(place.whole)
+        };
+        if through > 0 {
+            Service::let_go(&mut agents, agent, through);
+            self.changed.notify_all();
         }
+    }
+
+    /// The agent's lines through `n` let go, and its intake told of the room.
+    fn let_go(agents: &mut HashMap<String, Agent>, agent: &str, n: u64) {
         if let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace)
             && let Some(feed) = trace.feed.as_mut()
         {
             feed.free_through(n);
             Service::go_if_room(trace);
         }
-        true
     }
 }
 
 /// What the sender writes next.
 enum Next {
-    Line(Arc<Vec<u8>>),
+    Line(u64, Arc<Vec<u8>>),
     Said(String),
     Done,
 }
@@ -1269,7 +1304,7 @@ fn send_feed(service: &Service, conn: &Conn, agent: &str, generation: u64) {
                     place.cursor += 1;
                     place.highest = place.highest.max(n);
                     place.rested = false;
-                    break Next::Line(Arc::clone(&feed.held[(n - oldest) as usize]));
+                    break Next::Line(n, Arc::clone(&feed.held[(n - oldest) as usize]));
                 }
                 let quiet = if place.rested {
                     service.timing.idle
@@ -1293,13 +1328,16 @@ fn send_feed(service: &Service, conn: &Conn, agent: &str, generation: u64) {
                 let _ = out.shutdown(std::net::Shutdown::Both);
                 return;
             }
-            Next::Line(line) => write_within(&mut out, line, bound),
+            Next::Line(_, line) => write_within(&mut out, line, bound),
             Next::Said(line) => send_within(&mut out, line, bound),
         };
         drop(out);
         if sent.is_err() {
             conn.place.lock().unwrap_or_else(|p| p.into_inner()).ended = true;
             return;
+        }
+        if let Next::Line(n, _) = next {
+            service.written(agent, conn, n);
         }
         last = Instant::now();
     }

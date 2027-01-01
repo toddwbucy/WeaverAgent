@@ -367,7 +367,7 @@ The development laptop is a verification target, not only a stand-in. Part of th
 verify the code on more than one NVIDIA card, and the split is part of code review.
 When work leaves the development laptop, the loop runs end to end there, through the gate, the
 state member, the trace and the SPU. The hypervisor is then the second card, not the first
-real run. The two machines are rows `crates/weaver-spu/kernels/PROVENANCE.md` already
+real run. The two machines are rows `crates/weaver-spu/HARDWARE.md` already
 names: the development laptop's RTX PRO Blackwell card (sm_120, CUDA 13.4) and the hypervisor's A6000
 pair (Ampere, sm_86). When training ends, the code moves to the hypervisor and the model is
 swapped through the declaration's model binding, with no change to the loop. Each run's

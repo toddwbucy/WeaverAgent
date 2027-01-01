@@ -127,7 +127,7 @@ fn a_member_that_refuses_the_schema_refuses_the_install_before_load() {
     );
     assert_eq!(
         seeded.refusal,
-        Some(LifecycleRefusal::DescriptorsUnusable),
+        Some(LifecycleRefusal::DescriptorsUnusable { word: None }),
         "refused before load"
     );
     assert!(

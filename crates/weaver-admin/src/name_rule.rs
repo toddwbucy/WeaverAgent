@@ -11,7 +11,8 @@
 /// **The names `gatecon` and `admincon` are refused whole**, on the operator's
 /// ruling of 2026-11-10: `weaver-gatecon` and `weaver-admincon` are the box's
 /// two connector accounts, so an agent of either name would own one of them as
-/// its own identity. **Nor is a name beginning `admin`, or `stack`**: the
+/// its own identity. So is `pair`: `weaver-pair` is the account the appliance
+/// runs its pairing under. **Nor is a name beginning `admin`, or `stack`**: the
 /// agent's own folder `/etc/weaver/<agent>/`, where the load looks for the
 /// loop folder, stands beside the config bases, every `/etc/weaver/admin*`,
 /// and the stack's record, `/etc/weaver/stack`.
@@ -25,7 +26,7 @@ pub(crate) fn well_formed(agent: &str) -> bool {
         "-gate",
         "-shellcon",
     ];
-    const BOX_ACCOUNTS: &[&str] = &["gatecon", "admincon"];
+    const BOX_ACCOUNTS: &[&str] = &["gatecon", "admincon", "pair"];
     const BESIDE: &[&str] = &["stack"];
     !agent.is_empty()
         && agent

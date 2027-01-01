@@ -9,19 +9,19 @@
 //! descriptor and this crate holds no name at any point. The three named
 //! shapes each fail to compile:
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use weaver_diagnostic::{Recorder, RunRef, SessionRef};
 //! let _ = Recorder::receive("/var/lib/weaver/diag.ndjson",
 //!     RunRef("r-1".into()), SessionRef("s".into()));
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use weaver_diagnostic::{Recorder, RunRef, SessionRef};
 //! let path = String::from("/var/lib/weaver/diag.ndjson");
 //! let _ = Recorder::receive(path, RunRef("r-1".into()), SessionRef("s".into()));
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use weaver_diagnostic::{Recorder, RunRef, SessionRef};
 //! let path = std::path::PathBuf::from("/var/lib/weaver/diag.ndjson");
 //! let _ = Recorder::receive(path, RunRef("r-1".into()), SessionRef("s".into()));
@@ -33,7 +33,7 @@
 //! compile-fail absence of any accessor - no method on [`Recorder`] yields
 //! a held event:
 //!
-//! ```compile_fail
+//! ```compile_fail,E0599
 //! fn f(r: &weaver_diagnostic::Recorder) -> &weaver_diagnostic::Event {
 //!     r.structure()
 //! }

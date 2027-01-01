@@ -13,7 +13,8 @@
 //! 1. The trait is dyn-compatible - the concrete transport is constructed at the
 //!    worker composition root and injected, which is what lets the composition
 //!    root be the only place a wire format is named.
-//! 2. Its futures carry `+ Send`, for the reason the tool contract gives.
+//! 2. Its futures carry `+ Send`: one that cannot cross a thread would bound the
+//!    executor that the composition root may choose.
 //! 3. The streamed response is expressed without a `futures` dependency on the
 //!    floor, the candidate being a boxed future yielding a receiver the caller
 //!    drains. If that act finds that shape costs measurable latency on

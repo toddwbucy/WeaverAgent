@@ -289,6 +289,8 @@ struct Stand {
     consult_takes: Duration,
     /// Time the seat takes in `seated`, which is the harness's and not the loop's.
     slow: Duration,
+    /// What a `recall`, a `shape` and a `read` take, answered or not.
+    state_takes: Duration,
     /// Whether each generation answers as one a held graceful leave cut.
     cut: bool,
     /// Time the harness spends on a wake of its own in the relay's first
@@ -358,6 +360,7 @@ fn stand() -> Stand {
         },
         consult_takes: Duration::ZERO,
         slow: Duration::ZERO,
+        state_takes: Duration::ZERO,
         cut: false,
         heard_for: Duration::ZERO,
         refuse_record: false,
@@ -436,10 +439,12 @@ impl Seat for Stand {
     }
     fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<Recalled>> {
         self.calls.push(Call::Recall(last_turns));
+        thread::sleep(self.state_takes);
         self.recall.clone()
     }
     fn session_shape(&mut self) -> Option<SessionShape> {
         self.calls.push(Call::Shape);
+        thread::sleep(self.state_takes);
         self.shape.clone()
     }
     // **The stand-in holds what it was written**: a read answers the newest
@@ -459,6 +464,7 @@ impl Seat for Stand {
             _ => None,
         });
         self.calls.push(Call::Read(key.to_string()));
+        thread::sleep(self.state_takes);
         if self.silent_member {
             return None;
         }
@@ -2673,6 +2679,42 @@ fn a_changes_time_counts_toward_the_pass_bound() {
     });
     assert!(broke(&result), "{result:?} {}", lines.text());
     assert!(!returned, "the bound had passed before the return");
+}
+
+/// **A wait for the state member that brought no answer counts toward the
+/// pass's bound**, at a `recall`, a `shape` and a `read`, and one that did does
+/// not (section 5, #1120). Perturbations: leave an ask's wait out, and its
+/// return comes; count the answered one too, and the last rows break.
+#[test]
+fn a_state_wait_without_an_answer_counts_toward_the_pass_bound() {
+    for (ask, more) in [
+        ("recall", r#","last_turns":4"#),
+        ("shape", ""),
+        ("read", r#","key":"k""#),
+    ] {
+        for answered in [false, true] {
+            let (mut relay, far, lines) = made(Bounds {
+                pass: Duration::from_millis(300),
+                ..wide()
+            });
+            let mut seat = stand();
+            seat.state_takes = Duration::from_millis(400);
+            seat.silent_member = !answered;
+            seat.recall = answered.then(Vec::new);
+            seat.shape = answered.then(|| SessionShape { runs: Vec::new() });
+            let (result, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
+                far.frame().expect("the pass");
+                far.ask(1, 0, ask, more);
+                let returned = far.frame().is_some();
+                if returned {
+                    far.turn(1, 1, "go");
+                }
+                returned
+            });
+            assert_eq!(returned, answered, "{ask}: {result:?}");
+            assert_eq!(broke(&result), !answered, "{ask}: {}", lines.text());
+        }
+    }
 }
 
 /// **A query's time counts toward the pass's bound** (the contract's section

@@ -19,10 +19,20 @@ use std::process::Command;
 
 fn ldd(binary: &str) -> Option<String> {
     let output = Command::new("ldd").arg(binary).output().ok()?;
-    Some(String::from_utf8_lossy(&output.stdout).into_owned())
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let error = String::from_utf8_lossy(&output.stderr);
+    // A static binary is no failure, though `ldd` exits 1 for it.
+    assert!(
+        output.status.success()
+            || said.contains("not a dynamic executable")
+            || error.contains("not a dynamic executable"),
+        "ldd {binary} failed: {said}{error}"
+    );
+    Some(said)
 }
 
-/// **This build's connectors link no `libcrypto`.**
+/// **This build's connectors link no `libcrypto`.** Perturbation: name a
+/// binary that is not there, and the failed `ldd` fails this.
 #[test]
 fn the_connectors_link_no_libcrypto() {
     for connector in [

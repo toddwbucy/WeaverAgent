@@ -218,7 +218,10 @@ def check_temperature(value):
     elif type(value) is int:
         if value < 0:
             raise Refused("a temperature written with a sign")
-        double = float(value)
+        try:
+            double = float(value)
+        except OverflowError:
+            raise Refused("a temperature past the range once carried")
     elif type(value) is float:
         if math.isnan(value) or math.copysign(1.0, value) < 0:
             raise Refused("a temperature written with a sign")

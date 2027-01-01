@@ -19,23 +19,23 @@ without sudo, though root's own sudo still serves the weaver-admin account's rul
 (sections 1, 2 and 4). On a workstation the operator is your own account, which can
 sudo. `<name>` is the agent's name: a unix user, a group and a directory, so
 `create-agent.sh` takes lowercase letters and digits, 2 to 16 characters, and refuses
-`gatecon`, `stack` and any name beginning `admin` (`weaver-admin-Spec` section 4). Paths
-below are the defaults, and a box's real values are in the stack record
+`gatecon`, `pair`, `stack` and any name beginning `admin` (`weaver-admin-Spec` section
+4). Paths below are the defaults, and a box's real values are in the stack record
 `/etc/weaver/stack/`, one file per key, which `bootstrap-stack.sh` (or, on a box
-installed from a carry set, `install-carry.sh`) wrote and the scripts read, and in each agent's own root `/etc/weaver/admin/<name>/`, which is all admin reads
-besides the territory that root names (`WEAVER_ADMIN_CONFIG` names another base, but a
-delegated invocation under sudo always reads `/etc/weaver/admin`). **The whole agent
-lives in its territory** (the operator's ruling of 2026-10-07 on #1): the declaration,
-the prompt draft, the two logs and the published save points stand in the territory
-beside the state room, root's, and nothing of the agent is in your home. **The trace is
-no file on the agent's machine**: the worker's record streams to the box's weaver-admin
-service, which holds it for Weaver Web's trace connection (`weaver-admin-operator-contract`
-section 8.5, `weaver-admin-Spec` section 5).
-**Each agent has one folder, named after it** (the operator's ruling of 2026-11-16 on
-the layout, #578): `<agent-directory>/<name>/`, holding the territory `weaver-<name>/`
-and the agent's home `home/` side by side. The base is the stack record's
-`agent-directory`, by default `/var/lib/weaver-agent`, and on an appliance the state
-drive.
+installed from a carry set, `install-carry.sh`) wrote and the scripts read, and in each
+agent's own root `/etc/weaver/admin/<name>/`, which is all admin reads besides the
+territory that root names (`WEAVER_ADMIN_CONFIG` names another base, but a delegated
+invocation under sudo always reads `/etc/weaver/admin`). **The whole agent lives in its
+territory** (the operator's ruling of 2026-10-07 on #1): the declaration, the prompt
+draft, the two logs and the published save points stand in the territory beside the
+state room, root's, and nothing of the agent is in your home. **The trace is no file on
+the agent's machine**: the worker's record streams to the box's weaver-admin service,
+which holds it for Weaver Web's trace connection (`weaver-admin-operator-contract`
+section 8.5, `weaver-admin-Spec` section 5). **Each agent has one folder, named after
+it** (the operator's ruling of 2026-11-16 on the layout, #578):
+`<agent-directory>/<name>/`, holding the territory `weaver-<name>/` and the agent's home
+`home/` side by side. The base is the stack record's `agent-directory`, by default
+`/var/lib/weaver-agent`, and on an appliance the state drive.
 
 ## 0. What an agent is, on disk
 
@@ -115,14 +115,13 @@ apply: `newgrp` selects one group in one shell.
   split or a directory the list section 2's command prints. An
   agent's identity is its artifact as much as its prompt, so record the sha256 in the
   run log with the declaration's.
-- The name collides with nothing and is neither `gatecon` nor `admincon` nor one
-  beginning `admin`, which name the box's accounts and refuse: `id weaver-<name>`, `id
-  weaver-<name>-state`, `id weaver-<name>-shellcon`, `id weaver-<name>-relay` and `getent
-  group weaver-<name> weaver-<name>-state weaver-<name>-shellcon weaver-<name>-admin
-  weaver-<name>-trace` fail (a relay account or
-  trace group standing is an agent laid before the trace streamed to Weaver Web, taken
-  down first by section 7), the agent's folder
-  `<agent-directory>/<name>`, `/etc/weaver/admin/<name>`,
+- The name collides with nothing and is neither `gatecon` nor `pair` nor one beginning
+  `admin`, which name the box's accounts and refuse: `id weaver-<name>`, `id
+  weaver-<name>-state`, `id weaver-<name>-shellcon`, `id weaver-<name>-relay` and
+  `getent group weaver-<name> weaver-<name>-state weaver-<name>-shellcon
+  weaver-<name>-admin weaver-<name>-trace` fail (a relay account or trace group standing
+  is an agent laid before the trace streamed to Weaver Web, taken down first by section
+  7), the agent's folder `<agent-directory>/<name>`, `/etc/weaver/admin/<name>`,
   `/etc/weaver/admin/.<name>.partial` and `/etc/sudoers.d/weaver-<name>` are absent. The
   script checks all of this and refuses rather than merging, because a half-made agent
   that looks whole is worse than an absent one. A run that stops after it has laid
@@ -268,45 +267,48 @@ value, so a repeat changes nothing.
 
 The store is the embedded sqlite engine, `--engine sqlite` and the default, the one
 engine this build provides (#1, #86), and any other engine refuses as one this build
-does not provide, `none` among them (section 3). `--session` names the session the declaration opens, default `<name>-001`. `--spu
-<path>` gives this agent its own SPU, written as its root's `spu-binary` in place of the
-stack record's (a separately installed Rust SPU, for instance), and without it the agent
-serves from the stack's. `--connector-role operator|observer` chooses which command
-lines the agent's sudo rule grants the box's weaver-admin account, section 5, default
-`operator`. Four options set the decoder (#580): `--devices i,j,...` names its device
-ordinals in the box's PCI bus order, the given order kept as the shard order, default
-`0`. `--context-capacity n` sets the session's context in tokens, default 32768. It
-refuses a count below the reply's bound, as the script's own consistency rule: no load
-compares the two, but a turn allowed more tokens than the whole context contradicts the
-declaration. `--reply-tokens n` sets that bound, the most tokens of one reply, default
+does not provide, `none` among them (section 3). `--session` names the session the
+declaration opens, default `<name>-001`. `--spu <path>` gives this agent its own SPU,
+written as its root's `spu-binary` in place of the stack record's (a separately
+installed Rust SPU, for instance), and without it the agent serves from the stack's.
+`--connector-role operator|observer` chooses which command lines the agent's sudo rule
+grants the box's weaver-admin account, section 5, default `operator`. Four options set
+the decoder (#580): `--devices i,j,...` names its device ordinals in the box's PCI bus
+order, the given order kept as the shard order, default `0`. `--context-capacity n` sets
+the session's context in tokens, default 32768. It refuses a count below the reply's
+bound, as the script's own consistency rule: no load compares the two, but a turn
+allowed more tokens than the whole context contradicts the declaration. **A load refuses
+a context longer than the model was trained for**, unless the model's file names a
+stretching of its positions, so give a smaller count for a model trained on fewer than
+32768 tokens. `--reply-tokens n` sets that bound, the most tokens of one reply, default
 4096. The script writes it as `max-tokens-per-turn`. `--turn-context
 continuous|independent` writes the top-level election, and without it nothing is written
 and the agent reads `continuous`. The election retires on the operator's ruling of
 2026-12-02, context management being the loop's, and the option goes with the code act
-that removes it. Each refuses before anything is made what a load
-refuses without the model or the cards: an empty device set, an ordinal named twice, a
-capacity or a reply's bound that is not a count from 1 to 4294967295, or a third turn-context word. An
-ordinal the box has no card for, whether the model spans the devices, and whether each
-card has room are the SPU's to judge at the load, which `verify-load.sh` shows.
-`--home-quota <size>` caps the agent's home (#585), a whole size in binary units such as
-`512M`, `64G` or `2T`: the home and the directories and regular files useradd laid in it
-take their own ext4 project (a link the skeleton lays is passed over), the agent's uid,
-the home's directories take the inherit flag, which ext4 sets on a directory alone
-(#600), and the project's limits are set on the drive: the size, and one file per 16 KiB
-of it. The cap bounds the agent's own writes in its home, so they cannot take the space
-or the inodes the save points and the state room need on the same drive: it bounds the
-space and the count of files. The shell the gate runs for the agent refuses the
-attribute changes `chattr` makes (`weaver-gate-Spec` section 8.1, #587), so no command
-the agent runs moves its files out of the cap's project. The agent's folder carries the
-same project, the mark that tells `decommission.sh` the cap is this script's, without
-the inherit flag: the script clears the flag on the folder before the mark, since a base
-that carries it passes it on, and the territory and the state room made in the folder
-would join the cap. Without the option the home is not capped. A malformed size, a base
-not on ext4, an ext4 base not mounted `prjquota`, or a missing tool refuses before
-anything is made. A project the drive already carries with any usage or any limit
-refuses once the agent's account stands, since the project is its uid: take that account
-and its home down by section 7, and free the project first only where it is a limit an
-earlier run of this script left.
+that removes it. Each refuses before anything is made what a load refuses without the
+model or the cards: an empty device set, an ordinal named twice, a capacity or a reply's
+bound that is not a count from 1 to 4294967295, or a third turn-context word. An ordinal
+the box has no card for, whether the model spans the devices, and whether each card has
+room are the SPU's to judge at the load, which `verify-load.sh` shows. `--home-quota
+<size>` caps the agent's home (#585), a whole size in binary units such as `512M`, `64G`
+or `2T`: the home and the directories and regular files useradd laid in it take their
+own ext4 project (a link the skeleton lays is passed over), the agent's uid, the home's
+directories take the inherit flag, which ext4 sets on a directory alone (#600), and the
+project's limits are set on the drive: the size, and one file per 16 KiB of it. The cap
+bounds the agent's own writes in its home, so they cannot take the space or the inodes
+the save points and the state room need on the same drive: it bounds the space and the
+count of files. The shell the gate runs for the agent refuses the attribute changes
+`chattr` makes (`weaver-gate-Spec` section 8.1, #587), so no command the agent runs
+moves its files out of the cap's project. The agent's folder carries the same project,
+the mark that tells `decommission.sh` the cap is this script's, without the inherit
+flag: the script clears the flag on the folder before the mark, since a base that
+carries it passes it on, and the territory and the state room made in the folder would
+join the cap. Without the option the home is not capped. A malformed size, a base not on
+ext4, an ext4 base not mounted `prjquota`, or a missing tool refuses before anything is
+made. A project the drive already carries with any usage or any limit refuses once the
+agent's account stands, since the project is its uid: take that account and its home
+down by section 7, and free the project first only where it is a limit an earlier run of
+this script left.
 
 Apply first checks that `/etc/sudoers` includes `/etc/sudoers.d` and that visudo accepts
 the rendered rule, and refuses before it makes anything otherwise. It then lays the
@@ -623,7 +625,9 @@ agent's scope, `weaver.slice/weaver-<name>.scope/weaver-<name>/` (the member in
 `constituents/`, the worker in `worker/run/`). It then unloads, and checks that every
 constituent is gone, the agent's cgroup is gone, and `show` reads unloaded. A load that
 does not answer `idle` is refused, and the worker's own words are in
-`<territory>/worker.log`, the state member's in `<territory>/state/state.log`. In the
+`<territory>/worker.log`, the state member's in `<territory>/state/state.log`. Each
+turns over where a run starts and it holds 10 MiB or more, and the older file stands
+beside it as `.1`. In the
 record Weaver Web holds, a healthy first load writes `load`, plus `recall` where the
 agent has been seeded; a load writes no `message.system`, the prompt being on the trace
 only in the `Seeding` run that entered it. The load event's payload names the session,
@@ -1043,8 +1047,11 @@ with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out
 of the service's unit into the agent's own scope (`weaver-admin-Spec` section 6.1). The
 service's restart still ends every loaded agent's run, since the service holds each
-run's record (`weaver-admin-operator-contract` section 3). The other lines start no
-process.
+run's record (`weaver-admin-operator-contract` section 3). So `create-agent.sh` holds
+every agent's rule as `.weaver-<agent>.updating`, a name sudo never reads, from before it
+asks that no agent is loaded until the restarted service has settled, and no load
+through a connector begins in between. A load from a root shell is not held. The other
+lines start no process.
 `!pam_session` keeps sudo from opening a session for these lines. Since #166 a session
 could not break the agent's lifetime, the start step leaving any containment, and it
 stays because none is needed and the rule does not change. `sudo -n -l -U
@@ -1107,7 +1114,7 @@ one's. **The box's three accounts stay**: they serve every other agent, and remo
 agent's groups below takes them out of the agent's groups. So do the weaver-admin
 service's units, `weaver-admin.socket` and `weaver-admin.service`, which name two of
 those accounts and serve every agent. `decommission.sh` disables, stops and removes
-them only with the box's accounts (`REDEPLOY.md` section 2). `weaver-<name>-admincon` is
+them with the whole stack (`REDEPLOY.md` section 2). `weaver-<name>-admincon` is
 listed for an agent an earlier `create-agent.sh` laid with one, and the relay's account
 `weaver-<name>-relay` and the trace group `weaver-<name>-trace` for an agent laid before
 the trace streamed to Weaver Web:

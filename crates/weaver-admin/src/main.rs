@@ -1165,6 +1165,7 @@ fn state_log_owner(member: inventory::MemberAccount) -> (u32, u32) {
 
 fn stand_state_member(
     config: &ServiceConfig,
+    verb: &'static str,
     inventory: &inventory::Inventory,
     run_lock: &start::RunLock,
     save_point: Option<std::os::fd::OwnedFd>,
@@ -1200,7 +1201,7 @@ fn stand_state_member(
     // the member could otherwise aim root's append at any file, and a FIFO
     // could hold the load. Grouped to the member, so the scripts that read
     // it as the member find what it wrote (#99 area 2, K12).
-    let log = log::open_append(
+    let log = log::open_turning(
         &territory.join("state.log"),
         Some(state_log_owner(member_account)),
     );
@@ -1210,7 +1211,8 @@ fn stand_state_member(
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null());
     match log {
-        Ok(log) => {
+        Ok((log, unturned)) => {
+            record_unturned(config, verb, unturned);
             member.stderr(log);
         }
         // The member stands with no log rather than with one this crate
@@ -2043,7 +2045,10 @@ fn stand_shell_con(
     // **A refused `shell-con.log` leaves shell-con standing with standard
     // error at `/dev/null`**, the refusal named (Spec section 8).
     let log = match start::open_log(&config.shell_con_log(), Some(config.file_owner())) {
-        Ok(log) => std::process::Stdio::from(log),
+        Ok((log, unturned)) => {
+            record_unturned(config, verb, unturned);
+            std::process::Stdio::from(log)
+        }
         Err(refused) => {
             diag!("weaver-admin: shell-con's shell-con.log is not opened: {refused}");
             std::process::Stdio::null()
@@ -2775,8 +2780,9 @@ fn run_load_of(
     if seeding.is_none() && serves {
         start::prepare_gate_door(&config.run_directory(), &account)?;
     }
-    let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
+    let (worker_log, unturned) = start::open_log(&config.worker_log(), Some(config.file_owner()))
         .map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
+    record_unturned(config, verb, unturned);
     // **An install's `Seeding` run empties the channels' conversations
     // directly before it stands** (Spec section 4, a channel's conversation),
     // every judgment and the selection passed: from here a save point the
@@ -2853,6 +2859,7 @@ fn run_load_of(
         .then(|| {
             stand_state_member(
                 config,
+                verb,
                 &inventory,
                 &run_lock,
                 selected.map(|selected| selected.descriptor),
@@ -3126,7 +3133,7 @@ fn send_enter(
         .map(|bytes| {
             acts::sealed_memfd(c"weaver-laid-schema", bytes).map_err(|why| {
                 diag!("weaver-admin: the laid schema's memfd: {why}");
-                LifecycleRefusal::DescriptorsUnusable
+                LifecycleRefusal::DescriptorsUnusable { word: None }
             })
         })
         .transpose()?;
@@ -3136,7 +3143,7 @@ fn send_enter(
         .map(|canonical| {
             acts::sealed_memfd(c"weaver-admin-acts", canonical.as_bytes()).map_err(|why| {
                 diag!("weaver-admin: the act records' memfd: {why}");
-                LifecycleRefusal::DescriptorsUnusable
+                LifecycleRefusal::DescriptorsUnusable { word: None }
             })
         })
         .transpose()?;
@@ -3144,7 +3151,7 @@ fn send_enter(
         .map(|bytes| {
             acts::sealed_memfd(c"weaver-replay", bytes).map_err(|why| {
                 diag!("weaver-admin: the replay's memfd: {why}");
-                LifecycleRefusal::DescriptorsUnusable
+                LifecycleRefusal::DescriptorsUnusable { word: None }
             })
         })
         .transpose()?;
@@ -3157,7 +3164,7 @@ fn send_enter(
             schema.as_ref().map(|memfd| memfd.as_fd()),
             acts.or(stream).as_ref().map(|memfd| memfd.as_fd()),
         )
-        .map_err(|_| LifecycleRefusal::DescriptorsUnusable)
+        .map_err(|_| LifecycleRefusal::DescriptorsUnusable { word: None })
 }
 
 /// **The entries' memfd** (Spec section 4, step 5): exactly their canonical
@@ -3167,7 +3174,7 @@ fn send_enter(
 fn sealed_entries(canonical: &str) -> Result<std::os::fd::OwnedFd, LifecycleRefusal> {
     acts::sealed_memfd(c"weaver-seed-entries", canonical.as_bytes()).map_err(|why| {
         diag!("weaver-admin: the entries' memfd: {why}");
-        LifecycleRefusal::DescriptorsUnusable
+        LifecycleRefusal::DescriptorsUnusable { word: None }
     })
 }
 
@@ -3445,7 +3452,7 @@ fn save_point(
         }
     }
     // **The run the save point is directed at, for its record** (Spec
-    // section 8), read quietly from the marker as `stop` and the leave read
+    // section 8), read quietly as `stop` and the leave read
     // it, so a worker's refusal still names the run. The publication below
     // reads the marker again and refuses there as before.
     note_standing_run(config);
@@ -3935,22 +3942,21 @@ fn roll_back_as(
         account.push(format!("leave {}", if left { "undone" } else { "held" }));
     }
     standing.run_lock = None;
-    let mut lock_free = true;
+    let mut escalated = Ok(());
     if standing.forked {
-        let ended = start::escalate(&config.run_directory());
-        lock_free = ended.is_ok();
+        escalated = start::escalate(&config.run_directory());
         account.push(format!(
             "constituents {}",
-            match ended {
+            match &escalated {
                 Ok(()) => "ended".to_string(),
-                Err(refusal) => format!("held: {}", surface::render_refusal(&refusal)),
+                Err(refusal) => format!("held: {}", surface::render_refusal(refusal)),
             }
         ));
     }
     // **The rollback always ends the cgroup its own load made** (6.1,
     // ownership is the record's), whatever the marker says.
     if let Some(run) = standing.cgroup_run.take() {
-        let (said, ended) = end_rolled_back_cgroup(config, verb, &run, lock_free);
+        let (said, ended) = end_rolled_back_cgroup(config, verb, &run, escalated);
         account.push(said);
         contained = ended;
     }
@@ -3963,18 +3969,19 @@ fn roll_back_as(
 /// **The rollback's run end, once the run lock is free** (6.1, admin's run
 /// end: when): an escalation that left the run lock held ended no run, so
 /// the cgroup it made is left with its record for the next `unload`, and
-/// the rollback refuses `WorkerWouldNotExit` as a run end past its bound
-/// does. The account names which.
+/// the rollback refuses what the escalation refused: `LockHolderUnknown` where
+/// no process of the agent's scope holds the lock and nothing was signalled,
+/// `WorkerWouldNotExit` where one was and stayed. The account names which.
 fn end_rolled_back_cgroup(
     config: &ServiceConfig,
     verb: &'static str,
     run: &str,
-    lock_free: bool,
+    escalated: Result<(), LifecycleRefusal>,
 ) -> (String, Result<(), LifecycleRefusal>) {
-    if !lock_free {
+    if escalated.is_err() {
         return (
             "cgroup held: the run lock did not free, left for the next unload".to_string(),
-            Err(LifecycleRefusal::WorkerWouldNotExit),
+            escalated,
         );
     }
     let contained = end_agent_cgroup(config, verb, agent_cgroup::Concluding::Run(run));
@@ -4687,7 +4694,8 @@ enum Taken {
     Joined(Box<LifecycleAnswer>),
 }
 
-/// How often a join refused `OutOfOrder` is sent again, per Spec section 3.
+/// How often a join refused `OutOfOrder` is sent again, and one whose dial
+/// failed is dialed again, per Spec section 3.
 const JOIN_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// **The force takes the lock, or reads its holder's verb and joins**
@@ -4783,7 +4791,14 @@ fn join_within(
                 Err(channel::ChannelFault::WrongPeer { .. }) => {
                     return escalate_joined(config, bounds, run).map(Some);
                 }
-                Err(_) if std::time::Instant::now() < deadline => {}
+                // A fault may come back at once, so the next dial waits a little,
+                // inside the same bound.
+                Err(_) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(
+                        JOIN_RETRY
+                            .min(deadline.saturating_duration_since(std::time::Instant::now())),
+                    );
+                }
                 Err(_) => return escalate_joined(config, bounds, run).map(Some),
             }
         };
@@ -5371,6 +5386,11 @@ impl RunNoted {
 /// reads the record for itself, and refuses `BoundaryUnverified` on one that
 /// does not read, before a marker is written.
 fn recorded_run(config: &ServiceConfig) -> Option<(String, bool)> {
+    cgroup_record(config).map(|record| (record.run, record.unmarked))
+}
+
+/// The record [`recorded_run`] reads, whole.
+fn cgroup_record(config: &ServiceConfig) -> Option<containment::Record> {
     use std::os::fd::AsFd;
     let run_directory = config.run_directory();
     if !run_directory.exists() {
@@ -5383,7 +5403,21 @@ fn recorded_run(config: &ServiceConfig) -> Option<(String, bool)> {
             diag!("weaver-admin: the cgroup record does not read, or names anything but this agent's cgroup; the run is told by the marker alone");
             None
         })
-        .map(|record| (record.run, record.unmarked))
+}
+
+/// **The run an act's record names** (Spec section 8; #774): the cgroup
+/// record's while its cgroup stands as recorded, else `noted`, the run that
+/// [`noted_run`] reads. A load that dies before it writes its marker
+/// leaves the marker on the run before, and a record whose cgroup is gone
+/// names a run that has ended.
+///
+/// It names a run and judges none: whose marker a verb writes is
+/// [`noted_run`]'s.
+fn run_to_name(config: &ServiceConfig, noted: Option<String>) -> Option<String> {
+    cgroup_record(config)
+        .filter(|record| containment::recorded_at(record) == containment::RecordedAt::Same)
+        .map(|record| record.run)
+        .or(noted)
 }
 
 /// **The run that stands, or stood last** (section 4, the marker-write rule):
@@ -5405,8 +5439,8 @@ fn noted_run(config: &ServiceConfig) -> Result<RunNoted, LifecycleRefusal> {
         },
     };
     // The run a directed verb touches, the record's `run` (Spec section 8).
-    if let Some(run) = noted.run.as_deref() {
-        acts::note_run(run);
+    if let Some(run) = run_to_name(config, noted.run.clone()) {
+        acts::note_run(&run);
     }
     Ok(noted)
 }
@@ -5426,7 +5460,7 @@ fn note_standing_run(config: &ServiceConfig) {
             _ => None,
         },
     };
-    if let Some(run) = run {
+    if let Some(run) = run_to_name(config, run) {
         acts::note_run(&run);
     }
 }
@@ -5762,6 +5796,14 @@ fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
 /// never the verb.
 fn record(config: &ServiceConfig, verb: &'static str, outcome: &str) {
     record_laid(config, verb, outcome, None, None, Vec::new())
+}
+
+/// **A process's log that did not turn over is said in `admin.log`**, and
+/// refuses nothing (Spec section 8).
+fn record_unturned(config: &ServiceConfig, verb: &'static str, unturned: Option<String>) {
+    if let Some(why) = unturned {
+        record(config, verb, &why);
+    }
 }
 
 /// [`record`], with an install's laid sha256 and byte count.

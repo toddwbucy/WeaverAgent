@@ -408,11 +408,6 @@ That contributes one fact and settles nothing. `tool-set` reaches this crate as 
 of the configuration file it reads, which is an artifact this crate validates rather
 than a value drawn across a seam, and the distinction matters because a field read out
 of a file and a definition drawn by a contract are answerable to different checks.
-`tool-trait` is reached neither way. It was held blocked until the tool
-workflow's opening act of 2026-08-17, and this charter neither settled nor
-opened it: the unblocking is `weaver-traits-PRD` section 3.1's own, on the
-inverted ground the ratified loop boundary supplied, and this crate still
-draws nothing from it.
 
 ## 4. The lifecycle
 

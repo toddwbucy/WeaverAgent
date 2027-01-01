@@ -881,7 +881,8 @@ fn diagnostic_replay_a_fault_at_a_cut_stands_for_leave() {
             let mut state = crate::state::StateSeam::new(member);
             let next = if inside { "t-1" } else { "t-2" };
             let turns = [generation("t-1", 4, 6), cut, generation(next, 9, 11)];
-            custodian.write_all(holdings(&turns).as_bytes()).unwrap();
+            let held = weaver_types::ask_ordinal::with_ordinal(&holdings(&turns), 1);
+            custodian.write_all(held.as_bytes()).unwrap();
             let (sink, mut reader) = UnixStream::pair().unwrap();
             let mut recorder = recorder(sink);
             let author = Author::new(&SessionId("s".into()), &weaver_types::RunId("r".into()));

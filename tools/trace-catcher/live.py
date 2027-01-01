@@ -76,8 +76,9 @@ SERVER = {"kind": "server"}
 LOOP = os.path.join(HERE, "loop-echo.py")
 LOOP_NAME = "default"
 ADMIN_ROOT = "/etc/weaver/admin"
-# A load answers within admin's own bound of 900 seconds (section 3).
-LOAD_BOUND = 960
+# A load answers within admin's own bound of 900 seconds (section 3), and the 120 that an
+# agent's files may add.
+LOAD_BOUND = 1080
 # The brief's blocks after the service's rows: the loaded rows with the service's stop
 # and the intake last, the buffer rows, then the rows that restart the service.
 LAST = ("P01", "P02")

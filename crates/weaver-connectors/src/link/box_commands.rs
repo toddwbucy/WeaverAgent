@@ -541,10 +541,13 @@ fn answered<O: Write, E: Write>(
     may_have_acted: bool,
 ) -> Status {
     match asked {
-        Asked::Answer(ToClient::Described { described }) => {
+        // Only a report may have acted, so the flag names the ask.
+        Asked::Answer(ToClient::Described { described }) if !may_have_acted => {
             p.outcome(Status::Done, "described", &described)
         }
-        Asked::Answer(ToClient::Accepted) => p.outcome(Status::Done, "accepted", &Nothing {}),
+        Asked::Answer(ToClient::Accepted) if may_have_acted => {
+            p.outcome(Status::Done, "accepted", &Nothing {})
+        }
         Asked::Answer(ToClient::Refusal { reason }) => p.outcome(
             Status::Refused,
             "refused",
@@ -966,3 +969,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod answered_tests;

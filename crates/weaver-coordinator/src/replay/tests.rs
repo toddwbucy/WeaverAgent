@@ -15,6 +15,18 @@ use crate::engine::Ports;
 use crate::record::Record;
 use weaver_types::SessionId;
 
+/// `answer` as a member sends it to `ask`: under the ask's number where the
+/// ask carries one as its last member. `behind` says its number in its body.
+pub(crate) fn numbered(ask: &str, answer: &str) -> String {
+    use weaver_types::ask_ordinal::{split_ordinal, with_ordinal};
+    match split_ordinal(ask) {
+        Some((ordinal, _)) if !ask.starts_with(r#"{"ask":"behind""#) => {
+            with_ordinal(answer, ordinal).trim_end().to_string()
+        }
+        _ => answer.to_string(),
+    }
+}
+
 fn sink() -> (OwnedFd, crate::scratch::Scratch) {
     let path = crate::scratch::Scratch(std::env::temp_dir().join(format!(
         "weaver-replay-{}-{:?}.ndjson",
@@ -113,8 +125,11 @@ fn run_drive_at(
             let _ = peer.read(&mut taken);
             return;
         };
-        let _ = peer.read(&mut taken).expect("reads the ask");
-        peer.write_all(answer.as_bytes()).expect("answers");
+        let n = peer.read(&mut taken).expect("reads the ask");
+        let ask = std::str::from_utf8(&taken[..n]).expect("an ask is text");
+        let answer = numbered(ask.trim_end(), answer.trim_end());
+        peer.write_all(format!("{answer}\n").as_bytes())
+            .expect("answers");
         // Held open until the drive finishes with it.
         let _ = peer.read(&mut taken);
     });

@@ -12,6 +12,7 @@ use super::client::Backoff;
 use super::entries::Entries;
 use super::fake_service::FakeService;
 use serde_json::json;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -24,6 +25,7 @@ const SHORT: Backoff = Backoff {
 
 struct Reading {
     entries: Entries,
+    ceiling: Arc<admin_log::Ceiling>,
     _stop: watch::Sender<bool>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -31,15 +33,18 @@ struct Reading {
 fn follow(fake: &FakeService, backoff: Backoff) -> Reading {
     let entries = Entries::new("admin-con");
     let (stop, shutdown) = watch::channel(false);
+    let ceiling = Arc::new(admin_log::Ceiling::default());
     let task = admin_log::follow(
         fake.socket.clone(),
         "karl".into(),
         entries.clone(),
         backoff,
+        ceiling.clone(),
         shutdown,
     );
     Reading {
         entries,
+        ceiling,
         _stop: stop,
         task,
     }
@@ -273,6 +278,37 @@ async fn log_unread_raises_one_entry_per_change_not_per_retry() {
             "admin_log discontinuity",
         ],
         "the same word after an admission raises once more"
+    );
+}
+
+/// **A log still refused when the first grant comes is said again** (#1006).
+/// The server raises no alert for the entry of before, since nothing could be
+/// read then, so without a second one nobody hears that the log is unread. It
+/// is said once more and not at each retry, and only where an empty ceiling
+/// was answered before.
+///
+/// Perturbations: never forget the word at a grant, and the second entry is
+/// missing; forget it at every answer that grants, and the last one raises a
+/// third.
+#[tokio::test]
+async fn a_log_still_refused_at_the_first_grant_is_said_again() {
+    let fake = log_fake();
+    fake.refuse(Some(Purpose::Log), word::LOG_UNREAD);
+    let r = follow(&fake, SHORT);
+    r.ceiling.answered(false);
+    wait_entries(&r.entries, 1).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(shapes(&r.entries).len(), 1, "once, however many retries");
+    r.ceiling.answered(true);
+    wait_entries(&r.entries, 2).await;
+    r.ceiling.answered(true);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        shapes(&r.entries),
+        [
+            "admin-con failure service_log_unread",
+            "admin-con failure service_log_unread",
+        ]
     );
 }
 

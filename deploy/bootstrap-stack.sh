@@ -160,6 +160,10 @@ if [ "$MODELS_ROOT_GIVEN" = 1 ]; then
 fi
 
 # A carry set touches no prefix on this box.
+# **One of the system's own directories is no prefix** (#162,
+# admin-service.sh): decommission.sh would refuse to take it down.
+[ -n "$CARRY" ] || ! system_dir "$PREFIX" \
+  || die "the prefix $PREFIX is one of the system's own directories: choose a directory below one, such as /opt/weaver"
 [ -n "$CARRY" ] || refuse_python_install "$PREFIX" "$PREFIX/bin"
 # **The service's unit names the bin folder unquoted** (deploy/admin-service.sh),
 # so a prefix holding a space, a backslash or a percent sign would lay an

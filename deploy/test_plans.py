@@ -1230,7 +1230,10 @@ elif name == 'git':
             if (root / 'tree-untracked').exists() and '--untracked-files=no' not in args:
                 print('?? out/weaver-deploy-build.log')
         sys.exit(0)
-    if args[0] == 'rev-parse': print('abcdef0')
+    # FIXTURE_PULL stands for an origin/main ahead of the checkout: the merge
+    # moves it to another commit.
+    if args[0] == 'merge' and os.environ.get('FIXTURE_PULL'): (root / 'pulled').touch()
+    if args[0] == 'rev-parse': print('1234567' if (root / 'pulled').exists() else 'abcdef0')
     # FIXTURE_BRANCH set empty stands for a detached checkout, which
     # `git branch --show-current` answers with an empty line.
     elif args[0] == 'branch': print(os.environ.get('FIXTURE_BRANCH', 'fixture-branch'))
@@ -3200,7 +3203,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             # admission asks for the take-down.
             script = (self.repo / "deploy" / "create-agent.sh").read_text()
             note = script[script.index("STANDING=() LAYING=''"):script.index("trap 'rc=$?")]
-            traps = script[script.index("trap 'rc=$?"):script.index("\ndone\n", script.index("trap 'rc=$?")) + len("\ndone\n")]
+            traps = script[script.index("trap 'rc=$?"):script.index("\nhear_signals\n") + len("\nhear_signals\n")]
             admit = script.index('root mv -T -- "$STAGE" "$AGENT_ROOT"\n')
             rename = script[script.index("\n", admit) + 1:script.index("\ndone\n", admit) + len("\ndone\n")]
             self.assertTrue(rename.startswith('ADMITTED=1 LAYING=\'\'\nfor i in "${!STANDING[@]}"; do\n'), rename)
@@ -3947,6 +3950,28 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.config / "m1" / "models-root").read_text(), "/srv/weaver-models\n")
+
+    def test_the_walks_search_finds_each_line_of_the_link(self):
+        """**The setup walk's second run finds the last line that admin-con
+        wrote of its link, whichever that is** (#786), and takes an admission
+        alone for one. The client's source and the walk stand in one
+        repository, so each is read as it stands. Perturbations: change the
+        words of any line of the client, or leave one out of the walk's
+        search, and that line is not found."""
+        client = (DEPLOY.parent / "crates" / "weaver-connectors" / "src" / "link" / "client.rs").read_text()
+        walk = (DEPLOY / "appliance" / "walk" / "weaver-setup").read_text()
+        lines = [re.sub(r"\{[^}]*\}", "x", said) for said in
+                 re.findall(r'tracing::\w+!\(\s*"\{agent\} \(\{plane\}\): ([^"]*)"', client)]
+        self.assertEqual(len(lines), client.count('"{agent} ({plane}): '), "each is read")
+        self.assertEqual(len(lines), 6, lines)
+        (search,) = re.findall(r'--grep "\\\\Q\$agent \(admin\): \\\\E([^"]*)"', walk)
+        for said in lines:
+            with self.subTest(said=said):
+                self.assertRegex(said, "^" + search)
+        admission = 'if [[ ${line#*"$agent (admin): "} == "admitted by "* ]]; then'
+        self.assertEqual(walk.count(admission), 1)
+        self.assertEqual([said for said in lines if said.startswith("admitted by ")], ["admitted by x, cadence x"])
+        self.assertEqual(walk.count('if [[ $out == *"$agent (admin): admitted by "* ]]'), 1)
 
     def test_required_at_load_names_both_disks_on_an_appliance_alone(self):
         # weaver-admin-Spec-vm-environment section 1: the list follows what the
@@ -4909,9 +4934,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_the_box_accounts_names_are_not_agents(self):
         # weaver-admin-Spec section 4: an agent named gatecon or admincon would
         # own the box's account as its own identity, so create-agent refuses
-        # both names before any call, as admin does. Perturbation: drop the
+        # both names before any call, as admin does. So it is with pair, whose
+        # account the appliance runs its pairing under. Perturbation: drop the
         # refusal and the plan runs.
-        for reserved in ("gatecon", "admincon"):
+        for reserved in ("gatecon", "admincon", "pair"):
             with self.subTest(reserved=reserved):
                 self.install_stack()
                 result = self.run_script("create-agent.sh", reserved, "--artifact", str(self.artifact), *BASE_FLAGS)
@@ -7183,6 +7209,91 @@ esac
         self.assertNotIn("Take m1 down", result.stderr)
         self.assertEqual((self.root / "show-calls").read_text().split().count("other"), 2, "asked twice")
 
+    def test_create_agent_holds_the_connectors_rules_across_the_restart(self):
+        """**No load through a connector begins between the last ask and the
+        service's restart** (#860): the sudo rule of every agent under the base,
+        the new one's too, is moved to a name that sudo does not read before
+        the agents are asked again, and is back once the service has settled,
+        or once a step of it refused. A rule held by an earlier run that ended
+        in between refuses before anything is made. Perturbations: hold after
+        the ask, hold the new agent's rule alone, put back before the settle,
+        drop the put-back from a refusal, or the first look for a held rule,
+        and an order or a file below is wrong."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        self.install_units(self.root / "installed" / "bin")
+        other = self.config / "other"
+        other.mkdir(mode=self.config.stat().st_mode & 0o7777)
+        rules = self.root / "etc" / "sudoers.d"
+        theirs, ours = rules / "weaver-other", rules / "weaver-m1"
+
+        def moves(agent):
+            rule, held = f"/etc/sudoers.d/weaver-{agent}", f"/etc/sudoers.d/.weaver-{agent}.updating"
+            return ["sudo", "mv", "-T", "--", rule, held], ["sudo", "mv", "-T", "--", held, rule]
+
+        for env, code in (({}, 0), ({"READ_FAIL": "start"}, 1), ({"UNIT_STATE": "weaver-admin.service=failed"}, 1),
+                          ({"LOADED_LATER": "other"}, 1)):
+            with self.subTest(**env):
+                self.reset_made()
+                (self.root / "show-calls").unlink(missing_ok=True)
+                theirs.write_text("the other's rule\n")
+                self.env.update(env)
+                result = self.create("--apply")
+                for name in env:
+                    self.env.pop(name)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                calls = self.calls()
+                shown = [i for i, c in enumerate(calls) if c[0] == "sudo" and c[-2:] == ["show", "other"]]
+                self.assertEqual(len(shown), 2, calls)
+                settled = [i for i, c in enumerate(calls) if c[:3] == ["sudo", "systemctl", "is-active"]]
+                for agent in ("other", "m1"):
+                    hold, back = (calls.index(move) for move in moves(agent))
+                    self.assertTrue(shown[0] < hold < shown[1] < back, calls)
+                    self.assertFalse([i for i in settled if i > back], calls)
+                self.assertEqual(theirs.read_text(), "the other's rule\n")
+                self.assertTrue(ours.exists())
+                self.assertEqual(sorted(p.name for p in rules.iterdir()), ["weaver-m1", "weaver-other"])
+        self.reset_made()
+        held = rules / ".weaver-other.updating"
+        held.write_text("held by a run that was killed\n")
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("/etc/sudoers.d/.weaver-other.updating already stands", result.stderr)
+        self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "useradd"]], self.calls())
+        self.assertEqual(held.read_text(), "held by a run that was killed\n")
+
+    def test_a_rule_that_another_run_holds_is_not_put_back(self):
+        """**A run puts back only the rules that it held itself** (the review of
+        #1153): of two runs at once, the one whose move finds the rule gone leaves
+        the other's held name as it stands, in create-agent.sh and update-stack.sh
+        alike. Perturbation: keep the agent registered after a move that failed,
+        and the other run's rule is back at its name."""
+        def cut(text, start, end):
+            at = text.index(start)
+            return text[at:text.index(end, at) + len(end)]
+        made = (DEPLOY / "create-agent.sh").read_text()
+        stack = (DEPLOY / "update-stack.sh").read_text()
+        # The other run's move lands just before this run's own.
+        other = ('moves=0; moved() { moves=$((moves + 1)); [ "$moves" -gt 1 ] || command mv -T -- "$1" "$2"; '
+                 'command mv -T -- "$1" "$2"; }\n')
+        create = (other + 'hear_signals() { :; }\npath_answer() { [ -e "$R$2" ] && echo yes || echo no; }\n'
+                  'root() { moved "$R$4" "$R$5"; }\nHELD_RULES=()\n'
+                  + cut(made, "hold_rules() {", "\n}\n") + cut(made, "rules_back() {", "\n}\n")
+                  + 'hold_rules one; code=$?; rules_back; exit "$code"\n')
+        update = (other + 'sudo() { if [ "$1" = mv ]; then moved "$4" "$5"; else "$@"; fi; }\n'
+                  'HELD_RULES=(); AGENTS=one; SUDOERS_D=$R/etc/sudoers.d\n'
+                  'rollback() { restore_rules; exit 1; }\n' + cut(stack, "restore_rules() {", "\n}\n")
+                  + cut(stack, 'for agent in $AGENTS; do\n  rule="$SUDOERS_D/weaver-$agent"', "\ndone\n"))
+        for script, body in (("create-agent.sh", create), ("update-stack.sh", update)):
+            with self.subTest(script=script):
+                place = self.root / script
+                rules = place / "etc" / "sudoers.d"
+                rules.mkdir(parents=True)
+                (rules / "weaver-one").write_text("the rule\n")
+                ran = subprocess.run(["bash", "-c", body], env={**os.environ, "R": str(place)},
+                                     capture_output=True, text=True)
+                self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                self.assertEqual([p.name for p in rules.iterdir()], [".weaver-one.updating"], ran.stdout + ran.stderr)
+
     def test_create_agent_starts_the_admin_units_once_its_accounts_stand(self):
         """**create-agent.sh starts the units the stack laid**, after the
         accounts they name are made and joined to the agent's groups, and
@@ -7635,16 +7746,23 @@ esac
         control = self.run_script("update-stack.sh")
         self.assertNotIn("trace-sink", control.stderr)
 
-    def test_stack_runs_the_fetched_copy_after_its_fast_forward(self):
-        # Codex on #82: the checks run from the copy that started, so a
-        # fast-forward that moved HEAD re-executes the fetched script once.
-        # Perturbation: drop the re-execution, or its guard, and this fails.
-        text = (self.repo / "deploy" / "update-stack.sh").read_text()
-        after = text.index('AFTER=$(git rev-parse --short HEAD)')
-        reexec = text.index('exec env WEAVER_UPDATE_REEXECUTED=1 bash "$REPO/deploy/update-stack.sh" "${ORIGINAL_ARGS[@]}"')
-        self.assertLess(after, reexec)
-        self.assertIn('[ "$BEFORE" != "$AFTER" ] && [ -z "${WEAVER_UPDATE_REEXECUTED:-}" ]', text)
-        self.assertLess(text.index('ORIGINAL_ARGS=("$@")'), text.index('INSTALL=0'))
+    def test_stack_refuses_after_a_pull_that_moved_the_tree(self):
+        # #81: the checks ran from the copy that started, so a fast-forward
+        # that moved HEAD stops the run before it builds, and the run after it
+        # goes through with the fetched copy. Perturbation: go on after the
+        # fast-forward, and a tree is built whose checks were another's.
+        self.env["FIXTURE_BRANCH"] = "main"
+        self.env["FIXTURE_PULL"] = "1"
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        moved = self.run_script("update-stack.sh")
+        self.assertEqual(moved.returncode, 1, moved.stdout)
+        self.assertIn("abcdef0 -> 1234567", moved.stdout)
+        self.assertIn("REFUSED: the pull moved the tree, and this run's checks are those of abcdef0. "
+                      "Nothing was built or installed. Run it again.", moved.stderr)
+        self.assertFalse([c for c in self.calls() if c[:2] in (["cargo", "build"], ["cargo", "test"])])
+        again = self.run_script("update-stack.sh")
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertIn("1234567 -> 1234567", again.stdout)
 
     def test_the_tree_step_names_a_detached_checkout_by_its_commit(self):
         """**A detached checkout is named by its commit**, never as an empty
@@ -7952,9 +8070,12 @@ esac
     def test_the_connectors_units_keep_weaver_webs_lines_and_are_filled_in(self):
         """**Every line that systemd reads in the three templates is Weaver
         Web's**, at the commit the connectors came from, by the digest of the
-        lines that are no comment. The comments are this repository's. The
-        rendered ones hold no parameter. Perturbation: change a directive of a
-        template, or fill one parameter less, and this fails."""
+        lines that are no comment, but for the one line named below: admin-con's
+        stop time, which follows its longer wait for a load (#1122). The comments
+        are this repository's. The rendered ones hold no parameter. Perturbation:
+        change a directive of a template, or fill one parameter less, and this
+        fails."""
+        ours = {"weaver-web-admin-con@.service": ("TimeoutStopSec=1260\n", "TimeoutStopSec=1140\n")}
         digests = {"weaver-web-admin-con@.service": "7279a902817a7ab673e42dc16503d5e5e8a16f50d9b31a1d53c975a86491be67",
                    "weaver-web-gate-con@.service": "b96ff98969932ac93c4aa114cc51bacad3c7c692e2493a564fe89d9fce9270a6",
                    "weaver-web-gate-con@.path": "afc5570f4639bb6b9cd03d5dd6b50e1c06da2f811189ee282b4efc8474eae0a3"}
@@ -7965,6 +8086,9 @@ esac
                 body = (DEPLOY / "units" / f"{unit}.in").read_text()
                 self.assertNotIn("weaver-web-stage", body)
                 read = "".join(l for l in body.splitlines(True) if not l.startswith("#"))
+                if unit in ours:
+                    self.assertEqual(read.count(ours[unit][0]), 1)
+                    read = read.replace(*ours[unit])
                 self.assertEqual(hashlib.sha256(read.encode()).hexdigest(), digest)
                 rendered = self.rendered_connector_unit(unit)
                 self.assertEqual(rendered.encode(), wanted[Path(self.env["WEAVER_UNIT_DIR"]) / unit])
@@ -12344,6 +12468,7 @@ esac
             ("reserved name adminx", {}, None, ["--agent", "adminx"], "'adminx' is reserved"),
             ("reserved name gatecon", {}, None, ["--agent", "gatecon"], "'gatecon' is reserved"),
             ("reserved name stack", {}, None, ["--agent", "stack"], "'stack' is reserved"),
+            ("reserved name pair", {}, None, ["--agent", "pair"], "'pair' is reserved"),
             ("existing root", {}, "root", [], "already exists"),
             ("existing account", {"COLLISION": "weaver-m1-state"}, None, [], "the account weaver-m1-state already exists"),
             ("existing group", {"COLLISION_GROUP": "weaver-m1-admin"}, None, [], "the group weaver-m1-admin already exists"),
@@ -16944,6 +17069,53 @@ class ShellConTreeTests(unittest.TestCase):
         self.assertIn(f"read\t{only}/glibc-hwcaps/x86-64-v2/libv.so.1\n", closure)
         self.assertNotIn("libin", closure)
 
+    def test_each_variant_finds_its_own_libraries(self):
+        """**A variant's need is found as the processor that takes that variant
+        finds it** (#915): the v2 file's library stands in a folder beside it, and
+        the v3 file has none there, so the system's own is loaded. Both are named.
+        A folder that holds a name for a newer processor alone is passed over by an
+        older one, which finds it in the next. Perturbations: read one processor
+        alone, or take the first folder whatever it holds, and a read is missing."""
+        final = "/opt/weaver/lib/weaver-shell-con-python"
+        host, system = self.root / "host", self.root / "system"
+        v2, v3 = (host / "glibc-hwcaps" / f"x86-64-{level}" for level in ("v2", "v3"))
+        for folder in (v2 / "private", v3, system):
+            folder.mkdir(parents=True)
+        for folder in (v2, v3):
+            (folder / "liba.so").write_bytes(self.elf(needed=["libb.so"], runpath="$ORIGIN/private"))
+        for at in (v2 / "private" / "libb.so", system / "libb.so", v3 / "libc1.so", system / "libc1.so"):
+            at.write_bytes(self.elf())
+        staged = self.staged_tree()
+        (staged / "bin" / "python3.10").write_bytes(self.elf(
+            needed=["liba.so", "libc1.so"], interp=self.interp, runpath=str(host)))
+        closure = self.rt.compute_closure(str(staged), final, self.cache([]), defaults=[str(system)])
+        for at in (v2 / "liba.so", v3 / "liba.so", v2 / "private" / "libb.so", system / "libb.so",
+                   v3 / "libc1.so", system / "libc1.so"):
+            self.assertIn(f"read\t{at}\n", closure)
+
+    def test_a_folder_searched_by_a_variants_name_is_read_by_every_processor(self):
+        """**A RUNPATH that itself ends in a variant's folder is searched by its
+        name**, which the loader does with no look at the processor (the review of
+        #1153). So the oldest one takes the library there too, and finds that
+        library's own need. Perturbation: give a searched folder the level of its
+        name, and the oldest takes the next folder's, whose need is another."""
+        final = "/opt/weaver/lib/weaver-shell-con-python"
+        named = self.root / "host" / "glibc-hwcaps" / "x86-64-v3"
+        later, private = self.root / "later", self.root / "private"
+        newer = private / "glibc-hwcaps" / "x86-64-v3"
+        for folder in (named, later, newer):
+            folder.mkdir(parents=True)
+        (named / "liba.so").write_bytes(self.elf(needed=["libd.so"], runpath=str(private)))
+        for at in (later / "liba.so", private / "libd.so", newer / "libd.so"):
+            at.write_bytes(self.elf())
+        staged = self.staged_tree()
+        (staged / "bin" / "python3.10").write_bytes(self.elf(
+            needed=["liba.so"], interp=self.interp, runpath=f"{named}:{later}"))
+        closure = self.rt.compute_closure(str(staged), final, self.cache([]), defaults=[])
+        for at in (named / "liba.so", private / "libd.so", newer / "libd.so"):
+            self.assertIn(f"read\t{at}\n", closure)
+        self.assertNotIn(f"read\t{later}/liba.so\n", closure)
+
     def test_a_malformed_elf_file_in_the_tree_refuses_in_one_line(self):
         """**An ELF file the reader cannot read refuses, naming it**, rather
         than ending the install in a traceback: one truncated past its
@@ -18127,9 +18299,10 @@ class SelinuxModuleTests(unittest.TestCase):
         room its own type** (`weaver-admin-Spec` section 12.4), by the labels
         and by the rules for a new file: three logs lie in the territory and
         state.log in the room that a load makes, as the code reads. The most
-        exact pattern wins, as libselinux orders them. Perturbations: name
+        exact pattern wins, as libselinux orders them. The one older file that
+        a log keeps, `.1`, has the log's own label. Perturbations: name
         state.log with the other three in weaver.fc, or in weaver.te; drop
-        the room's own rule."""
+        the room's own rule; drop `.1` from a label."""
         main = (DEPLOY.parent / "crates/weaver-admin/src/main.rs").read_text()
         for name in ("admin", "worker", "shell-con"):
             self.assertIn(f'self.territory.join("{name}.log")', main)
@@ -18140,7 +18313,8 @@ class SelinuxModuleTests(unittest.TestCase):
             return max(fits)[2]
         for base in ("/var/lib/weaver-agent", "/mnt/weaver/state", "/srv/weaver-state"):
             at = f"{base}/a/weaver-a"
-            for name in ("admin.log", "worker.log", "shell-con.log", "state/state.log"):
+            for name in ("admin.log", "worker.log", "shell-con.log", "state/state.log",
+                         "worker.log.1", "shell-con.log.1", "state/state.log.1"):
                 self.assertEqual(label(f"{at}/{name}"), "weaver_log_t", name)
             for name in ("state", "state/changes"):
                 self.assertEqual(label(f"{at}/{name}"), "weaver_room_t", name)
@@ -20152,6 +20326,12 @@ def legacy_log_judgement(script):
     return shell_function(script, "resolved") + script[start:end]
 
 
+# The system's own directories, none of them an install prefix (#162).
+SYSTEM_PREFIXES = ("/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/media", "/mnt", "/opt", "/proc",
+                   "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/usr/local", "/usr/bin", "/usr/lib",
+                   "/usr/lib64", "/usr/libexec", "/usr/sbin", "/usr/share", "/var", "/var/lib", "/var/tmp")
+
+
 class DecommissionTests(unittest.TestCase):
     """decommission.sh's reading of the per-agent layout, run as the script
     defines it. It needs root to run whole, so its pieces are run alone."""
@@ -20271,15 +20451,14 @@ class DecommissionTests(unittest.TestCase):
         self.assertEqual(agents.stdout.split(), ["a"])
         self.assertIn('if is_box_account "$u"; then', self.script[self.script.index("query_runs()"):])
 
-    def test_the_admin_service_units_are_taken_only_with_a_box_account_they_name(self):
-        """**Discovery takes the weaver-admin service's units with the box's
-        accounts** (#687): each unit that stands in the unit folder is found,
-        and both are taken, for the archive and the purge's derivation alike,
-        only where the accounts the purge removes hold weaver-admin or
-        weaver-admincon, the accounts the units name. Perturbations: take
-        them whatever the accounts, or with weaver-gatecon, or list the
-        units the box does not hold, and a case fails; drop them from the
-        archive or the derivation, and the text read below fails."""
+    def test_the_admin_service_units_are_taken_wherever_they_stand(self):
+        """**Discovery takes the weaver-admin service's units wherever they
+        stand** (#687, #856): each unit in the unit folder is found and taken,
+        for the archive and the purge's derivation alike, and a stack taken
+        down before its first agent, whose box accounts were never made, loses
+        them too. Perturbations: take them only with an account they name, or
+        list the units the box does not hold, and a case fails; drop them from
+        the archive or the derivation, and the text read below fails."""
         start = self.script.index("# **The weaver-admin service's units go with the box's accounts**")
         end = self.script.index("\n", self.script.index('[ ${#ADMIN_UNIT_PATHS[@]} -gt 0 ] || plan', start)) + 1
         segment = self.script[start:end]
@@ -20291,8 +20470,8 @@ class DecommissionTests(unittest.TestCase):
                      ("socket", "service")),
                     (["weaver-admincon"], ("socket", "service"), ("socket", "service")),
                     (["weaver-admin"], ("service",), ("service",)),
-                    (["weaver-a", "weaver-a-state", "weaver-gatecon"], ("socket", "service"), ()),
-                    ([], ("socket", "service"), ()),
+                    (["weaver-a", "weaver-a-state", "weaver-gatecon"], ("socket", "service"), ("socket", "service")),
+                    ([], ("socket", "service"), ("socket", "service")),
                     (["weaver-admin"], (), ())):
                 with self.subTest(users=users, laid=laid):
                     for kind in ("socket", "service"):
@@ -20718,6 +20897,63 @@ class DecommissionTests(unittest.TestCase):
                 self.assertIn(said, run.stderr)
         self.assertNotIn("bulk-store/dev-archive", self.script)
         self.assertIn("#   sudo deploy/decommission.sh --archive DIR ", self.script)
+
+    def test_a_system_directory_named_as_the_prefix_is_refused(self):
+        """**A prefix that is one of the system's own directories is refused by
+        name** (#162): the purge lists a prefix's `bin`, `lib` and `deploy`
+        whole, so `/usr` there would take the system's own. The stack record's
+        `prefix` key, and the parent of a binary key's folder, are each refused
+        in the discovery, before the plan's first line of them, and so in every
+        mode. A link that leads to one is refused too, and a directory below
+        one is taken as before. The script's own discovery runs against a
+        fixture `/etc/weaver`, and only the names are read. Perturbations: drop
+        the refusal, and each is taken; drop an entry of the list, and that
+        case is taken; judge the spelling alone, and the link is taken."""
+        script = self.script
+        start = script.index("CONFIG_ROOTS=()\n")
+        end = script.index("# Agents: roots, allow-lists, and accounts.\n", start)
+        with tempfile.TemporaryDirectory(prefix="weaver-system-prefix-") as scratch:
+            box = Path(scratch).resolve()
+            record = box / "etc" / "weaver" / "stack"
+            record.mkdir(parents=True)
+            agent = box / "etc" / "weaver" / "admin" / "a1"
+            agent.mkdir(parents=True)
+            program = ("set -euo pipefail\ndie() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }\n"
+                       f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                       + script[start:end].replace("/etc/weaver", f"{box}/etc/weaver")
+                       + 'for p in "${!PREFIXES[@]}"; do printf \'prefix %s\\n\' "$p"; done\n')
+            env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+            def run():
+                return subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True,
+                                      timeout=60, cwd=box)
+            def refused(named):
+                done = run()
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn(f"REFUSED: {named} is one of the system's own directories", done.stderr)
+                self.assertNotIn("prefix ", done.stdout)
+            link = box / "linked"
+            link.symlink_to("/usr")
+            for named in (*SYSTEM_PREFIXES, str(link)):
+                with self.subTest(source="the record's prefix", named=named):
+                    (record / "prefix").write_text(f"{named}\n")
+                    refused(named)
+            (record / "prefix").unlink()
+            # A binary key's prefix is its folder's parent: /bin/x names `/`,
+            # which no binary key names a prefix by, so each folder is one
+            # below the directory.
+            for where, key in ((record, "worker-binary"), (agent, "spu-binary"),
+                               (box / "etc" / "weaver" / "admin", "gate-binary")):
+                for named in ("/usr", "/usr/local", "/var/lib", "/opt"):
+                    with self.subTest(source=key, named=named):
+                        (where / key).write_text(f"{named}/bin/x\n")
+                        refused(named)
+                        (where / key).unlink()
+            for below in ("/opt/weaver", "/usr/local/weaver", "/var/lib/weaver"):
+                with self.subTest(below=below):
+                    (record / "prefix").write_text(f"{below}\n")
+                    done = run()
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    self.assertEqual(done.stdout, f"prefix {below}\n")
 
     def test_a_box_with_no_agent_names_its_prefix_from_the_stack_record(self):
         """**A carried box taken down before any agent was made loses its
@@ -24257,6 +24493,51 @@ class BootstrapStandingTests(unittest.TestCase):
         # whose block the cut leaves open.
         body += script[start:end] + 'fi\necho "passed"\n'
         return subprocess.run(["bash", "-c", body], capture_output=True, text=True)
+
+    def prefix_checks(self, prefix, carry=""):
+        """bootstrap-stack.sh's judgment of its prefix, from the assignment to
+        the member list, run as the script writes it with the other judgments
+        standing aside, so nothing at the prefix is read but its name."""
+        script = (DEPLOY / "bootstrap-stack.sh").read_text()
+        start = script.index("PREFIX=${WEAVER_PREFIX:-/opt/weaver}\n")
+        end = script.index('MEMBERS="', start)
+        body = ('set -euo pipefail\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n'
+                "refuse_python_install() { :; }\nmodels_root_refusal() { :; }\n"
+                f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                f"CARRY={shlex.quote(carry)}; MODELS_ROOT_GIVEN=0\n"
+                + script[start:end] + 'echo "passed"\n')
+        env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+        env.update(WEAVER_PREFIX=str(prefix), USER="op")
+        return subprocess.run(["bash", "-c", body], env=env, capture_output=True, text=True, timeout=60)
+
+    def test_a_system_directory_is_no_prefix_to_install_to(self):
+        """**bootstrap-stack.sh refuses to install to one of the system's own
+        directories** (#162), in any spelling of it and through a link, before
+        it plans anything; decommission.sh would not take it down again. A
+        directory below one is installed to as before, and a carry set, which
+        touches no prefix on this box, is not judged. Perturbations: drop the
+        refusal; drop an entry of the list; judge the spelling alone."""
+        with tempfile.TemporaryDirectory(prefix="weaver-system-prefix-") as scratch:
+            link = Path(scratch) / "linked"
+            link.symlink_to("/usr")
+            for named in (*SYSTEM_PREFIXES, "/", "/usr/", "//usr", "/usr/.", "/usr/local/..", str(link)):
+                with self.subTest(named=named):
+                    done = self.prefix_checks(named)
+                    self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                    self.assertIn(f"REFUSED: the prefix {named} is one of the system's own directories", done.stderr)
+            for below in ("/opt/weaver", "/usr/local/weaver", f"{scratch}/prefix"):
+                with self.subTest(below=below):
+                    self.assertEqual(self.prefix_checks(below).stdout, "passed\n")
+            self.assertEqual(self.prefix_checks("/usr", carry="set-1").stdout, "passed\n")
+            # A system directory that is itself a link, as /opt on another disk is,
+            # is refused by its own name. Perturbation: judge the resolved path alone.
+            own = Path(scratch) / "opt"
+            own.symlink_to(Path(scratch) / "elsewhere")
+            judged = subprocess.run(
+                ["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                 'SYSTEM_DIRS="/usr $1"\nsystem_dir "$1" && ! system_dir "$1/weaver"', "judge", str(own)],
+                capture_output=True, text=True, timeout=60)
+            self.assertEqual(judged.returncode, 0, judged.stderr)
 
     def test_an_unreadable_base_or_path_refuses(self):
         if os.geteuid() == 0:

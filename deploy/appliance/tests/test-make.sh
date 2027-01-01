@@ -989,6 +989,14 @@ mutate I11 "a service unit with no ExecStart is missing" 'sed -i "/^ExecStart=/d
 mutate I11 "the service not enabled is missing" 'sed -i "s/^weaver-admin.service enabled/weaver-admin.service disabled/" units' 'weaver-admin\.service enabled, not disabled'
 mutate I11 "a unit others may write is missing" 'chmod 0666 root/etc/systemd/system/weaver-admin.socket' 'the file /etc/systemd/system/weaver-admin\.socket, owned by root, mode 0644'
 mutate I11 "the service's socket not enabled is missing" 'sed -i "s/^weaver-admin.socket enabled/weaver-admin.socket disabled/" units' 'weaver-admin\.socket enabled, not disabled'
+U11=root/etc/systemd/system/weaver-admin.service
+mutate I11 "the service's ExecStart outside [Service] is missing" 'printf "[Unit]\nExecStart=/opt/weaver/bin/weaver-admin-service\n" >"$U11.new" && grep -v ^ExecStart= "$U11" | cat - "$U11.new" >"$U11.all" && cat "$U11.all" >"$U11" && rm "$U11.new" "$U11.all"' "/etc/systemd/system/weaver-admin\\.service, with one ExecStart= naming"
+mutate I11 "a second ExecStart of the service spelled with blanks is missing" 'printf "[Service]\nExecStart = /bin/true\n" >>"$U11"' "/etc/systemd/system/weaver-admin\\.service, with one ExecStart= naming"
+mutate I11 "a continued line in the service's unit is missing" 'printf "Environment=A=b \\\\\nUser=root\n" >>"$U11"' "/etc/systemd/system/weaver-admin\\.service, with no line continued"
+mutate I11 "a drop-in folder of the service's unit is missing" 'mkdir -p "$U11.d"' "not /etc/systemd/system/weaver-admin\.service\.d"
+mutate I11 "a drop-in folder of the socket's unit is missing" 'mkdir -p root/run/systemd/system/weaver-admin.socket.d' "not /run/systemd/system/weaver-admin\.socket\.d"
+mutate I11 "a file of the service's name in another folder is missing" 'mkdir -p root/etc/systemd/system.control && cp -p "$U11" root/etc/systemd/system.control/' "not /etc/systemd/system\.control/weaver-admin\.service"
+mutate "I6 I11" "a drop-in folder of the dash prefix that both share is missing" 'mkdir -p root/usr/lib/systemd/system/weaver-.service.d' "not /usr/lib/systemd/system/weaver-\.service\.d"
 mutate "F1 I6" "no record of the connectors is missing" 'rm root/etc/weaver/stack/connectors' "the stack's record of the connectors, /etc/weaver/stack/connectors"
 mutate I6 "admin-con's unit running it as another account is missing" 'sed -i "s/^User=weaver-admincon$/User=root/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it as weaver-admincon"
 mutate I6 "admin-con's unit running it in another group is missing" 'sed -i "s/^Group=weaver-admincon$/Group=weaver-pair/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it in the group weaver-admincon"
@@ -1002,22 +1010,25 @@ mutate I6 "a continued line is missing" 'printf "Environment=A=b \\\\\nUser=root
 mutate I6 "DynamicUser is missing" 'printf "DynamicUser=yes\n" >>"$U6"' "admin-con's unit with no DynamicUser"
 mutate I6 "a drop-in folder of admin-con's unit is missing" 'mkdir -p "$U6.d"' "not /etc/systemd/system/weaver-web-admin-con@\.service\.d"
 mutate I6 "a drop-in folder of a dash prefix is missing" 'mkdir -p root/usr/lib/systemd/system/weaver-web-.service.d' "not /usr/lib/systemd/system/weaver-web-\.service\.d"
-mutate I6 "a folder of every service's drop-ins outside /usr/lib is missing" 'mkdir -p root/etc/systemd/system/service.d' "not /etc/systemd/system/service\.d"
+mutate "I6 I11" "a folder of every service's drop-ins outside /usr/lib is missing" 'mkdir -p root/etc/systemd/system/service.d' "not /etc/systemd/system/service\.d"
 mutate I6 "admin-con's unit in system.control is missing" 'mkdir -p root/etc/systemd/system.control && cp -p "$U6" root/etc/systemd/system.control/' "not /etc/systemd/system\.control/weaver-web-admin-con@\.service"
 mutate I6 "a file of an instance of admin-con is missing" 'mkdir -p root/usr/lib/systemd/system && cp -p "$U6" root/usr/lib/systemd/system/weaver-web-admin-con@alpha.service' "not /usr/lib/systemd/system/weaver-web-admin-con@alpha\.service"
 mutate I6 "a drop-in folder for an instance of admin-con is missing" 'mkdir -p root/etc/systemd/system/weaver-web-admin-con@alpha.service.d' "not /etc/systemd/system/weaver-web-admin-con@alpha\.service\.d"
-mutate I6 "the distribution's drop-in assigning User is missing" 'mkdir -p root/usr/lib/systemd/system/service.d && printf "[Service]\nUser=root\n" >root/usr/lib/systemd/system/service.d/50-x.conf' "/usr/lib/systemd/system/service\.d/50-x\.conf assigning no User"
-mutate I6 "the distribution's drop-in that is not a plain file is missing" 'mkdir -p root/usr/lib/systemd/system/service.d && ln -s /dev/null root/usr/lib/systemd/system/service.d/50-x.conf' "/usr/lib/systemd/system/service\.d/50-x\.conf as a plain file"
-# The distribution's drop-ins for every service, in /usr/lib, assigning none of the keys
-# I6 reads, leave admin-con's unit as it is.
+mutate "I6 I11" "the distribution's drop-in assigning User is missing" 'mkdir -p root/usr/lib/systemd/system/service.d && printf "[Service]\nUser=root\n" >root/usr/lib/systemd/system/service.d/50-x.conf' "/usr/lib/systemd/system/service\.d/50-x\.conf setting TimeoutStopFailureMode alone, not User=root"
+mutate "I6 I11" "the distribution's drop-in with a command before the service's is missing" 'mkdir -p root/usr/lib/systemd/system/service.d && printf "[Service]\nTimeoutStopFailureMode=abort\nExecStartPre=/bin/true\n" >root/usr/lib/systemd/system/service.d/50-x.conf' "setting TimeoutStopFailureMode alone, not ExecStartPre=/bin/true"
+mutate "I6 I11" "the distribution's drop-in with a continued line is missing" 'mkdir -p root/usr/lib/systemd/system/service.d && printf "[Service]\nTimeoutStopFailureMode=\\\\\nabort\n" >root/usr/lib/systemd/system/service.d/50-x.conf' "setting TimeoutStopFailureMode alone"
+mutate "I6 I11" "the distribution's drop-in that is not a plain file is missing" 'mkdir -p root/usr/lib/systemd/system/service.d && ln -s /dev/null root/usr/lib/systemd/system/service.d/50-x.conf' "/usr/lib/systemd/system/service\.d/50-x\.conf as a plain file"
+# The distribution's own drop-in for every service, in /usr/lib as Fedora 45 ships it, leaves
+# both services as they are, and so does a unit whose name only begins with the service's.
 complete vsd
 ( cd "$S/w/vsd" && mkdir -p root/usr/lib/systemd/system/service.d \
-    && printf '[Service]\nTimeoutStopFailureMode=abort\n' >root/usr/lib/systemd/system/service.d/10-timeout-abort.conf )
+    && printf '# Fedora\n\n[Service]\nTimeoutStopFailureMode=abort\n' >root/usr/lib/systemd/system/service.d/10-timeout-abort.conf \
+    && : >root/usr/lib/systemd/system/weaver-admin-other.service )
 rc=$(run_cp vsd vsd root)
-if [ "$rc" = 0 ] && [ "$(grep -E '^I6 ' "$S/out/vsd.txt")" = "$(grep -E '^I6 ' "$S/out/complete-root.txt")" ]; then
-    ok "check-parts I6: the distribution's drop-ins assigning no key it reads are ok"
+if [ "$rc" = 0 ] && [ "$(grep -E '^I(6|11) ' "$S/out/vsd.txt")" = "$(grep -E '^I(6|11) ' "$S/out/complete-root.txt")" ]; then
+    ok "check-parts I6 I11: the distribution's own drop-in is ok"
 else
-    bad "check-parts I6: the distribution's drop-ins assigning no key it reads: exit $rc"; grep -E '^I6 ' "$S/out/vsd.txt" | sed 's/^/      | /'
+    bad "check-parts I6 I11: the distribution's own drop-in: exit $rc"; grep -E '^I(6|11) ' "$S/out/vsd.txt" | sed 's/^/      | /'
 fi
 mutate I6 "no unit for admin-con is missing" 'rm "root/etc/systemd/system/weaver-web-admin-con@.service"' 'the file /etc/systemd/system/weaver-web-admin-con@\.service'
 mutate I6 "a unit for admin-con that differs from this one is missing" 'echo "# changed" >>"root/etc/systemd/system/weaver-web-admin-con@.service"' "/etc/systemd/system/weaver-web-admin-con@\\.service, as the install laid it"
@@ -1278,6 +1289,42 @@ rc=$(run_seal s7 seal-changed root "$V" "$WA" "$WW")
 rc=$(run_seal s7 seal-newversion root 6.1 "$WA" "$WW")
 [ "$rc" = 0 ] && grep -qx 'appliance.version = 6.1' "$st" && ! cmp -s "$st" "$S/stamp-1" \
     && ok "seal: a new version writes the stamp again" || bad "seal: a new version: exit $rc"
+
+# Two runs on one root. A stand-in mv runs a second seal of the same root, of another
+# version, as the first puts the file AT in place, so the two overlap with no timing. The
+# second is refused and changes nothing, and the first seals what it says.
+# race WORLD AT
+race() {
+    local w=$S/w/$1 p rc
+    complete "$1"; p=$(path_without root mv)
+    cat >"$p/mv" <<EOF
+#!/bin/bash
+# stand-in mv: before the move that puts $2 in place, once, a second seal of the root
+last=\${@: -1}
+if [ "\${last##*/}" = "$2" ] && [ ! -e "\$MAKE_WORLD/second.rc" ]; then
+    : >"\$MAKE_WORLD/second.rc"
+    find "\$MAKE_ROOT" -printf '%p %i %s %T@\n' | LC_ALL=C sort >"\$MAKE_WORLD/second.before"
+    bash "$MAKE/seal" 6.1 $WA $WW >"\$MAKE_WORLD/second.txt" 2>&1
+    echo \$? >"\$MAKE_WORLD/second.rc"
+    find "\$MAKE_ROOT" -printf '%p %i %s %T@\n' | LC_ALL=C sort >"\$MAKE_WORLD/second.after"
+fi
+exec /usr/bin/mv "\$@"
+EOF
+    chmod 0755 "$p/mv"
+    rc=$(DROP_PATH=$p run_seal "$1" "seal-$1" root "$V" "$WA" "$WW")
+    if [ "$rc" = 0 ] && [ "$(cat "$w/second.rc" 2>/dev/null)" = 1 ] \
+        && [ "$(cat "$w/second.txt")" = "Not sealed. Another run of seal is sealing this machine." ] \
+        && cmp -s "$w/second.before" "$w/second.after" \
+        && grep -qx "appliance.version = $V" "$w/root/etc/weaver-appliance/stamp" \
+        && grep -qx "$(sha256sum <"$w/root/etc/weaver-appliance/stamp" | cut -c1-64)  /etc/weaver-appliance/stamp" "$w/root/etc/weaver-appliance/MANIFEST"; then
+        ok "seal: a second run during the first, as the $2 is put in place, is refused and changes nothing"
+    else
+        bad "seal: a second run during the first, at the $2: exit $rc, the second $(cat "$w/second.rc" 2>/dev/null)"
+        sed 's/^/      | /' "$w/second.txt" "$S/out/seal-$1.txt"
+    fi
+}
+race l1 stamp
+race l2 MANIFEST
 
 # ---------------------------------------------------------------- the last step
 running f0

@@ -5,8 +5,8 @@
 #
 # A stop signals admin-con alone (KillMode=mixed), which waits within its
 # grace for a verb in flight; the stop timeout is the grace plus 60 seconds,
-# 1080 + 60 here. No tool writes another one: who sets an agent's
-# stop_grace_secs above 1080 lays a drop-in by hand (weaver-connectors-Spec
+# 1200 + 60 here. No tool writes another one: who sets an agent's
+# stop_grace_secs above 1200 lays a drop-in by hand (weaver-connectors-Spec
 # section 1). PATH is fixed, since the invoker finds the program it runs
 # by it. This unit restricts nothing weaver-admin-operator-contract section 2
 # requires left open: Spec 8.1 lists the directives it never sets.
@@ -22,7 +22,7 @@ Group=@GROUP@
 UMask=0077
 Environment=PATH=@ADMIN_PATH@
 KillMode=mixed
-TimeoutStopSec=1140
+TimeoutStopSec=1260
 ExecStart=@BINARIES@/admin-con --config @CONFIG_ROOT@/connectors/%i/admin/admin-con.toml
 Restart=on-failure
 RestartSec=5

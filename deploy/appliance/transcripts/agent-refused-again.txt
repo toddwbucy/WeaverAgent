@@ -5,6 +5,8 @@
 This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
 The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
 The management link's service, weaver-web-admin-con@first.service, is running.
+Weaver Web admitted the management link. The last line its service wrote of it:
+  2027-01-05T08:00:00.000000Z  INFO weaver_web::link::client: first (admin): admitted by weaver-web.example:7443, cadence 15s
 
 == The model ==
 In Weaver Web, pick the agent's model and press "Use this model". Pick its cards and press "Use this placement". Then press "Build it".

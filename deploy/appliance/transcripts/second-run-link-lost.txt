@@ -1,0 +1,12 @@
+## second-run-link-lost
+## SECOND_RUN=stop where the service runs and its link is down: lost.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+The management link to Weaver Web is not up. The last line its service wrote of it:
+  2027-01-05T09:00:00.000000Z  WARN weaver_web::link::client: first (admin): Connection refused (os error 111); reconnecting in 1.4s
+
+Setup goes no further while the link is down.
+The service tries again by itself. See that Weaver Web runs, then type weaver-setup to look again.

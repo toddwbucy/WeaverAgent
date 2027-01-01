@@ -491,10 +491,11 @@ failures, never an output too long.
 **shell-con's calls keep this section's one clock, and complete 10 seconds later.** The
 call's deadline is the caller's number plus the containment bound and the 10 seconds of
 the comparison for the list of changed files: shell-con's own kill takes at most 15
-seconds of the bound, the gate waits for the answer until 30 seconds past the clock, and
-its kill at a loss takes at most 10 more (`weaver-gate-shell-con-contract` section 5). A
-gate that cannot contain the loss exits by the deadline, and the coordinator loop's
-close falls within twice the bound and those 10 seconds. The shell's sum is unchanged.
+seconds of the bound, the gate waits for the answer until 29 seconds past the clock, and
+its kill at a loss takes at most 10 more, with a second left to answer it
+(`weaver-gate-shell-con-contract` section 5). A gate that cannot contain the loss exits
+by the deadline, and the coordinator loop's close falls within twice the bound and those
+10 seconds. The shell's sum is unchanged.
 
 All four are content rather than channel faults, per the layer split every
 seam of this program runs, because each is a fact the model must learn: a
@@ -772,16 +773,9 @@ and records that the ask's and the answer's nodes are owed to the charter by
 a contract act, and this act extends the representation without settling
 that owing.
 
-**Drawn from `weaver-traits`:** nothing, as of the tool boundary ruling of
-2026-08-18. The act of 2026-08-17 drew `tool-trait` here on the reading that
-the trait was the gate's executor surface, and the ruling retires that
-reading: the gate holds the shell, its own verb dispatched with no table, and
-dials shell-con's two tools by their own contract, `weaver-gate-shell-con-contract`,
-whose vocabulary is its own JSON lines and draws no trait. `weaver-traits-Spec`
-section 5's constituency sentence confined the trait to the elected outward corner,
-the registered service on the egress seam, which no exchange of this seam reaches. The
-trait stays chartered where it is for the corner it constitutes, and this clause draws
-it again on the day a registered tool's contract draws it.
+**Drawn from `weaver-traits`:** nothing. The gate holds the shell, its own verb
+dispatched with no table, and dials shell-con's two tools by their own contract,
+`weaver-gate-shell-con-contract`, whose vocabulary is its own JSON lines.
 
 ```graph
 edge: draws

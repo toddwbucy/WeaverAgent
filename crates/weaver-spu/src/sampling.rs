@@ -32,7 +32,7 @@
 //! conversion, which is why the field's own type is what carries the
 //! compulsion.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use weaver_spu::sampling::{Disposition, SessionParameters};
 //! // A value with no election. There is no `From<u32>` and no `Default`, so
 //! // this cannot mean anything and does not compile.
@@ -42,7 +42,7 @@
 //! };
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0599
 //! use weaver_spu::sampling::SessionParameters;
 //! // Nor is there a default to fall back on.
 //! let parameters = SessionParameters::default();

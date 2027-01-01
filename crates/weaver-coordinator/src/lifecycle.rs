@@ -660,8 +660,7 @@ struct Run {
     /// section 6's seated read (ADP-4 of
     /// `weaver-spu-adapter-binding-Spec-amendment` section 4): set once at
     /// admission from whether the state member's `identity` answer carried
-    /// any identity message, and lent to every seat. Not the assembled
-    /// prompt's identity, which nothing fills, and not the open's token
+    /// any identity message, and lent to every seat. Not the open's token
     /// count, which a BOS-prefixing family makes non-zero with nothing
     /// seated.
     seated: bool,
@@ -968,11 +967,11 @@ unsafe fn fork_spu(
     devices: &[weaver_types::DeviceOrdinal],
 ) -> Result<SpuChannels, LifecycleRefusal> {
     let (lifecycle, lifecycle_child) =
-        OrganChannel::pair().map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
+        OrganChannel::pair().map_err(|_| LifecycleRefusal::DescriptorsUnusable { word: None })?;
     let (decode, decode_child) =
-        DecodeChannel::pair().map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
-    let (last_word, stderr) =
-        crate::spawn::LastWord::stand().map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
+        DecodeChannel::pair().map_err(|_| LifecycleRefusal::DescriptorsUnusable { word: None })?;
+    let (last_word, stderr) = crate::spawn::LastWord::stand()
+        .map_err(|_| LifecycleRefusal::DescriptorsUnusable { word: None })?;
     // SAFETY: the caller's thread outlives the child, and the child performs
     // only the async-signal-safe calls of `place_child_ends` before its exec.
     let pid = unsafe {
@@ -1466,7 +1465,7 @@ fn record_admin_acts(
         event.envelope.causal_parent = Some(load);
         recorder
             .submit(event)
-            .map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
+            .map_err(|_| LifecycleRefusal::DescriptorsUnusable { word: None })?;
         last_submit = Some(std::time::Instant::now());
     }
     let Some(at) = last_submit else {
@@ -1483,9 +1482,9 @@ fn record_admin_acts(
                     "queued": queued,
                 })
             );
-            Err(LifecycleRefusal::DescriptorsUnusable)
+            Err(LifecycleRefusal::DescriptorsUnusable { word: None })
         }
-        Err(_) => Err(LifecycleRefusal::DescriptorsUnusable),
+        Err(_) => Err(LifecycleRefusal::DescriptorsUnusable { word: None }),
     }
 }
 
@@ -1968,10 +1967,9 @@ impl Coordinator {
                     .recorder
                     .structure()
                     .expect("the frame path runs under the serving record");
-                // **The assembled identity is empty**: the prefix is seated
-                // at the open from the member's answer (Spec section 6.1)
-                // and is not re-assembled here (ADP-4).
-                let prompt = crate::assembly::assemble(structure, "", &offered_schemas(run));
+                // The prefix is not among the parts: it is seated at the open
+                // from the member's answer (Spec section 6.1).
+                let prompt = crate::assembly::assemble(structure, &offered_schemas(run));
                 if prompt.undecodable > 0 {
                     // An incomplete prompt does not cross the seam: the hole
                     // becomes the fault event and the turn does not run.
@@ -3596,14 +3594,14 @@ impl Coordinator {
         // absence is the leg not standing, never a refusal. Nothing is
         // authored yet, so a refusal here leaves the stream clean.
         let sink = sink.ok_or(EnterFailure::BeforeLoad(
-            LifecycleRefusal::DescriptorsUnusable,
+            LifecycleRefusal::DescriptorsUnusable { word: None },
         ))?;
         // **The sink is the service's intake, a connected stream socket**
         // (`weaver-admin-coordinator-contract` section 6): any other handle
         // refuses before anything is authored.
         if !connected_stream(std::os::fd::AsFd::as_fd(&sink)) {
             return Err(EnterFailure::BeforeLoad(
-                LifecycleRefusal::DescriptorsUnusable,
+                LifecycleRefusal::DescriptorsUnusable { word: None },
             ));
         }
         let session = payload.session.clone();
@@ -3620,8 +3618,9 @@ impl Coordinator {
         // may reach any run. It reads its own duplicate of the sink, started
         // before the sink moves into the recorder.
         let flow = Some(
-            crate::flow::Flow::start(std::os::fd::AsFd::as_fd(&sink))
-                .map_err(|_| EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable))?,
+            crate::flow::Flow::start(std::os::fd::AsFd::as_fd(&sink)).map_err(|_| {
+                EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable { word: None })
+            })?,
         );
         let mut recorder = if diagnostic {
             crate::record::Record::from(
@@ -3630,7 +3629,9 @@ impl Coordinator {
                     weaver_diagnostic::RunRef(payload.run.0.clone()),
                     weaver_diagnostic::SessionRef(session.0.clone()),
                 )
-                .map_err(|_| EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable))?,
+                .map_err(|_| {
+                    EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable { word: None })
+                })?,
             )
         } else {
             crate::record::Record::from(
@@ -3650,7 +3651,9 @@ impl Coordinator {
                         weaver_trace::TurnlessWrites::Refused
                     },
                 )
-                .map_err(|_| EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable))?,
+                .map_err(|_| {
+                    EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable { word: None })
+                })?,
             )
         };
 
@@ -3731,8 +3734,12 @@ impl Coordinator {
                             keep: keeps_changes(&payload.binding),
                         }),
                     ) {
-                        recorder.attach_tee(tee);
                         state_seam = ask_end.ok().map(crate::state::StateSeam::new);
+                        // An ask that is cut loses the tee too (#730).
+                        recorder.attach_tee(match &state_seam {
+                            Some(seam) => tee.beside(seam.cut_mark()),
+                            None => tee,
+                        });
                     }
                 }
                 // **No tee under the diagnostic record**: the tee distills a
@@ -3926,7 +3933,7 @@ impl Coordinator {
         let mut loaded = None;
         if seeding_run && state_seam.is_none() {
             return Err(EnterFailure::BeforeLoad(
-                LifecycleRefusal::DescriptorsUnusable,
+                LifecycleRefusal::DescriptorsUnusable { word: None },
             ));
         }
         // The list of the agent's files that the restored save point names,
@@ -3936,13 +3943,13 @@ impl Coordinator {
             let answered = match (state_member, state_seam.as_mut()) {
                 (false, None) if payload.restore.is_some() => {
                     return Err(EnterFailure::BeforeLoad(
-                        LifecycleRefusal::DescriptorsUnusable,
+                        LifecycleRefusal::DescriptorsUnusable { word: None },
                     ));
                 }
                 (false, None) => None,
                 (true, None) => {
                     return Err(EnterFailure::BeforeLoad(
-                        LifecycleRefusal::DescriptorsUnusable,
+                        LifecycleRefusal::DescriptorsUnusable { word: None },
                     ));
                 }
                 (_, Some(seam)) => {
@@ -3973,7 +3980,7 @@ impl Coordinator {
                     })
                 );
                 return Err(EnterFailure::BeforeLoad(
-                    LifecycleRefusal::DescriptorsUnusable,
+                    LifecycleRefusal::DescriptorsUnusable { word: None },
                 ));
             }
             // **The load names what landed** (`weaver-trace-Spec` section 3),
@@ -4013,7 +4020,7 @@ impl Coordinator {
                     })
                 );
                 return Err(EnterFailure::BeforeLoad(
-                    LifecycleRefusal::DescriptorsUnusable,
+                    LifecycleRefusal::DescriptorsUnusable { word: None },
                 ));
             }
         }
@@ -4263,7 +4270,9 @@ impl Coordinator {
                         );
                         after_load!(run, LifecycleRefusal::Malformed);
                     }
-                    Ok(Err(_)) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+                    Ok(Err(_)) => {
+                        after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None })
+                    }
                 }
                 run.held_prompt = crate::state::seated_digests(std::slice::from_ref(&message));
             } else {
@@ -4280,7 +4289,7 @@ impl Coordinator {
                 let Some(held) = held else {
                     run.author
                         .author_past_bound(&mut run.recorder, run.state.as_mut(), None);
-                    after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+                    after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None });
                 };
                 run.held_prompt = crate::state::seated_digests(&held);
                 // **The clear precedes every write** (W(k) follows T1): one
@@ -4304,7 +4313,7 @@ impl Coordinator {
                     )
                     .is_err()
                 {
-                    after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+                    after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None });
                 }
             }
             // **Each entry is written turnless and read back before the
@@ -4333,7 +4342,7 @@ impl Coordinator {
                         )),
                     );
                     let Ok(sequence) = written else {
-                        after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+                        after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None });
                     };
                     let lost = run
                         .recorder
@@ -4389,7 +4398,7 @@ impl Coordinator {
                 });
                 if wrote_queries && let Some(seam) = run.state.as_mut() {
                     if seam.ask_restored().is_none() {
-                        after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+                        after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None });
                     }
                     if let Some(crate::state::RowQueries::Refused(name)) = seam.row_queries.take() {
                         after_load!(run, query_refused(&name));
@@ -4456,7 +4465,9 @@ impl Coordinator {
             // The end arrived and the seam did not stand, the clone or the
             // opener's write having failed: the ask the enter owes cannot be
             // made, which is the miss and not the first load.
-            None if state_member => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+            None if state_member => {
+                after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None })
+            }
             None => Vec::new(),
             Some(seam) => match if let Some(setup) = setup.as_deref_mut() {
                 seam.ask_identity_managed(ask_bound, &mut |fd, deadline| {
@@ -4473,7 +4484,7 @@ impl Coordinator {
                         run.author
                             .author_past_bound(&mut run.recorder, run.state.as_mut(), None);
                     }
-                    after_load!(run, LifecycleRefusal::DescriptorsUnusable)
+                    after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None })
                 }
                 Some(answered) => {
                     // **The recall names what the open seats, by digest**
@@ -4492,7 +4503,9 @@ impl Coordinator {
                     }
                     match material {
                         Some(material) => material,
-                        None => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+                        None => {
+                            after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None })
+                        }
                     }
                 }
             },
@@ -4634,7 +4647,7 @@ impl Coordinator {
         // run's, after `replay.opened`, waits on a diagnostic kind
         // (`weaver-diagnostic-Spec` section 3.2 names none).
         if run.record_load_context().is_err() {
-            after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+            after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None });
         }
         // **The carried set stands once the session does**: the defaults read
         // at the enter and the ceiling the Open answer stated, one value for
@@ -4685,7 +4698,7 @@ impl Coordinator {
             };
             let (channel, child) = match crate::channel::ClassifyChannel::pair() {
                 Ok(pair) => pair,
-                Err(_) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+                Err(_) => after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None }),
             };
             let Some(device) = instruction.model_binding.devices.first() else {
                 after_load!(
@@ -4700,7 +4713,7 @@ impl Coordinator {
             // child performing only the async-signal-safe calls.
             let (classify_word, classify_stderr) = match crate::spawn::LastWord::stand() {
                 Ok(pair) => pair,
-                Err(_) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+                Err(_) => after_load!(run, LifecycleRefusal::DescriptorsUnusable { word: None }),
             };
             let pid = match unsafe {
                 crate::spawn::fork_organ(
@@ -4782,12 +4795,12 @@ impl Coordinator {
         // construction, which neither organ can see from inside its domain.
         let (gate, gate_child) = match OrganChannel::pair() {
             Ok(pair) => pair,
-            Err(_) => return Err(LifecycleRefusal::DescriptorsUnusable),
+            Err(_) => return Err(LifecycleRefusal::DescriptorsUnusable { word: None }),
         };
         // SAFETY: as above.
         let (gate_word, gate_stderr) = match crate::spawn::LastWord::stand() {
             Ok(pair) => pair,
-            Err(_) => return Err(LifecycleRefusal::DescriptorsUnusable),
+            Err(_) => return Err(LifecycleRefusal::DescriptorsUnusable { word: None }),
         };
         let gate_pid = match unsafe {
             fork_gate(
@@ -4883,7 +4896,7 @@ impl Coordinator {
                 // nothing-to-hand-across the other arms give rather than
                 // panicking on a record shape the guard above never read.
                 let structure = run.recorder.structure()?;
-                let prompt = crate::assembly::assemble(structure, "", &offered_schemas(run));
+                let prompt = crate::assembly::assemble(structure, &offered_schemas(run));
                 // **An incomplete prompt does not cross the seam.** A
                 // message-kind record that did not decode is a hole where a
                 // turn's content was, so the count becomes the `fault` event
@@ -5801,14 +5814,14 @@ fn leave_after(
             // must exit, and a stuck sink would otherwise hold it.
             Ok(weaver_trace::Drained::Expired { .. }) => {
                 run.recorder.abandon();
-                Err(LifecycleRefusal::DescriptorsUnusable)
+                Err(LifecycleRefusal::DescriptorsUnusable { word: None })
             }
-            Err(_) => Err(LifecycleRefusal::DescriptorsUnusable),
+            Err(_) => Err(LifecycleRefusal::DescriptorsUnusable { word: None }),
         },
         None => run
             .recorder
             .drain()
-            .map_err(|_| LifecycleRefusal::DescriptorsUnusable),
+            .map_err(|_| LifecycleRefusal::DescriptorsUnusable { word: None }),
     };
     // **The queue's peak, outside the record** (#120; `weaver-coordinator-Spec`
     // section 4): after the last drain, one line on standard error, which
@@ -5832,7 +5845,7 @@ fn leave_after(
     // drain sees a writer that failed, and the latch also sees a submission
     // refused on its own, the writer sound.
     if run.recorder.failed() {
-        return Err(LifecycleRefusal::DescriptorsUnusable);
+        return Err(LifecycleRefusal::DescriptorsUnusable { word: None });
     }
     // The stream did not close cleanly, which is a fault the operator learns
     // from the refusal rather than from a silence.
@@ -6100,7 +6113,7 @@ fn organ_death_refusal(status: nix::sys::wait::WaitStatus) -> Option<LifecycleRe
         nix::sys::wait::WaitStatus::Exited(_, crate::spawn::PLACEMENT_FAILED) => {
             // The ends this organ was owed never reached descriptor 3, which
             // is a descriptor fault and not a residency one.
-            Some(LifecycleRefusal::DescriptorsUnusable)
+            Some(LifecycleRefusal::DescriptorsUnusable { word: None })
         }
         nix::sys::wait::WaitStatus::Exited(
             _,
@@ -6740,7 +6753,7 @@ fn answer_all(
     // `DescriptorsUnusable`** (#116), as the seal refuses: nothing the leave
     // would answer is announced over a record missing an event.
     let answer = if latched {
-        Err(LifecycleRefusal::DescriptorsUnusable)
+        Err(LifecycleRefusal::DescriptorsUnusable { word: None })
     } else {
         answer
     };

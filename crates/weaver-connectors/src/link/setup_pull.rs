@@ -1427,6 +1427,8 @@ pub(crate) async fn fetch(
                     ));
                 }
             };
+            // Counted as received, whether or not it can be written.
+            sent += n as u64;
             // **Written off the runtime, the place's lock held** (#276's
             // review): the file and the buffer go to the blocking step and
             // come back with its answer.
@@ -1453,7 +1455,6 @@ pub(crate) async fn fetch(
             }
             hasher.update(&buffer[..n]);
             held += n as u64;
-            sent += n as u64;
             if let Some(progress) = progress {
                 progress.set(&blob.name, blob.bytes, held);
             }
@@ -1673,7 +1674,7 @@ mod tests {
     use tokio::io::AsyncWriteExt;
 
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
-    const SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    pub(super) const SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     fn file(path: &str, blob: &str, bytes: u64) -> DescribedFile {
         DescribedFile {
@@ -1709,7 +1710,7 @@ mod tests {
 
     /// One pull's connection: its ask read, answered with `frame` and then
     /// `bytes`, and closed.
-    async fn answer(server: &FakeServer, frame: ToClient, bytes: &[u8]) {
+    pub(super) async fn answer(server: &FakeServer, frame: ToClient, bytes: &[u8]) {
         let (tcp, _) = server.listener.accept().await.unwrap();
         let acceptor = tokio_rustls::TlsAcceptor::from(server.tls.clone());
         let (read, mut write) = tokio::io::split(acceptor.accept(tcp).await.unwrap());
@@ -1728,7 +1729,7 @@ mod tests {
 
     /// One blob of `abc` fetched from `link` into a place of its own, at
     /// `pace`.
-    async fn fetch_abc(link: Link, pace: Pace) -> Fetched {
+    pub(super) async fn fetch_abc(link: Link, pace: Pace) -> Fetched {
         let dir = crate::test_dir::tempdir().unwrap();
         let cache = Cache::under(dir.path());
         let place: Place = std::sync::Arc::new(lock_place(cache.root()).unwrap());
@@ -1768,7 +1769,7 @@ mod tests {
     }
 
     /// A pace of two setbacks, its pauses a millisecond.
-    fn quick() -> Pace {
+    pub(super) fn quick() -> Pace {
         Pace {
             backoff: Duration::from_millis(1),
             setbacks: 2,
@@ -2055,3 +2056,6 @@ mod tests {
         assert!(matches!(plan(&none), Err(Unplanned::NotPicked)));
     }
 }
+
+#[cfg(test)]
+mod count_tests;

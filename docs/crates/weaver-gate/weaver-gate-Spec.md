@@ -171,10 +171,8 @@ configuration file, per charter section 3, the gate instruction arriving over
 the seam instead, so no parser enters a process whose whole argument is that
 it holds little, which is the thinness the feature gate exists for, per
 `weaver-types-Spec` section 1. It is the charter's one floor link and the
-whole internal set. **`weaver-traits` is not taken.** It joined with the tool
-workflow's opening act as the tool contract's executor and left with the tool
-boundary ruling of 2026-08-18: the shell is this crate's own verb, dispatched
-with no table, so the trait has no consumer here, and
+whole internal set. **`weaver-traits` is not taken**:
+the shell is this crate's own verb, dispatched with no table, and
 `weaver-coordinator-gate-contract` section 7 draws nothing from it.
 `serde_json` encodes and decodes the seam's envelopes and touches no client
 byte, because the client's line is octets this crate must not read, per the
@@ -1968,7 +1966,7 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
    hexadecimal characters, unique within the load, and connects to the grant's socket.
    No socket, or a connect refused, is the loss (below). **The connect is bounded**:
    non-blocking, retried while shell-con's backlog is full, until the call's clock plus
-   the answer's 30 seconds, past which it too is the loss, with nothing sent. **Each
+   the answer's 29 seconds, past which it too is the loss, with nothing sent. **Each
    retry reads the channel**: a cancel or an
    interrupt heard before the connect stands ends the call at once, `Killed` by the
    coordinator loop's own cause with no partial, nothing sent and nothing run, for
@@ -2058,7 +2056,7 @@ past the bound, a `refused`, a word outside those, no answer in the wait, no soc
 **The loss** (contract section 7). shell-con is lost when no socket stands for a dial or
 a connect is refused, when it closes the connection before its answer, sends a line past
 the answer bound, an object past its room or a line out of shape, or sends nothing until
-30 seconds past the call's clock, or past the cancel where one was sent first (contract
+29 seconds past the call's clock, or past the cancel where one was sent first (contract
 section 5). The request it held may still run, so this crate answers nothing until
 everything shell-con started is gone:
 
@@ -2085,10 +2083,10 @@ call
 they reach `tools/` (`weaver-admin-Spec` section 6.1).
 
 **The deadline holds by construction** (contract section 5): shell-con's own ending
-takes at most 25 of the 30 seconds, 15 to kill and empty and 10 to compare the folder,
-this crate's kill at a loss at most 10 more, so an answered call completes by the clock
-and 40 seconds, the containment bound and the comparison's time, and a gate that cannot
-contain exits by it.
+takes at most 25 of the 29 seconds, 15 to kill and empty and 10 to compare the folder,
+this crate's kill at a loss at most 10 more, and a second is left to answer it, so an
+answered call completes by the clock and 40 seconds, the containment bound and the
+comparison's time, and a gate that cannot contain exits by it.
 
 **The watches** are plain tests against a stand-in shell-con: a listener the suite
 binds, which answers as each test scripts it, and a plain folder holding `cgroup.kill`

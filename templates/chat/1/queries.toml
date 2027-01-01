@@ -20,7 +20,9 @@
 # row, the newest, so a question asked again and again never pushes out its answer. A
 # message with none of the words ("Tell me more.") is not counted so: its replies differ.
 # `frame` is the sentence the loop puts before the rows, spoken to the model as the agent.
-# The loop puts its mark, `[From the record]`, on a line above it.
+# The loop puts its mark, `[From the record]`, on a line above it. What the loop reads in
+# never stands last in its message, and the person's line always does, so each search here
+# leaves out a text with the mark only where another follows it: a person can begin with it.
 [[query]]
 name = "search_said"
 purpose = "The exchanges of every conversation that hold the words: the most words first, then the newest."
@@ -47,7 +49,8 @@ line AS (
   FROM event e JOIN part p ON p.event_id = e.id
   WHERE e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
     AND e.run >= :since AND e.run < :until
-    AND p.text NOT LIKE '[From the record]%'
+    AND NOT (p.text LIKE '[From the record]%' AND EXISTS (
+      SELECT 1 FROM part n WHERE n.event_id = p.event_id AND n.block = 'text' AND n.ordinal > p.ordinal))
     AND EXISTS (SELECT 1 FROM event a
                 WHERE a.run = e.run AND a.turn = e.turn AND a.kind = 'loop.ask')),
 said AS (
@@ -111,7 +114,8 @@ SELECT number, run, exchanges, (SELECT count(run) FROM talk) AS total,
    FROM (SELECT run, turn FROM talked x WHERE x.run = talk.run ORDER BY x.first LIMIT 5) AS early
    JOIN event e ON e.run = early.run AND e.turn = early.turn AND +e.kind = 'message.user'
    JOIN part p ON p.event_id = e.id AND p.block = 'text'
-   WHERE p.text NOT LIKE '[From the record]%'
+   WHERE NOT (p.text LIKE '[From the record]%' AND EXISTS (
+     SELECT 1 FROM part n WHERE n.event_id = p.event_id AND n.block = 'text' AND n.ordinal > p.ordinal))
      AND p.text NOT LIKE '/remember %' AND p.text NOT LIKE 'examine your memory for %'
    ORDER BY length(p.text) DESC, e.id, p.ordinal LIMIT 1) AS subject
 FROM talk WHERE number < :before AND :caller <> '' ORDER BY number DESC LIMIT :most"""
@@ -160,7 +164,8 @@ said AS (
           FROM event e JOIN part p ON p.event_id = e.id
           WHERE e.run = shown.run AND e.turn = shown.turn
             AND +e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
-            AND p.text NOT LIKE '[From the record]%') AS whole
+            AND NOT (p.text LIKE '[From the record]%' AND EXISTS (
+              SELECT 1 FROM part n WHERE n.event_id = p.event_id AND n.block = 'text' AND n.ordinal > p.ordinal))) AS whole
   FROM shown)
 SELECT run, place, total, coalesce(length(whole), 0) AS length,
        coalesce(substr(whole, 1, 4000), '') AS text

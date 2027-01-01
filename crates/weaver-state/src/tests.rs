@@ -24,27 +24,27 @@ fn a_replay_answer_past_its_bound_names_its_size() {
     use weaver_state::Ask;
     let whole = "x".repeat(REPLAY_ANSWER_BOUND);
     assert_eq!(
-        sendable(&Ask::Replay, Ok(whole.clone())).map(|frame| frame.len()),
+        sendable(&Ask::Replay, None, Ok(whole.clone())).map(|frame| frame.len()),
         Some(REPLAY_ANSWER_BOUND)
     );
     assert_eq!(
-        sendable(&Ask::Replay, Ok(whole + "x")).as_deref(),
+        sendable(&Ask::Replay, None, Ok(whole + "x")).as_deref(),
         Some(
             "{\"answer\":{\"replay\":{\"past-bound\":{\"bytes\":16777217,\"bound\":16777216}}}}\n"
         )
     );
     let recall = Ask::Recall { last_turns: None };
-    assert!(sendable(&recall, Ok("x".repeat(ANSWER_BOUND))).is_some());
+    assert!(sendable(&recall, None, Ok("x".repeat(ANSWER_BOUND))).is_some());
     for (ask, name) in [(Ask::Identity, "identity"), (Ask::Shape, "shape")] {
         assert_eq!(
-            sendable(&ask, Ok("x".repeat(ANSWER_BOUND + 1))),
+            sendable(&ask, None, Ok("x".repeat(ANSWER_BOUND + 1))),
             Some(format!(
                 "{{\"answer\":{{\"{name}\":{{\"past-bound\":{{\"bytes\":1048577,\"bound\":1048576}}}}}}}}\n"
             ))
         );
     }
     let fault = || weaver_state::CustodyFault::SavePoint("a fault".into());
-    assert_eq!(sendable(&Ask::Replay, Err(fault())), None);
+    assert_eq!(sendable(&Ask::Replay, None, Err(fault())), None);
 }
 
 /// A path under the temp directory, removed when the test ends, pass or
@@ -176,27 +176,33 @@ fn a_replay_parks_at_an_open_preload_until_the_seal() {
     // No door: never parks.
     let mut open_door = ReplayParking::new(false);
     assert!(
-        !open_door.parks(&Ask::Replay),
+        !open_door.parks(&Ask::Replay, None),
         "no door, the ask answers now"
     );
     // Door standing, no seal: parks, and a second ask replaces the
     // first rather than queueing a second answer.
     let mut parking = ReplayParking::new(true);
-    assert!(parking.parks(&Ask::Replay), "an open preload parks the ask");
     assert!(
-        parking.parks(&Ask::Replay),
+        parking.parks(&Ask::Replay, Some(1)),
+        "an open preload parks the ask"
+    );
+    assert!(
+        parking.parks(&Ask::Replay, Some(2)),
         "a second ask replaces the first"
     );
     assert!(parking.take_ready().is_empty(), "the seal alone answers");
     parking.seal();
     assert_eq!(
         parking.take_ready(),
-        vec![Ask::Replay],
+        vec![(Ask::Replay, Some(2))],
         "the seal readies one"
     );
     assert!(parking.take_ready().is_empty(), "one answer per parked ask");
     // After the seal, an ask answers immediately: sealed never unsets.
-    assert!(!parking.parks(&Ask::Replay), "after the seal nothing parks");
+    assert!(
+        !parking.parks(&Ask::Replay, None),
+        "after the seal nothing parks"
+    );
 }
 
 /// **The identity and recall asks park on the seal beside the replay**,
@@ -215,29 +221,42 @@ fn a_replay_parks_at_an_open_preload_until_the_seal() {
 #[test]
 fn the_enters_asks_park_on_the_seal_in_arrival_order() {
     let mut parking = ReplayParking::new(true);
-    assert!(parking.parks(&Ask::Identity), "the identity ask parks");
     assert!(
-        parking.parks(&Ask::Recall { last_turns: None }),
+        parking.parks(&Ask::Identity, Some(1)),
+        "the identity ask parks"
+    );
+    assert!(
+        parking.parks(&Ask::Recall { last_turns: None }, Some(2)),
         "the recall ask parks"
     );
-    assert!(parking.parks(&Ask::Replay));
-    assert!(parking.parks(&Ask::Replay), "the replay replaces its own");
-    assert!(!parking.parks(&Ask::Shape), "a shape ask answers now");
-    assert!(!parking.parks(&Ask::Grants), "a grants ask answers now");
+    assert!(parking.parks(&Ask::Replay, Some(3)));
     assert!(
-        !parking.parks(&Ask::Read { key: "plan".into() }),
+        parking.parks(&Ask::Replay, Some(4)),
+        "the replay replaces its own"
+    );
+    assert!(!parking.parks(&Ask::Shape, None), "a shape ask answers now");
+    assert!(
+        !parking.parks(&Ask::Grants, None),
+        "a grants ask answers now"
+    );
+    assert!(
+        !parking.parks(&Ask::Read { key: "plan".into() }, None),
         "a read ask answers now, parking never"
     );
     assert!(parking.take_ready().is_empty(), "nothing before the seal");
     parking.seal();
     assert_eq!(
         parking.take_ready(),
-        vec![Ask::Identity, Ask::Recall { last_turns: None }, Ask::Replay],
+        vec![
+            (Ask::Identity, Some(1)),
+            (Ask::Recall { last_turns: None }, Some(2)),
+            (Ask::Replay, Some(4))
+        ],
         "arrival order, the replay held once"
     );
     let mut doorless = ReplayParking::new(false);
     assert!(
-        !doorless.parks(&Ask::Identity),
+        !doorless.parks(&Ask::Identity, None),
         "no door, the identity answers now"
     );
 }
@@ -2100,7 +2119,7 @@ fn recall_cut(case: &str, sizes: &[usize], kept: &[&str], omitted: Option<u64>) 
         last_turns: Some(4),
     };
     let answered = answer_frame(&ask, &mut custody);
-    let frame = super::sendable(&ask, answered).expect("an answer crosses");
+    let frame = super::sendable(&ask, None, answered).expect("an answer crosses");
     assert!(
         frame.len() <= super::ANSWER_BOUND,
         "{case}: {}",
@@ -2124,4 +2143,21 @@ fn recall_cut(case: &str, sizes: &[usize], kept: &[&str], omitted: Option<u64>) 
         assert_eq!(within(frame.len()), frame, "{case}: a cut that just fits");
         assert!(within(frame.len() - 1).len() < frame.len(), "{case}");
     }
+}
+
+/// **Only an ask that carries its number is answered** (#1120;
+/// `weaver-coordinator-state-contract` section 2): a small ask without one is
+/// malformed, since its late answer could be taken for the next ask's. The asks
+/// that say a number in their own body carry no second one.
+///
+/// Perturbation: take an ask without its number, and the first case fails.
+#[test]
+fn an_ask_without_its_number_is_malformed() {
+    assert_eq!(numbered_ask(r#"{"ask":{"shape":{}}}"#), None);
+    assert_eq!(
+        numbered_ask(r#"{"ask":{"shape":{}},"ordinal":7}"#),
+        Some((Ask::Shape, Some(7)))
+    );
+    let own = r#"{"ask":"behind","ordinal":3}"#;
+    assert_eq!(numbered_ask(own), Some((Ask::Behind { ordinal: 3 }, None)));
 }

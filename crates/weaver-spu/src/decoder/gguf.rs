@@ -38,7 +38,7 @@
 //! entry is [`ResidentModel::load`], which takes the admission's proof, so a
 //! bare `&str` or a `PathBuf` outside the admission path fails to compile:
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! fn pin(path: &str) -> weaver_spu::decoder::gguf::ResidentModel {
 //!     weaver_spu::decoder::gguf::ResidentModel::load(path).unwrap()
 //! }

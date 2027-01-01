@@ -1091,10 +1091,14 @@ pub fn loop_launch_for(
     })
 }
 
-/// Opens a log the start step appends to, `worker.log` in the declaration
-/// directory, owned by `owner`, through `log::open_append`.
-pub fn open_log(path: &Path, owner: Option<(u32, u32)>) -> std::io::Result<std::fs::File> {
-    crate::log::open_append(path, owner)
+/// Opens a log the start step appends to, `worker.log` in the territory,
+/// owned by `owner`, through `log::open_turning`, whose reason for a turnover
+/// that failed is answered beside it.
+pub fn open_log(
+    path: &Path,
+    owner: Option<(u32, u32)>,
+) -> std::io::Result<(std::fs::File, Option<String>)> {
+    crate::log::open_turning(path, owner)
 }
 
 #[cfg(test)]

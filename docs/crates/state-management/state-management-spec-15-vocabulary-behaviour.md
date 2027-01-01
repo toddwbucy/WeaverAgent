@@ -1455,10 +1455,6 @@ panel and WeaverAnalysis's reader can be written against it:
   the rebuild of a declared table from the record is written there when it lands.
 - `weaver-admin-operator-contract` section 8.18: the tables-form run's `load` names its
   lineage.
-- `weaver-coordinator-loop-contract` section 6, step 1: a replay sets aside the clock
-  readings and elapsed times the two kinds carry, `match`'s `started_ns`, `script_ns`,
-  `translate_ns` and a `turn_internal_ms` bound's value, and a `held` record's
-  `deadline_ns` and `deadline_wall_ms`.
 - `weaver-admin-operator-contract` section 8.17: the hold's records are `turn.path`'s
   states, and the time a caller shows is `deadline_wall_ms`.
 - `weaver-trace-Spec-amendment` TRACE-REGISTRY and `weaver-coordinator-Spec-amendment`

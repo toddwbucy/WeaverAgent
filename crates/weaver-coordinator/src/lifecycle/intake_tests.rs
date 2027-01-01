@@ -408,7 +408,8 @@ fn a_sink_that_is_not_a_connected_stream_socket_refuses_before_the_load() {
             Some(sink),
             None,
         ) {
-            Err(EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable)) => {}
+            Err(EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable { word: None })) => {
+            }
             Err(EnterFailure::BeforeLoad(other)) => panic!("{row}: refused otherwise: {other:?}"),
             Err(EnterFailure::AfterLoad(..)) => panic!("{row}: reached the load"),
             Ok(_) => panic!("{row}: served"),

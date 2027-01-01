@@ -173,9 +173,10 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   (section 6).
 - **Sockets and readiness**: `poll`, in the coordination channel and the service, and
   `recv`, in the service.
-- **One each**: `clock_gettime`, the monotonic time of an act (`acts.rs`); `getrlimit`,
-  the open-file limit the service says at its start; and `kill`, the shell call's kill
-  of its group (`shell.rs`).
+- **One or two each**: `clock_gettime`, the monotonic time of an act (`acts.rs`);
+  `getrlimit`, the open-file limit the service says at its start; `getrlimit` and
+  `setrlimit`, the same limit raised for `check-model` (`model_check.rs`); and `kill`,
+  the shell call's kill of its group (`shell.rs`).
 
 Of these, `nix` 0.31 wraps all but the first group's and shell-con's capability calls
 (`capget`, `capset` and its three `prctl` options on capabilities); the move of the
@@ -1521,14 +1522,15 @@ by which root finds the holder, `fuser -v` on the lock file.
 
 **An agent reported unloaded while any constituent still runs is the one report this
 verb must never produce**: where the lock is still held after the escalation, the verb
-refuses `WorkerWouldNotExit` and answers no state, which the rollback of this section
-records as an act it could not undo, per charter section 5. **The escalation writes no
-cgroup**: its lock-free phase ends the run lock's holders, and the conclusion that
-follows it, under the invocation lock and the marker-write rule, kills the agent's
-cgroup whole (section 6.1, the run end). So what no holder scan names, an organ outliving
-the worker by its death signal's instant or a tool that left its execution, is ended
-too, and a cgroup that does not empty within the containment bound refuses
-`WorkerWouldNotExit` the same way.
+refuses `WorkerWouldNotExit`, or `LockHolderUnknown` where no holder of the scope's was
+found, and answers no state, which the rollback of this section records as an act it
+could not undo, per charter section 5. **The escalation writes no cgroup**: its
+lock-free phase ends the run lock's holders, and the conclusion that follows it, under
+the invocation lock and the marker-write rule, kills the agent's cgroup whole (section
+6.1, the run end). So what no holder scan names, an organ outliving the worker by its
+death signal's instant or a tool that left its execution, is ended too, and a cgroup
+that does not empty within the containment bound refuses `WorkerWouldNotExit` the same
+way.
 
 **The waits of a load between the run lock and the scope**, read in the code on
 2026-12-29, since the escalation cannot end a load there:
@@ -2181,18 +2183,20 @@ account's shape and not only its name, a system account with no login shell, no 
 no group that reaches another account's door, so a standing account is never adopted
 unjudged. The third box account, `weaver-admin`, the trace's custodian and the rule's
 user of every agent, is laid and judged the same way, and its name is refused below,
-since it begins `admin`.
+since it begins `admin`. **The name `pair` refuses with them**: `weaver-pair` is the
+account the appliance runs its pairing under, and it is refused on every machine, so a
+name that stands on one is good on all.
 
 **A name beginning `admin`, and the name `stack`, refuse as well.** Each agent has a
 folder of its own beside the config base, the base's parent joined with the name
-(`/etc/weaver/<name>/` where the base is `/etc/weaver/admin`), `root:root 0755`, laid
-by `deploy/create-agent.sh`, in which the inventory looks for the loop folder (below).
-The config bases are every `/etc/weaver/admin*`, as `deploy/decommission.sh` discovers
-them, and the stack's record is `/etc/weaver/stack`, so an agent named `adminx` would
-lay a folder decommission reads as a config base. The operator's list of 2026-11-26
-names `admin`, `admincon`, `gatecon` and any name ending in `-state`, and each is
-refused by the rules above. The other suffixes stay refused while an account or a group
-of that name stands:
+(`/etc/weaver/<name>/` where the base is `/etc/weaver/admin`), `root:root 0755`, laid by
+`deploy/create-agent.sh`, in which the inventory looks for the loop folder (below). The
+config bases are every `/etc/weaver/admin*`, as `deploy/decommission.sh` discovers them,
+and the stack's record is `/etc/weaver/stack`, so an agent named `adminx` would lay a
+folder decommission reads as a config base. The operator's list of 2026-11-26 names
+`admin`, `admincon`, `gatecon` and any name ending in `-state`, and each is refused by
+the rules above. The other suffixes stay refused while an account or a group of that
+name stands:
 
 - `-trace` and `-relay`: the trace group, `weaver-<name>-trace`, and the relay's
   account, `weaver-<name>-relay`, of an agent laid before the trace streamed to Weaver
@@ -2214,13 +2218,15 @@ folder and the one uid `foo`'s gate admits as its shell-con
 refuses the suffix too, and `deploy/decommission.sh` removes the account and the folder,
 where they stand, with the agent's other accounts and its territory.
 
-**The rule sets no length, and making an agent does** (#769):
-`deploy/create-agent.sh` refuses a name of fewer than 2 or more than 16 characters, and
-whatever else makes an agent holds its name to at most 64. A run's reference is the name
-with 42 bytes about it, and 7 more for a replay, so such a name keeps every reference
-within the run id's 128 bytes (`weaver-state-Spec` section 3). An agent that already
-stands under a longer name still loads and takes every verb but `replay`, which has its
-own bound (section 4.2): refusing the name here would leave the agent with no way down.
+**The rule sets no length, and making an agent does** (#769): `deploy/create-agent.sh`'s
+rule is the one for making an agent, whatever makes it (#857, the operator's approval of
+2027-01-01): lowercase letters and digits, the first a letter, 2 to 16 characters. The
+rule above is wider, and judges the name of an agent that already stands. A run's
+reference is the name with 42 bytes about it, and 7 more for a replay, so such a name
+keeps every reference within the run id's 128 bytes (`weaver-state-Spec` section 3). An
+agent that already stands under a longer name still loads and takes every verb but
+`replay`, which has its own bound (section 4.2): refusing the name here would leave the
+agent with no way down.
 
 **The account `weaver-admin` is the box's third account**, beside the two connectors'.
 The administrative service runs as it, on the operator's ruling of 2026-11-26. No agent
@@ -3110,20 +3116,20 @@ serving binding alone, and a declaration naming no kind is serving.
    `weaver-admin-Spec-vm-environment` section 1), or the stack's own models directory,
    `<prefix>/models`, where the runbooks and the carry install lay models. Where both
    roots hold the path, the deeper one is its root, so a `models-root` that holds
-   `<prefix>/models` beneath it leaves the stack's artifacts judged from the stack's root.
-   Any other path refuses `ModelUnread` with the reason `off-mount`. A descriptor is held on that
-   root, opened as a directory from `/` by `openat2` with `RESOLVE_NO_SYMLINKS`, which
-   triggers an automount where one stands. Every directory above the root must be owned
-   by root and writable by neither its group nor others, so no other account can
-   redirect that path, else `ModelUnread` with the reason `custody`. The root itself may
-   be written by the pull's account. **Every file and directory of the artifact is
-   opened from that descriptor** by `openat2` with `RESOLVE_BENEATH`,
-   `RESOLVE_NO_MAGICLINKS` and `RESOLVE_NO_XDEV`, so a filesystem mounted beneath the
-   root is not crossed, so the kernel resolves each relative link under its own hop
-   bound, and an absolute link or a link that leads off the mount, one swapped in during
-   the run included, fails the open. An `EAGAIN` from `openat2`, which the kernel
-   answers on a `..` component when a rename or a mount anywhere moved during the
-   lookup, is retried up to 8 times before it counts as a failure. The root read
+   `<prefix>/models` beneath it leaves the stack's artifacts judged from the stack's
+   root. Any other path refuses `ModelUnread` with the reason `off-mount`. A descriptor
+   is held on that root, opened as a directory from `/` by `openat2` with
+   `RESOLVE_NO_SYMLINKS`, which triggers an automount where one stands. Every directory
+   above the root must be owned by root and writable by neither its group nor others, so
+   no other account can redirect that path, else `ModelUnread` with the reason
+   `custody`. The root itself may be written by the pull's account. **Every file and
+   directory of the artifact is opened from that descriptor** by `openat2` with
+   `RESOLVE_BENEATH`, `RESOLVE_NO_MAGICLINKS` and `RESOLVE_NO_XDEV`, so a filesystem
+   mounted beneath the root is not crossed, so the kernel resolves each relative link
+   under its own hop bound, and an absolute link or a link that leads off the mount, one
+   swapped in during the run included, fails the open. An `EAGAIN` from `openat2`, which
+   the kernel answers on a `..` component when a rename or a mount anywhere moved during
+   the lookup, is retried up to 8 times before it counts as a failure. The root read
    therefore never leaves the root, whichever account writes beneath it. **Each file is
    first opened with `O_PATH` and `O_CLOEXEC`** and must be a regular file by `fstat`,
    so a device node or a named pipe is refused before any open that could act on it.
@@ -3136,19 +3142,20 @@ serving binding alone, and a declaration naming no kind is serving.
    `weaver-spu-PRD` section 7 at pairing. It is then opened again by the same name under
    the same flags, read-only with `O_NONBLOCK` and `O_CLOEXEC`, and must be the same
    file by `st_dev` and `st_ino`, and its header and bytes are read through that second
-   descriptor alone. A directory of the walk is opened the same way with `O_DIRECTORY`
-   and listed through its own descriptor, and one already open on the walk's path, by
-   `st_dev` and `st_ino`, refuses as a loop. **Names come from the entries as written**,
-   never from a link's target: the split pattern, the container selection and the walk's
-   relative paths read the names the artifact holds, as the SPU's do. The SPU reads a
-   safetensors artifact's sidecars from its container's target directory, so a
-   safetensors layout of links into a blob store does not load though it passes here,
-   and the operator lays such a model as regular files. The files are the artifact's in
-   the order the weights hash reads them (`weaver-spu-Spec` section 3): one file, a
-   split's shards in split order, or a directory's regular files in the canonical walk's
-   order, dot-entries outside it. A file that does not resolve, is not a regular file,
-   leads off the root, closes a loop or cannot be read refuses `ModelUnread` naming it
-   and the reason.
+   descriptor alone. Every descriptor of the walk stays open to the check's end, so the
+   check first raises its own soft limit of open files to the hard one. A directory of
+   the walk is opened the same way with `O_DIRECTORY` and listed through its own
+   descriptor, and one already open on the walk's path, by `st_dev` and `st_ino`,
+   refuses as a loop. **Names come from the entries as written**, never from a link's
+   target: the split pattern, the container selection and the walk's relative paths read
+   the names the artifact holds, as the SPU's do. The SPU reads a safetensors artifact's
+   sidecars from its container's target directory, so a safetensors layout of links into
+   a blob store does not load though it passes here, and the operator lays such a model
+   as regular files. The files are the artifact's in the order the weights hash reads
+   them (`weaver-spu-Spec` section 3): one file, a split's shards in split order, or a
+   directory's regular files in the canonical walk's order, dot-entries outside it. A
+   file that does not resolve, is not a regular file, leads off the root, closes a loop
+   or cannot be read refuses `ModelUnread` naming it and the reason.
 3. **The precision is read from the headers of the containers the load reads**, without
    loading, selected as the SPU's resolution selects them (`container_within` in the SPU
    crate, beside `weaver-spu-Spec` section 3's walk): a reference naming a file is that
@@ -4111,8 +4118,9 @@ lock, before it forks the worker:
 2. It sends the opening line, `{"weaver_admin":{"version":14,"purpose":"intake",
    "agent":"<agent>"}}`, and reads the service's answer within 10 seconds. The answer is
    `{"open":{"version":14,"instance":"<16 hex>"}}`, or a `refused` line, which refuses
-   the load `DescriptorsUnusable` naming the service's word. **A series' run alone names
-   the series**, `{"weaver_admin":{"version":14,"purpose":"intake","agent":"<agent>",
+   the load `DescriptorsUnusable` naming the service's word, in the answer's member
+   `word`. **A series' run alone names the series**,
+   `{"weaver_admin":{"version":14,"purpose":"intake","agent":"<agent>",
    "series":{"bytes":B,"entries":N}}}`, `B` and `N` its first line's (section 4.1),
    ahead of its code as section 4.1 is. Every other run sends the line above, unchanged,
    and meets none of what follows for a series. The service answers `refused` `busy`
@@ -5502,7 +5510,9 @@ collects an emptied scope with its empty children.
     says what the trace holds (section 3, the rollback), not what is contained, so a
     run end that refuses leaves it written. An escalation that leaves the run lock
     held runs no run end, the cgroup and its record left for the next `unload`, and
-    the rollback refuses `WorkerWouldNotExit`. **An escalation's conclusion ends the
+    the rollback refuses what the escalation refused (section 3): `LockHolderUnknown`
+    where it found no holder in the agent's scope and signalled nothing, and
+    `WorkerWouldNotExit` where a holder was signalled and stayed. **An escalation's conclusion ends the
     run its record names**, whatever the marker names: what the escalation ended is
     whatever held the run lock, and a load killed between its record and its marker
     leaves the marker on an earlier run. An `unload` or `force-unload` over an ended
@@ -5715,6 +5725,7 @@ scope.
 | the gate, the execution's end (exit, clock, cancel, interrupt, closure) | T1 | T2, then T0 | `tools/cgroup.kill`, the wait, then `SIGKILL` to the shell's leader by its pid and its reap within the bound, then the answer. The leader alone is signalled directly, since it may have moved itself out of `tools/` (C1's first exception) where the kill does not reach it; a leader not reaped within the bound is an execution not contained. Its own escapers stay C1's exception, held by C2 |
 | the gate, its write of `tools/cgroup.kill` failing | T1 | T1 | no kill was delivered: the gate exits with the execution unanswered, the gate's death below, and the worker's kill, or its fallback, ends it |
 | the gate, `tools/` not empty within the bound after a delivered kill | T1, then T2 once its kill is delivered | T2 | the gate exits with the execution unanswered: the gate's death below |
+| the gate stands and sends a line the worker cannot read, an execution open | T1 or T2 | as left | no kill at that moment (#168, the operator's approval of 2027-01-01): the gate lives and may still end the command itself. The worker closes the execution `Killed { by: fault }`, its outcome indeterminate, and ends service. Its unwind's kill of `tools/` below sweeps up what is left |
 | the gate dies, while serving | T0, T1 or T2 | T2, then T0 | the worker kills `tools/`, waits a full bound from its own kill, and closes an open execution `Killed { by: fault }` |
 | the gate dies inside a leave, a forced leave's reap past the lower's bound among them | T0, T1 or T2 | T2 | the worker writes its kill, or makes its fallback's one pass, and does not wait: it closes the call `Killed { by: fault }` at once, and the leave goes on. The run end's kill and bound hold the rest |
 | the gate dies inside a leave, the write and the one pass both failing | T0, T1 or T2 | T1 or T2 | the worker closes the call `Killed { by: fault }`, its `fault`'s account naming the failed containment, and the leave goes on. The run end holds the rest |
@@ -5728,7 +5739,7 @@ scope.
 | the run's constituents all end, after a leave or a death | A2 | A1 where nothing of the agent is left, else A3 | the run lock frees. The organs end by their death signal, and `tools/` is left as the worker left it |
 | admin's run end (a conclusion under the invocation lock) | A3, A1, or A4 left by an earlier run end, once the run lock frees | A4 (where populated), then A0 | `cgroup.kill` on the agent's cgroup, re-issued where A4 was left (it is idempotent), the wait, the removal finished and the record's, then publication, the marker and the answer |
 | admin's run end, the record naming another load's run | any | unchanged | nothing: the cgroup is that load's, whatever the marker says |
-| a load's rollback | A2, then A3, A1 or A4 once the run lock frees | A0 | the run end of the cgroup this load made, whatever the marker says: the kill, the wait, the removal and the record's. **The rollback's marker is written first** (section 3, the rollback), since it says what the trace holds and not what is contained, so a run end that refuses leaves it written, and an invocation killed between the two leaves a record the next verb ends. **An escalation that leaves the run lock held runs no run end**: the cgroup and its record are left for the next `unload`, and the rollback refuses `WorkerWouldNotExit` |
+| a load's rollback | A2, then A3, A1 or A4 once the run lock frees | A0 | the run end of the cgroup this load made, whatever the marker says: the kill, the wait, the removal and the record's. **The rollback's marker is written first** (section 3, the rollback), since it says what the trace holds and not what is contained, so a run end that refuses leaves it written, and an invocation killed between the two leaves a record the next verb ends. **An escalation that leaves the run lock held runs no run end**: the cgroup and its record are left for the next `unload`, and the rollback refuses what the escalation refused, `LockHolderUnknown` or `WorkerWouldNotExit` |
 | admin's run end, a rollback's included, not empty within the bound | A3, A1, or A4 left by an earlier run end, once the run lock frees, its kill delivered (A4) | A4 | refuses `WorkerWouldNotExit`, naming the pids, nothing published and no marker written, a rollback's marker excepted (its row above) |
 | admin's run end, a rollback's included, its write of `cgroup.kill` failing | A3, A1, or A4 left by an earlier run end, once the run lock frees | A4 by the fallback's kills, or as it was | the pinned fallback over the agent's cgroup and its descendants, repeated within the bound. Both failing refuses `WorkerWouldNotExit` |
 | admin's run end, a rollback's included, a removal failing other than with `ENOENT` | A3, A1, or A4 left by an earlier run end, once the run lock frees, killed and emptied | A1 partly removed | refuses `BoundaryUnverified`, naming the cgroup, the record kept for the next `unload`, nothing published, a rollback's marker excepted (its row above) |
@@ -6200,6 +6211,21 @@ the rendering: one JSON object per line, the same reading tools the stream's con
 already hold, and a field set that is this crate's own and deliberately not the event
 envelope, because a shared schema is how a second author drifts into the first's record.
 The file opens with `O_APPEND` and `O_CLOEXEC` like every descriptor this crate holds.
+
+**The logs of the processes turn over at 10 MiB, and `admin.log` stays whole** (the
+operator's approval of 2027-01-01, #1005). `worker.log`, `state.log` and `shell-con.log`
+stand on the drive that holds the agent's state, so each has a size. Where a run starts,
+admin opens the log and judges it as above. Where it holds 10485760 bytes or more, admin
+renames it to its name with `.1`, which replaces an older one, and opens a new log at the
+name, with the same owner and mode. So each log has one older file and no more.
+
+- **The size does not hold a run that stands.** Its processes hold the log open and write
+  on past 10 MiB. That log turns over where the next run starts.
+- **A turnover that fails stops no load.** The log is opened as it stands, and the
+  reason is a line of `admin.log`. Where the new log can not be opened, the standing one
+  takes its name again.
+- **`admin.log` is the record of what was asked of the agent**, so it is never cut,
+  renamed or replaced.
 
 ```graph
 node: admin-log-ndjson-own-schema
@@ -7336,7 +7362,10 @@ perturbation-verified:
   fails.
 - **A line is freed only by `taken`**, watched by a trace connection closed after the
   lines are sent and a second one opened `from` the first: every line arrives again. The
-  perturbation frees a line once it is sent, and the second connection reads `gone`.
+  perturbation frees a line once it is sent, and the second connection reads `gone`. A
+  `taken` for a line still being written is watched twice: the connection closed in the
+  middle of the line leaves it held, and the line read to its end frees it. The
+  perturbations apply such a `taken` at once, and never.
 - **A full buffer holds by default**, watched by a stand-in worker writing past the
   buffer less 8 MiB with nothing taken: the worker reads `hold`, then `go` once lines
   are taken down to half. Under `mark_gap` the lines that do not fit are dropped and one
@@ -7451,18 +7480,6 @@ Each names what settles it, and none is this Spec's to settle alone.
   two by agent, verb and time. **Settled by:** the operator's ruling, since carrying the
   service's run into the root program is a caller-chosen input to root, whatever its
   path.
-- **The value the argument vector does not carry.** Section 6's vector carries the
-  socket path, the two placed organ binaries, the SPU's the agent's own, the
-  gate's socket in its door, the headroom where the root names it, the derived classify binary where one
-  stands, and the derived launcher and grant file where the enter carries a loop, and
-  the worker's remaining input is named here rather than routed, because routing it now
-  would carry a value nothing reads: the assembled prompt's identity. The state member
-  holds the identity the SPU makes resident as the session's prefix, the assembled
-  prompt holds a second the loop reads, and whether those are one thing is the assembly
-  question. **Settled by:** the assembly and distillation act. Until then the worker
-  defaults it, which is why a load stands without it. The tool schemas are not such a
-  value: the coordinator loop makes them from the enter's grants (`weaver-types-Spec`
-  section 2.2).
 - **The sandbox's hardening. Settled 2026-10-03**
   with the agent's departure from systemd (#50): hardening is the operator's to wrap
   around a packaged agent, with systemd, a container or anything else, and is not this

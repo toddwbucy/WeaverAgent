@@ -139,19 +139,22 @@ fn a_files_line_has_its_own_bound() {
     );
 }
 
-/// **A call is answered within its clock and 40 seconds**: the gate waits 30
-/// past the clock and a loss's kill takes at most 10. A save and a lay wait
-/// 20, comparing nothing. Perturbations: leave a call's deadline at the
+/// **A call is answered within its clock and 40 seconds**: the gate waits 29
+/// past the clock, a loss's kill takes at most 10, and a second is left to
+/// answer it. A save and a lay wait 20, comparing nothing. Perturbations: leave a call's deadline at the
 /// containment bound; give a save the call's wait.
 #[test]
 fn the_waits_past_the_clock() {
-    assert_eq!((ANSWER_WAIT.as_secs(), CALL_BOUND.as_secs()), (30, 40));
+    assert_eq!((ANSWER_WAIT.as_secs(), CALL_BOUND.as_secs()), (29, 40));
+    // A second is left between the kill's end and the deadline, in which the
+    // loss is answered and not cut off (#878).
+    assert!(CALL_BOUND >= ANSWER_WAIT + LOSS_BOUND + Duration::from_secs(1));
     let bench = Bench::both();
     let grant = grant(&bench.socket, &[RUN_PYTHON_TOOL]);
     let dial = Dial::of(&grant, &bench.cgroup);
     assert_eq!(
         (dial.answer_wait.as_secs(), dial.files_wait.as_secs()),
-        (30, 20)
+        (29, 20)
     );
     let before = Instant::now();
     let answer = call_of(&bench, &[files_of(ID, "x"), result_line()]);

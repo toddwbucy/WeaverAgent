@@ -22,8 +22,9 @@ These clauses authorize code after merge. They do not claim that the mechanic
 exists at the source baseline. A multi-device load sets the visibility mask and
 judges that the members are identical. The GGUF backend splits the layers evenly
 and judges room per device (PAIR-4). For recurrent and hybrid layouts PAIR-4's charges are
-not built yet: admission still judges them by the file over the devices, with no KV
-cache charged.
+not built yet: admission asks each device for the file over the devices or for the
+tensors PAIR-3 puts on it, whichever is more, with no KV cache and no recurrent state
+charged.
 
 | Clause | Destination | Addition |
 | --- | --- | --- |

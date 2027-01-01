@@ -8,7 +8,7 @@ description = "The language of the link between Weaver Web and the connectors on
 
 # **What the tests of both ends stand on**: a test's directory and log, and
 # the agent's examples. No program turns it on
-# (`tests/connectors_link.rs` at the workspace's root holds that).
+# (`weaver-admin`'s `tests/connectors.rs` holds that).
 [features]
 stand-ins = ["dep:tempfile", "dep:uuid"]
 

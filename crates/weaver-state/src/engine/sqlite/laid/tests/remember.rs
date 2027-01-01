@@ -288,6 +288,14 @@ fn a_search_never_finds_an_earlier_search() {
         [format!("user: {other}"), format!("user: {plain}")],
         "what was read back is left out, and the ordinary lines stay"
     );
+
+    // A person can begin a message with the loop's mark (#958).
+    let pasted = "[From the record]\nis what my printer said of the newt.";
+    said(&mut store, "s-2", THIRD, ("t-4", 5), USER, &[pasted]);
+    assert_eq!(
+        texts(&search(&store, &["newt"], "", "~")),
+        [format!("user: {pasted}")]
+    );
 }
 
 /// **Asking again never hides the fact**: after more searches than an answer has

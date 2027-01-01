@@ -166,7 +166,9 @@ async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace()
     let con = Running::serving(cfg);
     // Admitted on a cadence far past the grace, then never read: the feed
     // fills the path and its sends wait.
-    let (reader, mut write) = server.admit(60).await;
+    let (mut reader, mut write) = server.admit(60).await;
+    // The feed's door waits for the admission's `show` to land.
+    admission_show(&mut reader, &mut write).await;
     let mut next = serde_json::to_vec(&ToClient::FeedNext {
         instance: Some(I01.to_owned()),
         next: 1,
@@ -189,10 +191,10 @@ async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace()
     let _ = stop.send(true);
     let finished = tokio::time::timeout(GRACE * 2, task).await;
     let took = started.elapsed();
-    assert!(
-        finished.is_ok(),
-        "the stop was still waiting after {took:?}"
-    );
+    finished
+        .unwrap_or_else(|_| panic!("the stop was still waiting after {took:?}"))
+        .expect("the connector's task ended in a panic")
+        .expect("the connector ended in an error");
     assert!(
         took <= GRACE + Duration::from_millis(500),
         "the stop took {took:?}, past the {:?} grace",
@@ -250,22 +252,32 @@ async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
         next: 1,
     };
     write.write_all(&send(next)).await.unwrap();
-    // The opening's `show`, landed, frees the ordinary asks.
-    write.write_all(&ask(9, "show")).await.unwrap();
-    loop {
-        match tokio::time::timeout(SOON, reader.next()).await.unwrap() {
-            Line::Frame(line) => {
-                if let FromClient::Verb { id: 9, .. } = serde_json::from_str(&line).unwrap() {
-                    break;
-                }
-            }
-            other => panic!("the connection ended: {other:?}"),
+    // The hello's `show` and then the one of the feed's opening, each landed,
+    // free the ordinary asks.
+    for (id, door) in [(9, false), (10, true)] {
+        let mut opened = !door;
+        let mut answered = false;
+        if !door {
+            write.write_all(&ask(id, "show")).await.unwrap();
         }
+        while !(opened && answered) {
+            match tokio::time::timeout(SOON, reader.next()).await.unwrap() {
+                Line::Frame(line) => match serde_json::from_str(&line).unwrap() {
+                    FromClient::Door { open: true, .. } if door => {
+                        opened = true;
+                        write.write_all(&ask(id, "show")).await.unwrap();
+                    }
+                    FromClient::Verb { id: of, .. } if of == id => answered = true,
+                    _ => {}
+                },
+                other => panic!("the connection ended: {other:?}"),
+            }
+        }
+        write
+            .write_all(&send(ToClient::Landed { id }))
+            .await
+            .unwrap();
     }
-    write
-        .write_all(&send(ToClient::Landed { id: 9 }))
-        .await
-        .unwrap();
     write.write_all(&ask(1, "unload")).await.unwrap();
     let until = tokio::time::Instant::now() + SOON;
     while !fake.with(|s| s.ran.iter().any(|(verb, _)| verb == "unload")) {
@@ -342,6 +354,97 @@ async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
         .unwrap()
         .unwrap()
         .unwrap();
+}
+
+/// **The feed's opening holds the ordinary asks too** (#1168, Spec 7.2): the
+/// server asks a `show` after its door frame as after any other, and closes the
+/// connection where that one does not land. So a person's `load` asked before
+/// the landing is not run, and the feed's door does not open again before it
+/// either. Perturbations: open the feed's door with no hold, and the `load`
+/// runs first; let the feed open under the hold, and its second opening comes
+/// before the landing.
+#[tokio::test]
+async fn the_feeds_opening_holds_the_ordinary_asks_until_its_show_landed() {
+    use super::feed_rig::{I01, fake_feeding, served};
+    let server = FakeServer::start().await;
+    let fake = fake_feeding(&["show", "load"]);
+    fake.with(|s| {
+        s.instance = I01.to_owned();
+        s.feed_idle = Duration::from_millis(50);
+        s.feeds.push_back(super::fake_feed::Served {
+            closes: true,
+            ..served(Vec::new())
+        });
+        s.feeds.push_back(served(Vec::new()));
+    });
+    let mut cfg = prompt_config(&server, &Trace::new());
+    cfg.admin_socket = Some(fake.socket.clone());
+    let con = Running::serving(cfg);
+    let (mut reader, mut write) = server.admit(15).await;
+    let send = |frame: ToClient| {
+        let mut line = serde_json::to_vec(&frame).unwrap();
+        line.push(b'\n');
+        line
+    };
+    let ask = |id: u64, verb: &str, principal: Principal| {
+        send(ToClient::Verb {
+            id,
+            verb: verb.to_owned(),
+            principal,
+        })
+    };
+    let next = || {
+        send(ToClient::FeedNext {
+            instance: Some(I01.to_owned()),
+            next: 1,
+        })
+    };
+    // The next door frame or answer to a verb, or none within `wait`.
+    let heard = async |reader: &mut super::frames::LineReader<_>, wait: Duration| loop {
+        match tokio::time::timeout(wait, reader.next()).await {
+            Err(_) => return None,
+            Ok(Line::Frame(line)) => match serde_json::from_str::<FromClient>(&line).unwrap() {
+                FromClient::Door { open, .. } => return Some(format!("door {open}")),
+                FromClient::Verb { id, .. } => return Some(format!("verb {id}")),
+                _ => {}
+            },
+            Ok(other) => panic!("the connection ended: {other:?}"),
+        }
+    };
+    // The hello's `show` is landed before the feed is named, so the hold that
+    // follows is the feed's own.
+    let server_asks = |id| ask(id, "show", Principal::Server);
+    write.write_all(&server_asks(1)).await.unwrap();
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("verb 1"));
+    write.write_all(&landed(1)).await.unwrap();
+    write.write_all(&next()).await.unwrap();
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("door true"));
+
+    assert_eq!(
+        heard(&mut reader, SOON).await.as_deref(),
+        Some("door false")
+    );
+
+    // The feed is named again, so its second opening is due and waits.
+    write.write_all(&next()).await.unwrap();
+    let person = Principal::Person {
+        person_id: ADA.into(),
+    };
+    write.write_all(&ask(2, "load", person)).await.unwrap();
+    write.write_all(&server_asks(3)).await.unwrap();
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("verb 3"));
+    let quiet = Duration::from_millis(700);
+    assert_eq!(heard(&mut reader, quiet).await, None, "before the landing");
+    let ran = || fake.with(|s| s.ran.iter().map(|(v, _)| v.clone()).collect::<Vec<_>>());
+    assert_eq!(ran(), ["show", "show"], "the load ran before the landing");
+
+    write.write_all(&landed(3)).await.unwrap();
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("verb 2"));
+    assert_eq!(ran(), ["show", "show", "load"]);
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("door true"));
+    drop(reader);
+    drop(write);
+    drop(con);
 }
 
 /// **The admission's hold covers whatever deadline the server keeps**: a
@@ -2239,6 +2342,57 @@ async fn every_hello_says_the_door_closed_for_a_server_of_before() {
         drop(reader);
         drop(write);
         con.stop().await;
+    }
+}
+
+/// **The log reader hears of the first grant from the hello's own ask**
+/// (#1006): the first hello declares nothing, the second something, and the
+/// log is refused all the while, so it is said twice.
+///
+/// Perturbation: leave the answer out of `Ceiling`, and the second is missing.
+#[tokio::test]
+async fn an_unread_log_is_said_again_after_the_hello_that_first_grants() {
+    let server = FakeServer::start().await;
+    let trace = Trace::new();
+    let service = super::fake_service::FakeService::start(&["show"], "idle");
+    service.refuse(
+        Some(super::admin_service::Purpose::Log),
+        super::admin_service::word::LOG_UNREAD,
+    );
+    let mut cfg = prompt_config(&server, &trace);
+    cfg.admin_socket = Some(service.socket.clone());
+    let con = Running::start(
+        cfg,
+        Faltering::new(&[Grant::Lists(&[]), Grant::Lists(&["show"])]),
+    );
+    let mut said = std::collections::BTreeSet::new();
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert!(declared(hello).is_empty());
+    said_unread(&mut reader, &mut said, 1).await;
+    drop((reader, write));
+    let (hello, mut reader, write) = server.admit_hello(15).await;
+    assert_eq!(declared(hello), ["show"]);
+    said_unread(&mut reader, &mut said, 2).await;
+    drop((reader, write));
+    con.stop().await;
+}
+
+/// Reads entries until `said` holds `n` of the kind `service_log_unread`, by
+/// their sequence, since an entry nobody acknowledged is sent again.
+async fn said_unread<R: tokio::io::AsyncRead + Unpin>(
+    reader: &mut super::frames::LineReader<R>,
+    said: &mut std::collections::BTreeSet<u64>,
+    n: usize,
+) {
+    while said.len() < n {
+        let Ok(Line::Frame(line)) = tokio::time::timeout(SOON, reader.next()).await else {
+            panic!("the log was said unread {} times, not {n}", said.len());
+        };
+        if let Ok(FromClient::Entry { seq, entry, .. }) = serde_json::from_str(&line)
+            && entry["kind"] == "service_log_unread"
+        {
+            said.insert(seq);
+        }
     }
 }
 

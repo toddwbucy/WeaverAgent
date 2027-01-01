@@ -27,6 +27,7 @@ import os
 import socket
 import sys
 import tempfile
+import threading
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -168,6 +169,53 @@ class Rows(unittest.TestCase):
 
     def test_the_class_cleanup_leaves_no_agent_loaded(self):
         self.assertEqual(self.states["cta1"], "unloaded")
+
+
+class TakenInTheWrite(unittest.TestCase):
+    """**A `taken` may name the line that the service is still writing** (8.5.3): the
+    lines before it go at once, and that line once it is written whole. Where the write
+    fails it stays held. One above it is malformed.
+
+    Perturbations: judge a `taken` by the lines written whole, and the first is refused;
+    free the line at once, and the failed write has lost it."""
+
+    def told(self, n, whole):
+        held = {"lines": {k: b"x" for k in (1, 2, 3)}, "sizes": {1: 1, 2: 1, 3: 1},
+                "held": 3, "oldest": 1, "next": 4}
+
+        class Alone:
+            cond, feeds, agents, traces = threading.Condition(), {"cta1": held}, {}, {}
+
+        seen = []
+
+        class Writing(service_double.Trace):
+            def whole(self, data):
+                if data != b"x\n" or self.begun < 2:
+                    return True
+                with self.service.cond:
+                    self.act("taken", n)
+                    seen.append(sorted(held["lines"]))
+                return whole and not self.closing
+
+        ours, theirs = socket.socketpair()
+        with ours, theirs:
+            trace = Writing(Alone, ours, None, "cta1")
+            held["lines"].pop(3)
+            trace.cursor = 1
+            if whole:
+                # One pass of the writer after line 2, and it ends.
+                threading.Timer(0.2, trace.end).start()
+            trace.write()
+        return seen, sorted(held["lines"]), trace.closing
+
+    def test_the_line_in_hand_goes_once_it_is_written(self):
+        self.assertEqual(self.told(2, whole=True), ([[2]], [], False))
+
+    def test_a_write_that_fails_keeps_the_line(self):
+        self.assertEqual(self.told(2, whole=False), ([[2]], [2], False))
+
+    def test_one_above_the_line_in_hand_is_malformed(self):
+        self.assertEqual(self.told(3, whole=True), ([[1, 2]], [1, 2], True))
 
 
 class Cleanup(unittest.TestCase):

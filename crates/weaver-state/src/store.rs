@@ -626,6 +626,18 @@ pub enum Ask {
 }
 
 impl Ask {
+    /// Whether the ask carries its number in its own body, and its answer
+    /// too. Every other ask carries it as the frame's last member.
+    pub fn says_its_number(&self) -> bool {
+        matches!(
+            self,
+            Ask::Snapshot { .. }
+                | Ask::Acknowledge { .. }
+                | Ask::Filtered { .. }
+                | Ask::Behind { .. }
+        )
+    }
+
     /// The name the ask's answer carries.
     pub fn answered_as(&self) -> &'static str {
         match self {

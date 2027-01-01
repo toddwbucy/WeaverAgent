@@ -122,6 +122,29 @@ fn each_refusal_refuses_naming_the_services_word() {
     }
 }
 
+/// **The load's answer carries the service's word, and only where the service
+/// refused** (`weaver-admin-operator-contract` section 5). Every other cause
+/// answers the bytes it answered before the member was there.
+///
+/// Perturbation: drop the word in `refusal`, and the first case fails.
+#[test]
+fn the_loads_answer_carries_the_services_word() {
+    let answer = |unopened| serde_json::to_string(&refusal(unopened)).unwrap();
+    for word in ["busy", "stopping", "buffer_full", "buffer_short"] {
+        assert_eq!(
+            answer(Unopened::Refused(word.to_string())),
+            format!(r#"{{"kind":"descriptors_unusable","word":"{word}"}}"#)
+        );
+    }
+    for silent in [
+        Unopened::NoService("Connection refused".to_string()),
+        Unopened::NoAnswer,
+        Unopened::OutOfShape,
+    ] {
+        assert_eq!(answer(silent), r#"{"kind":"descriptors_unusable"}"#);
+    }
+}
+
 /// **No service standing refuses the load**: no socket at the path, and a
 /// socket whose listener is gone, each answer `NoService`.
 /// **A refusal sent before the opening is read still names its word**: a

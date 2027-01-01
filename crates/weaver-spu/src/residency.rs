@@ -30,14 +30,14 @@
 //! expressible. The two shapes the Spec names are pinned below, and the day
 //! either compiles, the pin fires.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! fn pin(path: &str) -> weaver_spu::residency::Admission<'_> {
 //!     // A loader door from a bare string does not exist.
 //!     weaver_spu::residency::Admission::from(path)
 //! }
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! fn pin(path: std::path::PathBuf) -> weaver_spu::residency::Admission<'static> {
 //!     // Nor from a PathBuf outside the admission path.
 //!     weaver_spu::residency::Admission::from(path)
@@ -374,6 +374,9 @@ pub struct Resident {
     /// turn. It is judged once, at admit, where Spec section 7 puts the family
     /// judgment, and what follows reads the answer.
     pub declaration: &'static family::Declaration,
+    /// How a model of this artifact's chat form opens its turn
+    /// ([`family::opener`]), judged once beside the entry.
+    pub generation_opener: &'static str,
     pub devices: Vec<DeviceOrdinal>,
     pub weights_hash: WeightsHash,
     /// The readout election this residency was admitted under, judged at
@@ -961,18 +964,22 @@ impl Residency {
         // (template identity amendment TID-3), which is text the header read
         // already holds and no device query, so the cheapest-first ordering
         // is unchanged.
-        let declaration =
-            family::select(&header.family, header.chat_templates.reading()).map_err(|refusal| {
-                // TID-4: the refusal carries no detail, so the account of what
-                // to do goes to standard error as one typed line.
-                if header.container == artifact::Container::Safetensors
-                    && reference_kind == artifact::Reference::File
-                    && matches!(refusal, family::FamilyRefusal::TemplateAbsent(_))
-                {
-                    eprintln!("{}", file_binding_line(&path));
-                }
-                AdmitRefusal::Family(refusal)
-            })?;
+        let form = header.chat_templates.reading();
+        let declaration = family::select(&header.family, form).map_err(|refusal| {
+            // TID-4: the refusal carries no detail, so the account of what
+            // to do goes to standard error as one typed line.
+            if header.container == artifact::Container::Safetensors
+                && reference_kind == artifact::Reference::File
+                && matches!(refusal, family::FamilyRefusal::TemplateAbsent(_))
+            {
+                eprintln!("{}", file_binding_line(&path));
+            }
+            AdmitRefusal::Family(refusal)
+        })?;
+        let generation_opener = match form {
+            family::TemplateReading::One(text) => family::opener(declaration, text),
+            _ => declaration.generation_opener,
+        };
         family::judge_width(declaration, binding.devices.len() as u32)
             .map_err(AdmitRefusal::Family)?;
 
@@ -985,6 +992,18 @@ impl Residency {
         // the expensive lie the rule forbids and what section 10's watch
         // perturbs.
         readout::judge(readout, declaration).map_err(AdmitRefusal::Readout)?;
+        // **The context against the file's own number** (Spec section 3): past
+        // it the engine only writes a warning to its log and runs on. The
+        // native loader judges its config's.
+        if let Some(trained) = header.trained_context
+            && u64::from(positions) > trained
+        {
+            return Err(AdmitRefusal::LoadFailed {
+                detail: format!(
+                    "a context of {positions} is past the {trained} tokens that the model was trained for, and its file names no stretching of its positions"
+                ),
+            });
+        }
         judge_distinct(&binding.devices)?;
         // **PAIR-1: the mask, before any device query.** Free: it reads two
         // variables of this process.
@@ -1074,6 +1093,7 @@ impl Residency {
             artifact: path,
             header,
             declaration,
+            generation_opener,
             devices: binding.devices.clone(),
             weights_hash,
             readout,
@@ -1187,10 +1207,9 @@ struct Plan {
 /// A GGUF artifact divides by its layer count, and the load places every
 /// architecture by that division. Its devices are charged their own shares,
 /// unless its architecture is recurrent or hybrid ([`Layout::deferred`]):
-/// then the room judgment keeps the even fraction of the file until the
-/// second child act, while the load already places the layers by the
-/// division, so the last device, which takes the output layer, can be asked
-/// for less than it holds. A native artifact keeps the even fraction: its
+/// then no cache is charged until the second child act, and a device is asked
+/// for the even fraction of the file or for the tensors the division puts on
+/// it, whichever is more (#490). A native artifact keeps the even fraction: its
 /// tensor-parallel pair shards every layer across both devices, so no device
 /// holds whole layers. The even fraction charges each device the whole
 /// adapter, the preflight bound LORA-2 set before placement was declared.
@@ -1224,16 +1243,25 @@ fn plan(
     }
     // The width was judged before this, so the divisor is known non-zero.
     // **This path charges no KV cache, for either context** (SCL-3): the
-    // file over the width and the whole adapter, as before the amendment,
-    // until PAIR-4's second child act classifies the recurrent and hybrid
-    // layouts. An adapted load still takes the second headroom.
+    // file over the width and the whole adapter, until PAIR-4's second child
+    // act classifies the recurrent and hybrid layouts. An adapted load still
+    // takes the second headroom. Where the layers are divided, a device that
+    // holds more than the fraction is asked for what it holds.
     let shard = file_bytes()? / devices.len() as u64;
     let adapter_bytes = adapter.map_or(0, |a| a.tensor_bytes);
-    let shard = shard.checked_add(adapter_bytes).ok_or_else(overflow)?;
+    let held = match (layout, division.as_ref()) {
+        (Some(layout), Some(even)) => layout.held(even).ok_or_else(overflow)?,
+        _ => vec![Share::default(); devices.len()],
+    };
+    let needs = held
+        .iter()
+        .map(|held| held.total()?.max(shard).checked_add(adapter_bytes))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(overflow)?;
     Ok(Plan {
         division,
         shares: None,
-        needs: vec![shard; devices.len()],
+        needs,
         adapted: adapter.is_some(),
     })
 }

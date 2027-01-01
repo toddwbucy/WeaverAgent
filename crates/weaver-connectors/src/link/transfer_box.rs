@@ -80,12 +80,6 @@ pub fn offer(models_dir: Option<&Path>) -> Result<Cache, &'static str> {
         {
             return Err(no_transfer::A_LINK);
         }
-        Err(e)
-            if e.downcast_ref::<std::io::Error>()
-                .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
-        {
-            return Err(no_transfer::MISSING);
-        }
         Err(e) => {
             tracing::warn!(
                 "models_dir {}: {e:#}; no transfer is offered",

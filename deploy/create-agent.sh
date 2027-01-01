@@ -142,8 +142,8 @@
 # Each is laid where it is absent and, where an account of the name stands,
 # judged before it is used: a system account with no login shell, no home, a
 # primary group of its own, and no group outside what its allow-list admits.
-# None is ever laid per agent, and the names `gatecon` and `admincon`, and
-# every name beginning `admin`, are refused as agents' (weaver-admin-Spec
+# None is ever laid per agent, and the names `gatecon`, `admincon` and `pair`,
+# and every name beginning `admin`, are refused as agents' (weaver-admin-Spec
 # section 4). The rule naming one caller is this script's convention, and
 # nothing refuses a rule naming more (#70).
 #
@@ -310,13 +310,15 @@ done
 [[ "$NAME" =~ ^[a-z][a-z0-9]{1,15}$ ]] || die "the name is lowercase letters and digits, 2 to 16 characters: '$NAME'"
 # **The box's connector accounts' names are not agents'** (weaver-admin-Spec
 # section 4): an agent named gatecon would own weaver-gatecon, the caller of
-# every gate on the box, as its own identity. Admin refuses both names too.
+# every gate on the box, as its own identity. So it is with pair, whose account
+# the appliance runs its pairing under. Admin refuses the three names too.
 # **Nor is a name beginning admin, or stack** (weaver-admin-Spec section 4):
 # the agent's own folder /etc/weaver/<name>/ stands beside admin's config
 # bases, which decommission.sh discovers as every /etc/weaver/admin*, and the
 # stack's record /etc/weaver/stack.
 case "$NAME" in
   gatecon|admincon) die "'$NAME' is reserved: weaver-$NAME is the box's $NAME account (weaver-admin-Spec section 4), so no agent takes the name" ;;
+  pair) die "'$NAME' is reserved: weaver-$NAME is the account the appliance runs its pairing under (weaver-admin-Spec section 4), so no agent takes the name" ;;
   admin*|stack) die "'$NAME' is reserved: /etc/weaver/$NAME would stand among admin's config bases (every /etc/weaver/admin*) or as the stack's record (/etc/weaver/stack) (weaver-admin-Spec section 4), so no agent takes the name" ;;
 esac
 [ -n "$ARTIFACT" ] || die "name the artifact the decoder binds: --artifact <path>"
@@ -1205,7 +1207,7 @@ UID_MIN=$(awk '$1 == "UID_MIN" { v = $2 } END { print v }' /etc/login.defs 2>/de
 agent_name_ok() {
   [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || return 1
   case "$1" in
-    *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|*-shellcon|gatecon|admincon|admin*|stack) return 1 ;;
+    *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|*-shellcon|gatecon|admincon|pair|admin*|stack) return 1 ;;
   esac
   return 0
 }
@@ -1476,6 +1478,59 @@ if [ "$APPLY" -eq 0 ]; then
   exit 0
 fi
 
+# **The connectors' rules are held out while the service restarts** (#860), as
+# update-stack.sh holds them for its install: each `weaver-<agent>` of
+# /etc/sudoers.d is renamed to `.weaver-<agent>.updating`, a name that sudo does
+# not read, so no load through a connector begins between the last ask for a
+# loaded agent and the restart. **A load from a root shell is not held.**
+#
+# no_rule_held AGENTS: refuses where a held name already stands, one that a run
+# killed in between never put back, since the rename would write over it.
+no_rule_held() {
+  local agent held stands
+  for agent in $1; do
+    held=/etc/sudoers.d/.weaver-$agent.updating
+    stands=$(path_answer -e "$held") || exit 1
+    if [ "$stands" = yes ]; then
+      die "$held already stands: an earlier run of create-agent.sh or update-stack.sh held /etc/sudoers.d/weaver-$agent there and ended without putting it back. Judge it against /etc/sudoers.d/weaver-$agent, put the right one back by hand, then rerun"
+    fi
+  done
+}
+# hold_rules AGENTS: each is registered in HELD_RULES before it moves, so a run
+# stopped between the two puts back the one that is held. A signal is let by
+# until rules_back is done: the steps between are short and each ends by itself.
+hold_rules() {
+  local agent stands
+  trap '' HUP INT TERM PIPE
+  for agent in $1; do
+    stands=$(path_answer -e "/etc/sudoers.d/weaver-$agent") || return 1
+    [ "$stands" = yes ] || continue
+    HELD_RULES+=("$agent")
+    # A move that failed held nothing, so what stands held is another run's.
+    root mv -T -- "/etc/sudoers.d/weaver-$agent" "/etc/sudoers.d/.weaver-$agent.updating" \
+      || { unset 'HELD_RULES[-1]'; return 1; }
+  done
+}
+# rules_back: every held rule to its name again, and the signals heard again. A
+# rule whose name stands again is left held and named, never written over. It
+# answers 0 always, since it runs before a refusal and in the exit trap.
+rules_back() {
+  local agent rule held stands
+  for agent in "${HELD_RULES[@]}"; do
+    rule=/etc/sudoers.d/weaver-$agent held=/etc/sudoers.d/.weaver-$agent.updating
+    # A look that failed reads as held, so the rule is named below.
+    stands=$(path_answer -e "$held") || stands=yes
+    [ "$stands" = yes ] || continue
+    stands=$(path_answer -e "$rule") || stands=yes
+    if [ "$stands" = yes ] || ! root mv -T -- "$held" "$rule"; then
+      printf 'CONNECTOR RULE NOT PUT BACK: %s is still held as %s, so no connector can drive %s. Judge the two and put the right one at the name by hand.\n' "$rule" "$held" "$agent" >&2 || :
+    fi
+  done
+  HELD_RULES=()
+  hear_signals
+  return 0
+}
+
 # **No agent under the base stands loaded where the service would restart**
 # (loaded_agents, deploy/admin-service.sh): the service step below restarts a
 # running service so it takes this agent's groups, and a restart ends every
@@ -1496,6 +1551,7 @@ if [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && service_step_applies; then
   [ -z "$standing" ] \
     || die "the weaver-admin service's restart at the end of this run would end every loaded run, and $standing, not unloaded: unload each, or read why its show did not answer, then rerun"
   printf '   none stands loaded under %s\n' "$ADMIN_BASE"
+  no_rule_held "$others $NAME"
 fi
 
 say "sudo, checked before anything is made"
@@ -1645,10 +1701,15 @@ standing_note() {
   [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped%s.\n' "$LAYING" "$how" >&2
   printf 'Take %s down by deploy/HowToDeployANewAgent.md section 7 before creating it again.\n' "$NAME" >&2
 }
-trap 'rc=$?; [ "$rc" -eq 0 ] || standing_note' EXIT
-for sig in HUP INT TERM PIPE; do
-  trap "STOPPED_BY=$sig; exit $((128 + $(kill -l "$sig")))" "$sig"
-done
+HELD_RULES=()   # the agents whose connector rule this run holds out (hold_rules)
+trap 'rc=$?; [ ${#HELD_RULES[@]} -eq 0 ] || rules_back; [ "$rc" -eq 0 ] || standing_note' EXIT
+hear_signals() {
+  local sig
+  for sig in HUP INT TERM PIPE; do
+    trap "STOPPED_BY=$sig; exit $((128 + $(kill -l "$sig")))" "$sig"
+  done
+}
+hear_signals
 # **The box's three accounts are laid where absent, once per box**, each a
 # system account with no login shell, no home and its own group, then judged
 # as a standing one is. None is laid per agent. **They are laid first**, so an
@@ -2105,24 +2166,33 @@ elif service_step_applies; then
   UNLOADED_FIRST="once every agent under $ADMIN_BASE is unloaded (a restart ends every run that stands, and each one's show must answer unloaded),"
   # **Asked again just before the restart** (CodeRabbit on #844): a load that
   # began while this run made the agent would be ended by the restart, so
-  # every agent the first check asked is asked again here. This narrows the
-  # window to the steps between the ask and the restart; it does not close
-  # it, since a load is still admitted meanwhile. A run that stands leaves the
+  # every agent the first check asked is asked again here, **with the
+  # connectors' rules held out from before the ask until the service has
+  # settled** (#860, hold_rules above). A run that stands leaves the
   # agent made and the service unrestarted, with the restart to run by hand.
+  if ! hold_rules "${others-} $NAME"; then
+    rules_back
+    trap - EXIT
+    die "$NAME stands made, but a connector's sudo rule could not be held out, so the weaver-admin service is not restarted and holds none of $NAME's groups: $UNLOADED_FIRST run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
+  fi
   standing=$(ADMIN_PROGRAM=$ADMIN_BINARY; loaded_agents "${others-}")
   if [ -n "$standing" ]; then
+    rules_back
     trap - EXIT
     die "$NAME stands made, but the weaver-admin service's restart, which ends every loaded run, is not run, since $standing, not unloaded. The service holds none of $NAME's groups until it restarts: $UNLOADED_FIRST run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
   fi
   if ! { root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
     && root systemctl start weaver-admin.socket weaver-admin.service; }; then
+    rules_back
     trap - EXIT
     die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and, $UNLOADED_FIRST systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
   fi
   if ! admin_settled weaver-admin.socket weaver-admin.service; then
+    rules_back
     trap - EXIT
     die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right, $UNLOADED_FIRST run as root systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
   fi
+  rules_back
   printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
 fi
 # **The agent's gate-con instance waits for its config** (the brief's

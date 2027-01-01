@@ -47,9 +47,11 @@ alone, so the file fails to compile. The header exists, at
 `/opt/cuda/include/cccl/cuda/iterator`, and nvcc will force-include it:
 
     NVCC_APPEND_FLAGS="-include cuda/iterator" \
-      cargo build -p weaver-spu --features gguf
+      cargo build -p weaver-spu --features cuda
 
-Verified 2026-08-16 on CUDA 13.3.73. **The flag reaches every nvcc
+Verified 2026-08-16 on CUDA 13.3.73, with `--features gguf`, which then compiled the
+engine for the card. Since 2026-08-23 `cuda` does, and `gguf` is on by default. The line
+above was not run again. **The flag reaches every nvcc
 invocation.** Confine it to the runs that need it rather than exporting it.
 This is an incompatibility between the pinned revision and a newer toolkit, not
 a code fact, and it is recorded rather than fixed.
