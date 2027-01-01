@@ -63,12 +63,10 @@ complete-envelope guard must fail them. [CLASS-8, FLOW-3, PERSIST-6, SEAM-2]
 
 Inventory also validates the declared sh policy against the elected tool set and the
 shared shell maximum. Inventory refuses no tool for want of a classifier, since a tool
-needs none (weaver-types-Spec-amendment, ToolPolicies). Where no classifier is elected,
-it refuses a gate access rule that admits any caller but the operator, a group or a uid
-it does not deny, as `ConfigInvalid` naming `gate-instruction.access-rule`. A
-decode's tool round reaches the gate's shell (section 7 there). The gate admits the
-sources its access rule names, and VB-ROUTE there derives that rule from the routes a
-person approves. Diagnostic binding requires no new root key. An invalid serving
+needs none (weaver-types-Spec-amendment, ToolPolicies). It limits no gate access rule to
+the operator, on the operator's approval of 2027-01-01. A decode's tool round reaches
+the gate's shell (section 7 there). The gate admits the sources its access rule names,
+and VB-ROUTE there derives that rule from the routes a person approves. Diagnostic binding requires no new root key. An invalid serving
 artifact is ConfigInvalid with field attribution at inventory. Template check failures
 after load use the existing after-load refusal and rollback path. [CLASS-8, PAIR-2,
 SCOPE-1]
