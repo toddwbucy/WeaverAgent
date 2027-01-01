@@ -2268,44 +2268,41 @@ from: weaver-coordinator
 to: harness-assembly-kind-filter-at-read-site
 ```
 
-**The per-model layer is the SPU's, and the floor beneath it is fixed.** What
-phrasing elicits a tool call from a given decoder is re-erected per model in
-`weaver-spu`'s family library, per the charter, and no model is a dependency of
-this crate. What does not vary and is fixed now is the order of parts, the identity
-prefix, then the message sequence, then the tool schemas, per apex section 3
-step 4, and the property that assembly is deterministic over the working
-structure's contents: the same records assemble the same prompt, byte for
-byte, which is what makes a replayed run's prompts comparable at all. **The tool
-schemas are the elected ones, one for each** (#29, and the operator's approval of
-2026-12-24 for shell-con's two): a tool's schema is assembled where the enter's serving
-binding carries its grant, the shell's for `sh` and shell-con's naming it in `tools`
-for `run_python` and `write_file`, and nowhere else, in that order. **No model is sent
-one today**: the assembled prompt that holds them reaches the loop's seat, no loop reads
-them there, and the engine sends every generation with its `tool_schemas` empty. A model
-knows its tools only by what the seated system prompt says of them. **On the operator's
-ruling of 2026-12-25 that prompt carries the elected tools' text, and admin prints it**
+**The per-model layer is the SPU's, and the floor beneath it is fixed.** What phrasing
+elicits a tool call from a given decoder is re-erected per model in `weaver-spu`'s
+family library, per the charter, and no model is a dependency of this crate. What does
+not vary and is fixed now is the order of parts, the message sequence and then the tool
+schemas, per apex section 3 step 4, and the property that assembly is deterministic over
+the working structure's contents: the same records assemble the same prompt, byte for
+byte, which is what makes a replayed run's prompts comparable at all. **The tool schemas
+are the elected ones, one for each** (#29, and the operator's approval of 2026-12-24 for
+shell-con's two): a tool's schema is assembled where the enter's serving binding carries
+its grant, the shell's for `sh` and shell-con's naming it in `tools` for `run_python`
+and `write_file`, and nowhere else, in that order. **No model is sent one today**: the
+assembled prompt that holds them reaches the loop's seat, no loop reads them there, and
+the engine sends every generation with its `tool_schemas` empty. A model knows its tools
+only by what the seated system prompt says of them. **On the operator's ruling of
+2026-12-25 that prompt carries the elected tools' text, and admin prints it**
 (`weaver-admin-Spec` section 3, `validate`): sending the schemas from this crate is a
 later act. **The schemas are the floor's text and not this crate's**
 (`weaver-types-Spec` section 2.2, which states what each says): this crate assembles
 `GrantedTools::schemas` of the enter's grants, and admin prints the same function's
-answer from the grants it hands, so the two cannot differ. Where the enter
-carries no grant, the schemas are empty. **The two claims take two instruments and both
-are bought.** Determinism is section 8's perturbation bullet. The order of parts was
-review's by election, a test reading the three parts out of an assembled prompt named as
-what would reach it and declined, and `tests/authorship.rs` holds that test: it
-assembles a prompt from an identity, one message, and one schema, and asserts the three
-appear in that order in the rendered string. **So the election is retired rather than
-argued down.** `review` says an instrument was not bought and never that none exists, so
-a claim whose own named instrument is in the tree takes the instrument's tag, and this
-one is section 8's perturbation bullet beside determinism. The two stay two records
-because the byte-for-byte comparison holds whatever order landed and cannot see the
-order move, which is the reason the order was given a claim of its own. **Assembly reads
-the identity prefix and never its source**: where the prefix comes from is decided at
-one site, section 6.1's open, and named there. **The serving path assembles with an
-empty identity** since the worker's positional identity argument retired (ADP-4 of
-`weaver-spu-adapter-binding-Spec-amendment` section 4): the prefix is the open's, seated
-at the SPU from the state member's answer, and is not assembled again, and a loop that
-needs to know whether one stands reads the seat's seated read of section 6.
+answer from the grants it hands, so the two cannot differ. Where the enter carries no
+grant, the schemas are empty. **The two claims take two instruments and both are
+bought.** Determinism is section 8's perturbation bullet. The order of parts was
+review's by election, a test reading the parts out of an assembled prompt named as what
+would reach it and declined, and `tests/authorship.rs` holds that test: it assembles a
+prompt from one message and one schema, and asserts the two appear in that order in the
+rendered string. **So the election is retired rather than argued down.** `review` says
+an instrument was not bought and never that none exists, so a claim whose own named
+instrument is in the tree takes the instrument's tag, and this one is section 8's
+perturbation bullet beside determinism. The two stay two records because the
+byte-for-byte comparison holds whatever order landed and cannot see the order move,
+which is the reason the order was given a claim of its own. **The identity prefix, which
+that step puts first, is no part of what this crate assembles** (#500, the operator's
+approval of 2027-01-01): it is the open's, seated at the SPU from the state member's
+answer (section 6.1), and a loop that needs to know whether one stands reads the seat's
+seated read of section 6.
 
 ```graph
 node: harness-prompt-part-order
@@ -2991,22 +2988,20 @@ are serial and each one blocks.
 `weaver-spu-adapter-binding-Spec-amendment` section 4.** `Ports` grows one call,
 `seated`, answering whether the open seated a prefix: true where the state member's
 `identity` answer at the enter carried any identity message, false where the answer was
-empty (an agent not yet seeded), and false where no member is elected. The run
-holds the fact from the moment the answer is read, before the open, and every seat
-granted over the run lends it, the frame path's, `grant_seat`'s and the wind-down's
-alike, as an argument of the grant that no grant can leave out. The read is a
-boolean and never the prefix: the identity's source stays the open's alone (section
-6.1), and no loop composes or reads a prefix. **The predicate is the answer's and nothing
-else's.** It is not the assembled prompt's identity part, which the serving path leaves
-empty (section 5), and not the Open's `prefix_tokens`, which a family whose renderer
-prepends a start marker to an empty identity (llama, gemma4, mistral3) makes non-zero
-with nothing seated. A loop reads it to yield a prompt of its own to the seated one,
-and the deployed loop's use of it is its workflow document's
-(`Loops/basic-inference-loop.md` section 6). `src/lifecycle/seated_tests.rs` drives the
-read through a real enter against a stand-in SPU process, up to the gate's fork, and
-then the deployed loop through the frame path, and each of the three perturbations
-fails it: push the compiled prompt unconditionally, read the assembled identity, or read
-`prefix_tokens`.
+empty (an agent not yet seeded), and false where no member is elected. The run holds the
+fact from the moment the answer is read, before the open, and every seat granted over
+the run lends it, the frame path's, `grant_seat`'s and the wind-down's alike, as an
+argument of the grant that no grant can leave out. The read is a boolean and never the
+prefix: the identity's source stays the open's alone (section 6.1), and no loop composes
+or reads a prefix. **The predicate is the answer's and nothing else's.** It is not the
+Open's `prefix_tokens`, which a family whose renderer prepends a start marker to an
+empty identity (llama, gemma4, mistral3) makes non-zero with nothing seated. A loop
+reads it to yield a prompt of its own to the seated one, and the deployed loop's use of
+it is its workflow document's (`Loops/basic-inference-loop.md` section 6).
+`src/lifecycle/seated_tests.rs` drives the read through a real enter against a stand-in
+SPU process, up to the gate's fork, and then the deployed loop through the frame path,
+and each of the two perturbations fails it: push the compiled prompt unconditionally, or
+read `prefix_tokens`.
 
 **The seat carries the write port, 2026-12-03, with `weaver-coordinator-loop-contract`
 version 3**, on the planning seat's acceptance of act 4's plan. `Ports` grows one call,
@@ -5274,12 +5269,11 @@ for the organs whose side is unwritten.
 - Deterministic assembly: one working structure assembles one prompt,
   byte-identical across runs, confirmed by watching the comparison fail when
   iteration order stops being sequence order.
-- The order of parts: a prompt assembled from an identity, one message, and one
-  schema renders the three in that order, confirmed by watching the assertion
-  fail when the render puts the schemas before the messages, and again when it
-  puts the identity last. **The determinism bullet above sees neither move**,
-  both reorderings being deterministic, which is why the order carries a watch
-  of its own rather than riding the comparison. Retagged from `review` here,
+- The order of parts: a prompt assembled from one message and one schema renders
+  the two in that order, confirmed by watching the assertion fail when the render
+  puts the schemas before the messages. **The determinism bullet above does not
+  see that move**, the reordering being deterministic, which is why the order
+  carries a watch of its own rather than riding the comparison. Retagged from `review` here,
   the election having named this test as the one not bought while the suite
   held it.
 

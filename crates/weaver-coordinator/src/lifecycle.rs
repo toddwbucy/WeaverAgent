@@ -659,8 +659,7 @@ struct Run {
     /// section 6's seated read (ADP-4 of
     /// `weaver-spu-adapter-binding-Spec-amendment` section 4): set once at
     /// admission from whether the state member's `identity` answer carried
-    /// any identity message, and lent to every seat. Not the assembled
-    /// prompt's identity, which nothing fills, and not the open's token
+    /// any identity message, and lent to every seat. Not the open's token
     /// count, which a BOS-prefixing family makes non-zero with nothing
     /// seated.
     seated: bool,
@@ -1967,10 +1966,9 @@ impl Coordinator {
                     .recorder
                     .structure()
                     .expect("the frame path runs under the serving record");
-                // **The assembled identity is empty**: the prefix is seated
-                // at the open from the member's answer (Spec section 6.1)
-                // and is not re-assembled here (ADP-4).
-                let prompt = crate::assembly::assemble(structure, "", &offered_schemas(run));
+                // The prefix is not among the parts: it is seated at the open
+                // from the member's answer (Spec section 6.1).
+                let prompt = crate::assembly::assemble(structure, &offered_schemas(run));
                 if prompt.undecodable > 0 {
                     // An incomplete prompt does not cross the seam: the hole
                     // becomes the fault event and the turn does not run.
@@ -4897,7 +4895,7 @@ impl Coordinator {
                 // nothing-to-hand-across the other arms give rather than
                 // panicking on a record shape the guard above never read.
                 let structure = run.recorder.structure()?;
-                let prompt = crate::assembly::assemble(structure, "", &offered_schemas(run));
+                let prompt = crate::assembly::assemble(structure, &offered_schemas(run));
                 // **An incomplete prompt does not cross the seam.** A
                 // message-kind record that did not decode is a hole where a
                 // turn's content was, so the count becomes the `fault` event

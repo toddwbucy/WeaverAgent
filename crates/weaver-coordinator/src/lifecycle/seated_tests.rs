@@ -731,8 +731,7 @@ fn texts(delta: &[weaver_traits::Message]) -> Vec<(weaver_traits::Role, String)>
 ///
 /// Perturbations: push the loop's prompt unconditionally (in the default
 /// wires' `contribution` or `reentry_text`) and the delta assertions fail; read
-/// `Prompt.identity` as the predicate and the seat reads unseated, the
-/// assembled identity being empty; read the Open's `prefix_tokens` and the
+/// the Open's `prefix_tokens` and the
 /// unseated case below fails, the BOS counting.
 #[test]
 fn a_seated_prefix_takes_no_loop_prompt_no_continuity_and_a_bare_reentry() {
