@@ -13,14 +13,14 @@ fn own_gid() -> u32 {
 }
 
 pub(crate) fn scratch(tag: &str) -> crate::scratch::Scratch {
-    let path = std::env::temp_dir().join(format!(
+    let path = crate::scratch::Scratch(std::env::temp_dir().join(format!(
         "weaver-admin-shell-con-{tag}-{}",
         std::process::id()
-    ));
+    )));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir(&path).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    crate::scratch::Scratch(path)
+    path
 }
 
 /// A prefix laid as the stack's scripts lay it: `bin/weaver-shell-con`, the

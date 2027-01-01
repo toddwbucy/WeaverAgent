@@ -236,9 +236,10 @@ fn shell(command: &str) -> Vec<String> {
 
 /// A file a test's shell records a pid in, emptied first, and its path
 /// single-quoted for the shell.
-fn pid_record(test: &str) -> (std::path::PathBuf, String) {
-    let record =
-        std::env::temp_dir().join(format!("weaver-test-{test}-pid-{}", std::process::id()));
+fn pid_record(test: &str) -> (crate::scratch::Scratch, String) {
+    let record = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-test-{test}-pid-{}", std::process::id())),
+    );
     let _ = std::fs::remove_file(&record);
     let quoted = format!("'{}'", record.display().to_string().replace('\'', r"'\''"));
     (record, quoted)
@@ -322,7 +323,7 @@ fn a_helper_that_does_not_run_is_named() {
 #[test]
 fn a_helper_whose_start_blocks_is_held_to_the_wait() {
     let (record, _) = pid_record("late");
-    let written = record.clone();
+    let written = record.to_path_buf();
     let deadline = Duration::from_millis(300);
     let started = Instant::now();
     let refused = helper_from(
@@ -366,7 +367,6 @@ fn a_helper_whose_start_blocks_is_held_to_the_wait() {
             pid
         })
         .expect("the late start recorded its pid");
-    let _ = std::fs::remove_file(&record);
     let pid = pid.trim().to_string();
     let reaped = (0..200).any(|_| {
         let gone = !std::path::Path::new(&format!("/proc/{pid}")).exists();
@@ -415,7 +415,6 @@ fn a_helper_still_running_at_the_deadline_is_killed_and_reaped() {
         "not to its own end, {elapsed:?}"
     );
     let pid = std::fs::read_to_string(&record).expect("the helper recorded its pid");
-    let _ = std::fs::remove_file(&record);
     let pid = pid.trim();
     assert!(
         !std::path::Path::new(&format!("/proc/{pid}")).exists(),
@@ -453,7 +452,6 @@ fn a_process_the_helper_started_cannot_hold_the_call() {
         // SAFETY: a plain kill(2) of the sleep this test's shell started.
         let _ = unsafe { nix::libc::kill(pid, nix::libc::SIGKILL) };
     }
-    let _ = std::fs::remove_file(&record);
     let why = refused.expect_err("an output still held refuses");
     assert!(
         why.contains("a process it started still holds its output"),

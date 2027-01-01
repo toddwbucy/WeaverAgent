@@ -485,7 +485,9 @@ fn a_root_naming_two_binaries_under_one_name_fails_the_read() {
 fn the_root_is_admitted_only_owned_and_closed() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-root-judge-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-root-judge-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     std::fs::create_dir_all(&root).unwrap();
@@ -525,7 +527,6 @@ fn the_root_is_admitted_only_owned_and_closed() {
         Err(LifecycleRefusal::NoSuchAgent),
         "a link at the root is not followed"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **Every directory above the root is closed as the root is**, per Spec
@@ -538,7 +539,9 @@ fn the_root_is_admitted_only_owned_and_closed() {
 fn every_directory_above_the_root_is_closed() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-ancestors-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-ancestors-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     write_root(&root);
@@ -572,7 +575,6 @@ fn every_directory_above_the_root_is_closed() {
         "a writable grandparent"
     );
     base_mode(0o755);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **The territory and `save-points/` are grouped by name** (Codex on
@@ -588,8 +590,9 @@ fn a_territory_under_another_group_than_the_access_group_refuses() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
     let mine = nix::unistd::getegid().as_raw();
-    let base =
-        std::env::temp_dir().join(format!("weaver-admin-territory-gid-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-territory-gid-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     write_root(&root);
@@ -615,8 +618,6 @@ fn a_territory_under_another_group_than_the_access_group_refuses() {
         Some(LifecycleRefusal::BoundaryUnverified),
         "a territory under the access group rather than the state group refuses"
     );
-    let _ = std::fs::remove_dir_all(&base);
-    let _ = std::fs::remove_dir_all(base.join("alpha").with_extension("territory"));
 }
 
 /// **The territory `deploy/create-agent.sh` lays out passes both of
@@ -660,7 +661,9 @@ fn the_territory_create_agent_lays_out_passes_both_judgments() {
     );
     let me = nix::unistd::getuid().as_raw();
     let mine = nix::unistd::getegid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-laid-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-laid-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let territory = write_root(&base.join("alpha"));
     std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(mode)).unwrap();
@@ -689,7 +692,6 @@ fn the_territory_create_agent_lays_out_passes_both_judgments() {
         "create-agent's mode {mode:o} lets the agent's uid pass into the territory"
     );
     assert!(inventory::admin_holds_custody(&territory, &boundary));
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A territory with no `agent.toml` is no agent, and one
@@ -700,7 +702,9 @@ fn the_territory_create_agent_lays_out_passes_both_judgments() {
 fn a_territory_without_a_declaration_is_no_agent() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-no-decl-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-no-decl-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     let declarations = write_root(&root);
@@ -731,7 +735,6 @@ fn a_territory_without_a_declaration_is_no_agent() {
         Some(LifecycleRefusal::BoundaryUnverified),
         "a link named agent.toml"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -743,7 +746,9 @@ fn a_root_holding_a_retired_key_refuses_by_its_name() {
     // judgment and a root holding one loads.
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-retired-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-retired-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     write_root(&root);
@@ -809,7 +814,6 @@ fn a_root_holding_a_retired_key_refuses_by_its_name() {
         std::fs::remove_file(&stale).unwrap();
     }
     assert!(load_and_read(&base, "alpha", me, gid).is_ok());
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **The territory is root's at mode 0710, its `save-points/` 0750 and
@@ -826,7 +830,9 @@ fn a_root_holding_a_retired_key_refuses_by_its_name() {
 fn the_territory_is_roots_at_0710_and_never_a_link() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-decl-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-decl-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     let territory = write_root(&root);
@@ -920,7 +926,6 @@ fn the_territory_is_roots_at_0710_and_never_a_link() {
         Some(LifecycleRefusal::BoundaryUnverified),
         "a territory named through a link above it"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **`save-points/` is judged for access-control entries as the
@@ -932,7 +937,9 @@ fn the_territory_is_roots_at_0710_and_never_a_link() {
 fn a_save_points_carrying_an_access_entry_refuses() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-acl-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-acl-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     write_root(&root);
@@ -944,7 +951,6 @@ fn a_save_points_carrying_an_access_entry_refuses() {
         .status();
     if !set.is_ok_and(|status| status.success()) {
         eprintln!("SKIP: setfacl could not set a default entry here");
-        let _ = std::fs::remove_dir_all(&base);
         return;
     }
     assert_eq!(
@@ -952,8 +958,6 @@ fn a_save_points_carrying_an_access_entry_refuses() {
         Some(LifecycleRefusal::BoundaryUnverified),
         "an access-control entry on save-points refuses"
     );
-    let _ = std::fs::remove_dir_all(&base);
-    let _ = std::fs::remove_dir_all(root.with_extension("territory"));
 }
 
 /// **The declaration and a log carrying an access entry beyond their mode
@@ -967,7 +971,9 @@ fn a_declaration_or_a_log_carrying_an_access_entry_refuses() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
     let gid = nix::unistd::getegid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-file-acl-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-file-acl-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     let territory = write_root(&root);
@@ -982,8 +988,6 @@ fn a_declaration_or_a_log_carrying_an_access_entry_refuses() {
     let declaration = territory.join("agent.toml");
     if !entry(&declaration, &["-m", "u:nobody:r"]) {
         eprintln!("SKIP: setfacl could not set an entry here");
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(&territory);
         return;
     }
     assert_eq!(
@@ -1009,8 +1013,6 @@ fn a_declaration_or_a_log_carrying_an_access_entry_refuses() {
         log::open_append(&log_path, None).is_ok(),
         "and without it it opens"
     );
-    let _ = std::fs::remove_dir_all(&base);
-    let _ = std::fs::remove_dir_all(&territory);
 }
 
 /// **A load with save points still waiting in the room refuses before it
@@ -1024,7 +1026,7 @@ fn a_declaration_or_a_log_carrying_an_access_entry_refuses() {
 /// on; ignore the flag in `load_may_select` and the same.
 #[test]
 fn a_load_with_save_points_waiting_in_the_room_refuses() {
-    let (config, report, base) = territory_with_one_room_file("load-deferred");
+    let (config, report, _base) = territory_with_one_room_file("load-deferred");
     // The room's file keeps its sound stamp and its name, and its body
     // no longer digests to the name: the scan admits it, every copy
     // refuses it, and the publication defers.
@@ -1040,7 +1042,6 @@ fn a_load_with_save_points_waiting_in_the_room_refuses() {
     );
     assert!(room.exists(), "the file stays for the operator");
     assert_eq!(load_may_select(&config, false), Ok(()));
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **The publication never reads the declaration** (the #94 survey's
@@ -1055,8 +1056,9 @@ fn a_load_with_save_points_waiting_in_the_room_refuses() {
 fn the_publication_does_not_read_the_declaration() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base =
-        std::env::temp_dir().join(format!("weaver-admin-no-decl-read-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-no-decl-read-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     let territory = write_root(&root);
@@ -1079,7 +1081,6 @@ fn the_publication_does_not_read_the_declaration() {
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].digest, digest);
     assert!(!room.join(format!("{digest}.save-point")).exists());
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **The root reads no boundary file**, per Spec section 9 on the
@@ -1091,7 +1092,9 @@ fn the_publication_does_not_read_the_declaration() {
 fn the_root_reads_no_boundary_file() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-roles-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-roles-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     write_root(&root);
@@ -1108,7 +1111,6 @@ fn the_root_reads_no_boundary_file() {
         Some(LifecycleRefusal::ConfigInvalid { field: None }),
         "another value names nothing"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **Every key is closed as the root is.** A key a group or the world may
@@ -1120,7 +1122,9 @@ fn the_root_reads_no_boundary_file() {
 fn every_key_of_the_root_is_closed() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-keys-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-keys-{}", std::process::id())),
+    );
     let fresh = || {
         let _ = std::fs::remove_dir_all(&base);
         let root = base.join("alpha");
@@ -1163,7 +1167,6 @@ fn every_key_of_the_root_is_closed() {
         Some(LifecycleRefusal::BoundaryUnverified),
         "a directory inside the root"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A malformed name refuses before any path is built from it**, so
@@ -1501,10 +1504,12 @@ fn show_reads_the_lock_and_names_the_constituents() {
         return;
     }
     use std::os::unix::process::CommandExt;
-    let base = std::env::temp_dir().join(format!("weaver-admin-show-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-show-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let mut config = unread_config();
-    config.coordination_root = base.clone();
+    config.coordination_root = base.to_path_buf();
     let run_directory = config.run_directory();
     std::fs::create_dir_all(&run_directory).unwrap();
     assert_eq!(
@@ -1557,7 +1562,6 @@ fn show_reads_the_lock_and_names_the_constituents() {
     );
     let _ = child.kill();
     let _ = child.wait();
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A save point asked of a worker that is gone refuses `OutOfOrder`**
@@ -1699,7 +1703,7 @@ fn a_force_on_a_down_agent_leaves_the_marker_as_it_stands() {
 #[test]
 fn s8b_unload_and_force_end_by_the_escalation_then_publish_the_room() {
     for forced in [false, true] {
-        let (config, _report, base) = territory_with_one_room_file(&format!("s8b-{forced}"));
+        let (config, _report, _base) = territory_with_one_room_file(&format!("s8b-{forced}"));
         let open = save_points::Marker::Open { run: "r-1".into() };
         save_points::write_marker(&config.root, Some(&open)).unwrap();
         let mut holder = stand_in_holder(&config);
@@ -1717,7 +1721,6 @@ fn s8b_unload_and_force_end_by_the_escalation_then_publish_the_room() {
             Some(open),
             "forced = {forced}: the marker as it stands"
         );
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
 
@@ -2460,7 +2463,7 @@ fn every_left_concludes_by_its_row() {
         },
     ];
     for (n, row) in rows.into_iter().enumerate() {
-        let (mut config, report, base) = territory_with_one_room_file(&format!("row-{n}"));
+        let (mut config, report, _base) = territory_with_one_room_file(&format!("row-{n}"));
         config.territory_unjudged = row.unjudged;
         let save_point = row.reported.map(|(event_run, in_room)| {
             let mut report = report.clone();
@@ -2488,7 +2491,6 @@ fn every_left_concludes_by_its_row() {
             row.case
         );
         assert_eq!(manifest_lines(&config).len(), row.lines, "{}", row.case);
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
 
@@ -2569,7 +2571,7 @@ fn answers_past_the_seal() -> Vec<(weaver_types::Payload, LifecycleRefusal)> {
 #[test]
 fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
     for (payload, refusal) in answers_past_the_seal() {
-        let (config, _report, base) = territory_with_one_room_file("past-the-seal");
+        let (config, _report, _base) = territory_with_one_room_file("past-the-seal");
         save_points::write_marker(
             &config.root,
             Some(&save_points::Marker::Open { run: "r-1".into() }),
@@ -2607,7 +2609,6 @@ fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
             manifest_lines(&config).is_empty(),
             "{refusal:?}: nothing published"
         );
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
 
@@ -2912,17 +2913,42 @@ fn an_unload_under_a_bound_near_u64_max_never_escalates_early() {
     );
 }
 
+/// A folder held at `0500` until this drops, which gives `0700` back, so a
+/// failed test's guard can still empty it.
+struct Unwritable<'a>(&'a std::path::Path);
+
+impl<'a> Unwritable<'a> {
+    fn new(folder: &'a std::path::Path) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let held = Self(folder);
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o500)).unwrap();
+        held
+    }
+}
+
+impl Drop for Unwritable<'_> {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let given = std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o700));
+        if !std::thread::panicking() {
+            given.unwrap();
+        }
+    }
+}
+
 /// A scratch coordination root for one test, with the agent's run
 /// directory made inside it as this test's user.
 pub(crate) fn scratch_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
-    let base = std::env::temp_dir().join(format!("weaver-admin-{tag}-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-{tag}-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let mut config = unread_config();
-    config.coordination_root = base.clone();
+    config.coordination_root = base.to_path_buf();
     config.root = base.join("root");
     std::fs::create_dir_all(&config.root).unwrap();
     std::fs::create_dir_all(config.run_directory()).unwrap();
-    (config, crate::scratch::Scratch(base))
+    (config, base)
 }
 
 /// A stand-in constituent: `sleep` holding the run lock's description at
@@ -2973,7 +2999,9 @@ fn silent_worker(config: &ServiceConfig) -> std::os::fd::OwnedFd {
 fn the_coordination_root_is_judged_before_any_lock() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-coord-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-coord-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("run");
     std::fs::create_dir_all(&root).unwrap();
@@ -3011,7 +3039,6 @@ fn the_coordination_root_is_judged_before_any_lock() {
         "an open directory above the root"
     );
     mode(&base, 0o755);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **The load's account carries the gate group, and refuses without it**, per
@@ -3362,15 +3389,9 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
             }),
         ],
     );
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&config.root, std::fs::Permissions::from_mode(0o500)).unwrap();
-    }
+    let unwritable = Unwritable::new(&config.root);
     let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&config.root, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    drop(unwritable);
     let _ = worker.join();
     let _ = holder.wait();
     if nix::unistd::getuid().is_root() {
@@ -3505,7 +3526,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
     // The reported file stands in the territory's room and the report is
     // the open marker's run's: it publishes as on demand, and the verb
     // answers the report.
-    let (config, report, base) = territory_with_one_room_file("save-point-verb-published");
+    let (config, report, _base) = territory_with_one_room_file("save-point-verb-published");
     save_points::write_marker(
         &config.root,
         Some(&save_points::Marker::Open {
@@ -3564,7 +3585,6 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
         }),
         "{log}"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A save point reported for another run publishes as recovered and the
@@ -3578,7 +3598,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
 #[test]
 fn a_save_point_reported_for_another_run_publishes_as_recovered() {
     let agent = AgentName("alpha".into());
-    let (config, report, base) = territory_with_one_room_file("save-point-verb-foreign");
+    let (config, report, _base) = territory_with_one_room_file("save-point-verb-foreign");
     save_points::write_marker(
         &config.root,
         Some(&save_points::Marker::Open { run: "r-2".into() }),
@@ -3625,7 +3645,6 @@ fn a_save_point_reported_for_another_run_publishes_as_recovered() {
             None
         )
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A marker that does not read refuses the verb before anything is
@@ -3637,7 +3656,7 @@ fn a_save_point_reported_for_another_run_publishes_as_recovered() {
 #[test]
 fn a_save_point_over_a_marker_that_does_not_read_refuses_and_publishes_nothing() {
     let agent = AgentName("alpha".into());
-    let (config, report, base) = territory_with_one_room_file("save-point-verb-unread-marker");
+    let (config, report, _base) = territory_with_one_room_file("save-point-verb-unread-marker");
     std::fs::write(config.root.join(save_points::MARKER), b"not a marker").unwrap();
     let mut holder = stand_in_holder(&config);
     let worker = recording_worker(
@@ -3661,7 +3680,6 @@ fn a_save_point_over_a_marker_that_does_not_read_refuses_and_publishes_nothing()
     let _ = holder.wait();
     assert_eq!(answered, Err(LifecycleRefusal::BoundaryUnverified));
     assert!(manifest_lines(&config).is_empty(), "nothing is published");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A force refused before `Left` answers at once** (the #99 area 1
@@ -3716,10 +3734,10 @@ fn a_force_ends_the_run_where_the_territory_does_not_judge() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
     let mine = nix::unistd::getegid().as_raw();
-    let base = std::env::temp_dir().join(format!(
+    let base = crate::scratch::Scratch(std::env::temp_dir().join(format!(
         "weaver-admin-force-unjudged-{}",
         std::process::id()
-    ));
+    )));
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     let territory = write_root(&root);
@@ -3783,7 +3801,6 @@ fn a_force_ends_the_run_where_the_territory_does_not_judge() {
             .expect("stands")
             .territory_unjudged
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **The marker where the run already ended**, per Spec section 3: with the
@@ -3991,17 +4008,19 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
 /// A configuration over a judged scratch territory whose room holds one
 /// sound finished save point, with a run directory beside it and the
 /// publication run as this test's uid; answers the config, the room
-/// file's report and the base to remove.
+/// file's report and the base, removed when it drops.
 pub(crate) fn territory_with_one_room_file(
     tag: &str,
 ) -> (
     ServiceConfig,
     weaver_types::SavePointReport,
-    std::path::PathBuf,
+    crate::scratch::Scratch,
 ) {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-{tag}-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-{tag}-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let root = base.join("alpha");
     let territory = write_root(&root);
@@ -4045,7 +4064,7 @@ pub(crate) fn territory_with_one_room_file(
 #[test]
 fn a_tables_install_restores_the_latest_or_refuses_no_save_point() {
     let agent = AgentName("alpha".into());
-    let (config, report, base) = territory_with_one_room_file("tables-select");
+    let (config, report, _base) = territory_with_one_room_file("tables-select");
     let mut standing = Standing::default();
     let selected = select_for_tables(&config, &agent, "install-tables", &mut standing)
         .expect("the room's save point is published and selected");
@@ -4055,8 +4074,7 @@ fn a_tables_install_restores_the_latest_or_refuses_no_save_point() {
         Some(save_points::LinePrompt::Absent),
         "a recovered line names no prompt"
     );
-    let _ = std::fs::remove_dir_all(&base);
-    let (config, report, base) = territory_with_one_room_file("tables-none");
+    let (config, report, _base) = territory_with_one_room_file("tables-none");
     std::fs::remove_file(config.territory.join(save_points::ROOM).join(&report.name)).unwrap();
     let mut standing = Standing::default();
     assert_eq!(
@@ -4064,7 +4082,6 @@ fn a_tables_install_restores_the_latest_or_refuses_no_save_point() {
         Some(LifecycleRefusal::NoSavePoint)
     );
     assert_eq!(standing.restored_prompt, None);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A tables install with save points still waiting in the room refuses
@@ -4077,7 +4094,7 @@ fn a_tables_install_restores_the_latest_or_refuses_no_save_point() {
 #[test]
 fn a_tables_install_with_save_points_waiting_refuses() {
     let agent = AgentName("alpha".into());
-    let (config, report, base) = territory_with_one_room_file("tables-deferred");
+    let (config, report, _base) = territory_with_one_room_file("tables-deferred");
     let room = config.territory.join(save_points::ROOM).join(&report.name);
     let mut bytes = std::fs::read(&room).unwrap();
     let last = bytes.len() - 1;
@@ -4090,7 +4107,6 @@ fn a_tables_install_with_save_points_waiting_refuses() {
     );
     assert_eq!(standing.restored_prompt, None);
     assert!(room.exists(), "the file stays for the operator");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **`restore` reads its save point before any lock** (`weaver-admin-Spec`
@@ -4101,7 +4117,7 @@ fn a_tables_install_with_save_points_waiting_refuses() {
 #[test]
 fn restores_name_is_read_before_any_lock() {
     let agent = AgentName("alpha".into());
-    let (config, _report, base) = territory_with_one_room_file("restore-unnamed");
+    let (config, _report, _base) = territory_with_one_room_file("restore-unnamed");
     let listed = |config: &ServiceConfig| -> Vec<_> {
         std::fs::read_dir(config.run_directory())
             .unwrap()
@@ -4126,7 +4142,6 @@ fn restores_name_is_read_before_any_lock() {
     }
     assert_eq!(before, listed(&config), "no lock file is made");
     assert!(manifest_lines(&config).is_empty(), "nothing is published");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **`restore` changes nothing on a live agent** (`weaver-admin-Spec`
@@ -4136,7 +4151,7 @@ fn restores_name_is_read_before_any_lock() {
 #[test]
 fn restore_refuses_while_a_run_holds_the_run_lock() {
     let agent = AgentName("alpha".into());
-    let (config, report, base) = territory_with_one_room_file("restore-running");
+    let (config, report, _base) = territory_with_one_room_file("restore-running");
     let mut holder = stand_in_holder(&config);
     let named = format!("{{\"save_point\":\"{}\"}}\n", report.save_point);
     let answered = restore(&config, &agent, named.as_bytes());
@@ -4144,7 +4159,6 @@ fn restore_refuses_while_a_run_holds_the_run_lock() {
     let _ = holder.wait();
     assert_eq!(answered.err(), Some(LifecycleRefusal::AgentRunning));
     assert!(manifest_lines(&config).is_empty(), "nothing is published");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **`restore` recovers the room before it names** (`weaver-admin-Spec`
@@ -4157,7 +4171,7 @@ fn restore_refuses_while_a_run_holds_the_run_lock() {
 #[test]
 fn restore_recovers_the_room_before_it_names() {
     let agent = AgentName("alpha".into());
-    let (config, report, base) = territory_with_one_room_file("restore-recovers");
+    let (config, report, _base) = territory_with_one_room_file("restore-recovers");
     let mine = save_points::Owner {
         uid: nix::unistd::getuid().as_raw(),
         gid: nix::unistd::getgid().as_raw(),
@@ -4176,7 +4190,6 @@ fn restore_recovers_the_room_before_it_names() {
             name: lines[0].name.clone(),
         })
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A `restore` gives up the turns that no save point holds, and no others**
@@ -4192,7 +4205,7 @@ fn restore_recovers_the_room_before_it_names() {
 #[test]
 fn a_restore_gives_up_the_unsaved_turns_and_no_later_ones() {
     let agent = AgentName("alpha".into());
-    let (config, report, base) = territory_with_one_room_file("restore-gives-up");
+    let (config, report, _base) = territory_with_one_room_file("restore-gives-up");
     let mine = save_points::Owner {
         uid: nix::unistd::getuid().as_raw(),
         gid: nix::unistd::getgid().as_raw(),
@@ -4244,7 +4257,6 @@ fn a_restore_gives_up_the_unsaved_turns_and_no_later_ones() {
     publish_from_room(&config, &agent, &[]).unwrap();
     std::fs::write(room.join("changes-1"), b"").unwrap();
     assert!(lands(), "file 1 after file 3 was given up lands");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **`restore` empties every channel's conversation before it names**
@@ -4257,7 +4269,7 @@ fn a_restore_gives_up_the_unsaved_turns_and_no_later_ones() {
 #[test]
 fn restore_empties_the_conversations_before_it_names() {
     let agent = AgentName("alpha".into());
-    let (config, report, base) = territory_with_one_room_file("restore-empties");
+    let (config, report, _base) = territory_with_one_room_file("restore-empties");
     let _ = conversations::take_emptied();
     conversations::write(
         config.territory_fd().unwrap(),
@@ -4285,7 +4297,6 @@ fn restore_empties_the_conversations_before_it_names() {
     assert!(!file.exists());
     assert!(conversations::take_emptied());
     assert!(!conversations::take_emptied(), "the note is taken once");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A setting is kept first, and a 65th channel refuses naming `count`**
@@ -4295,7 +4306,7 @@ fn restore_empties_the_conversations_before_it_names() {
 /// Perturbation: keep past the bound, and the 65th line is written.
 #[test]
 fn a_setting_is_kept_and_a_sixty_fifth_channel_refuses() {
-    let (config, _report, base) = territory_with_one_room_file("set-conversation");
+    let (config, _report, _base) = territory_with_one_room_file("set-conversation");
     let territory = config.territory_fd().unwrap();
     let read = || conversations::read(territory, config.access_gid).unwrap();
     conversations::keep(&config, 3, Some("c-3"), 1000).unwrap();
@@ -4326,7 +4337,6 @@ fn a_setting_is_kept_and_a_sixty_fifth_channel_refuses() {
     );
     conversations::keep(&config, 64, Some("d"), 1000).unwrap();
     assert_eq!(read().len(), 64);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **An install's `Seeding` run that has not concluded refuses a setting**
@@ -4353,7 +4363,7 @@ fn an_unconcluded_install_refuses_a_setting() {
     if crate::test_isolation::isolated!(an_unconcluded_install_refuses_a_setting) {
         return;
     }
-    let (config, report, base) = territory_with_one_room_file("set-pending");
+    let (config, report, _base) = territory_with_one_room_file("set-pending");
     let room_file = config.territory.join(save_points::ROOM).join(&report.name);
     let record = config.territory.join(conversations::PENDING);
     let file = config.territory.join(conversations::FILE);
@@ -4434,7 +4444,6 @@ fn an_unconcluded_install_refuses_a_setting() {
     conversations::settle(&config);
     assert!(!record.exists());
     conversations::settle(&config);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **An install's `Seeding` run writes its record before it empties the
@@ -4446,7 +4455,7 @@ fn an_unconcluded_install_refuses_a_setting() {
 /// and the setting stands; empty first, and the refused case loses it.
 #[test]
 fn a_seeding_run_writes_its_record_before_it_empties() {
-    let (config, _report, base) = territory_with_one_room_file("mark-then-empty");
+    let (config, _report, _base) = territory_with_one_room_file("mark-then-empty");
     let record = config.territory.join(conversations::PENDING);
     let file = config.territory.join(conversations::FILE);
     let _ = conversations::take_emptied();
@@ -4464,7 +4473,6 @@ fn a_seeding_run_writes_its_record_before_it_empties() {
     assert!(record.exists(), "the record stands");
     assert!(!file.exists(), "every setting is emptied");
     assert!(conversations::take_emptied());
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **Only an install's answer settles its record** (Spec section 4, a
@@ -4474,7 +4482,7 @@ fn a_seeding_run_writes_its_record_before_it_empties() {
 /// Perturbation: settle on a refusal, or never, and an assertion fails.
 #[test]
 fn only_an_installs_answer_settles_its_record() {
-    let (config, _report, base) = territory_with_one_room_file("settle-answered");
+    let (config, _report, _base) = territory_with_one_room_file("settle-answered");
     let record = config.territory.join(conversations::PENDING);
     conversations::mark_pending(&config, "install-tables").unwrap();
     let refused: Result<(), LifecycleRefusal> = Err(LifecycleRefusal::BoundaryUnverified);
@@ -4485,7 +4493,6 @@ fn only_an_installs_answer_settles_its_record() {
     assert!(record.exists(), "a refusal keeps the record");
     assert_eq!(conversations::settle_answered(&config, Ok(7)), Ok(7));
     assert!(!record.exists(), "an answer settles the record");
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A peer that is not the worker is treated as no worker**
@@ -4497,7 +4504,7 @@ fn only_an_installs_answer_settles_its_record() {
 /// the kept setting answers a refusal.
 #[test]
 fn a_setting_beside_a_stranger_at_the_socket_is_kept_for_the_next_load() {
-    let (config, _report, base) = territory_with_one_room_file("set-stranger");
+    let (config, _report, _base) = territory_with_one_room_file("set-stranger");
     let mut holder = stand_in_holder(&config);
     let _listener = silent_worker(&config);
     TEST_WORKER_UID.with(|uid| uid.set(Some(nix::unistd::getuid().as_raw().wrapping_add(1))));
@@ -4522,7 +4529,6 @@ fn a_setting_beside_a_stranger_at_the_socket_is_kept_for_the_next_load() {
             uid: invocation_cause().uid,
         }]
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A refused conclusion of `install-state` says where its save point stands**
@@ -4562,7 +4568,7 @@ fn a_refused_seed_conclusion_says_where_its_save_point_stands() {
 /// and the leave refuses.
 #[test]
 fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
-    let (config, report, base) = territory_with_one_room_file("seed-leave-lets-go");
+    let (config, report, _base) = territory_with_one_room_file("seed-leave-lets-go");
     save_points::write_marker(
         &config.root,
         Some(&save_points::Marker::Open { run: "r-1".into() }),
@@ -4627,7 +4633,6 @@ fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
         1,
         "the leave's save point is published"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// The lines the scratch territory's manifest holds.
@@ -4693,7 +4698,7 @@ fn a_leave_ended_by_the_escalation_still_publishes_its_save_point() {
         let _ = worker.join();
         answered
     };
-    let (config, report, base) = territory_with_one_room_file("left-escalated");
+    let (config, report, _base) = territory_with_one_room_file("left-escalated");
     assert_eq!(escalated_leave(&config, &report), Ok(unloaded_answer()));
     let lines = manifest_lines(&config);
     assert_eq!(lines.len(), 1);
@@ -4714,10 +4719,9 @@ fn a_leave_ended_by_the_escalation_still_publishes_its_save_point() {
         save_points::read_marker(&config.root),
         Some(save_points::Marker::Closed { run: "r-1".into() })
     );
-    let _ = std::fs::remove_dir_all(&base);
     // The reported file absent from the room: the leave's save point
     // did not publish, so the unload does not complete.
-    let (config, report, base) = territory_with_one_room_file("left-escalated-absent");
+    let (config, report, _base) = territory_with_one_room_file("left-escalated-absent");
     let room = config.territory.join(save_points::ROOM);
     std::fs::remove_file(room.join(&report.name)).unwrap();
     assert_eq!(
@@ -4732,7 +4736,6 @@ fn a_leave_ended_by_the_escalation_still_publishes_its_save_point() {
         Some(save_points::Marker::Open { run: "r-1".into() }),
         "the marker stays open for the next load's reset"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **Save points are removed at the end of a clean unload alone** (Spec
@@ -4757,7 +4760,7 @@ fn only_a_clean_unload_removes_save_points() {
         ("install-state", false),
         ("broken-marks", false),
     ] {
-        let (config, mut report, base) = territory_with_one_room_file(&format!("sweep-{row}"));
+        let (config, mut report, _base) = territory_with_one_room_file(&format!("sweep-{row}"));
         let room = config.territory.join(save_points::ROOM);
         publish_from_room(&config, &AgentName("alpha".into()), &[]).unwrap();
         let older = report.save_point.clone();
@@ -4820,7 +4823,6 @@ fn only_a_clean_unload_removes_save_points() {
             row == "broken-marks",
             "{row}: {log}"
         );
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
 
@@ -4833,7 +4835,7 @@ fn only_a_clean_unload_removes_save_points() {
 /// file stays in the room.
 #[test]
 fn a_retry_on_an_ended_run_publishes_the_room_first() {
-    let (config, report, base) = territory_with_one_room_file("ended-retry");
+    let (config, report, _base) = territory_with_one_room_file("ended-retry");
     save_points::write_marker(
         &config.root,
         Some(&save_points::Marker::Open { run: "r-1".into() }),
@@ -4848,7 +4850,6 @@ fn a_retry_on_an_ended_run_publishes_the_room_first() {
         save_points::read_marker(&config.root),
         Some(save_points::Marker::Open { run: "r-1".into() })
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A run ended with its own on-demand save point in the room
@@ -4859,7 +4860,7 @@ fn a_retry_on_an_ended_run_publishes_the_room_first() {
 /// the marker clean on this run's own file and it reads closed.
 #[test]
 fn a_run_ended_with_its_own_demand_file_concludes_open() {
-    let (config, report, base) = territory_with_one_room_file("own-demand");
+    let (config, report, _base) = territory_with_one_room_file("own-demand");
     save_points::write_marker(
         &config.root,
         Some(&save_points::Marker::Open { run: "r-1".into() }),
@@ -4874,7 +4875,6 @@ fn a_run_ended_with_its_own_demand_file_concludes_open() {
         save_points::read_marker(&config.root),
         Some(save_points::Marker::Open { run: "r-1".into() })
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A file of an older run makes no run clean** (the push review of
@@ -4884,7 +4884,7 @@ fn a_run_ended_with_its_own_demand_file_concludes_open() {
 /// close the marker on any publication and it reads closed.
 #[test]
 fn a_recovered_file_of_an_older_run_leaves_the_marker_open() {
-    let (config, report, base) = territory_with_one_room_file("older-run");
+    let (config, report, _base) = territory_with_one_room_file("older-run");
     save_points::write_marker(
         &config.root,
         Some(&save_points::Marker::Open { run: "r-2".into() }),
@@ -4899,7 +4899,6 @@ fn a_recovered_file_of_an_older_run_leaves_the_marker_open() {
         save_points::read_marker(&config.root),
         Some(save_points::Marker::Open { run: "r-2".into() })
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A leave's save point of another run makes no run clean** (the push
@@ -4953,7 +4952,7 @@ fn a_leave_reporting_another_runs_save_point_leaves_the_marker_open() {
             let _ = worker.join();
             answered
         };
-    let (config, report, base) = territory_with_one_room_file("other-run-leave");
+    let (config, report, _base) = territory_with_one_room_file("other-run-leave");
     assert_eq!(leave(&config, &report, "r-2"), Ok(unloaded_answer()));
     assert_eq!(
         manifest_digests(&config),
@@ -4969,9 +4968,8 @@ fn a_leave_reporting_another_runs_save_point_leaves_the_marker_open() {
         save_points::read_marker(&config.root),
         Some(save_points::Marker::Open { run: "r-2".into() })
     );
-    let _ = std::fs::remove_dir_all(&base);
     // Covering the prior run, the event this run's: the marker closes.
-    let (config, report, base) = territory_with_one_room_file("restored-run-leave");
+    let (config, report, _base) = territory_with_one_room_file("restored-run-leave");
     let report = weaver_types::SavePointReport {
         run: weaver_types::RunId("r-0".into()),
         event_run: weaver_types::RunId("r-1".into()),
@@ -4992,7 +4990,6 @@ fn a_leave_reporting_another_runs_save_point_leaves_the_marker_open() {
         Some(save_points::Marker::Closed { run: "r-1".into() }),
         "the event's run is compared, not the covered run"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A rollback before `load` is on the trace leaves the marker as the load
@@ -5037,15 +5034,9 @@ fn the_rollback_before_load_leaves_the_marker_as_found() {
     // the refused write records nothing.
     save_points::write_marker(&config.root, Some(&closed)).unwrap();
     let mut standing = Standing::default();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&config.root, std::fs::Permissions::from_mode(0o500)).unwrap();
-    }
+    let unwritable = Unwritable::new(&config.root);
     let refused = open_marker(&config.root, &mut standing, "r-1");
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&config.root, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    drop(unwritable);
     assert!(matches!(refused, Err(LifecycleRefusal::BoundaryUnverified)));
     assert_eq!(standing.marker_before, Some(Some(closed.clone())));
     save_points::write_marker(
@@ -5828,7 +5819,9 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
 #[ignore = "needs root; run inside a user namespace by the watch below"]
 fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     use std::os::unix::fs::PermissionsExt;
-    let base = std::env::temp_dir().join(format!("weaver-admin-worker-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-worker-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -5999,7 +5992,6 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     crate::card_cache::remove(&run_directory).unwrap();
     assert!(!card_cache.exists());
     drop(leaky_read);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// The watch for the worker spawn, the member's pattern: re-executes this
@@ -6232,7 +6224,7 @@ fn agent_cgroup_owned_for(
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_an_unload_over_an_ended_run_ends_its_stray() {
-    let (config, _report, base) = territory_with_one_room_file("cg-unload");
+    let (config, _report, _base) = territory_with_one_room_file("cg-unload");
     let (scratch, agent) = agent_cgroup_for(&config, "cg-unload", "r-1");
     let mut stray = containment::tests::escaper_in(&agent.child("worker/run").unwrap());
     match show(&config) {
@@ -6254,7 +6246,6 @@ fn containment_an_unload_over_an_ended_run_ends_its_stray() {
         "the agent's cgroup is gone"
     );
     assert_eq!(show(&config), unloaded());
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A conclusion never ends another load's cgroup** (6.1, ownership is
@@ -6265,7 +6256,7 @@ fn containment_an_unload_over_an_ended_run_ends_its_stray() {
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_a_conclusion_never_ends_another_loads_cgroup() {
-    let (config, _report, base) = territory_with_one_room_file("cg-other");
+    let (config, _report, _base) = territory_with_one_room_file("cg-other");
     save_points::write_marker(
         &config.root,
         Some(&save_points::Marker::Open { run: "r-1".into() }),
@@ -6290,7 +6281,6 @@ fn containment_a_conclusion_never_ends_another_loads_cgroup() {
     );
     let _ = stray.kill();
     let _ = stray.wait();
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **The escalation concludes the record's run, never the marker's** (6.1,
@@ -6303,7 +6293,7 @@ fn containment_a_conclusion_never_ends_another_loads_cgroup() {
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_the_escalation_concludes_the_records_run() {
-    let (config, _report, base) = territory_with_one_room_file("cg-escalated");
+    let (config, _report, _base) = territory_with_one_room_file("cg-escalated");
     save_points::write_marker(
         &config.root,
         Some(&save_points::Marker::Open { run: "r-1".into() }),
@@ -6331,7 +6321,6 @@ fn containment_the_escalation_concludes_the_records_run() {
         save_points::read_marker(&config.root),
         Some(save_points::Marker::Forced { run: "r-1".into() })
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A rollback answers why the run lock stayed held** (6.1; #990): a process
@@ -6377,7 +6366,7 @@ fn a_rollback_names_why_the_run_lock_stayed_held() {
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_a_rollback_with_the_lock_held_ends_no_cgroup() {
     use std::os::fd::AsFd;
-    let (config, _report, base) = territory_with_one_room_file("cg-held");
+    let (config, _report, _base) = territory_with_one_room_file("cg-held");
     let (_scratch, agent) = agent_cgroup_for(&config, "cg-held", "r-1");
     let mut stray = containment::tests::escaper_in(&agent.child("worker/run").unwrap());
     let (account, contained) = end_rolled_back_cgroup(
@@ -6401,7 +6390,6 @@ fn containment_a_rollback_with_the_lock_held_ends_no_cgroup() {
     );
     let _ = stray.kill();
     let _ = stray.wait();
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A constituent that cannot move itself into its leaf never execs, and
@@ -6414,7 +6402,9 @@ fn containment_a_rollback_with_the_lock_held_ends_no_cgroup() {
 /// fails with `EPERM`.
 #[test]
 fn a_constituent_that_cannot_move_itself_never_execs() {
-    let base = std::env::temp_dir().join(format!("weaver-admin-placement-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-placement-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     let run_directory = base.join("run");
     std::fs::create_dir_all(&run_directory).unwrap();
@@ -6441,7 +6431,6 @@ fn a_constituent_that_cannot_move_itself_never_execs() {
         Some(nix::libc::EBADF),
         "the worker's child ends at its move"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A `Left` no marker names concludes the record's run** (6.1, ownership;
@@ -6451,7 +6440,7 @@ fn a_constituent_that_cannot_move_itself_never_execs() {
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_a_left_no_marker_names_still_passes_the_run_end() {
-    let (config, _report, base) = territory_with_one_room_file("cg-no-marker");
+    let (config, _report, _base) = territory_with_one_room_file("cg-no-marker");
     let (scratch, agent) = agent_cgroup_for(&config, "cg-no-marker", "r-1");
     let mut stray = containment::tests::escaper_in(&agent.child("worker/tools").unwrap());
     let left = Left {
@@ -6471,7 +6460,6 @@ fn containment_a_left_no_marker_names_still_passes_the_run_end() {
             .is_err(),
         "the agent's cgroup is gone"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A rollback whose run end refuses answers that refusal** (6.1, the run
@@ -6483,7 +6471,7 @@ fn containment_a_left_no_marker_names_still_passes_the_run_end() {
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_a_rollback_whose_run_end_refuses_answers_it() {
     use std::os::fd::AsFd;
-    let (config, _report, base) = territory_with_one_room_file("cg-rollback");
+    let (config, _report, _base) = territory_with_one_room_file("cg-rollback");
     let (_scratch, agent) = agent_cgroup_for(&config, "cg-rollback", "r-1");
     agent
         .child("worker/tools")
@@ -6507,7 +6495,6 @@ fn containment_a_rollback_whose_run_end_refuses_answers_it() {
             .is_some(),
         "the record is kept for the next unload"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **The shell's grant is built at the inventory where `sh` is elected, and
@@ -7375,7 +7362,9 @@ fn laid_busybox(base: &std::path::Path) -> PathBuf {
 #[ignore = "judges a built busybox: needs WEAVER_BUSYBOX"]
 fn the_shells_grant_names_the_judged_binary_and_commands() {
     use std::os::unix::fs::PermissionsExt;
-    let base = std::env::temp_dir().join(format!("weaver-admin-grant-{}", std::process::id()));
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-grant-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -7389,7 +7378,6 @@ fn the_shells_grant_names_the_judged_binary_and_commands() {
     assert_eq!(grant.commands, run.join("commands"));
     assert_eq!(grant.answer_bytes, 16_384);
     assert_eq!(judged.applets.len(), 14);
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **The shell's grant carries the declaration's `tool-answer-bytes`, with no
@@ -7428,11 +7416,12 @@ fn an_inventory_electing_the_shell_alone_carries_the_answer_bound() {
 /// A run directory of the test's own for the start step's making. The
 /// floor's refusals the seam's tests read come before it writes anything.
 fn seam_run_directory(name: &str) -> (crate::scratch::Scratch, std::os::fd::OwnedFd) {
-    let path =
-        std::env::temp_dir().join(format!("weaver-admin-seam-{name}-{}", std::process::id()));
+    let path = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-seam-{name}-{}", std::process::id())),
+    );
     std::fs::create_dir(&path).unwrap();
     let directory = agent_cgroup::open_run_directory(&path).unwrap();
-    (crate::scratch::Scratch(path), directory)
+    (path, directory)
 }
 
 /// **The root instruments' seam** (Spec 6.1, the root instruments' making):
@@ -9639,7 +9628,7 @@ fn containment_a_forced_left_kills_the_shell_con_with_no_signal() {
     ] {
         use std::os::unix::process::ExitStatusExt;
         let tag = format!("cg-left-{forced}-{ended_forced}");
-        let (config, _report, base) = territory_with_one_room_file(&tag);
+        let (config, _report, _base) = territory_with_one_room_file(&tag);
         let (uid, gid) = (
             nix::unistd::getuid().as_raw(),
             nix::unistd::getgid().as_raw(),
@@ -9672,7 +9661,6 @@ fn containment_a_forced_left_kills_the_shell_con_with_no_signal() {
         let ended = shell_con.wait().ok().and_then(|status| status.signal());
         assert!(answered.is_ok(), "{tag}: {answered:?}");
         assert_eq!(ended, Some(by), "{tag}");
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
 
@@ -9687,7 +9675,7 @@ fn containment_a_forced_left_kills_the_shell_con_with_no_signal() {
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_a_joined_force_kills_the_shell_con_with_no_signal() {
     use std::os::unix::process::ExitStatusExt;
-    let (config, _report, base) = territory_with_one_room_file("cg-join-shell-con");
+    let (config, _report, _base) = territory_with_one_room_file("cg-join-shell-con");
     save_points::write_marker(
         &config.root,
         Some(&save_points::Marker::Open { run: "r-1".into() }),
@@ -9725,7 +9713,6 @@ fn containment_a_joined_force_kills_the_shell_con_with_no_signal() {
     let ended = shell_con.wait().ok().and_then(|status| status.signal());
     assert_eq!(answered, unloaded());
     assert_eq!(ended, Some(nix::libc::SIGKILL));
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **shell-con's stand, up to its fork** (Spec section 6): a run that
@@ -9820,7 +9807,7 @@ fn a_declaration_electing_a_shell_con_tool_waits_for_the_files() {
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_a_standing_shell_con_keeps_the_longer_wait() {
-    let (config, _report, base) = territory_with_one_room_file("cg-files");
+    let (config, _report, _base) = territory_with_one_room_file("cg-files");
     let (_scratch, agent) = agent_cgroup_for(&config, "cg-files", "r-1");
     let declaration = config.territory.join("agent.toml");
     std::fs::write(&declaration, declaration_electing("[]")).unwrap();
@@ -9840,7 +9827,6 @@ fn containment_a_standing_shell_con_keeps_the_longer_wait() {
         nix::unistd::UnlinkatFlags::RemoveDir,
     )
     .unwrap();
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **A forced leave with no save point says that the files go back**, once in
@@ -9851,7 +9837,7 @@ fn containment_a_standing_shell_con_keeps_the_longer_wait() {
 fn containment_a_forced_leave_says_that_the_files_go_back() {
     for had_files in [true, false] {
         let label = if had_files { "cg-back" } else { "cg-back-none" };
-        let (config, _report, base) = territory_with_one_room_file(label);
+        let (config, _report, _base) = territory_with_one_room_file(label);
         let (_scratch, agent) = agent_cgroup_for(&config, label, "r-1");
         if had_files {
             agent.make_child(containment::SHELL_CON).unwrap();
@@ -9873,7 +9859,6 @@ fn containment_a_forced_leave_says_that_the_files_go_back() {
             usize::from(had_files),
             "{log}"
         );
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

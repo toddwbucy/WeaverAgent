@@ -672,7 +672,6 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
         "run in a private root, never as the machine's"
     );
     let (mut config, _, base) = crate::tests::territory_with_one_room_file("replay-dead-run");
-    let _scratch = crate::scratch::Scratch(base.clone());
     let mode = |path: &std::path::Path, mode| {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
     };

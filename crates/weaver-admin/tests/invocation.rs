@@ -10,6 +10,10 @@
 
 use std::process::Command;
 
+#[path = "../src/scratch.rs"]
+mod scratch;
+use scratch::Scratch;
+
 fn admin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_weaver-admin"))
 }
@@ -146,7 +150,8 @@ fn a_broken_standard_output_never_ends_the_verb() {
 /// part way, exiting 101. A box with no user namespace prints SKIP.
 #[test]
 fn a_broken_standard_error_never_ends_the_verb() {
-    let base = std::env::temp_dir().join(format!("weaver-admin-broken-{}", std::process::id()));
+    let base =
+        Scratch(std::env::temp_dir().join(format!("weaver-admin-broken-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("alpha")).unwrap();
     let namespaced = || {
@@ -156,7 +161,7 @@ fn a_broken_standard_error_never_ends_the_verb() {
             .arg(env!("CARGO_BIN_EXE_weaver-admin"))
             .arg("show")
             .arg("alpha")
-            .env("WEAVER_ADMIN_CONFIG", &base);
+            .env("WEAVER_ADMIN_CONFIG", &*base);
         command
     };
     // The probe run, with standard error kept: the verb must reach its
@@ -166,7 +171,6 @@ fn a_broken_standard_error_never_ends_the_verb() {
         .as_ref()
         .is_ok_and(|out| String::from_utf8_lossy(&out.stderr).contains("weaver-admin:"));
     if !reached {
-        let _ = std::fs::remove_dir_all(&base);
         eprintln!("SKIP a_broken_standard_error_never_ends_the_verb: no user namespace here");
         return;
     }
@@ -175,11 +179,10 @@ fn a_broken_standard_error_never_ends_the_verb() {
         .arg(env!("CARGO_BIN_EXE_weaver-admin"))
         .arg("show")
         .arg("alpha")
-        .env("WEAVER_ADMIN_CONFIG", &base)
+        .env("WEAVER_ADMIN_CONFIG", &*base)
         .stdout(broken_pipe())
         .stderr(broken_pipe())
         .status();
-    let _ = std::fs::remove_dir_all(&base);
     let Ok(status) = ran else {
         eprintln!("SKIP a_broken_standard_error_never_ends_the_verb: unshare could not run");
         return;
@@ -202,7 +205,8 @@ fn a_broken_standard_error_never_ends_the_verb() {
 /// box with no user namespace prints SKIP.
 #[test]
 fn a_name_with_no_root_answers_no_such_agent_before_its_groups() {
-    let base = std::env::temp_dir().join(format!("weaver-admin-noroot-{}", std::process::id()));
+    let base =
+        Scratch(std::env::temp_dir().join(format!("weaver-admin-noroot-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
     let name = format!("noroot{}", std::process::id());
@@ -214,12 +218,11 @@ fn a_name_with_no_root_answers_no_such_agent_before_its_groups() {
                 .arg(env!("CARGO_BIN_EXE_weaver-admin"))
                 .arg(verb)
                 .arg(&name)
-                .env("WEAVER_ADMIN_CONFIG", &base)
+                .env("WEAVER_ADMIN_CONFIG", &*base)
                 .env_remove("SUDO_UID")
                 .output()
         })
         .collect();
-    let _ = std::fs::remove_dir_all(&base);
     for (verb, out) in ["show", "force-unload"].into_iter().zip(answers) {
         let Ok(out) = out.as_ref().map_err(|_| ()).and_then(|out| {
             if out.status.code() == Some(1) && !out.stdout.is_empty() {

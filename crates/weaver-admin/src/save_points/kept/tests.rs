@@ -42,11 +42,12 @@ impl Published {
     fn new(tag: &str) -> Self {
         let dir =
             std::env::temp_dir().join(format!("weaver-admin-kept-{tag}-{}", std::process::id()));
+        let scratch = crate::scratch::Scratch(dir.clone());
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let fd = open_directory(&dir).unwrap();
         Published {
-            _scratch: crate::scratch::Scratch(dir.clone()),
+            _scratch: scratch,
             dir,
             fd,
             digests: Vec::new(),
@@ -468,7 +469,7 @@ fn a_marked_save_point_stays_in_a_cut_list() {
 }
 
 /// An agent whose territory holds one published save point.
-fn agent(tag: &str) -> (ServiceConfig, String, std::path::PathBuf) {
+fn agent(tag: &str) -> (ServiceConfig, String, crate::scratch::Scratch) {
     let (config, report, base) = crate::tests::territory_with_one_room_file(tag);
     let room = config.territory.join(super::super::ROOM);
     publish(
@@ -495,7 +496,7 @@ fn agent(tag: &str) -> (ServiceConfig, String, std::path::PathBuf) {
 /// default, and the broken one is written over.
 #[test]
 fn the_verb_keeps_the_number_and_the_marks() {
-    let (config, digest, base) = agent("keep-verb");
+    let (config, digest, _base) = agent("keep-verb");
     let file = config.territory.join(FILE);
     let ask = |line: &str| keep(&config, mine(), line.as_bytes());
     let answer =
@@ -546,9 +547,8 @@ fn the_verb_keeps_the_number_and_the_marks() {
         Err(LifecycleRefusal::ConfigInvalid { .. })
     ));
     assert_eq!(std::fs::read(&file).unwrap(), b"{\"keep\":3");
-    let _ = std::fs::remove_dir_all(&base);
 
-    let (config, digest, base) = agent("keep-count");
+    let (config, digest, _base) = agent("keep-count");
     let full = Kept {
         keep: 10,
         marks: (0..MARKS_HELD)
@@ -564,5 +564,4 @@ fn the_verb_keeps_the_number_and_the_marks() {
         read(config.territory_fd().unwrap(), config.access_gid),
         Ok(full)
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
