@@ -1575,7 +1575,7 @@ fn check_base_members(source: &str) -> Result<(), ConfigError> {
 /// non-empty list of them, `file-type` a name on the list.
 #[cfg(feature = "config")]
 fn base_member_shaped(member: &str, value: &toml::Value) -> bool {
-    // The state flow's own digest rule, so the two cannot drift.
+    // The one digest rule, so no two readers drift.
     let digest = |value: &toml::Value| {
         value
             .as_str()
@@ -1642,7 +1642,7 @@ fn check_adapter(adapter: &AdapterBinding) -> Result<(), ConfigError> {
         field: Some(FieldName(format!("model-binding.adapter.{member}"))),
         kind: ConfigErrorKind::BadValue,
     };
-    // The state flow's own digest rule, so the two cannot drift.
+    // The one digest rule, so no two readers drift.
     let digest = |value: &str| crate::strict::Digest::new(value).is_ok();
     if !digest(&adapter.sha256) {
         return Err(refused("sha256"));
