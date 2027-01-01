@@ -195,6 +195,13 @@ fn enter_with(named: EnterReplay, streams: Vec<u8>, wires: Option<&std::path::Pa
 
 const RECALL_NOTHING: &str = r#"{"answer":{"recall":{"events":[]}}}"#;
 
+/// A short bound on the answer to a cancel, for a test whose engine gives none.
+/// Every other test has the real one, so a busy machine cannot make an engine
+/// that answers look like one that is lost.
+fn silent_engine_bound() {
+    crate::lifecycle::feed::TEST_CANCEL_BOUND_MS.set(300);
+}
+
 fn playing(paths: &[u32]) -> Played {
     let (named, streams) = streams("You are Karl.", paths, None);
     enter(named, streams)
@@ -526,6 +533,7 @@ fn a_stop_ends_the_feeding_and_a_save_point_is_out_of_order() {
 /// end service on the death.
 #[test]
 fn an_engine_that_is_deaf_or_dead_ends_the_feeding() {
+    silent_engine_bound();
     let mut deaf = playing(&[DEAF]);
     let (fed, answers) = deaf.feed_under("refed", vec![leave()]);
     fed.expect("the leave is carried out");
@@ -580,6 +588,7 @@ fn a_cut_of_the_source_is_heard_through_and_may_fail() {
     assert_eq!(faulted.outcome(), Some(ReplayEnd::Stopped));
     assert!(faulted.run().spu.is_some());
 
+    silent_engine_bound();
     let mut deaf = cutting(CUT_DEAF);
     let (fed, answers) = deaf.feed_under("flushed", vec![leave()]);
     fed.expect("the leave is carried out");

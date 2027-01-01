@@ -109,6 +109,20 @@ where
     tracing::subscriber::set_default(subscriber)
 }
 
+/// **What the test's own thread logs**, at every level, in a capture of its
+/// own: no other test's line is in it. Held as [`scoped`]'s guard is.
+pub fn scoped_capture() -> (Captured, tracing::subscriber::DefaultGuard) {
+    let captured = Captured::default();
+    let guard = scoped(
+        tracing_subscriber::fmt()
+            .with_writer(captured.clone())
+            .with_max_level(tracing::Level::TRACE)
+            .with_ansi(false)
+            .finish(),
+    );
+    (captured, guard)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,14 +143,7 @@ mod tests {
     /// `never`, and the line is counted no times.
     #[test]
     fn a_line_first_met_on_a_thread_with_no_subscriber_is_counted() {
-        let counted = Captured::default();
-        let _logging = scoped(
-            tracing_subscriber::fmt()
-                .with_writer(counted.clone())
-                .with_max_level(tracing::Level::TRACE)
-                .with_ansi(false)
-                .finish(),
-        );
+        let (counted, _logging) = scoped_capture();
         std::thread::spawn(met_first_elsewhere).join().unwrap();
         met_first_elsewhere();
         let text = String::from_utf8_lossy(&counted.0.lock().unwrap()).into_owned();

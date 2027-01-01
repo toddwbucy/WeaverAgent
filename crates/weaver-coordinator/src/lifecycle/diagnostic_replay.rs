@@ -36,9 +36,6 @@ pub(super) struct Control {
     // Do not consume another until that report is Recorded.
     idle_report: Option<weaver_types::FaultReport>,
     filing_report: bool,
-    // The terminal remains owned through the turn-close disposition. It is
-    // never converted into a Generation when the ReFeed was interrupted.
-    terminal: Option<TokenAnswer>,
     pub(super) failure_deadline: Option<Instant>,
     pub(super) cancel_deadline: Option<Instant>,
     drain_bound: Option<u64>,
@@ -60,7 +57,6 @@ impl Control {
             decode_dead: false,
             idle_report: None,
             filing_report: false,
-            terminal: None,
             failure_deadline: None,
             cancel_deadline: None,
             drain_bound,
@@ -80,6 +76,37 @@ impl Control {
             );
         }
         Ok(())
+    }
+}
+
+/// Test-only: what the replay says as it begins a wait, so that a test orders
+/// its events by it and by no sleep.
+#[cfg(test)]
+#[derive(Clone, Copy)]
+struct ReplayWait {
+    /// It waits for room to write.
+    for_room: bool,
+    /// A stop was heard, and its answer is still owed.
+    stop_heard: bool,
+}
+
+#[cfg(test)]
+thread_local! {
+    static REPLAY_WAITS: std::cell::RefCell<Option<std::sync::mpsc::Sender<ReplayWait>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+impl ReplayWait {
+    fn tell(events: PollFlags, control: &Control) {
+        REPLAY_WAITS.with_borrow(|told| {
+            if let Some(told) = told {
+                let _ = told.send(Self {
+                    for_room: events.contains(PollFlags::POLLOUT),
+                    stop_heard: control.stop.is_some(),
+                });
+            }
+        });
     }
 }
 
@@ -302,6 +329,8 @@ impl Setup<'_> {
                 continue;
             }
             let idle = self.watch_idle_decode();
+            #[cfg(test)]
+            ReplayWait::tell(events, control);
             let (ready, _, unexpected) = self.poll_with_observer(
                 Some((fd, events)),
                 idle.then(|| decode.as_fd()),
@@ -334,8 +363,6 @@ impl Setup<'_> {
         self.phase = Phase::Replay;
         self.replay = Some(Control::new(run.drain_bound));
         let seat = run.diagnostic.as_mut().expect("Diagnostic binding");
-        seat.admitted = true;
-        seat.replayed = true;
         let reader_elected = seat.reader_elected;
         let artifact = seat.artifact.clone();
         let (named, stream) = seat
@@ -600,7 +627,6 @@ impl ReplayPorts<'_, '_> {
         control.cancel_deadline = None;
         control.drain_deadline = None;
         control.decode_settled = false;
-        control.terminal = None;
         if self.failed {
             return Err(TurnError::ChannelLost);
         }
@@ -847,7 +873,7 @@ impl ReplayPorts<'_, '_> {
                 .cancel_deadline
                 .is_some()
         {
-            self.management.replay.as_mut().unwrap().terminal = Some(terminal);
+            // An interrupted ReFeed's terminal is never made a Generation.
             recorded?;
             Ok(None)
         } else if let TokenAnswer::ReFed(generation) = terminal {

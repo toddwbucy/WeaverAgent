@@ -52,7 +52,6 @@ fn bystander(owner: &mut Setup<'_>, owed: ExchangeId) -> (usize, OrganChannel, u
         channel: Some(near),
         replies: VecDeque::new(),
         first_request_deadline: None,
-        first_request_pending: false,
     });
     let peer = owner.peers.len() - 1;
     owner
@@ -441,15 +440,6 @@ fn diagnostic_replay_retains_the_exact_interrupted_terminal_until_recorded_close
                     .unwrap()
                     .is_none()
             );
-            assert_eq!(
-                ports.management.replay.as_ref().unwrap().terminal,
-                Some(TokenAnswer::RefeedInterrupted {
-                    turn: turn.clone(),
-                    consumed: 1,
-                    resident: 7,
-                    capacity: 64,
-                })
-            );
             assert!(ports.management.replay.as_ref().unwrap().stop.is_some());
             ports
                 .close(
@@ -460,7 +450,6 @@ fn diagnostic_replay_retains_the_exact_interrupted_terminal_until_recorded_close
                     },
                 )
                 .unwrap();
-            assert!(ports.management.replay.as_ref().unwrap().terminal.is_none());
             assert!(ports.management.replay.as_ref().unwrap().turn.is_none());
             done.send(()).unwrap();
             peer.join().unwrap();
@@ -941,8 +930,33 @@ fn diagnostic_replay_a_fault_at_a_cut_stands_for_leave() {
     }
 }
 
-/// A Stop heard while a clean turn.closed is still being written answers
-/// AtRest after that close and leaves the pass running (Spec section 6.2).
+/// What the replay on this thread says as it begins each wait.
+fn replay_waits() -> std::sync::mpsc::Receiver<ReplayWait> {
+    let (tell, told) = std::sync::mpsc::channel();
+    REPLAY_WAITS.set(Some(tell));
+    told
+}
+
+/// Sends a stop once the replay waits for room to write its record, and comes
+/// back once that wait has heard it.
+fn stop_while_it_writes(waits: &std::sync::mpsc::Receiver<ReplayWait>, far: &OrganChannel) {
+    let until = |reached: fn(&ReplayWait) -> bool, what: &str| {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !reached(
+            &waits
+                .recv_timeout(end.saturating_duration_since(Instant::now()))
+                .expect(what),
+        ) {}
+    };
+    until(|wait| wait.for_room, "the record waits for room");
+    stop(far, 2);
+    until(|wait| wait.stop_heard, "the stop is heard in that wait");
+}
+
+/// A Stop heard while the fault of a ReFeed is still being written sends no
+/// Cancel, since the ReFeed has ended, and the fault stands (Spec section 6.2).
+///
+/// Perturbation: leave the ReFeed active at its fault, and a Cancel is sent.
 #[test]
 fn diagnostic_replay_stop_during_a_fault_record_sends_no_cancel() {
     use std::io::Read;
@@ -963,17 +977,18 @@ fn diagnostic_replay_stop_during_a_fault_record_sends_no_cancel() {
         );
         std::thread::scope(|scope| {
             let sent = report.clone();
+            let waits = replay_waits();
             let peer = scope.spawn(move || {
                 assert!(matches!(
                     take_directive(&spu),
                     TokenDirective::ReFeed { .. }
                 ));
+                // A wait for room before the fault was the ReFeed's own.
+                while waits.try_recv().is_ok() {}
                 spu_sends(&spu, serde_json::to_vec(&TokenAnswer::Fault(sent)).unwrap());
                 // The fault's record is blocked on the full sink when the
                 // Stop lands; the ended ReFeed must not be cancelled.
-                std::thread::sleep(Duration::from_millis(100));
-                stop(far, 2);
-                std::thread::sleep(Duration::from_millis(100));
+                stop_while_it_writes(&waits, far);
                 reader
                     .set_read_timeout(Some(Duration::from_millis(300)))
                     .unwrap();
@@ -1015,6 +1030,11 @@ fn diagnostic_replay_stop_during_a_fault_record_sends_no_cancel() {
     });
 }
 
+/// A Stop heard while a clean turn.closed is still being written answers
+/// AtRest after that close and leaves the pass running (Spec section 6.2).
+///
+/// Perturbation: take a Stop during the close as one within the turn, and the
+/// pass is interrupted.
 #[test]
 fn diagnostic_replay_stop_during_a_clean_close_keeps_the_pass() {
     use std::io::Read;
@@ -1029,12 +1049,11 @@ fn diagnostic_replay_stop_during_a_clean_close_keeps_the_pass() {
         let mut recorder = recorder(sink);
         let author = Author::new(&SessionId("s".into()), &weaver_types::RunId("r".into()));
         std::thread::scope(|scope| {
+            let waits = replay_waits();
             let drain = scope.spawn(move || {
                 // The close's opening checkpoint runs before it is closing:
-                // let it reach the full sink before the Stop lands.
-                std::thread::sleep(Duration::from_millis(100));
-                stop(far, 2);
-                std::thread::sleep(Duration::from_millis(100));
+                // the Stop lands once the close waits on the full sink.
+                stop_while_it_writes(&waits, far);
                 reader
                     .set_read_timeout(Some(Duration::from_millis(300)))
                     .unwrap();

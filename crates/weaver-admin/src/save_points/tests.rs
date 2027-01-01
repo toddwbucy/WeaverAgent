@@ -882,13 +882,13 @@ fn room_of_save_points(
     Owner,
     Vec<(String, String)>,
 ) {
-    let scratch = crate::scratch::Scratch(
-        std::env::temp_dir().join(format!("weaver-admin-{tag}-{}", std::process::id())),
-    );
+    // A folder of its own for each call, so no other test and no earlier run can hold its name.
+    let folder = std::env::temp_dir().join(format!("weaver-admin-{tag}-XXXXXX"));
+    let scratch = crate::scratch::Scratch(nix::unistd::mkdtemp(&folder).expect("a fresh folder"));
     let room = scratch.0.join("room");
     let dir = scratch.0.join("published");
-    std::fs::create_dir_all(&room).unwrap();
-    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir(&room).unwrap();
+    std::fs::create_dir(&dir).unwrap();
     let mine = Owner {
         uid: nix::unistd::getuid().as_raw(),
         gid: nix::unistd::getgid().as_raw(),
@@ -1299,7 +1299,7 @@ fn the_save_point_bound_is_one_gibibyte() {
 #[test]
 fn a_room_file_past_the_bound_refuses_the_publication() {
     let scratch = crate::scratch::Scratch(std::env::temp_dir().join(format!(
-        "weaver-admin-room-past-bound-{}",
+        "weaver-admin-room-file-past-bound-{}",
         std::process::id()
     )));
     let base = scratch.0.clone();
