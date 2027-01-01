@@ -156,7 +156,7 @@ fn seeds_input_is_judged_before_any_lock() {
 /// bound exactly fits while one octet more does not. The numbers are the
 /// contract's, written out.
 ///
-/// Perturbations: drop the frame's 64 octets or the envelope's 128, and the
+/// Perturbations: drop the frame's 96 octets or the envelope's 128, and the
 /// prompt one octet past the bound fits.
 #[test]
 fn the_identity_cost_is_the_harnesss_to_the_octet() {
@@ -166,7 +166,7 @@ fn the_identity_cost_is_the_harnesss_to_the_octet() {
     );
     let session = "s-1";
     let run = "2026-12-04T18:36:01.123Z-alpha-0123456789abcdef";
-    let fixed = rendered_message("") + session.len() + run.len() + 128 + 64;
+    let fixed = rendered_message("") + session.len() + run.len() + 128 + 96;
     let room = 1024 * 1024 - fixed;
     assert!(
         identity_fits(&"a".repeat(room), session, run),
