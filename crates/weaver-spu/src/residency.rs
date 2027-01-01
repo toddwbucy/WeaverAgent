@@ -374,6 +374,9 @@ pub struct Resident {
     /// turn. It is judged once, at admit, where Spec section 7 puts the family
     /// judgment, and what follows reads the answer.
     pub declaration: &'static family::Declaration,
+    /// How a model of this artifact's chat form opens its turn
+    /// ([`family::opener`]), judged once beside the entry.
+    pub generation_opener: &'static str,
     pub devices: Vec<DeviceOrdinal>,
     pub weights_hash: WeightsHash,
     /// The readout election this residency was admitted under, judged at
@@ -961,18 +964,22 @@ impl Residency {
         // (template identity amendment TID-3), which is text the header read
         // already holds and no device query, so the cheapest-first ordering
         // is unchanged.
-        let declaration =
-            family::select(&header.family, header.chat_templates.reading()).map_err(|refusal| {
-                // TID-4: the refusal carries no detail, so the account of what
-                // to do goes to standard error as one typed line.
-                if header.container == artifact::Container::Safetensors
-                    && reference_kind == artifact::Reference::File
-                    && matches!(refusal, family::FamilyRefusal::TemplateAbsent(_))
-                {
-                    eprintln!("{}", file_binding_line(&path));
-                }
-                AdmitRefusal::Family(refusal)
-            })?;
+        let form = header.chat_templates.reading();
+        let declaration = family::select(&header.family, form).map_err(|refusal| {
+            // TID-4: the refusal carries no detail, so the account of what
+            // to do goes to standard error as one typed line.
+            if header.container == artifact::Container::Safetensors
+                && reference_kind == artifact::Reference::File
+                && matches!(refusal, family::FamilyRefusal::TemplateAbsent(_))
+            {
+                eprintln!("{}", file_binding_line(&path));
+            }
+            AdmitRefusal::Family(refusal)
+        })?;
+        let generation_opener = match form {
+            family::TemplateReading::One(text) => family::opener(declaration, text),
+            _ => declaration.generation_opener,
+        };
         family::judge_width(declaration, binding.devices.len() as u32)
             .map_err(AdmitRefusal::Family)?;
 
@@ -1074,6 +1081,7 @@ impl Residency {
             artifact: path,
             header,
             declaration,
+            generation_opener,
             devices: binding.devices.clone(),
             weights_hash,
             readout,

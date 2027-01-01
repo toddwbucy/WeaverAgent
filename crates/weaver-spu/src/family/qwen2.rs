@@ -53,6 +53,23 @@ pub const TEMPLATE: &str = "<|im_start|>{role}\n{message}<|im_end|>\n";
 /// with the fixed role.
 pub const GENERATION_OPENER: &str = "<|im_start|>assistant\n";
 
+/// **The opener with thinking off**: the assistant's turn and an empty thought,
+/// as Qwen 3's own form writes it for `enable_thinking=false` (#1068).
+pub const EMPTY_THOUGHT_OPENER: &str = "<|im_start|>assistant\n<think>\n\n</think>\n\n";
+
+/// **The forms this module opens with an empty thought**, by the sum of their
+/// text: Qwen 3's four. A model of them thinks aloud unless its turn opens so,
+/// and its form drops an earlier thought that the live cache keeps.
+///
+/// By the form and not by the kind, because `qwen3moe` has a form with thoughts
+/// and one without, Qwen3-Coder's, whose turn opens bare.
+pub const EMPTY_THOUGHT_FORMS: &[&str] = &[
+    "57f1fd00f0013a2be96aa79b857391f27e23df5b5f847072b524c897e24d0361",
+    "5da44855ab7e0641774d5ed0ff0b4f89671d01df7d316e54d06557a962211cb4",
+    "87a2728cb8dc9fe424d624542f6060ec05a1d285ebbec578bb078900e33396b5",
+    "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+];
+
 const STOP: &[&str] = &[TURN_CLOSE];
 
 /// This family's renderer, cited by every registry entry it serves.
