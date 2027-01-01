@@ -1979,3 +1979,26 @@ fn a_turns_tool_time_out_of_range_or_with_no_tool_refuses() {
         refused(&unset, &format!("no tool-set at {value}"));
     }
 }
+
+/// **A shell-con tool's ceiling with no declaration is the table's top**
+/// (the Planner's review of #870): `SHELL_CON_MAX_CLOCK_MS` is derived from
+/// `SHELL_CON_BOUNDS` at compile time, so it reads the contract's 3600 s and
+/// moves with the table.
+///
+/// Perturbation: write the constant back as a literal of 3_000_000 and the
+/// first assertion fails; look a key up by its prefix alone and the
+/// `clock-max` case answers another row.
+#[test]
+fn the_shell_con_clock_ceiling_is_derived_from_the_table() {
+    assert_eq!(weaver_types::SHELL_CON_MAX_CLOCK_MS, 3_600_000);
+    let (_, _, high) = weaver_types::shell_con_bound("clock-max-seconds");
+    assert_eq!(weaver_types::SHELL_CON_MAX_CLOCK_MS, high * 1000);
+    for (key, default, low, high) in weaver_types::SHELL_CON_BOUNDS {
+        assert_eq!(
+            weaver_types::shell_con_bound(key),
+            (default, low, high),
+            "{key}"
+        );
+    }
+    assert!(std::panic::catch_unwind(|| weaver_types::shell_con_bound("clock-max")).is_err());
+}

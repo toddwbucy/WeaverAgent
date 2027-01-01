@@ -65,6 +65,7 @@ document needs no node of its own.
     src/laid_loop.rs      several loops, by name
     src/replay_stream.rs  the stream of a replay from a page, and its one judgment
     src/write_grammar.rs  the loop's write grammar
+    src/strict.rs         strict reading of JSON, and a digest
     src/state_flow/       the vocabulary of the state-management amendments
 
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly feature

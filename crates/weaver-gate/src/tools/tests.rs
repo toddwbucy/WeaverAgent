@@ -561,7 +561,7 @@ fn a_real_answer_is_cut_to_the_shells_number() {
 /// the shell declares, and both refuse naming the bound.
 #[test]
 fn a_clock_outside_the_maximum_refuses_rather_than_clamps() {
-    for clock in [0, weaver_types::state_flow::SHELL_MAX_CLOCK_MS + 1] {
+    for clock in [0, weaver_types::SHELL_MAX_CLOCK_MS + 1] {
         let outcome = refused(r#"{"command":"true"}"#, clock);
         let ToolOutcome::Refused { reason } = outcome else {
             panic!("a refusal answers for {clock}: {outcome:?}");
@@ -578,7 +578,7 @@ fn a_clock_outside_the_maximum_refuses_rather_than_clamps() {
 #[test]
 fn the_shared_clock_maximum_reaches_argument_validation() {
     assert_eq!(
-        refused("{}", weaver_types::state_flow::SHELL_MAX_CLOCK_MS),
+        refused("{}", weaver_types::SHELL_MAX_CLOCK_MS),
         ToolOutcome::Refused {
             reason: "the arguments carry no command string".into()
         }

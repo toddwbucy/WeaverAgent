@@ -2,17 +2,7 @@ use std::{fmt, str::FromStr};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
-/// A structural contract violation, not a language-conformance verdict.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ValidationError(pub &'static str);
-
-impl fmt::Display for ValidationError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0)
-    }
-}
-
-impl std::error::Error for ValidationError {}
+pub use crate::strict::{Digest, ValidationError};
 
 /// An unsigned counter whose only wire representation is a canonical decimal string.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -70,51 +60,6 @@ impl<'de> Deserialize<'de> for DecimalU64 {
         }
 
         deserializer.deserialize_str(CounterVisitor)
-    }
-}
-
-/// A SHA-256 identity. Construction never normalizes an invalid spelling.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(transparent)]
-pub struct Digest(String);
-
-impl Digest {
-    pub fn new(value: impl Into<String>) -> Result<Self, ValidationError> {
-        let value = value.into();
-        if value.len() != 64
-            || !value
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
-            return Err(ValidationError(
-                "digest must be exactly 64 lowercase hexadecimal bytes",
-            ));
-        }
-        Ok(Self(value))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for Digest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl FromStr for Digest {
-    type Err = ValidationError;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        Self::new(value)
-    }
-}
-
-impl<'de> Deserialize<'de> for Digest {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
     }
 }
 
@@ -201,30 +146,6 @@ mod tests {
         for json in ["0", "1", "null", "true", "[]", "{}"] {
             assert!(serde_json::from_str::<DecimalU64>(json).is_err(), "{json}");
         }
-    }
-
-    #[test]
-    fn digest_constructor_and_decoder_reject_without_normalizing() {
-        let valid = "0123456789abcdef".repeat(4);
-        assert_eq!(Digest::new(&valid).unwrap().as_str(), valid);
-        assert_eq!(
-            serde_json::to_string(&Digest::new(&valid).unwrap()).unwrap(),
-            format!("\"{valid}\"")
-        );
-        for invalid in [
-            String::new(),
-            "a".repeat(63),
-            "a".repeat(65),
-            "A".repeat(64),
-            "g".repeat(64),
-            format!(" {}", "a".repeat(63)),
-        ] {
-            assert!(Digest::new(&invalid).is_err());
-            assert!(
-                serde_json::from_str::<Digest>(&serde_json::to_string(&invalid).unwrap()).is_err()
-            );
-        }
-        assert!(serde_json::from_str::<Digest>("null").is_err());
     }
 
     #[test]

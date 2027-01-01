@@ -505,7 +505,7 @@ fn sampling_from(
     Ok(sampling)
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
     /// The model artifact and the devices it is assigned to.
     ///
     /// The vector is ordered and the order is the shard order. An empty set is a
@@ -547,7 +547,7 @@ crate::state_flow::codec::closed_object! {
     }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
     /// One LoRA adapter declared beside the base, per ADP-1: the four members
     /// LORA-1 names for the fixture request, in the declaration's grammar.
     ///
@@ -792,6 +792,17 @@ pub const fn shell_con_bound(key: &str) -> (u64, u64, u64) {
     }
     panic!("the key is not a [shell-con] key")
 }
+
+/// The existing gate ceiling, shared by declaration and wire validation.
+pub const SHELL_MAX_CLOCK_MS: u64 = 60_000;
+
+/// **A shell-con tool's ceiling where no declaration is read**: the top of the
+/// `[shell-con]` table's `clock-max-seconds` range, in milliseconds
+/// (`weaver-types-Spec` section 2), derived from [`crate::SHELL_CON_BOUNDS`] so
+/// the two cannot drift. The declaration's own bound, `clock-max-seconds`
+/// times 1000, is judged at the parse, which reads the table; structural
+/// validation reads none and holds the range's top.
+pub const SHELL_CON_MAX_CLOCK_MS: u64 = shell_con_bound("clock-max-seconds").2 * 1000;
 
 /// **The `[shell-con]` table as declared**, per `weaver-types-Spec` section 2:
 /// every key optional, its absence the contract's default, and a key the
@@ -1576,7 +1587,7 @@ fn base_member_shaped(member: &str, value: &toml::Value) -> bool {
     let digest = |value: &toml::Value| {
         value
             .as_str()
-            .is_some_and(|text| crate::state_flow::Digest::new(text).is_ok())
+            .is_some_and(|text| crate::strict::Digest::new(text).is_ok())
     };
     if member == "sha256" {
         digest(value)
@@ -1640,7 +1651,7 @@ fn check_adapter(adapter: &AdapterBinding) -> Result<(), ConfigError> {
         kind: ConfigErrorKind::BadValue,
     };
     // The state flow's own digest rule, so the two cannot drift.
-    let digest = |value: &str| crate::state_flow::Digest::new(value).is_ok();
+    let digest = |value: &str| crate::strict::Digest::new(value).is_ok();
     if !digest(&adapter.sha256) {
         return Err(refused("sha256"));
     }
