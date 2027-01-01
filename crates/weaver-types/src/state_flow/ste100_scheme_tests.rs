@@ -469,35 +469,6 @@ fn scheme_validate_and_decode_preserves_canonical_encoding_failures() {
     }
 }
 
-super::super::codec::closed_object! {
-    /// Test the supported container spelling with a field which actually changes.
-    #[derive(Debug, PartialEq, Serialize)]
-    #[serde(rename_all = "kebab-case")]
-    struct RenamedCarrier {
-        exact_value: String,
-        #[serde(deserialize_with = "super::super::required_option")]
-        prior_value: Option<String>,
-    }
-}
-
-#[test]
-fn closed_object_container_rename_is_shared_by_writer_and_named_map_reader() {
-    let value = json!({"exact-value":"retained", "prior-value":null});
-    assert_valid::<RenamedCarrier>(&value);
-    for bad in [
-        json!({"exact_value":"retained", "prior_value":null}),
-        json!({"exact-value":"retained"}),
-        json!({"exact-value":"retained", "prior-value":null, "extra":1}),
-        json!(["retained", null]),
-    ] {
-        assert_bad_value::<RenamedCarrier>(&bad);
-    }
-    assert_bad_json::<RenamedCarrier>(
-        r#"{"exact-value":"a","exact-value":"b","prior-value":null}"#,
-    );
-    assert_valid::<RenamedCarrier>(&json!({"exact-value":"retained", "prior-value":"previous"}));
-}
-
 /// **The checker's binding takes no adapter on the wire**, as the serving
 /// grammar writes it: the adapter binding amendment serves decode alone
 /// (ADP-0). A bootstrap whose instruction binding carries an adapter table

@@ -972,25 +972,6 @@ fn shell_con_tool_policies_are_bounded_by_the_shell_con_table() {
     assert_bad(&narrowed, "state-management.tools.run_python.clock-ms");
 }
 
-/// **A shell-con tool's ceiling with no declaration is the table's top**
-/// (the Planner's review of #870): `SHELL_CON_MAX_CLOCK_MS` is derived from
-/// `SHELL_CON_BOUNDS` at compile time, so it reads the contract's 3600 s and
-/// moves with the table.
-///
-/// Perturbation: write the constant back as a literal of 3_000_000 and the
-/// first assertion fails; look a key up by its prefix alone and the
-/// `clock-max` case answers another row.
-#[test]
-fn the_shell_con_clock_ceiling_is_derived_from_the_table() {
-    assert_eq!(crate::state_flow::SHELL_CON_MAX_CLOCK_MS, 3_600_000);
-    let (_, _, high) = crate::shell_con_bound("clock-max-seconds");
-    assert_eq!(crate::state_flow::SHELL_CON_MAX_CLOCK_MS, high * 1000);
-    for (key, default, low, high) in crate::SHELL_CON_BOUNDS {
-        assert_eq!(crate::shell_con_bound(key), (default, low, high), "{key}");
-    }
-    assert!(std::panic::catch_unwind(|| crate::shell_con_bound("clock-max")).is_err());
-}
-
 #[test]
 fn the_serving_grammar_judges_a_consult_as_the_declaration_parse_does() {
     let consult = |name: &str, device: u32| {

@@ -156,6 +156,7 @@ pub mod kept;
 pub mod laid_loop;
 pub mod replay_stream;
 pub mod state_flow;
+pub mod strict;
 mod tool_text;
 mod wire;
 pub mod write_grammar;
@@ -166,9 +167,10 @@ pub use config::{
     DeviceOrdinal, ElectedKindConfig, FieldElection, FieldName, FileType, GateInstruction,
     Lifecycle, ModelBinding, PythonBounds, PythonGrant, REGISTERED_TOOLS, RUN_PYTHON_TOOL,
     ResolvedPythonBounds, ResolvedShellConBounds, SAMPLING_DEFAULT_NAMES, SHELL_CON_BOUNDS,
-    SHELL_CON_MEMORY_ROOM, SHELL_CON_PYTHON_BOUNDS, SHELL_CON_TOOLS, SHELL_TOOL, ShellConBounds,
-    ShellConGrant, ShellGrant, SpuInstruction, StateElection, StateStore, StoreEngine,
-    TOOL_ANSWER_BYTES, TURN_TOOL_SECONDS, ToolName, TurnContext, WRITE_FILE_TOOL, shell_con_bound,
+    SHELL_CON_MAX_CLOCK_MS, SHELL_CON_MEMORY_ROOM, SHELL_CON_PYTHON_BOUNDS, SHELL_CON_TOOLS,
+    SHELL_MAX_CLOCK_MS, SHELL_TOOL, ShellConBounds, ShellConGrant, ShellGrant, SpuInstruction,
+    StateElection, StateStore, StoreEngine, TOOL_ANSWER_BYTES, TURN_TOOL_SECONDS, ToolName,
+    TurnContext, WRITE_FILE_TOOL, shell_con_bound,
 };
 pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
