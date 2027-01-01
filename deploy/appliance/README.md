@@ -1076,7 +1076,8 @@ the plain spelling alone (one assignment of each key, the command with no prefix
 continued), and refuses anything beside the unit that would change how systemd runs it:
 another file of its name or an instance's, a drop-in folder that applies to it, and a
 folder of every service's drop-ins anywhere but the distribution's `/usr/lib`, whose
-drop-ins may assign none of the keys it reads.
+drop-ins may set `TimeoutStopFailureMode` and nothing else, as Fedora 45's own does. I11
+reads the two units of the weaver-admin service the same way.
 
 **`make/check-parts`** prints one line for each part of the appliance's list of parts,
 A1 to I13, and for each item of list 2, 2.1 to 2.25. A4 runs the kit's own program check,
