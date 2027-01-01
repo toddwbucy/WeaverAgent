@@ -1778,8 +1778,8 @@ the digest form only where the line still passes the bound with the value digest
 Exactly one form of each is present. **A `translate` ask's record carries
 `translate_ns`**, the adapter decode's time, and **a `script` ask's carries
 `script_ns`**, the script's own time (`weaver-coordinator-loop-contract` section 2.5). Both
-are absent on every other `loop.ask`, never cross to the loop, and a replay sets them
-aside (that contract's section 6, step 1). **Specified, not yet built:** no build writes
+are absent on every other `loop.ask` and never cross to the loop. **Specified, not yet
+built:** no build writes
 `translate_ns` or `script_ns`; they arrive with the `translate` and `script` asks, in
 the code act of the loop contract's version 7 (its section 2.5). **The line bound is
 `LOOP_ASK_LINE_BOUND`, 1 MiB (1048576 bytes)**, a constant of this crate beside the
@@ -2011,15 +2011,15 @@ say when the act ran.
 
 **Readers meet it as any added kind** (section 3's growth by addition). WeaverAnalysis's
 semantic readers skip a kind they do not know and its reconstruction keeps it raw
-(`weaver-analysis-Spec` section 2, this tree's copy), and no `admin.act` precedes `load`,
-so its first-event rule still finds `load` first. **It never crosses the tee into
-state, whatever the election**, as `save_point` does not, and `distill` refuses the kind
-before the election is consulted: it is admin's record of the agent, which the agent's
-loop must never read back through a holding, a `shape` or a `recall`, since the agent
-cannot reach its own record (`weaver-coordinator-state-contract` section 3). **It stays outside replay
-equality whole**: it records admin's acts around a run, which differ between any two
-runs as the clocks do, so the replay identity sets every `admin.act` event aside
-(`weaver-coordinator-loop-contract` section 6, step 1).
+(`weaver-analysis-Spec` section 2, this tree's copy), and no `admin.act` precedes
+`load`, so its first-event rule still finds `load` first. **It never crosses the tee
+into state, whatever the election**, as `save_point` does not, and `distill` refuses the
+kind before the election is consulted: it is admin's record of the agent, which the
+agent's loop must never read back through a holding, a `shape` or a `recall`, since the
+agent cannot reach its own record (`weaver-coordinator-state-contract` section 3). **It
+stays outside replay equality whole**: it records admin's acts around a run, which
+differ between any two runs as the clocks do, so a comparison of two runs sets every
+`admin.act` event aside.
 
 **The turn's path and its matches take four kinds**, on the operator's approval of
 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16. That Spec's
@@ -2135,8 +2135,8 @@ members:
   tells a landed save or append by its match.
 - **A Stopped match's bound:** `bound`, its `name` (`hop_budget`, `turn_actions`,
   `turn_bytes`, `turn_internal_ms` or `repeat`) and the `value` it would have passed.
-  For `turn_internal_ms` the value is an elapsed time, and a replay sets it aside
-  (`weaver-coordinator-loop-contract` section 6, step 1).
+  For `turn_internal_ms` the value is an elapsed time, which differs between any two
+  runs.
   For `repeat`, `earlier` names the match that already ran the action with the same
   arguments (VB-BUDGET).
 - **A Failed match's cause:** `cause`: `timeout`, `digest`, `statement_bound`,

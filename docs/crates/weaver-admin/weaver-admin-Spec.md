@@ -2222,13 +2222,15 @@ folder and the one uid `foo`'s gate admits as its shell-con
 refuses the suffix too, and `deploy/decommission.sh` removes the account and the folder,
 where they stand, with the agent's other accounts and its territory.
 
-**The rule sets no length, and making an agent does** (#769):
-`deploy/create-agent.sh` refuses a name of fewer than 2 or more than 16 characters, and
-whatever else makes an agent holds its name to at most 64. A run's reference is the name
-with 42 bytes about it, and 7 more for a replay, so such a name keeps every reference
-within the run id's 128 bytes (`weaver-state-Spec` section 3). An agent that already
-stands under a longer name still loads and takes every verb but `replay`, which has its
-own bound (section 4.2): refusing the name here would leave the agent with no way down.
+**The rule sets no length, and making an agent does** (#769): `deploy/create-agent.sh`'s
+rule is the one for making an agent, whatever makes it (#857, the operator's approval of
+2027-01-01): lowercase letters and digits, the first a letter, 2 to 16 characters. The
+rule above is wider, and judges the name of an agent that already stands. A run's
+reference is the name with 42 bytes about it, and 7 more for a replay, so such a name
+keeps every reference within the run id's 128 bytes (`weaver-state-Spec` section 3). An
+agent that already stands under a longer name still loads and takes every verb but
+`replay`, which has its own bound (section 4.2): refusing the name here would leave the
+agent with no way down.
 
 **The account `weaver-admin` is the box's third account**, beside the two connectors'.
 The administrative service runs as it, on the operator's ruling of 2026-11-26. No agent
@@ -5734,6 +5736,7 @@ scope.
 | the gate, the execution's end (exit, clock, cancel, interrupt, closure) | T1 | T2, then T0 | `tools/cgroup.kill`, the wait, then `SIGKILL` to the shell's leader by its pid and its reap within the bound, then the answer. The leader alone is signalled directly, since it may have moved itself out of `tools/` (C1's first exception) where the kill does not reach it; a leader not reaped within the bound is an execution not contained. Its own escapers stay C1's exception, held by C2 |
 | the gate, its write of `tools/cgroup.kill` failing | T1 | T1 | no kill was delivered: the gate exits with the execution unanswered, the gate's death below, and the worker's kill, or its fallback, ends it |
 | the gate, `tools/` not empty within the bound after a delivered kill | T1, then T2 once its kill is delivered | T2 | the gate exits with the execution unanswered: the gate's death below |
+| the gate stands and sends a line the worker cannot read, an execution open | T1 or T2 | as left | no kill at that moment (#168, the operator's approval of 2027-01-01): the gate lives and may still end the command itself. The worker closes the execution `Killed { by: fault }`, its outcome indeterminate, and ends service. Its unwind's kill of `tools/` below sweeps up what is left |
 | the gate dies, while serving | T0, T1 or T2 | T2, then T0 | the worker kills `tools/`, waits a full bound from its own kill, and closes an open execution `Killed { by: fault }` |
 | the gate dies inside a leave, a forced leave's reap past the lower's bound among them | T0, T1 or T2 | T2 | the worker writes its kill, or makes its fallback's one pass, and does not wait: it closes the call `Killed { by: fault }` at once, and the leave goes on. The run end's kill and bound hold the rest |
 | the gate dies inside a leave, the write and the one pass both failing | T0, T1 or T2 | T1 or T2 | the worker closes the call `Killed { by: fault }`, its `fault`'s account naming the failed containment, and the leave goes on. The run end holds the rest |
