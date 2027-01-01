@@ -302,7 +302,7 @@ path = sys.argv[3] if len(sys.argv) > 3 else "the declaration"
 try:
     value = tomllib.load(sys.stdin.buffer)
 except (OSError, tomllib.TOMLDecodeError) as e:
-    sys.exit(f"{path} is not a TOML 1.0 document, the grammar every reader in the suite shares (weaver-types-Spec section 2): {e}")
+    sys.exit(f"{path} is not a TOML document this python3 reads; a declaration is written in TOML 1.0, which every reader in the suite reads (weaver-types-Spec section 2): {e}")
 for part in key.split("."):
     if not isinstance(value, dict) or part not in value:
         sys.exit(3)
