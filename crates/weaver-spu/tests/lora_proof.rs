@@ -29,6 +29,10 @@
 mod common;
 #[path = "lora/fixture.rs"]
 mod fixture;
+#[path = "../src/scratch.rs"]
+mod scratch;
+
+use scratch::Scratch;
 
 use fixture::{
     Inputs, Trace, assert_covers, assert_same_division, first_difference,
@@ -300,7 +304,7 @@ fn a_longer_trace_does_not_replay() {
 /// second as the last.
 #[test]
 fn a_failed_arm_keeps_its_completed_entries() {
-    let report = std::env::temp_dir().join(format!(
+    let report = Scratch::new(format!(
         "lora-entry-log-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
@@ -309,7 +313,7 @@ fn a_failed_arm_keeps_its_completed_entries() {
             .as_nanos()
     ));
     std::fs::create_dir(&report).expect("a scratch report directory");
-    let path = report.clone();
+    let path = report.to_path_buf();
     let failed = std::panic::catch_unwind(move || {
         let mut log = fixture::EntryLog::create(&path, "arm");
         for id in ["t001", "t002"] {
@@ -337,12 +341,11 @@ fn a_failed_arm_keeps_its_completed_entries() {
         fixture::completed_entries(&report, "arm"),
         (2, Some("t002".to_string()))
     );
-    std::fs::remove_dir_all(&report).expect("the scratch directory goes");
 }
 
-/// A fresh scratch report directory for one host test.
-fn scratch(label: &str) -> std::path::PathBuf {
-    let report = std::env::temp_dir().join(format!(
+/// A fresh scratch report directory for one host test, removed on drop.
+fn scratch(label: &str) -> Scratch {
+    let report = Scratch::new(format!(
         "lora-{label}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
@@ -392,7 +395,6 @@ fn an_emission_that_is_not_utf8_lands_replaced_and_flagged() {
     assert_eq!(row["output_utf8_valid"], false);
     assert_eq!(row["output_utf8_fault"], fault.unwrap().as_str());
     assert_eq!(row["output_bytes_hex"], "506572666563742120e228a13839");
-    std::fs::remove_dir_all(&report).expect("the scratch directory goes");
 }
 
 /// A UTF-8 emission comes back unchanged, flagged valid, with no fault.
@@ -413,7 +415,6 @@ fn a_utf8_emission_lands_unchanged() {
     assert_eq!(row["output_utf8_valid"], true);
     assert!(row.get("output_utf8_fault").is_none());
     assert!(row.get("output_bytes_hex").is_none());
-    std::fs::remove_dir_all(&report).expect("the scratch directory goes");
 }
 
 /// **The trace lands before any text step**: a text step that fails leaves
@@ -421,7 +422,7 @@ fn a_utf8_emission_lands_unchanged() {
 #[test]
 fn a_failed_text_step_keeps_the_trace() {
     let report = scratch("text-step");
-    let path = report.clone();
+    let path = report.to_path_buf();
     let failed = std::panic::catch_unwind(move || {
         let mut log = fixture::EntryLog::create(&path, "arm");
         fixture::record_entry(
@@ -438,7 +439,6 @@ fn a_failed_text_step_keeps_the_trace() {
         vec![trace().to_json("t004")]
     );
     assert!(rows(&report.join("arm.jsonl")).is_empty());
-    std::fs::remove_dir_all(&report).expect("the scratch directory goes");
 }
 
 /// **A measurement that cannot replay lands its trace and is not counted
@@ -447,7 +447,7 @@ fn a_failed_text_step_keeps_the_trace() {
 #[test]
 fn a_short_measurement_lands_its_trace_and_no_output() {
     let report = scratch("short");
-    let path = report.clone();
+    let path = report.to_path_buf();
     let mut short = trace();
     short.entropy.pop();
     let line = short.to_json("t004");
@@ -469,7 +469,6 @@ fn a_short_measurement_lands_its_trace_and_no_output() {
     assert_eq!(rows(&report.join("arm.trace.jsonl")), vec![line]);
     assert!(rows(&report.join("arm.jsonl")).is_empty());
     assert_eq!(fixture::completed_entries(&report, "arm"), (0, None));
-    std::fs::remove_dir_all(&report).expect("the scratch directory goes");
 }
 
 /// A caught panic's message.
@@ -487,7 +486,7 @@ fn panic_text(payload: Box<dyn std::any::Any + Send>) -> String {
 #[test]
 fn an_unexpected_finish_lands_the_entry_then_fails() {
     let report = scratch("finish");
-    let path = report.clone();
+    let path = report.to_path_buf();
     let mut ended = trace();
     ended.finish = "CapacityReached".into();
     ended.stop = None;
@@ -509,7 +508,6 @@ fn an_unexpected_finish_lands_the_entry_then_fails() {
     assert_eq!(outputs.len(), 1);
     assert_eq!(outputs[0]["finish_reason"], "CapacityReached");
     assert_eq!(outputs[0]["output"], "cut");
-    std::fs::remove_dir_all(&report).expect("the scratch directory goes");
 }
 
 /// **The serving binary admits a declared adapter, and the record carries
@@ -551,7 +549,7 @@ fn the_serving_binary_admits_a_declared_adapter_and_records_it() {
         .join(",");
     let (lifecycle, child_lifecycle) = common::seqpacket_pair();
     let (decode_parent, child_decode) = common::seqpacket_pair();
-    let log_path = std::env::temp_dir().join(format!(
+    let log_path = Scratch::new(format!(
         "weaver-spu-adapter-binding-{}.log",
         std::process::id()
     ));
@@ -711,5 +709,4 @@ fn the_serving_binary_admits_a_declared_adapter_and_records_it() {
     {
         eprintln!("instrument:   {line}");
     }
-    let _ = std::fs::remove_file(&log_path);
 }

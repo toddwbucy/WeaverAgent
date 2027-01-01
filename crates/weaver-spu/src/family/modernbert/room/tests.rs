@@ -1,13 +1,14 @@
 use super::*;
 use crate::devices::tests::Recording;
+use crate::scratch::Scratch;
 
 const MIB: u64 = 1024 * 1024;
 
 /// A folder with a classifier's two files that the judgment reads: a config of
 /// 12 heads by 768, 8192 positions, and a weights file whose header names a
 /// half-precision tensor of 1000 by 768. Its data is not there.
-fn model(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("weaver-room-{name}-{}", std::process::id()));
+fn model(name: &str) -> Scratch {
+    let dir = Scratch::new(format!("weaver-room-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("config.json"),
@@ -64,7 +65,6 @@ fn the_room_is_judged_for_the_longest_text_the_load_takes() {
             ))
         );
     }
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// A driver that does not answer is no room, and a file that cannot be read
@@ -99,7 +99,6 @@ fn what_cannot_be_read_refuses() {
     std::fs::write(dir.join("config.json"), "{}").unwrap();
     assert!(judge(&ample).unwrap_err().contains("hidden_size"));
     assert!(ample.asked.borrow().is_empty());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// The declaration's limit counts where it stands, the model's own where it

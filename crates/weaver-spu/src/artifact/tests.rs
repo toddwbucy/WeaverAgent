@@ -3,7 +3,7 @@
 /// stays the ambiguity it always was.
 #[test]
 fn a_sharded_directory_resolves_to_its_first_shard() {
-    let dir = std::env::temp_dir().join(format!("weaver-sharded-{}", std::process::id()));
+    let dir = Scratch::new(format!("weaver-sharded-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch dir");
     for index in 1..=3 {
         std::fs::write(
@@ -30,14 +30,13 @@ fn a_sharded_directory_resolves_to_its_first_shard() {
         ),
         "a mixed directory is ambiguous"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A split with a missing later shard refuses as unresolvable, which is
 /// the pin doc's own promise: a partial set is an absent artifact.
 #[test]
 fn a_split_missing_a_shard_is_unresolvable() {
-    let dir = std::env::temp_dir().join(format!("weaver-split-{}", std::process::id()));
+    let dir = Scratch::new(format!("weaver-split-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch dir");
     let first = dir.join("model-00001-of-00002.gguf");
     std::fs::write(&first, b"GGUF").expect("the first shard writes");
@@ -48,7 +47,6 @@ fn a_split_missing_a_shard_is_unresolvable() {
         "a missing sibling is the artifact failing to resolve, got {:?}",
         outcome.as_ref().err()
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The split pattern is exact: five digits, `-of-`, five digits, the
@@ -105,6 +103,7 @@ fn the_split_pattern_is_exact() {
 
 use super::*;
 use crate::family::TemplateReading;
+use crate::scratch::Scratch;
 use std::io::Write;
 
 /// A minimal GGUF whose one metadata value is an array nested past the
@@ -141,7 +140,7 @@ fn nested_gguf(depth: u32) -> Vec<u8> {
 /// under exactly that removal.
 #[test]
 fn a_deeply_nested_gguf_refuses_rather_than_aborting() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch::new(format!(
         "weaver-spu-artifact-{}-{}",
         std::process::id(),
         line!()
@@ -176,8 +175,6 @@ fn a_deeply_nested_gguf_refuses_rather_than_aborting() {
         Err(LifecycleRefusal::ArtifactUnreadable),
         "no general.architecture key, so the refusal is the absent family"
     );
-
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// **A directory holding several containers refuses on ambiguity** rather
@@ -188,7 +185,7 @@ fn a_deeply_nested_gguf_refuses_rather_than_aborting() {
 /// Watched under exactly that restoration.
 #[test]
 fn an_ambiguous_directory_refuses() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch::new(format!(
         "weaver-spu-artifact-{}-{}",
         std::process::id(),
         line!()
@@ -205,7 +202,6 @@ fn an_ambiguous_directory_refuses() {
         Err(LifecycleRefusal::ArtifactUnresolvable),
         "two containers is an ambiguity, not a choice"
     );
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// **A directory the identity cannot traverse is a present artifact it
@@ -229,7 +225,7 @@ fn a_denied_directory_is_unreadable_rather_than_unresolvable() {
         );
         return;
     }
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch::new(format!(
         "weaver-spu-artifact-{}-{}",
         std::process::id(),
         line!()
@@ -237,15 +233,22 @@ fn a_denied_directory_is_unreadable_rather_than_unresolvable() {
     std::fs::create_dir_all(&dir).expect("a scratch dir");
     let inside = dir.join("model.gguf");
     std::fs::write(&inside, b"GGUF").expect("a file inside");
+    // Gives the mode back, so that the folder can be listed and removed.
+    struct Allowed<'a>(&'a Path);
+    impl Drop for Allowed<'_> {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o700));
+        }
+    }
+    let allowed = Allowed(&dir);
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).expect("deny");
     let outcome = resolve(&ArtifactRef(inside.to_string_lossy().into_owned()));
-    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    drop(allowed);
     assert_eq!(
         outcome,
         Err(LifecycleRefusal::ArtifactUnreadable),
         "a denied lookup is present and unreachable, not absent"
     );
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// **A named pipe does not resolve.** `File::open` on a FIFO blocks until a
@@ -256,7 +259,7 @@ fn a_denied_directory_is_unreadable_rather_than_unresolvable() {
 /// fails. Watched under exactly that removal.
 #[test]
 fn a_named_pipe_does_not_resolve() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch::new(format!(
         "weaver-spu-artifact-{}-{}",
         std::process::id(),
         line!()
@@ -276,7 +279,6 @@ fn a_named_pipe_does_not_resolve() {
         Err(LifecycleRefusal::ArtifactUnresolvable),
         "a directory holding only a pipe holds no container"
     );
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// **The pin refuses what is not a regular file, judged on the descriptor
@@ -288,7 +290,7 @@ fn a_named_pipe_does_not_resolve() {
 /// Watched under exactly that removal.
 #[test]
 fn the_pin_refuses_a_pipe_on_the_descriptor() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch::new(format!(
         "weaver-spu-artifact-{}-{}",
         std::process::id(),
         line!()
@@ -300,7 +302,6 @@ fn the_pin_refuses_a_pipe_on_the_descriptor() {
         matches!(pin(&fifo), Err(LifecycleRefusal::ArtifactUnresolvable)),
         "the descriptor says pipe, so the pin refuses"
     );
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// **A directory artifact resolves to the file inside it, at step one.**
@@ -313,7 +314,7 @@ fn the_pin_refuses_a_pipe_on_the_descriptor() {
 /// fails on the extension assertion. Watched under exactly that change.
 #[test]
 fn a_directory_artifact_resolves_to_its_container_file() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = Scratch::new(format!(
         "weaver-spu-artifact-{}-{}",
         std::process::id(),
         line!()
@@ -330,15 +331,13 @@ fn a_directory_artifact_resolves_to_its_container_file() {
         "the admission carries the file, never the directory"
     );
     assert_eq!(resolved.extension().and_then(|e| e.to_str()), Some("gguf"));
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// A scratch directory artifact: a container and a sidecar, the shape a
 /// downloaded safetensors directory has. Named per test so runs in
 /// parallel never share one.
-fn walked_fixture(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("weaver-spu-walk-{}-{tag}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn walked_fixture(tag: &str) -> Scratch {
+    let dir = Scratch::new(format!("weaver-spu-walk-{}-{tag}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch dir");
     std::fs::write(dir.join("model.safetensors"), b"the weights").expect("written");
     std::fs::write(dir.join("config.json"), b"{}").expect("written");
@@ -386,7 +385,6 @@ fn a_dot_entry_is_outside_the_identity() {
     .expect("chmod");
     std::fs::write(dir.join(".stray.safetensors"), b"not the model").expect("written");
     assert_eq!(hash_of(&dir), Ok(before), "the dot-entries moved nothing");
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// **A symbolic link is followed and hashed under its own name**, per the
@@ -415,9 +413,6 @@ fn a_linked_member_is_hashed_under_the_links_name() {
         hash_of(&plain).expect("the plain directory hashes"),
         "the link's target bytes under the link's name"
     );
-    for dir in [plain, linked, elsewhere] {
-        std::fs::remove_dir_all(&dir).ok();
-    }
 }
 
 /// **A member the walk cannot read refuses the admission**, per the same
@@ -448,9 +443,6 @@ fn an_unreadable_member_refuses() {
         hash_of(&dangling),
         Err(LifecycleRefusal::ArtifactUnreadable)
     );
-    for dir in [dir, dangling] {
-        std::fs::remove_dir_all(&dir).ok();
-    }
 }
 
 /// **The container is hashed through the pin, inside the walk**: a name
@@ -479,7 +471,6 @@ fn the_walk_reads_the_container_through_the_pin() {
         weights_hash(&dir, Reference::Directory, &mut pinned, &no_form()),
         Err(LifecycleRefusal::ArtifactUnreadable)
     );
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// **A directory reference stays one through the hash**, per Spec section
@@ -501,8 +492,7 @@ fn a_directory_gone_after_the_pin_refuses() {
             resolve_with_kind(&ArtifactRef(dir.to_string_lossy().into_owned())).expect("resolves");
         assert_eq!(kind, Reference::Directory);
         let mut pinned = pin(&resolved).expect("pins");
-        let aside = dir.with_extension("aside");
-        let _ = std::fs::remove_dir_all(&aside);
+        let aside = Scratch::at(dir.with_extension("aside"));
         std::fs::rename(&dir, &aside).expect("moved away");
         if replace_with_file {
             std::fs::write(&dir, b"not a directory").expect("a file in its place");
@@ -512,20 +502,17 @@ fn a_directory_gone_after_the_pin_refuses() {
             Err(LifecycleRefusal::ArtifactUnreadable),
             "replaced with a file: {replace_with_file}"
         );
-        let _ = std::fs::remove_file(&dir);
-        std::fs::remove_dir_all(&aside).ok();
     }
 }
 
 /// A Hugging Face cache snapshot: each file of the snapshot directory a
 /// relative link into a blob store of bare digests two levels up, the layout
-/// the cache downloader lays. Answers the root to clean and the snapshot
-/// directory. Every container's header declares nothing but its format, as a
-/// stock export's does, so the family can come only from a `config.json`.
-fn snapshot_fixture(tag: &str, containers: &[&str], config: &str) -> (PathBuf, PathBuf) {
-    let root =
-        std::env::temp_dir().join(format!("weaver-spu-snapshot-{}-{tag}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+/// the cache downloader lays. Answers the root, removed on drop, and the
+/// snapshot directory. Every container's header declares nothing but its
+/// format, as a stock export's does, so the family can come only from a
+/// `config.json`.
+fn snapshot_fixture(tag: &str, containers: &[&str], config: &str) -> (Scratch, PathBuf) {
+    let root = Scratch::new(format!("weaver-spu-snapshot-{}-{tag}", std::process::id()));
     let blobs = root.join("blobs");
     let snapshot = root.join("snapshots").join("rev");
     std::fs::create_dir_all(&blobs).expect("the blob store");
@@ -569,9 +556,8 @@ fn header_of(dir: &Path) -> Result<ArtifactHeader, LifecycleRefusal> {
 /// finding no family in the blob store and refusing `ArtifactUnreadable`.
 #[test]
 fn a_snapshot_of_links_reads_its_sidecars_beside_the_name() {
-    let (root, snapshot) = snapshot_fixture("one", &["model.safetensors"], SNAPSHOT_CONFIG);
+    let (_root, snapshot) = snapshot_fixture("one", &["model.safetensors"], SNAPSHOT_CONFIG);
     let header = header_of(&snapshot);
-    std::fs::remove_dir_all(&root).ok();
 
     let header = header.expect("a snapshot of links reads as its regular-file twin does");
     assert_eq!(header.family, FamilyName("granite".into()));
@@ -589,7 +575,7 @@ fn a_snapshot_of_links_reads_its_sidecars_beside_the_name() {
 /// Perturbation: as above, and this fails the same way.
 #[test]
 fn a_split_snapshot_reads_its_sidecars_beside_the_first_shards_name() {
-    let (root, snapshot) = snapshot_fixture(
+    let (_root, snapshot) = snapshot_fixture(
         "split",
         &[
             "model-00001-of-00002.safetensors",
@@ -601,7 +587,6 @@ fn a_split_snapshot_reads_its_sidecars_beside_the_first_shards_name() {
     let pinned = resolved.and_then(|path| pin(&path));
     let named = pinned.as_ref().ok().and_then(PinnedArtifact::sidecar_dir);
     let header = pinned.and_then(|mut pinned| read_header(&mut pinned, Reference::Directory));
-    std::fs::remove_dir_all(&root).ok();
 
     assert_eq!(named.as_deref(), Some(snapshot.as_path()));
     assert_eq!(
@@ -613,8 +598,7 @@ fn a_split_snapshot_reads_its_sidecars_beside_the_first_shards_name() {
 /// A plain directory of regular files reads its sidecars as before.
 #[test]
 fn a_plain_directory_reads_its_sidecars_as_before() {
-    let dir = std::env::temp_dir().join(format!("weaver-spu-plain-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = Scratch::new(format!("weaver-spu-plain-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch dir");
     let header = br#"{"__metadata__":{"format":"pt"}}"#;
     let mut container = (header.len() as u64).to_le_bytes().to_vec();
@@ -622,7 +606,6 @@ fn a_plain_directory_reads_its_sidecars_as_before() {
     std::fs::write(dir.join("model.safetensors"), &container).expect("written");
     std::fs::write(dir.join("config.json"), SNAPSHOT_CONFIG).expect("written");
     let read = header_of(&dir);
-    std::fs::remove_dir_all(&dir).ok();
 
     assert_eq!(
         read.expect("a plain directory reads").family,
@@ -686,7 +669,6 @@ fn the_two_places_of_a_chat_form_are_judged_together() {
             "{key} beside {beside:?}"
         );
     }
-    std::fs::remove_dir_all(&root).ok();
 }
 
 /// **A chat form that appears after the header was read refuses** (TID-3), so
@@ -696,7 +678,7 @@ fn the_two_places_of_a_chat_form_are_judged_together() {
 /// changed export.
 #[test]
 fn a_chat_form_that_appears_after_the_header_refuses() {
-    let (root, snapshot) = snapshot_fixture("appears", &["model.safetensors"], SNAPSHOT_CONFIG);
+    let (_root, snapshot) = snapshot_fixture("appears", &["model.safetensors"], SNAPSHOT_CONFIG);
     let resolved = resolve(&ArtifactRef(snapshot.to_string_lossy().into_owned())).unwrap();
     let mut pinned = pin(&resolved).unwrap();
     let header = read_header(&mut pinned, Reference::Directory).unwrap();
@@ -709,7 +691,6 @@ fn a_chat_form_that_appears_after_the_header_refuses() {
         unchanged(&mut pinned, Reference::Directory, &header),
         Err(LifecycleRefusal::ArtifactUnreadable)
     );
-    std::fs::remove_dir_all(&root).ok();
 }
 
 /// **A chat form changed for the length of the hash refuses, though it is put
@@ -720,7 +701,7 @@ fn a_chat_form_that_appears_after_the_header_refuses() {
 /// are hashed; read no header out of the hashed bytes and the GGUF is.
 #[test]
 fn a_chat_form_changed_under_the_hash_refuses() {
-    let (root, snapshot) = snapshot_fixture("under", &["model.safetensors"], SNAPSHOT_CONFIG);
+    let (_root, snapshot) = snapshot_fixture("under", &["model.safetensors"], SNAPSHOT_CONFIG);
     let config = snapshot.join("tokenizer_config.json");
     let sidecar = snapshot.join("chat_template.jinja");
     let (first, other) = (r#"{"chat_template": "a"}"#, r#"{"chat_template": "b"}"#);
@@ -752,11 +733,9 @@ fn a_chat_form_changed_under_the_hash_refuses() {
         lay(stood.0, stood.1);
         assert_eq!(unchanged(&mut pinned, kind, &header), Ok(()));
     }
-    std::fs::remove_dir_all(&root).ok();
 
     // A GGUF written in place, through the one inode the pin holds.
-    let dir = std::env::temp_dir().join(format!("weaver-spu-under-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = Scratch::new(format!("weaver-spu-under-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("model.gguf");
     let bytes = |form: &str| {
@@ -778,7 +757,7 @@ fn a_chat_form_changed_under_the_hash_refuses() {
         file
     };
     for kind in [Reference::File, Reference::Directory] {
-        let reference = if kind == Reference::File { &path } else { &dir };
+        let reference: &Path = if kind == Reference::File { &path } else { &dir };
         std::fs::write(&path, bytes("a")).unwrap();
         let mut pinned = pin(&path).unwrap();
         let header = read_header(&mut pinned, kind).unwrap();
@@ -802,7 +781,6 @@ fn a_chat_form_changed_under_the_hash_refuses() {
         std::fs::write(&path, bytes("a")).unwrap();
         assert_eq!(unchanged(&mut pinned, kind, &header), Ok(()));
     }
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// **A binding that names a safetensors file reads no chat form from beside
@@ -813,11 +791,10 @@ fn a_chat_form_changed_under_the_hash_refuses() {
 /// form of the directory is found.
 #[test]
 fn a_file_reference_reads_no_chat_form_beside_it() {
-    let (root, snapshot) = snapshot_fixture("file-ref", &["model.safetensors"], SNAPSHOT_CONFIG);
+    let (_root, snapshot) = snapshot_fixture("file-ref", &["model.safetensors"], SNAPSHOT_CONFIG);
     std::fs::write(snapshot.join("chat_template.jinja"), "the template").unwrap();
     let directory = header_of(&snapshot).expect("the directory reads");
     let file = header_of(&snapshot.join("model.safetensors")).expect("the file reads");
-    std::fs::remove_dir_all(&root).ok();
     assert_eq!(
         directory.chat_templates.reading(),
         TemplateReading::One("the template")

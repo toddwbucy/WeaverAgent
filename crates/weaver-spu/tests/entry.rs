@@ -10,13 +10,16 @@
 //! flag is read from outside by an observer the process cannot lie to.
 
 use std::os::fd::{AsRawFd, RawFd};
-use std::path::PathBuf;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 mod common;
 use common::{place_inherited, seqpacket_pair, wait_bounded};
+#[path = "../src/scratch.rs"]
+mod scratch;
+use scratch::Scratch;
 
 /// Start the binary holding exactly the descriptors named, placed at 3, 4, and
 /// upward in the order given.
@@ -24,10 +27,10 @@ use common::{place_inherited, seqpacket_pair, wait_bounded};
 /// Standard error goes to a file rather than a pipe. These tests read what the
 /// binary writes there, and a pipe nobody drains until after the wait can fill
 /// and wedge the child mid-write, which is the deadlock the loaded suite met.
-/// A file has no such buffer and leaves the account on disk for a failure that
-/// needs it.
-fn spawn_holding(child_ends: Vec<RawFd>) -> (Child, PathBuf) {
-    let log_path = std::env::temp_dir().join(format!(
+/// A file has no such buffer and holds the account for a failure that needs it.
+/// The file is removed when the returned guard drops.
+fn spawn_holding(child_ends: Vec<RawFd>) -> (Scratch, Child) {
+    let log_path = Scratch::new(format!(
         "weaver-spu-entry-{}-{}.log",
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::Relaxed)
@@ -39,13 +42,13 @@ fn spawn_holding(child_ends: Vec<RawFd>) -> (Child, PathBuf) {
         .stdout(Stdio::null())
         .stderr(Stdio::from(log));
     place_inherited(&mut command, &child_ends);
-    (command.spawn().expect("the binary starts"), log_path)
+    (log_path, command.spawn().expect("the binary starts"))
 }
 
 /// Distinguishes the log files of children spawned within one test process.
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
-fn complaint(log_path: &PathBuf) -> String {
+fn complaint(log_path: &Path) -> String {
     std::fs::read_to_string(log_path).unwrap_or_default()
 }
 
@@ -69,7 +72,7 @@ fn a_leaked_descriptor_refuses_to_serve() {
     let (decode, child_decode) = seqpacket_pair();
     let (leaked, child_leaked) = seqpacket_pair();
 
-    let (mut child, log_path) = spawn_holding(vec![
+    let (log_path, mut child) = spawn_holding(vec![
         child_lifecycle.as_raw_fd(),
         child_decode.as_raw_fd(),
         child_leaked.as_raw_fd(),
@@ -86,7 +89,6 @@ fn a_leaked_descriptor_refuses_to_serve() {
         complaint.contains("held_beyond_standard_streams\":3"),
         "the refusal reports the count it found, got {complaint}"
     );
-    std::fs::remove_file(&log_path).ok();
 }
 
 /// The clean case: exactly two descriptors, so the count check passes and the
@@ -97,7 +99,7 @@ fn exactly_two_descriptors_serve() {
     let (lifecycle, child_lifecycle) = seqpacket_pair();
     let (_decode, child_decode) = seqpacket_pair();
 
-    let (mut child, log_path) =
+    let (log_path, mut child) =
         spawn_holding(vec![child_lifecycle.as_raw_fd(), child_decode.as_raw_fd()]);
 
     // An answer proves that the process got past its entry. Closing the
@@ -112,7 +114,6 @@ fn exactly_two_descriptors_serve() {
         "a process holding exactly two descriptors serves and exits clean, stderr: {}",
         complaint(&log_path)
     );
-    std::fs::remove_file(&log_path).ok();
 }
 
 /// **The dumpable flag is cleared at entry.**
@@ -144,7 +145,7 @@ fn the_dumpable_flag_is_clear_after_entry() {
     let (lifecycle, child_lifecycle) = seqpacket_pair();
     let (_decode, child_decode) = seqpacket_pair();
 
-    let (mut child, log_path) =
+    let (_log_path, mut child) =
         spawn_holding(vec![child_lifecycle.as_raw_fd(), child_decode.as_raw_fd()]);
     let pid = child.id();
 
@@ -164,7 +165,6 @@ fn the_dumpable_flag_is_clear_after_entry() {
 
     drop(lifecycle);
     wait_bounded(&mut child, 30, "the_dumpable_flag_is_clear_after_entry");
-    std::fs::remove_file(&log_path).ok();
 
     assert_eq!(
         owner,
@@ -186,14 +186,14 @@ fn the_process_dies_with_the_thread_that_started_it() {
 
     let (lifecycle, child_lifecycle) = seqpacket_pair();
     let (decode, child_decode) = seqpacket_pair();
-    let (mut child, log_path, lifecycle) = std::thread::spawn(move || {
-        let (child, log_path) =
+    let (log_path, mut child, lifecycle) = std::thread::spawn(move || {
+        let (log_path, child) =
             spawn_holding(vec![child_lifecycle.as_raw_fd(), child_decode.as_raw_fd()]);
         drop((child_lifecycle, child_decode));
         // An answer proves that the entry is behind it.
         common::bound_receives(&lifecycle, 30);
         let _ = common::ask(&lifecycle, 1, weaver_types::LifecycleDirective::Release);
-        (child, log_path, lifecycle)
+        (log_path, child, lifecycle)
     })
     .join()
     .expect("the starting thread");
@@ -211,7 +211,6 @@ fn the_process_dies_with_the_thread_that_started_it() {
     };
     drop((lifecycle, decode));
     let said = complaint(&log_path);
-    std::fs::remove_file(&log_path).ok();
     let status = status.expect("the process outlived the thread that started it");
     assert_eq!(
         status.signal(),
@@ -228,11 +227,10 @@ fn a_process_whose_starter_is_gone_refuses_to_serve() {
     let (lifecycle, child_lifecycle) = seqpacket_pair();
     let (_decode, child_decode) = seqpacket_pair();
     drop(lifecycle);
-    let (mut child, log_path) =
+    let (log_path, mut child) =
         spawn_holding(vec![child_lifecycle.as_raw_fd(), child_decode.as_raw_fd()]);
     let status = wait_bounded(&mut child, 30, "a_process_whose_starter_is_gone");
     let said = complaint(&log_path);
-    std::fs::remove_file(&log_path).ok();
     assert!(!status.success(), "{said}");
     assert!(said.contains("worker_gone"), "{said}");
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::family::FamilyName;
+use crate::scratch::Scratch;
 use weaver_types::ArtifactRef;
 
 /// A vocabulary that promotes what it was told to promote and splits the
@@ -166,7 +167,7 @@ const QWEN3_FORM: &str = include_str!(
 /// assertion takes, so the caller binds it for the length of the test.
 fn resolvable_gguf() -> Fixture {
     use std::io::Write;
-    let dir = std::env::temp_dir().join(format!("weaver-spu-residency-{}", std::process::id()));
+    let dir = Scratch::new(format!("weaver-spu-residency-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch dir");
     let path = dir.join("resolvable.gguf");
     let mut file = Vec::new();
@@ -206,14 +207,8 @@ fn resolvable_gguf() -> Fixture {
 
 /// The fixture's path and the directory holding it, removed on drop.
 struct Fixture {
-    dir: std::path::PathBuf,
+    dir: Scratch,
     path: std::path::PathBuf,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 /// **An ordinal that appears twice refuses on the set's shape, on the admit
@@ -264,8 +259,7 @@ fn a_family_refusal_crosses_the_seam_as_a_floor_case() {
 
 /// A fixture file in its own scratch directory, removed on drop.
 fn written(tag: &str, bytes: &[u8]) -> Fixture {
-    let dir =
-        std::env::temp_dir().join(format!("weaver-spu-residency-{tag}-{}", std::process::id()));
+    let dir = Scratch::new(format!("weaver-spu-residency-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch dir");
     let path = dir.join(format!("{tag}.gguf"));
     std::fs::write(&path, bytes).expect("a fixture file");
@@ -668,9 +662,7 @@ fn production_admission_carries_the_declared_adapter_into_lora_two() {
 /// the load and with no card.
 #[cfg(feature = "cuda")]
 fn native_refusal(name: &str, config: &str, form: &str) -> Option<AdmitRefusal> {
-    let root =
-        std::env::temp_dir().join(format!("weaver-spu-native-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = Scratch::new(format!("weaver-spu-native-{name}-{}", std::process::id()));
     let blobs = root.join("blobs");
     let snapshot = root.join("snapshots").join("rev");
     std::fs::create_dir_all(&blobs).expect("the blob store");
@@ -699,14 +691,12 @@ fn native_refusal(name: &str, config: &str, form: &str) -> Option<AdmitRefusal> 
         file_type: None,
         adapter: None,
     };
-    let refusal = refusal_on(
+    refusal_on(
         &binding,
         0,
         crate::devices::tests::masked("0"),
         &crate::devices::tests::Recording::uniform(1, u64::MAX),
-    );
-    std::fs::remove_dir_all(&root).ok();
-    refusal
+    )
 }
 
 /// **The native admission reads a snapshot's sidecars beside the name**
