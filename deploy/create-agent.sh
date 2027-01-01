@@ -1487,10 +1487,11 @@ fi
 # no_rule_held AGENTS: refuses where a held name already stands, one that a run
 # killed in between never put back, since the rename would write over it.
 no_rule_held() {
-  local agent held
+  local agent held stands
   for agent in $1; do
     held=/etc/sudoers.d/.weaver-$agent.updating
-    if root test -e "$held" || root test -L "$held"; then
+    stands=$(path_answer -e "$held") || exit 1
+    if [ "$stands" = yes ]; then
       die "$held already stands: an earlier run of create-agent.sh or update-stack.sh held /etc/sudoers.d/weaver-$agent there and ended without putting it back. Judge it against /etc/sudoers.d/weaver-$agent, put the right one back by hand, then rerun"
     fi
   done
@@ -1498,12 +1499,12 @@ no_rule_held() {
 # hold_rules AGENTS: each is registered in HELD_RULES before it moves, so a run
 # stopped between the two puts back the one that is held. A signal is let by
 # until rules_back is done: the steps between are short and each ends by itself.
-HELD_RULES=()
 hold_rules() {
-  local agent
+  local agent stands
   trap '' HUP INT TERM PIPE
   for agent in $1; do
-    root test -e "/etc/sudoers.d/weaver-$agent" || continue
+    stands=$(path_answer -e "/etc/sudoers.d/weaver-$agent") || return 1
+    [ "$stands" = yes ] || continue
     HELD_RULES+=("$agent")
     root mv -T -- "/etc/sudoers.d/weaver-$agent" "/etc/sudoers.d/.weaver-$agent.updating" || return 1
   done
@@ -1512,23 +1513,20 @@ hold_rules() {
 # rule whose name stands again is left held and named, never written over. It
 # answers 0 always, since it runs before a refusal and in the exit trap.
 rules_back() {
-  local agent rule held
+  local agent rule held stands
   for agent in "${HELD_RULES[@]}"; do
     rule=/etc/sudoers.d/weaver-$agent held=/etc/sudoers.d/.weaver-$agent.updating
-    root test -e "$held" || continue
-    if root test -e "$rule" || root test -L "$rule" || ! root mv -T -- "$held" "$rule"; then
+    # A look that failed reads as held, so the rule is named below.
+    stands=$(path_answer -e "$held") || stands=yes
+    [ "$stands" = yes ] || continue
+    stands=$(path_answer -e "$rule") || stands=yes
+    if [ "$stands" = yes ] || ! root mv -T -- "$held" "$rule"; then
       printf 'CONNECTOR RULE NOT PUT BACK: %s is still held as %s, so no connector can drive %s. Judge the two and put the right one at the name by hand.\n' "$rule" "$held" "$agent" >&2 || :
     fi
   done
   HELD_RULES=()
   hear_signals
   return 0
-}
-hear_signals() {
-  local sig
-  for sig in HUP INT TERM PIPE; do
-    trap "STOPPED_BY=$sig; exit $((128 + $(kill -l "$sig")))" "$sig"
-  done
 }
 
 # **No agent under the base stands loaded where the service would restart**
@@ -1701,7 +1699,14 @@ standing_note() {
   [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped%s.\n' "$LAYING" "$how" >&2
   printf 'Take %s down by deploy/HowToDeployANewAgent.md section 7 before creating it again.\n' "$NAME" >&2
 }
+HELD_RULES=()   # the agents whose connector rule this run holds out (hold_rules)
 trap 'rc=$?; [ ${#HELD_RULES[@]} -eq 0 ] || rules_back; [ "$rc" -eq 0 ] || standing_note' EXIT
+hear_signals() {
+  local sig
+  for sig in HUP INT TERM PIPE; do
+    trap "STOPPED_BY=$sig; exit $((128 + $(kill -l "$sig")))" "$sig"
+  done
+}
 hear_signals
 # **The box's three accounts are laid where absent, once per box**, each a
 # system account with no login shell, no home and its own group, then judged
