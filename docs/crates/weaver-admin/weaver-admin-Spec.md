@@ -2732,9 +2732,8 @@ laid loop for every dialer, as version 5 does. In D1: `deploy/create-agent.sh`
 stops writing the declaration's `allowed-uids` and instead writes the first `routes`
 row the operator's first Install state carries (gate-con's uid and the agent's loop);
 `deploy/HowToDeployANewAgent.md`'s declaration and first-install steps, and
-`deploy/verify-lifecycle.sh`, `deploy/turn.py` and `tools/identity-run/run-arm.sh`
-where they read or write `allowed-uids`, follow it, with `deploy/test_plans.py`'s
-cases.
+`deploy/verify-lifecycle.sh` and `deploy/turn.py` where they read or write
+`allowed-uids`, follow it, with `deploy/test_plans.py`'s cases.
 
 **`install-state` is `seed` renamed**, on the operator's ruling of 2026-12-11, "Seed is
 renamed Install state". The old word `seed` stays an alias of `install-state` while the
@@ -7254,7 +7253,7 @@ perturbation-verified:
   `loop/`'s owner nor the wire file's has a row of its own: each needs a second uid, and
   the row for another owner ends at the agent's folder, so neither check is reached
   there. Both are unmeasured on the build machine and are root's steps on an agent
-  appliance (`tools/identity-run/PROCEDURE.md` section 2).
+  appliance.
   `only_a_serving_binding_looks_for_the_loop` in `src/tests.rs` watches the binding's
   guard, and `an_agents_folder_under_an_ancestor_others_can_write_refuses` the folder's
   ancestors, beside a control that refuses `ConfigInvalid` naming `loop`. The
