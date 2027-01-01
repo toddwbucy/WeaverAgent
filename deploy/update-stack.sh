@@ -1087,8 +1087,8 @@ say "build"
 # out_dir from them, and the file is removed. Progress and rendered
 # diagnostics stay on stderr as before. A failed build exits with cargo's
 # status, its diagnostics above.
-# **A commit names every byte the build ships**, by bootstrap-stack.sh's two
-# settings and for its reasons: nvcc's `-objtemp`, ahead of any
+# **A commit names every byte the build ships but for one source of the engine**
+# (#981), by bootstrap-stack.sh's two settings and for its reasons: nvcc's `-objtemp`, ahead of any
 # NVCC_APPEND_FLAGS the operator sets, and ggml's cubin-only list. A card off
 # that list gets no ggml device code from this build. Neither setting reaches
 # an engine build the target directory already holds, so an update into a

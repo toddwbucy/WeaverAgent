@@ -1321,6 +1321,9 @@ elif name == 'cargo':
         cache = 'CMAKE_BUILD_TYPE:STRING=Release\nLLAMA_OPENSSL:BOOL=ON\n'
         if os.environ.get('CMAKE_DISABLE_FIND_PACKAGE_OpenSSL') == 'ON' and not os.environ.get('STALE_ENGINE'):
             cache += 'CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:UNINITIALIZED=ON\n'
+        # ggml's own default, as its CMakeLists.txt reads the variable: defined
+        # is enough, and an empty value is defined.
+        cache += 'GGML_AVX2:BOOL=%s\n' % ('OFF' if 'SOURCE_DATE_EPOCH' in os.environ else 'ON')
         (out / 'build' / 'CMakeCache.txt').write_text(cache)
         # A second engine directory, newer by mtime, as a shared target holds
         # one per engine pin it has built: the build did not use it.
@@ -1976,7 +1979,7 @@ class PlanTests(unittest.TestCase):
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
                      "KEEP_CGROUP", "SLOW_END", "SHOW_ANSWER", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
                      "LDD_MISSING", "CUDA_LIB_DIR", "DECOY_ENGINE", "LDD_ELSEWHERE", "LDD_STATIC",
-                     "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE",
+                     "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE", "SOURCE_DATE_EPOCH",
                      "BOX_PASSWD", "BOX_GROUP", "EXTRA_PASSWD", "STANDING_PASSWD", "GATECON_GROUPS", "ADMINCON_GROUPS",
                      "ADMIN_GROUPS", "GATECON_JOINED", "ADMIN_JOINED",
                      "LD_LIBRARY_PATH", "LD_PRELOAD", "NO_NVIDIA", "LDD_RUNTIME", "FIXTURE_DRIVERS", "SUDO_NOPASS", "RM_RF_FAIL",
@@ -9340,6 +9343,30 @@ esac
         self.assertIn("CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:UNINITIALIZED=ON\n", self.engine_cache().read_text())
         self.assertNotIn("configure cache", result.stderr)
         self.assertIn('release/worker was not built', result.stderr)
+
+    def test_the_build_shell_does_not_choose_the_engines_instructions(self):
+        """**Both stack scripts build the engine with the same processor
+        instructions whatever the shell holds** (#634,
+        deploy/engine-libraries.sh): ggml turns AVX2 and five others off where
+        `SOURCE_DATE_EPOCH` is defined, an empty value included, and the cargo
+        double does the same. Perturbations: drop the `unset`, or set the
+        variable to nothing in its place, and both scripts build the engine
+        without AVX2."""
+        # `bootstrap` names its own places in the environment.
+        before = dict(self.env)
+        for value in ("1700000000", ""):
+            self.env = before | {"SOURCE_DATE_EPOCH": value}
+            with self.subTest(script="update-stack.sh", value=value):
+                result = self.run_script("update-stack.sh")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("GGML_AVX2:BOOL=ON\n", self.engine_cache().read_text())
+            shutil.rmtree(self.root / 'target with "quotes"')
+            with self.subTest(script="bootstrap-stack.sh", value=value):
+                result = self.bootstrap()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("release/worker was not built", result.stderr)
+                self.assertIn("GGML_AVX2:BOOL=ON\n", self.engine_cache().read_text())
+            shutil.rmtree(self.root / 'target with "quotes"')
 
     def test_both_scripts_take_the_engine_from_lib64_where_cmake_laid_it(self):
         """**The engine's libraries are read from out/lib or out/lib64,

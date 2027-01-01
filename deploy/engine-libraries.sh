@@ -144,6 +144,14 @@ host_compiler() {
 # (`engine_without_https`).
 export CMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
 
+# **The build shell does not choose the engine's processor instructions** (#634).
+# Where `SOURCE_DATE_EPOCH` stands in the environment, with any value or none,
+# ggml's CMakeLists.txt turns SSE 4.2, AVX, AVX2, BMI2, FMA and F16C off, and says
+# nothing. Tools for reproducible builds set it. So it is taken out of every cargo
+# run that either script makes, and the same commit gives the same engine.
+# As above, an engine that a target configured before this rule keeps what it has.
+unset SOURCE_DATE_EPOCH
+
 # **Which engine libraries a build made is asked of cargo, never guessed from
 # the target directory.** A shared target holds one
 # `build/<engine crate>-<hash>/` per engine pin and configuration it has ever
