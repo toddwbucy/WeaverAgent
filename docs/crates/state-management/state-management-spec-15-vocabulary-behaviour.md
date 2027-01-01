@@ -634,7 +634,7 @@ gate is the agent's request**, on his words of about 14:03 UTC: "if it left thro
 gate then the agent requested it not the harness". So what comes back through the gate
 as the agent's request is `external`, and what the coordinator loop does itself is
 internal, with the coordinator loop's or the loop's mark: a refusal or a kill in its own
-word, its own functions, and the loop's inward callables (the calculator and recall of
+word, its own functions, and the loop's inward callables (the calculator of
 `weaver-internal`).
 
 **Where a tool stands is the operator's placement**, on his words of about 14:08 UTC:
@@ -1572,8 +1572,6 @@ on marks:
   and, if the code act's measure needs it, Install state's frame and row bounds. Weaver
   Web writes the schema file and meets the refusals, so its half is the other seat's,
   raised with it before the code act.
-- `weaver-internal`'s `recall` module retired, with the coordinator loop's dependency on
-  it and its manifest test's allowed set.
 - `weaver-gate-Spec`: the script run from bytes in the call, digested on receipt, and a
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,

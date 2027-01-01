@@ -78,10 +78,10 @@ fn crate_names(tree: &str) -> Vec<String> {
         .collect()
 }
 
-/// HARNESS-RECALL adds only the pure internal query constructor to the floor
-/// pair and trace/diagnostic members. Every organ remains across its socket.
+/// The floor pair and the trace/diagnostic members alone. Every organ remains
+/// across its socket.
 #[test]
-fn internal_dependency_set_is_floor_trace_diagnostic_and_pure_recall() {
+fn internal_dependency_set_is_floor_trace_and_diagnostic() {
     let names = crate_names(&resolved_tree("normal"));
     let mut internal: Vec<_> = names
         .iter()
@@ -94,12 +94,11 @@ fn internal_dependency_set_is_floor_trace_diagnostic_and_pure_recall() {
         internal,
         vec![
             "weaver-diagnostic",
-            "weaver-internal",
             "weaver-trace",
             "weaver-traits",
             "weaver-types"
         ],
-        "the floor pair, two member seams and pure recall helper, and no organ"
+        "the floor pair and two member seams, and no organ"
     );
 }
 
