@@ -463,6 +463,36 @@ impl Author {
         );
     }
 
+    /// **Authors the fault of an ask that got no answer and left the seam
+    /// standing**: an answer that did not fit, or none inside the bound. Each
+    /// such ask has its own, so a member that hangs is never silent (#1120).
+    pub(crate) fn author_missed_ask(
+        &self,
+        recorder: &mut Record,
+        mut seam: Option<&mut crate::state::StateSeam>,
+        turn: Option<&TurnKey>,
+    ) {
+        self.author_past_bound(recorder, seam.as_deref_mut(), turn);
+        let Some(missed) = seam.and_then(crate::state::StateSeam::take_unanswered) else {
+            return;
+        };
+        let account = serde_json::json!({
+            "organ": "state",
+            "ask": missed.ask,
+            "waited_ms": missed.waited_ms,
+        });
+        // Latched on a failure (#116).
+        let _ = self.author_fault(
+            recorder,
+            Subsystem::Coordinator,
+            turn,
+            &harness_report(
+                weaver_types::FaultCase::StateUnanswered,
+                &account.to_string(),
+            ),
+        );
+    }
+
     fn author_account(
         &self,
         recorder: &mut Record,

@@ -3431,6 +3431,10 @@ pub enum FaultCase {
     /// `weaver-types-Spec` section 4: its account names the ask, the answer's
     /// size and the bound. The member lives and the run serves on.
     StateAnswerPastBound,
+    /// The state member did not answer one ask inside its bound, per
+    /// `weaver-types-Spec` section 4: its account names the ask and how long it
+    /// was waited for. The channel stands and the next ask is sent.
+    StateUnanswered,
 }
 
 #[cfg(test)]

@@ -1,4 +1,6 @@
 use super::*;
+use std::io::{BufRead, BufReader};
+use weaver_types::ask_ordinal::with_ordinal;
 
 mod diagnostic_writes;
 
@@ -164,8 +166,70 @@ fn a_silent_peer_costs_the_answer_inside_the_bound() {
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
 
-/// The serve direction retires on its first failure: a malformed
-/// answer costs its ask, and a well-formed answer already waiting
+/// **An answer that is only late retires nothing** (#1120;
+/// `weaver-coordinator-state-contract` section 2's table). The first ask gets
+/// none inside its bound, and the record is told its name and how long it was
+/// waited for. The next ask is sent. The late answer lands while it waits and is
+/// dropped by its number, though it is of the kind asked for, and the ask's own
+/// answer is read.
+///
+/// Perturbations: retire the seam at a miss, and the second ask is never sent;
+/// take an answer whatever its number, and the second ask reads the first's;
+/// keep no miss, and the record is silent.
+#[test]
+fn an_answer_that_is_only_late_retires_nothing_and_is_dropped_by_its_number() {
+    let (ours, mut peer) = UnixStream::pair().expect("pair");
+    let mut seam = StateSeam::new(ours);
+    assert!(seam.ask_shape().is_none(), "nobody answers");
+    assert!(!seam.dead(), "the member lives");
+    assert_eq!(
+        seam.take_unanswered(),
+        Some(Unanswered {
+            ask: "shape".into(),
+            waited_ms: ANSWER_BOUND_MS
+        })
+    );
+    let member = std::thread::spawn(move || {
+        let mut asked = BufReader::new(peer.try_clone().expect("the peer")).lines();
+        assert_eq!(
+            asked.next().unwrap().unwrap(),
+            r#"{"ask":{"shape":{}},"ordinal":1}"#
+        );
+        assert_eq!(
+            asked.next().unwrap().unwrap(),
+            r#"{"ask":{"shape":{}},"ordinal":2}"#
+        );
+        for (run, ordinal) in [("r-late", 1), ("r-own", 2)] {
+            let runs =
+                format!(r#"{{"answer":{{"shape":{{"runs":[{{"run":"{run}","kinds":{{}}}}]}}}}}}"#);
+            peer.write_all(with_ordinal(&runs, ordinal).as_bytes())
+                .expect("answers");
+        }
+    });
+    let shape = seam.ask_shape().expect("the next ask is answered");
+    assert_eq!(shape.runs[0].run, "r-own");
+    assert_eq!(seam.take_unanswered(), None);
+    member.join().expect("the member");
+}
+
+/// **A closed channel is the dead peer, and no miss of one ask**: nothing more
+/// is asked, and `state_lost` says it once a run.
+#[test]
+fn a_closed_channel_retires_the_seam_and_counts_as_no_late_answer() {
+    let (ours, peer) = UnixStream::pair().expect("pair");
+    let mut seam = StateSeam::new(ours);
+    let closer = std::thread::spawn(move || {
+        let mut ask = [0u8; 64];
+        let _ = (&peer).read(&mut ask);
+    });
+    assert!(seam.ask_shape().is_none());
+    closer.join().expect("the peer");
+    assert!(seam.dead());
+    assert_eq!(seam.take_unanswered(), None);
+}
+
+/// The serve direction retires where a line is no answer of the seam's: a
+/// malformed answer costs its ask, and a well-formed answer already waiting
 /// behind it is never read, because attributing it to a later ask
 /// would misplace its position in the stream.
 #[test]
@@ -174,7 +238,7 @@ fn the_seam_retires_on_its_first_failure() {
     ours.set_nonblocking(true).expect("nonblocking");
     let mut seam = StateSeam::new(ours);
     let mut peer = theirs;
-    peer.write_all(b"garbage\n{\"answer\":{\"shape\":{\"runs\":[]}}}\n")
+    peer.write_all(b"garbage\n{\"answer\":{\"shape\":{\"runs\":[]}},\"ordinal\":2}\n")
         .expect("answers in advance");
     assert!(seam.ask_shape().is_none(), "a malformed answer misses");
     assert!(
@@ -193,8 +257,10 @@ fn the_grants_ask_reads_the_surface_whole_or_not_at_all() {
     ours.set_nonblocking(true).expect("nonblocking");
     let mut seam = StateSeam::new(ours);
     let mut peer = theirs;
-    peer.write_all(b"{\"answer\":{\"grants\":{\"surface\":[\"owner 0:0\",\"mode 0640\"]}}}\n")
-        .expect("answers in advance");
+    peer.write_all(
+        b"{\"answer\":{\"grants\":{\"surface\":[\"owner 0:0\",\"mode 0640\"]}},\"ordinal\":1}\n",
+    )
+    .expect("answers in advance");
     let surface = seam.ask_grants().expect("answered");
     assert_eq!(
         surface,
@@ -204,7 +270,7 @@ fn the_grants_ask_reads_the_surface_whole_or_not_at_all() {
     let n = peer.read(&mut asked).expect("reads the ask");
     assert_eq!(
         &asked[..n],
-        b"{\"ask\":{\"grants\":{}}}\n",
+        b"{\"ask\":{\"grants\":{}},\"ordinal\":1}\n",
         "the ask carries no members"
     );
 
@@ -212,7 +278,7 @@ fn the_grants_ask_reads_the_surface_whole_or_not_at_all() {
     ours.set_nonblocking(true).expect("nonblocking");
     let mut seam = StateSeam::new(ours);
     let mut peer = theirs;
-    peer.write_all(b"{\"answer\":{\"grants\":{\"surface\":[\"owner 0:0\",7]}}}\n")
+    peer.write_all(b"{\"answer\":{\"grants\":{\"surface\":[\"owner 0:0\",7]}},\"ordinal\":1}\n")
         .expect("answers in advance");
     assert!(
         seam.ask_grants().is_none(),
@@ -251,10 +317,10 @@ fn exchange(
 #[test]
 fn the_save_point_asks_cross_and_parse() {
     let (parsed, asked) = exchange(
-        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-1","sequence":41,"turn":2,"files":null}}}}"#,
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-1","sequence":41,"turn":2,"files":null}}},"ordinal":1}"#,
         &|seam| seam.ask_restored().map(|a| format!("{a:?}")),
     );
-    assert_eq!(asked, "{\"ask\":{\"restored\":{}}}\n");
+    assert_eq!(asked, "{\"ask\":{\"restored\":{}},\"ordinal\":1}\n");
     assert_eq!(
         parsed.as_deref(),
         Some(
@@ -434,7 +500,7 @@ fn the_identity_material_has_one_source_and_one_rule() {
         concat!(
             r#"{"answer":{"identity":{"messages":[{"envelope":{"session":"s","run":"r-1","#,
             r#""kind":"message.system","sequence":"3"},"pairs":{"role":"system","#,
-            r#""content":[{"type":"text","text":"You are Karl."}]}}]}}}"#,
+            r#""content":[{"type":"text","text":"You are Karl."}]}}]}},"ordinal":1}"#,
             "\n"
         )
         .as_bytes(),
@@ -449,7 +515,7 @@ fn the_identity_material_has_one_source_and_one_rule() {
     );
     let mut asked = [0u8; 64];
     let n = peer.read(&mut asked).expect("reads the ask");
-    assert_eq!(&asked[..n], b"{\"ask\":{\"identity\":{}}}\n");
+    assert_eq!(&asked[..n], b"{\"ask\":{\"identity\":{}},\"ordinal\":1}\n");
     let half = vec![Recalled {
         kind: "message.system".into(),
         run: "r-1".into(),
@@ -521,9 +587,9 @@ fn an_answering_peer_is_read() {
         let mut peer = theirs;
         let mut taken = [0u8; 256];
         let count = peer.read(&mut taken).expect("reads the ask");
-        assert_eq!(&taken[..count], b"{\"ask\":{\"shape\":{}}}\n");
+        assert_eq!(&taken[..count], b"{\"ask\":{\"shape\":{}},\"ordinal\":1}\n");
         peer.write_all(
-            b"{\"answer\":{\"shape\":{\"runs\":[{\"run\":\"r-1\",\"kinds\":{\"load\":1}}]}}}\n",
+            b"{\"answer\":{\"shape\":{\"runs\":[{\"run\":\"r-1\",\"kinds\":{\"load\":1}}]}},\"ordinal\":1}\n",
         )
         .expect("answers");
     });
@@ -629,11 +695,14 @@ fn the_replay_ask_crosses_and_its_answer_parses() {
         let mut peer = theirs;
         let mut taken = [0u8; 256];
         let count = peer.read(&mut taken).expect("reads the ask");
-        assert_eq!(&taken[..count], b"{\"ask\":{\"replay\":{}}}\n");
+        assert_eq!(
+            &taken[..count],
+            b"{\"ask\":{\"replay\":{}},\"ordinal\":1}\n"
+        );
         peer.write_all(
             b"{\"answer\":{\"replay\":{\"events\":[{\"envelope\":{\"session\":\"s\",\
             \"run\":\"r-1\",\"kind\":\"model.output\",\"sequence\":\"4\"},\
-            \"pairs\":{}}]}}}\n",
+            \"pairs\":{}}]}},\"ordinal\":1}\n",
         )
         .expect("answers");
     });
@@ -686,8 +755,9 @@ fn a_replay_answer_is_read_to_its_own_bound_and_past_it_by_its_size() {
             name, list
         );
         let tail = "\"}}]}}}\n";
-        let fill = "x".repeat(bytes - head.len() - tail.len());
-        head + &fill + tail
+        let number = with_ordinal("{}", 1).len() - "{}\n".len();
+        let fill = "x".repeat(bytes - number - head.len() - tail.len());
+        with_ordinal(&(head + &fill + tail), 1)
     };
 
     let (mut seam, peer) = answering(of("replay", "events", REPLAY_ANSWER_BOUND_BYTES));
@@ -700,7 +770,7 @@ fn a_replay_answer_is_read_to_its_own_bound_and_past_it_by_its_size() {
     peer.join().expect("the member");
 
     let past = r#"{"answer":{"replay":{"past-bound":{"bytes":16777217,"bound":16777216}}}}"#;
-    let (mut seam, peer) = answering(format!("{past}\n"));
+    let (mut seam, peer) = answering(with_ordinal(past, 1));
     assert_eq!(
         seam.ask_replay(60_000),
         Some(ReplayAnswer::PastBound {
@@ -729,9 +799,15 @@ fn a_replay_answer_is_read_to_its_own_bound_and_past_it_by_its_size() {
 /// other ask's does.
 #[test]
 fn an_answer_past_the_bound_leaves_the_member_alive() {
+    // `behind` says its number in its body; every other ask's is echoed.
     let past = |ask: &str| {
-        format!(r#"{{"answer":{{"{ask}":{{"past-bound":{{"bytes":1048577,"bound":1048576}}}}}}}}"#)
-            + "\n"
+        let size = format!(
+            r#"{{"answer":{{"{ask}":{{"past-bound":{{"bytes":1048577,"bound":1048576}}}}}}}}"#
+        );
+        match ask {
+            "behind" => size + "\n",
+            _ => with_ordinal(&size, 1),
+        }
     };
     let seam = || {
         let (ours, theirs) = UnixStream::pair().expect("pair");
@@ -748,8 +824,9 @@ fn an_answer_past_the_bound_leaves_the_member_alive() {
             _ => seam.ask_behind().is_none(),
         };
         assert!(nothing && !seam.dead(), "{ask}");
+        let next = if ask == "behind" { 1 } else { 2 };
         member
-            .write_all(b"{\"answer\":{\"shape\":{\"runs\":[]}}}\n")
+            .write_all(with_ordinal(r#"{"answer":{"shape":{"runs":[]}}}"#, next).as_bytes())
             .expect("the next answer");
         assert!(
             seam.ask_shape().is_some(),
@@ -780,7 +857,7 @@ fn an_answer_past_the_bound_leaves_the_member_alive() {
     );
 
     let (mut malformed, mut member) = seam();
-    let more = past("shape").replace("}}}}", "},\"note\":1}}}");
+    let more = past("shape").replace("}}},", "},\"note\":1}},");
     member.write_all(more.as_bytes()).expect("the frame");
     assert!(malformed.ask_shape().is_none() && malformed.dead());
 }
@@ -1098,7 +1175,7 @@ fn a_late_snapshot_frame_is_dropped_by_a_later_ask_of_another_kind() {
                 concat!(
                     r#"{"answer":{"snapshot":{"ask":1,"save-point":"late.save-point","run":"r-1","sequence":1,"turn":1,"digest":"late","files":null}}}"#,
                     "\n",
-                    r#"{"answer":{"recall":{"events":[]}}}"#,
+                    r#"{"answer":{"recall":{"events":[]}},"ordinal":1}"#,
                     "\n"
                 )
                 .as_bytes(),
@@ -1140,7 +1217,7 @@ fn a_late_snapshot_frame_is_dropped_by_a_later_ask_of_another_kind() {
         .expect("the seam is alive for the snapshot ask that follows");
     assert_eq!(taken.stamp.digest, "two");
     let asked = peer.join().unwrap();
-    assert_eq!(asked[1], "{\"ask\":{\"recall\":{}}}\n");
+    assert_eq!(asked[1], "{\"ask\":{\"recall\":{}},\"ordinal\":1}\n");
 }
 
 /// **The `restored` ask has its own bound** (the operator's ruling of
@@ -1162,7 +1239,7 @@ fn a_restored_answer_past_the_small_bound_is_read() {
         reader.read_line(&mut line).expect("the restored ask");
         std::thread::sleep(std::time::Duration::from_millis(ANSWER_BOUND_MS + 500));
         writer
-            .write_all(b"{\"answer\":{\"restored\":{}}}\n")
+            .write_all(b"{\"answer\":{\"restored\":{}},\"ordinal\":1}\n")
             .expect("answers past the small bound");
     });
     assert_eq!(seam.ask_restored(), Some(RestoredAnswer::Empty));
@@ -1642,7 +1719,7 @@ fn a_late_filtered_answer_is_dropped_by_every_other_ask() {
             concat!(
                 r#"{"answer":{"filtered":{"ordinal":1,"outcomes":[]}}}"#,
                 "\n",
-                r#"{"answer":{"grants":{"surface":["a"]}}}"#,
+                r#"{"answer":{"grants":{"surface":["a"]}},"ordinal":1}"#,
                 "\n"
             ),
             concat!(
@@ -1803,7 +1880,7 @@ fn a_late_behind_answer_is_dropped_at_every_ask() {
     let script: Vec<String> = vec![
         String::new(),
         format!("{late}{}", answer(2, 2)),
-        format!("{late}{{\"answer\":{{\"grants\":{{\"surface\":[\"a\"]}}}}}}\n"),
+        format!("{late}{{\"answer\":{{\"grants\":{{\"surface\":[\"a\"]}}}},\"ordinal\":1}}\n"),
         format!("{late}{{\"answer\":{{\"filtered\":{{\"ordinal\":1,\"outcomes\":[]}}}}}}\n"),
         format!(
             "{late}{}\n",

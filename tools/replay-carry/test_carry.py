@@ -155,7 +155,9 @@ def membered(scratch, binary):
         return member, ours, door, room
 
     def ask(wire, name):
-        wire.sendall(line({"ask": {name: {}}}))
+        # The seam's asks carry their number last, with no space (the state contract's
+        # section 2). It is the same one each time, so two answers compare byte for byte.
+        wire.sendall(b'{"ask":{"%s":{}},"ordinal":1}\n' % name.encode())
         answer = b""
         while not answer.endswith(b"\n"):
             more = wire.recv(1 << 20)
