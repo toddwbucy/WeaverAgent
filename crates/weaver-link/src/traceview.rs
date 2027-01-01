@@ -1,16 +1,15 @@
 //! The trace view (Spec section 6), split across the link (Spec
 //! section 8): admin-con reads the agent's trace through the weaver-admin
-//! service (the feed at the operator contract's version 11, `link::feed_door`;
-//! below it the relay, `link::relay`) and streams it over the link
+//! service (the feed, `link::feed_door`) and streams it over the link
 //! (`link::admin_con`), and the server holds the bounded rings and the
 //! per-agent broadcast the views render from. Every discontinuity is a
 //! mark, never smoothed, its reason a sentence naming what was not relayed
 //! and why:
 //!
-//! - admin-con's (`Item::Mark` and `frame_of` in `link::admin_con`): a
-//!   record past the relay's bound, or one whose frame would pass the line
+//! - a connector's whose trace is not the feed: a
+//!   record past its bound, or one whose frame would pass the line
 //!   bound; a backfill begun inside the file; a file truncated, rewritten
-//!   or replaced, and a position the relay refused; a record that is not
+//!   or replaced, and a position the service refused; a record that is not
 //!   UTF-8, or a line that did not parse as JSON (`parse_line` below);
 //! - the server's (`TraceViews::mark`, called in `link::listener`): admin-con
 //!   reconnected, and the link to admin-con lost.

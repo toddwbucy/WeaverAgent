@@ -1,5 +1,4 @@
-//! admin-con against a fake trace relay serving a temporary trace file
-//! (`fake_relay`) and the real listener, with the fake weaver-admin service
+//! admin-con against a fake server, with the fake weaver-admin service
 //! (`fake_service`) behind admin-con's real client of it where a verb must
 //! run, and against a fake server where the real one cannot be made to ask
 //! outside the ceiling. No agent is reached and no verb is invoked for
@@ -34,12 +33,10 @@ async fn admin_con_answers_an_ask_outside_its_ceiling_and_keeps_the_connection()
         models_dir: None,
         transfer_pace: Default::default(),
         replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
         stop_grace: GRACE,
         grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
         drain_bound: admin_con::DRAIN_BOUND,
     };
     let con = Running::start(cfg, invoker.clone());
@@ -87,8 +84,7 @@ async fn admin_con_answers_an_ask_outside_its_ceiling_and_keeps_the_connection()
 }
 
 /// **An admin-con config that is minted for the gate plane, lacks its trace
-/// socket or names it relatively, or names a backfill past the bound is
-/// refused at start.**
+/// socket or names it relatively is refused at start.**
 #[tokio::test]
 async fn an_admin_con_config_that_is_not_trusted_is_refused_at_start() {
     use std::os::unix::fs::PermissionsExt;
@@ -116,7 +112,7 @@ async fn an_admin_con_config_that_is_not_trusted_is_refused_at_start() {
     };
     let good = write("good.toml", text(Plane::Admin, "admin_socket = \"/w\"\n"));
     let cfg = AdminConConfig::load(&good).unwrap();
-    assert_eq!(cfg.backfill_bytes, admin_con::DEFAULT_BACKFILL_BYTES);
+    assert_eq!(cfg.admin_socket.as_deref(), Some(Path::new("/w")));
     let refused = |path: &Path| AdminConConfig::load(path).unwrap_err().to_string();
     let gate = write("gate.toml", text(Plane::Gate, "admin_socket = \"/w\"\n"));
     assert!(refused(&gate).contains("gate plane"));
@@ -139,246 +135,57 @@ async fn an_admin_con_config_that_is_not_trusted_is_refused_at_start() {
             .collect(),
     );
     assert!(refused(&unnamed).contains("agent_id"));
-    let big = write(
-        "big.toml",
-        text(
-            Plane::Admin,
-            &format!(
-                "admin_socket = \"/w\"\nbackfill_bytes = {}\n",
-                admin_con::MAX_BACKFILL_BYTES + 1
-            ),
-        ),
+    // An installed config that still names the old relay's bound loads: the
+    // member is read past, so an update stops no agent's link over it.
+    let older = write(
+        "older.toml",
+        text(Plane::Admin, "admin_socket = \"/w\"\nbackfill_bytes = 1\n"),
     );
-    assert!(refused(&big).contains("backfill_bytes"));
-}
-
-/// **An ask during the replay waits behind a few frames, never a
-/// step, and behind no more than the link's unsent bound**: a fake server
-/// with a small receive buffer reads the replay slowly, a millisecond every
-/// four lines, so a megabyte of records, the step a reader might batch,
-/// takes longer to cross than the shortest admission deadline, and asks
-/// `show` once the replay is under way. The answer comes back within a
-/// tenth of such a step and inside that deadline.
-#[tokio::test]
-async fn an_ask_during_the_replay_does_not_wait_behind_a_step() {
-    let server = FakeServer::start().await;
-    let trace = Trace::new();
-    let mut body = String::new();
-    let mut n = 0u64;
-    while body.len() < 12 * 1024 * 1024 {
-        n += 1;
-        body.push_str(&format!("{{\"wall_ms\":1,\"payload\":{{\"n\":{n}}}}}\n"));
-    }
-    trace.append_raw(body.as_bytes());
-    let per_step = 1024 * 1024 / format!("{{\"wall_ms\":1,\"payload\":{{\"n\":{n}}}}}\n").len();
-    // A millisecond every four lines: slow enough that a step outlasts the
-    // deadline, fast enough that admin-con's own write bound, a cadence,
-    // never takes the reader for a server that is gone.
-    let throttle = Duration::from_millis(1);
-    let throttle_every = 4usize;
-    let deadline = Duration::from_secs(4);
-    assert!(
-        throttle * (per_step / throttle_every) as u32 > deadline,
-        "one step must outlast the shortest deadline for this test to say anything"
-    );
-    let invoker = Service::new(&["show"], "idle");
-    let cfg = AdminConConfig {
-        link: server.link(Plane::Admin),
-        admin_socket: Some(trace.socket.clone()),
-        models_dir: None,
-        transfer_pace: Default::default(),
-        replay_waits: Default::default(),
-        backfill_bytes: 16 * 1024 * 1024,
-        verb_bound: admin_con::VERB_BOUND,
-        check_bound: admin_con::CHECK_BOUND,
-        stop_grace: GRACE,
-        grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
-        drain_bound: admin_con::DRAIN_BOUND,
-    };
-    let con = Running::start(cfg, invoker.clone());
-    let status = con.status.clone();
-    let (mut reader, mut write) = server.admit_with(15, Some(64 * 1024)).await;
-    let lines = std::cell::Cell::new(0usize);
-    let next = async |reader: &mut super::frames::LineReader<_>| {
-        let line = match tokio::time::timeout(SOON * 4, reader.next())
-            .await
-            .expect("a frame")
-        {
-            Line::Frame(line) => line,
-            other => {
-                tokio::time::sleep(Duration::from_millis(500)).await;
-                panic!(
-                    "the connection ended: {other:?} {:?}",
-                    status.borrow().clone()
-                )
-            }
-        };
-        lines.set(lines.get() + 1);
-        if lines.get().is_multiple_of(throttle_every) {
-            tokio::time::sleep(throttle).await;
-        }
-        serde_json::from_str::<FromClient>(&line).unwrap()
-    };
-    // The step is under way: its first frames have crossed.
-    let mut read = 0usize;
-    while read < 200 {
-        if let FromClient::Event { .. } = next(&mut reader).await {
-            read += 1;
-        }
-    }
-    let mut ask = serde_json::to_vec(&ToClient::Verb {
-        id: 1,
-        verb: "show".into(),
-        principal: Principal::Server,
-    })
-    .unwrap();
-    ask.push(b'\n');
-    write.write_all(&ask).await.unwrap();
-    let asked = tokio::time::Instant::now();
-    let mut behind = 0usize;
-    loop {
-        match next(&mut reader).await {
-            FromClient::Event { .. } => behind += 1,
-            FromClient::Verb { id: 1, outcome, .. } => {
-                assert!(outcome.is_some());
-                break;
-            }
-            _ => {}
-        }
-        assert!(
-            behind < per_step,
-            "the answer waits behind the step: {behind} events since the ask"
-        );
-    }
-    let answered = asked.elapsed();
-    assert!(
-        behind < per_step / 10,
-        "{behind} events crossed ahead of the answer, of a step of {per_step}"
-    );
-    assert!(answered < deadline, "answered after {answered:?}");
-    assert_eq!(invoker.ran(), ["show"]);
-    drop(reader);
-    drop(write);
-    con.stop().await;
-}
-
-/// **An ordinary verb asked during the replay waits for `caught_up` and the
-/// drain**: only a `show` the server asked is served during the replay. A
-/// fake server asks the admission's `show` and then a `show` for a person
-/// right behind the hello's answer, and a record is appended after the
-/// hello, live and unread: the admission's answer comes before `caught_up`,
-/// and the ordinary answer after `caught_up` and after that record.
-#[tokio::test]
-async fn an_ordinary_verb_asked_during_the_replay_waits_for_caught_up_and_the_drain() {
-    let server = FakeServer::start().await;
-    let trace = Trace::new();
-    let mut body = String::new();
-    let mut n = 0u64;
-    while body.len() < 2 * 1024 * 1024 {
-        n += 1;
-        body.push_str(&format!("{{\"wall_ms\":1,\"payload\":{{\"n\":{n}}}}}\n"));
-    }
-    trace.append_raw(body.as_bytes());
-    let invoker = Service::new(&["show"], "idle");
-    let cfg = AdminConConfig {
-        link: server.link(Plane::Admin),
-        admin_socket: Some(trace.socket.clone()),
-        models_dir: None,
-        transfer_pace: Default::default(),
-        replay_waits: Default::default(),
-        backfill_bytes: 4 * 1024 * 1024,
-        verb_bound: admin_con::VERB_BOUND,
-        check_bound: admin_con::CHECK_BOUND,
-        stop_grace: GRACE,
-        grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
-        drain_bound: admin_con::DRAIN_BOUND,
-    };
-    let con = Running::start(cfg, invoker.clone());
-    let (mut reader, mut write) = server.admit(15).await;
-    // Live and unread: after the hello, beyond the boundary, and the poll
-    // too slow to read it on its own.
-    trace.append(999_999, "unload");
-    let mut asks = Vec::new();
-    let person = Principal::Person {
-        person_id: ADA.into(),
-    };
-    for (id, principal) in [(1u64, Principal::Server), (2, person)] {
-        asks.extend(
-            serde_json::to_vec(&ToClient::Verb {
-                id,
-                verb: "show".into(),
-                principal,
-            })
-            .unwrap(),
-        );
-        asks.push(b'\n');
-    }
-    write.write_all(&asks).await.unwrap();
-
-    let mut order = Vec::new();
-    while !order.contains(&"ordinary") {
-        let line = match tokio::time::timeout(SOON * 4, reader.next())
-            .await
-            .expect("a frame")
-        {
-            Line::Frame(line) => line,
-            other => panic!("the connection ended: {other:?}"),
-        };
-        match serde_json::from_str::<FromClient>(&line).unwrap() {
-            FromClient::CaughtUp => order.push("caught_up"),
-            FromClient::Verb { id: 1, .. } => {
-                write.write_all(&landed(1)).await.unwrap();
-                order.push("admission")
-            }
-            FromClient::Verb { id: 2, .. } => order.push("ordinary"),
-            FromClient::Event { event, .. } if event.raw["payload"]["n"] == 999_999 => {
-                order.push("live")
-            }
-            _ => {}
-        }
-    }
-    assert_eq!(order, ["admission", "caught_up", "live", "ordinary"]);
-    drop(reader);
-    drop(write);
-    con.stop().await;
+    let older = AdminConConfig::load(&older).unwrap();
+    assert_eq!(older.admin_socket.as_deref(), Some(Path::new("/w")));
 }
 
 /// **A stop is bounded by its grace even against a server that stopped
-/// reading**: a fake server admits admin-con and never reads, the replay's
-/// sends back up, and the stop returns within the grace rather than after
-/// a send's cadence and a close's cadence more.
+/// reading**: a fake server admits admin-con, names the feed's first line
+/// and never reads, the feed's sends back up, and the stop returns within
+/// the grace rather than after a send's cadence and a close's cadence more.
 #[tokio::test]
 async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace() {
+    use super::feed_rig::{I01, big_line, fake_at_11, served};
     let server = FakeServer::start().await;
-    let trace = Trace::new();
-    let mut body = String::new();
-    let mut n = 0u64;
-    while body.len() < 16 * 1024 * 1024 {
-        n += 1;
-        body.push_str(&format!("{{\"wall_ms\":1,\"payload\":{{\"n\":{n}}}}}\n"));
-    }
-    trace.append_raw(body.as_bytes());
-    let cfg = AdminConConfig {
-        link: server.link(Plane::Admin),
-        admin_socket: Some(trace.socket.clone()),
-        models_dir: None,
-        transfer_pace: Default::default(),
-        replay_waits: Default::default(),
-        backfill_bytes: 32 * 1024 * 1024,
-        verb_bound: admin_con::VERB_BOUND,
-        check_bound: admin_con::CHECK_BOUND,
-        stop_grace: GRACE,
-        grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
-        drain_bound: admin_con::DRAIN_BOUND,
-    };
-    let con = Running::start(cfg, Arc::new(NoVerbs));
-    // Admitted on a cadence far past the grace, then never read: the
-    // replay fills the path and its sends wait.
-    let (reader, write) = server.admit(60).await;
+    let fake = fake_at_11(&["show"]);
+    fake.with(|s| {
+        s.instance = I01.to_owned();
+        let lines = (1..=16).map(|n| big_line(n, 1 << 20)).collect();
+        s.feeds.push_back(served(lines));
+        // Written only once every line before it has left the fake.
+        s.feed_later.push_back(big_line(17, 1 << 10));
+    });
+    let mut cfg = prompt_config(&server, &Trace::new());
+    cfg.admin_socket = Some(fake.socket.clone());
+    let con = Running::serving(cfg);
+    // Admitted on a cadence far past the grace, then never read: the feed
+    // fills the path and its sends wait.
+    let (mut reader, mut write) = server.admit(60).await;
+    // The feed's door waits for the admission's `show` to land.
+    admission_show(&mut reader, &mut write).await;
+    let mut next = serde_json::to_vec(&ToClient::FeedNext {
+        instance: Some(I01.to_owned()),
+        next: 1,
+    })
+    .unwrap();
+    next.push(b'\n');
+    write.write_all(&next).await.unwrap();
     tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(
+        !fake.with(|s| s.feed_heard.is_empty()),
+        "the feed never opened"
+    );
+    assert_eq!(
+        fake.with(|s| s.feed_later_written),
+        0,
+        "the whole feed crossed, so nothing backed up"
+    );
     let Running { stop, task, .. } = con;
     let started = tokio::time::Instant::now();
     let _ = stop.send(true);
@@ -640,162 +447,16 @@ async fn the_feeds_opening_holds_the_ordinary_asks_until_its_show_landed() {
     drop(con);
 }
 
-/// **An opening that waits on its read is interrupted by a stop**: the
-/// relay sends its header, naming a length past the opening's position,
-/// and then nothing, so the hello's opening waits, within its bound; the
-/// runtime stays free, and a stop asked meanwhile returns within the grace,
-/// nothing admitted.
+/// **The admission's hold covers whatever deadline the server keeps**: a
+/// fake server with a seven-second silence bound, so a one-second cadence,
+/// admits admin-con, asks a person's slow `validate`, and asks the
+/// admission's `show` six seconds after. No bound admin-con could compute
+/// from the cadence holds that long; the hold has none, so nothing runs
+/// meanwhile and the `show` is served first.
 #[tokio::test]
-async fn a_stop_during_an_opening_that_waits_on_its_read_returns_within_the_grace() {
+async fn the_admissions_hold_covers_the_servers_deadline() {
     let server = FakeServer::start().await;
     let trace = Trace::new();
-    trace.append(1, "turn");
-    trace.relay.hold(true);
-    let cfg = AdminConConfig {
-        link: server.link(Plane::Admin),
-        admin_socket: Some(trace.socket.clone()),
-        models_dir: None,
-        transfer_pace: Default::default(),
-        replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
-        verb_bound: admin_con::VERB_BOUND,
-        check_bound: admin_con::CHECK_BOUND,
-        stop_grace: GRACE,
-        grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
-        drain_bound: admin_con::DRAIN_BOUND,
-    };
-    let begun = std::time::Instant::now();
-    let con = Running::start(cfg, Arc::new(NoVerbs));
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    // The runtime stayed free while the opening waited.
-    let asked = begun.elapsed();
-    assert!(
-        asked < Duration::from_secs(2),
-        "the runtime was held for {asked:?} by the opening"
-    );
-    let Running {
-        stop, status, task, ..
-    } = con;
-    let started = tokio::time::Instant::now();
-    let _ = stop.send(true);
-    let finished = tokio::time::timeout(GRACE * 3, task).await;
-    let took = started.elapsed();
-    finished
-        .unwrap_or_else(|_| panic!("the stop was still waiting after {took:?}"))
-        .expect("the connector's task ended in a panic")
-        .expect("the connector ended in an error");
-    assert!(
-        took < GRACE,
-        "the stop took {took:?}, past the {:?} grace",
-        GRACE
-    );
-    assert_eq!(
-        status.borrow().admissions,
-        0,
-        "the opening was still waiting"
-    );
-    assert!(
-        trace
-            .relay
-            .counts
-            .connections
-            .load(std::sync::atomic::Ordering::Relaxed)
-            >= 1
-    );
-}
-
-/// **No new opening while an opening's hold stands**: a fake server takes
-/// an opening's door frame and holds back its `show`; the relay closes and
-/// comes back, and admin-con does not open the door again until that
-/// `show` is asked and served, so the earlier opening's `show` can never
-/// clear a later opening's hold.
-#[tokio::test]
-async fn no_opening_is_taken_while_an_openings_hold_stands() {
-    let server = FakeServer::start().await;
-    let mut trace = Trace::closed();
-    let invoker = Service::new(&["show"], "idle");
-    let cfg = AdminConConfig {
-        link: server.link(Plane::Admin),
-        admin_socket: Some(trace.socket.clone()),
-        models_dir: None,
-        transfer_pace: Default::default(),
-        replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
-        verb_bound: admin_con::VERB_BOUND,
-        check_bound: admin_con::CHECK_BOUND,
-        stop_grace: GRACE,
-        grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
-        drain_bound: admin_con::DRAIN_BOUND,
-    };
-    let con = Running::start(cfg, invoker.clone());
-    let (mut reader, mut write) = server.admit(15).await;
-    admission_show(&mut reader, &mut write).await;
-    // The next frame that is not a heartbeat, or none within `wait`.
-    let next = async |reader: &mut super::frames::LineReader<_>, wait: Duration| loop {
-        match tokio::time::timeout(wait, reader.next()).await {
-            Err(_) => return None,
-            Ok(Line::Frame(line)) => match serde_json::from_str::<FromClient>(&line).unwrap() {
-                FromClient::Heartbeat => continue,
-                frame => return Some(frame),
-            },
-            Ok(other) => panic!("the connection ended: {other:?}"),
-        }
-    };
-
-    trace.relay.start();
-    match next(&mut reader, SOON).await {
-        Some(FromClient::Door { open: true, .. }) => {}
-        other => panic!("expected the door opening, got {other:?}"),
-    }
-    // The opening's `show` is not asked yet. The relay closes and returns.
-    trace.relay.stop().await;
-    loop {
-        match next(&mut reader, SOON).await {
-            Some(FromClient::Door { open: false, .. }) => break,
-            Some(FromClient::CaughtUp) => continue,
-            other => panic!("expected the door closing, got {other:?}"),
-        }
-    }
-    trace.relay.start();
-    let early = next(&mut reader, Duration::from_millis(1500)).await;
-    assert!(
-        early.is_none(),
-        "the door opened again while the hold stood: {early:?}"
-    );
-
-    let mut ask = serde_json::to_vec(&ToClient::Verb {
-        id: 1,
-        verb: "show".into(),
-        principal: Principal::Server,
-    })
-    .unwrap();
-    ask.push(b'\n');
-    write.write_all(&ask).await.unwrap();
-    match next(&mut reader, SOON).await {
-        Some(FromClient::Verb { id: 1, outcome, .. }) => assert!(outcome.is_some()),
-        other => panic!("expected the show's answer, got {other:?}"),
-    }
-    write.write_all(&landed(1)).await.unwrap();
-    match next(&mut reader, SOON).await {
-        Some(FromClient::Door { open: true, .. }) => {}
-        other => panic!("expected the door opening again, got {other:?}"),
-    }
-    drop(reader);
-    drop(write);
-    con.stop().await;
-}
-
-/// **An opening's `show` asked late is still served first**: a fake server
-/// on a one-second cadence takes the door frame, asks a person's slow
-/// `validate` at once, and asks the opening's `show` 4.5 s after the frame.
-/// The hold on ordinary asks runs on no clock of admin-con's, so the `show`
-/// is served first.
-#[tokio::test]
-async fn an_openings_show_asked_late_is_still_served_first() {
-    let server = FakeServer::start().await;
-    let mut trace = Trace::closed();
     let invoker = Service::new(&["show", "validate"], "idle");
     invoker.slow("validate", Duration::from_secs(3));
     let cfg = AdminConConfig {
@@ -804,105 +465,14 @@ async fn an_openings_show_asked_late_is_still_served_first() {
         models_dir: None,
         transfer_pace: Default::default(),
         replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
         stop_grace: GRACE,
         grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
-        drain_bound: admin_con::DRAIN_BOUND,
-    };
-    let con = Running::start(cfg, invoker.clone());
-    let (mut reader, mut write) = server.admit(1).await;
-    admission_show(&mut reader, &mut write).await;
-    let next = async |reader: &mut super::frames::LineReader<_>, wait: Duration| loop {
-        match tokio::time::timeout(wait, reader.next()).await {
-            Err(_) => return None,
-            Ok(Line::Frame(line)) => match serde_json::from_str::<FromClient>(&line).unwrap() {
-                FromClient::Heartbeat => continue,
-                frame => return Some(frame),
-            },
-            Ok(other) => panic!("the connection ended: {other:?}"),
-        }
-    };
-    let ask = |id: u64, verb: &str, principal: Principal| {
-        let mut line = serde_json::to_vec(&ToClient::Verb {
-            id,
-            verb: verb.into(),
-            principal,
-        })
-        .unwrap();
-        line.push(b'\n');
-        line
-    };
-
-    trace.relay.start();
-    match next(&mut reader, SOON).await {
-        Some(FromClient::Door { open: true, .. }) => {}
-        other => panic!("expected the door opening, got {other:?}"),
-    }
-    let opened = tokio::time::Instant::now();
-    let person = Principal::Person {
-        person_id: ADA.into(),
-    };
-    write.write_all(&ask(2, "validate", person)).await.unwrap();
-    match next(&mut reader, SOON).await {
-        Some(FromClient::CaughtUp) => {}
-        other => panic!("expected caught_up, got {other:?}"),
-    }
-    tokio::time::sleep_until(opened + Duration::from_millis(4500)).await;
-    write
-        .write_all(&ask(1, "show", Principal::Server))
-        .await
-        .unwrap();
-    let mut answered = Vec::new();
-    while answered.len() < 2 {
-        match next(&mut reader, SOON * 2).await {
-            Some(FromClient::Verb { id, .. }) => {
-                if id == 1 {
-                    write.write_all(&landed(1)).await.unwrap();
-                }
-                answered.push(id)
-            }
-            Some(_) => {}
-            None => panic!("the answers never came: {answered:?}"),
-        }
-    }
-    assert_eq!(answered, [1, 2], "the opening's show was served first");
-    drop(reader);
-    drop(write);
-    con.stop().await;
-}
-
-/// **The opening's hold covers whatever deadline the server keeps**: a
-/// fake server with a seven-second silence bound, so a one-second cadence,
-/// takes the door frame, asks a person's slow `validate`, and asks the
-/// opening's `show` six seconds after the frame. No bound admin-con could
-/// compute from the cadence holds that long; the hold has none, and the
-/// `show` is served first.
-#[tokio::test]
-async fn the_openings_hold_covers_the_servers_deadline() {
-    let server = FakeServer::start().await;
-    let mut trace = Trace::closed();
-    let invoker = Service::new(&["show", "validate"], "idle");
-    invoker.slow("validate", Duration::from_secs(3));
-    let cfg = AdminConConfig {
-        link: server.link(Plane::Admin),
-        admin_socket: Some(trace.socket.clone()),
-        models_dir: None,
-        transfer_pace: Default::default(),
-        replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
-        verb_bound: admin_con::VERB_BOUND,
-        check_bound: admin_con::CHECK_BOUND,
-        stop_grace: GRACE,
-        grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
         drain_bound: admin_con::DRAIN_BOUND,
     };
     let con = Running::start(cfg, invoker.clone());
     let (mut reader, mut write) = server.admit_answering(1, Some(7), None).await;
-    admission_show(&mut reader, &mut write).await;
     let next = async |reader: &mut super::frames::LineReader<_>, wait: Duration| loop {
         match tokio::time::timeout(wait, reader.next()).await {
             Err(_) => return None,
@@ -924,17 +494,13 @@ async fn the_openings_hold_covers_the_servers_deadline() {
         line
     };
 
-    trace.relay.start();
-    match next(&mut reader, SOON).await {
-        Some(FromClient::Door { open: true, .. }) => {}
-        other => panic!("expected the door opening, got {other:?}"),
-    }
-    let opened = tokio::time::Instant::now();
+    let admitted = tokio::time::Instant::now();
     let person = Principal::Person {
         person_id: ADA.into(),
     };
     write.write_all(&ask(2, "validate", person)).await.unwrap();
-    tokio::time::sleep_until(opened + Duration::from_secs(6)).await;
+    tokio::time::sleep_until(admitted + Duration::from_secs(6)).await;
+    assert!(invoker.ran().is_empty(), "the verb ran under the hold");
     write
         .write_all(&ask(1, "show", Principal::Server))
         .await
@@ -952,90 +518,7 @@ async fn the_openings_hold_covers_the_servers_deadline() {
             None => panic!("the answers never came: {answered:?}"),
         }
     }
-    assert_eq!(answered, [1, 2], "the opening's show was served first");
-    drop(reader);
-    drop(write);
-    con.stop().await;
-}
-
-/// **The server connection's time is not charged to the hello's opening**:
-/// the opening reads a slow relay for its whole read bound, its boundary
-/// falling short of the server's position, and the server answers the hello
-/// only after a delay longer than the reserve. The verification still has
-/// what the measurement left it, so the door stays open and the replay
-/// ends, rather than the door closing at once after admission.
-#[tokio::test]
-async fn a_hello_answered_late_still_leaves_the_verification_its_reserve() {
-    use std::os::unix::fs::MetadataExt;
-    use std::sync::atomic::Ordering;
-    let server = FakeServer::start().await;
-    let trace = Trace::new();
-    let mut body = String::new();
-    let mut n = 0u64;
-    let mut last = String::new();
-    while body.len() < 1024 * 1024 {
-        n += 1;
-        last = format!("{{\"wall_ms\":1,\"payload\":{{\"n\":{n}}}}}\n");
-        body.push_str(&last);
-    }
-    trace.append_raw(body.as_bytes());
-    // The server holds the file's end, as the relay names it.
-    let meta = std::fs::metadata(&trace.path).unwrap();
-    let birth = meta
-        .created()
-        .unwrap()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let acknowledged = super::frames::Position {
-        generation: format!("{}:{}:{birth}", meta.dev(), meta.ino()),
-        offset: trace.len(),
-        digest: super::relay::digest(last.as_bytes()),
-    };
-    trace
-        .relay
-        .counts
-        .chunk_pause_ms
-        .store(300, Ordering::SeqCst);
-    let cfg = AdminConConfig {
-        link: server.link(Plane::Admin),
-        admin_socket: Some(trace.socket.clone()),
-        models_dir: None,
-        transfer_pace: Default::default(),
-        replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
-        verb_bound: admin_con::VERB_BOUND,
-        check_bound: admin_con::CHECK_BOUND,
-        stop_grace: GRACE,
-        grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: Duration::from_secs(2),
-        drain_bound: admin_con::DRAIN_BOUND,
-    };
-    let con = Running::start(cfg, Arc::new(NoVerbs));
-    let (mut reader, write) = server
-        .admit_late(15, Some(acknowledged), Duration::from_secs(1))
-        .await;
-    let mut frames = Vec::new();
-    let until = tokio::time::Instant::now() + Duration::from_secs(3);
-    while let Ok(line) = tokio::time::timeout_at(until, reader.next()).await {
-        match line {
-            Line::Frame(line) => match serde_json::from_str::<FromClient>(&line).unwrap() {
-                FromClient::Heartbeat => {}
-                frame => frames.push(frame),
-            },
-            other => panic!("the connection ended: {other:?}"),
-        }
-    }
-    assert!(
-        frames.iter().any(|f| matches!(f, FromClient::CaughtUp)),
-        "the replay never ended: {frames:?}"
-    );
-    assert!(
-        !frames
-            .iter()
-            .any(|f| matches!(f, FromClient::Door { open: false, .. })),
-        "the door closed after admission: {frames:?}"
-    );
+    assert_eq!(answered, [1, 2], "the admission's show was served first");
     drop(reader);
     drop(write);
     con.stop().await;
@@ -1083,176 +566,14 @@ where
     }
 }
 
-/// **A `show` that faults keeps the opening's hold**: the opening's `show`
-/// answers with a fault, which the listener will not land, so it is about
-/// to close the connection; a person's `load` queued at the opening waits
-/// rather than running in that window, and the hold ends only with the
-/// connection.
-#[tokio::test]
-async fn a_faulting_openings_show_keeps_the_hold() {
-    let server = FakeServer::start().await;
-    let mut trace = Trace::closed();
-    let invoker = Service::new(&["show", "load"], "idle");
-    let cfg = AdminConConfig {
-        link: server.link(Plane::Admin),
-        admin_socket: Some(trace.socket.clone()),
-        models_dir: None,
-        transfer_pace: Default::default(),
-        replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
-        verb_bound: admin_con::VERB_BOUND,
-        check_bound: admin_con::CHECK_BOUND,
-        stop_grace: GRACE,
-        grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
-        drain_bound: admin_con::DRAIN_BOUND,
-    };
-    let con = Running::start(cfg, invoker.clone());
-    let (mut reader, mut write) = server.admit(15).await;
-    admission_show(&mut reader, &mut write).await;
-    invoker.fail("show");
-    let next = async |reader: &mut super::frames::LineReader<_>, wait: Duration| loop {
-        match tokio::time::timeout(wait, reader.next()).await {
-            Err(_) => return None,
-            Ok(Line::Frame(line)) => match serde_json::from_str::<FromClient>(&line).unwrap() {
-                FromClient::Heartbeat => continue,
-                frame => return Some(frame),
-            },
-            Ok(other) => panic!("the connection ended: {other:?}"),
-        }
-    };
-    let ask = |id: u64, verb: &str, principal: Principal| {
-        let mut line = serde_json::to_vec(&ToClient::Verb {
-            id,
-            verb: verb.into(),
-            principal,
-        })
-        .unwrap();
-        line.push(b'\n');
-        line
-    };
-
-    trace.relay.start();
-    match next(&mut reader, SOON).await {
-        Some(FromClient::Door { open: true, .. }) => {}
-        other => panic!("expected the door opening, got {other:?}"),
-    }
-    let person = Principal::Person {
-        person_id: ADA.into(),
-    };
-    write.write_all(&ask(2, "load", person)).await.unwrap();
-    write
-        .write_all(&ask(1, "show", Principal::Server))
-        .await
-        .unwrap();
-    let mut answered = Vec::new();
-    while let Some(frame) = next(&mut reader, Duration::from_secs(2)).await {
-        if let FromClient::Verb { id, .. } = frame {
-            answered.push(id);
-        }
-    }
-    assert_eq!(answered, [1], "only the faulting show was answered");
-    assert_eq!(
-        invoker.ran(),
-        ["show", "show"],
-        "the load ran under the hold"
-    );
-    drop(reader);
-    drop(write);
-    con.stop().await;
-}
-
-/// **A server slow to ask the opening's `show` still finds it first**: the
-/// server lands the door slowly and asks the `show` seven seconds after the
-/// frame, past any bound of a four-second silence's, with a person's verb
-/// queued at the frame. The verb waits.
-#[tokio::test]
-async fn a_late_openings_show_still_runs_before_a_queued_verb() {
-    let server = FakeServer::start().await;
-    let mut trace = Trace::closed();
-    let invoker = Service::new(&["show", "validate"], "idle");
-    let cfg = AdminConConfig {
-        link: server.link(Plane::Admin),
-        admin_socket: Some(trace.socket.clone()),
-        models_dir: None,
-        transfer_pace: Default::default(),
-        replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
-        verb_bound: admin_con::VERB_BOUND,
-        check_bound: admin_con::CHECK_BOUND,
-        stop_grace: GRACE,
-        grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
-        drain_bound: admin_con::DRAIN_BOUND,
-    };
-    let con = Running::start(cfg, invoker.clone());
-    let (mut reader, mut write) = server.admit(1).await;
-    admission_show(&mut reader, &mut write).await;
-    let next = async |reader: &mut super::frames::LineReader<_>, wait: Duration| loop {
-        match tokio::time::timeout(wait, reader.next()).await {
-            Err(_) => return None,
-            Ok(Line::Frame(line)) => match serde_json::from_str::<FromClient>(&line).unwrap() {
-                FromClient::Heartbeat => continue,
-                frame => return Some(frame),
-            },
-            Ok(other) => panic!("the connection ended: {other:?}"),
-        }
-    };
-    let ask = |id: u64, verb: &str, principal: Principal| {
-        let mut line = serde_json::to_vec(&ToClient::Verb {
-            id,
-            verb: verb.into(),
-            principal,
-        })
-        .unwrap();
-        line.push(b'\n');
-        line
-    };
-
-    trace.relay.start();
-    match next(&mut reader, SOON).await {
-        Some(FromClient::Door { open: true, .. }) => {}
-        other => panic!("expected the door opening, got {other:?}"),
-    }
-    let opened = tokio::time::Instant::now();
-    let person = Principal::Person {
-        person_id: ADA.into(),
-    };
-    write.write_all(&ask(2, "validate", person)).await.unwrap();
-    tokio::time::sleep_until(opened + Duration::from_secs(7)).await;
-    assert_eq!(invoker.ran(), ["show"], "the verb ran under the hold");
-    write
-        .write_all(&ask(1, "show", Principal::Server))
-        .await
-        .unwrap();
-    let mut answered = Vec::new();
-    while answered.len() < 2 {
-        match next(&mut reader, SOON).await {
-            Some(FromClient::Verb { id, .. }) => {
-                if id == 1 {
-                    write.write_all(&landed(1)).await.unwrap();
-                }
-                answered.push(id)
-            }
-            Some(_) => {}
-            None => panic!("the answers never came: {answered:?}"),
-        }
-    }
-    assert_eq!(answered, [1, 2], "the opening's show was served first");
-    drop(reader);
-    drop(write);
-    con.stop().await;
-}
-
 /// **A closed door's hello holds ordinary asks until its `show` is
-/// answered** (Spec 7.2), at the hello as at every opening: the relay is
-/// down, a person's `load` is queued, and the admission's `show` faults, so
+/// answered** (Spec 7.2): a person's `load` is queued, and the admission's `show` faults, so
 /// the listener will close the connection. Only the `show` runs; the `load`
 /// never starts in that window.
 #[tokio::test]
 async fn a_closed_door_hello_holds_ordinary_asks_until_its_show() {
     let server = FakeServer::start().await;
-    let trace = Trace::closed();
+    let trace = Trace::new();
     let invoker = Service::new(&["show", "load"], "idle");
     invoker.fail("show");
     let cfg = AdminConConfig {
@@ -1261,12 +582,10 @@ async fn a_closed_door_hello_holds_ordinary_asks_until_its_show() {
         models_dir: None,
         transfer_pace: Default::default(),
         replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
         stop_grace: GRACE,
         grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
         drain_bound: admin_con::DRAIN_BOUND,
     };
     let con = Running::start(cfg, invoker.clone());
@@ -1320,7 +639,7 @@ async fn a_closed_door_hello_holds_ordinary_asks_until_its_show() {
 #[tokio::test]
 async fn a_show_answered_but_not_landed_keeps_the_hold() {
     let server = FakeServer::start().await;
-    let trace = Trace::closed();
+    let trace = Trace::new();
     let invoker = Service::new(&["show", "load"], "idle");
     let cfg = AdminConConfig {
         link: server.link(Plane::Admin),
@@ -1328,12 +647,10 @@ async fn a_show_answered_but_not_landed_keeps_the_hold() {
         models_dir: None,
         transfer_pace: Default::default(),
         replay_waits: Default::default(),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
         stop_grace: GRACE,
         grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
         drain_bound: admin_con::DRAIN_BOUND,
     };
     let con = Running::start(cfg, invoker.clone());
@@ -1479,12 +796,10 @@ async fn admin_con_answers_a_loop_frame_it_may_not_run_without_running_it() {
     let cfg = AdminConConfig {
         link: server.link(Plane::Admin),
         admin_socket: Some(trace.socket.clone()),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
         stop_grace: GRACE,
         grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
         drain_bound: admin_con::DRAIN_BOUND,
         models_dir: None,
         transfer_pace: Default::default(),
@@ -3217,6 +2532,43 @@ async fn a_grants_answer_of_nothing_is_said_in_the_hello() {
     con.stop().await;
 }
 
+/// **Every hello of admin-con says `"door":false` and no `tail`**
+/// (`weaver-link-Spec` section 8), with an agent laid and with none, and
+/// whether the service holds the feed or not. A server of before this act
+/// takes a hello with no `tail` only where it says that the door is closed.
+/// It refuses an open door with no `tail`, and an admin hello that names no
+/// door, so an updated appliance would lose its connection.
+///
+/// Perturbations: say the door open, or leave it out, and each row fails.
+#[tokio::test]
+async fn every_hello_says_the_door_closed_for_a_server_of_before() {
+    for (laid, speaks) in [
+        (true, super::admin_service::VERSION),
+        (true, 10),
+        (false, super::admin_service::VERSION),
+    ] {
+        let server = FakeServer::start().await;
+        let trace = Trace::new();
+        let invoker = Service::new(&["show"], "idle");
+        invoker.fake.with(|s| s.speaks = speaks);
+        let mut cfg = prompt_config(&server, &trace);
+        if !laid {
+            cfg.admin_socket = None;
+        }
+        let con = Running::start(cfg, invoker.clone());
+        let (hello, reader, write) = tokio::time::timeout(SOON, server.admit_hello(15))
+            .await
+            .expect("a hello");
+        let hello = serde_json::to_value(&hello).unwrap();
+        let row = format!("laid {laid}, version {speaks}: {hello}");
+        assert_eq!(hello["door"], serde_json::json!(false), "{row}");
+        assert!(hello.get("tail").is_none(), "{row}");
+        drop(reader);
+        drop(write);
+        con.stop().await;
+    }
+}
+
 /// **The log reader hears of the first grant from the hello's own ask**
 /// (#1006): the first hello declares nothing, the second something, and the
 /// log is refused all the while, so it is said twice.
@@ -3227,6 +2579,7 @@ async fn an_unread_log_is_said_again_after_the_hello_that_first_grants() {
     let server = FakeServer::start().await;
     let trace = Trace::new();
     let service = super::fake_service::FakeService::start(&["show"], "idle");
+    service.with(|s| s.speaks = super::admin_service::VERSION);
     service.refuse(
         Some(super::admin_service::Purpose::Log),
         super::admin_service::word::LOG_UNREAD,

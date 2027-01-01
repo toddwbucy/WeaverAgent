@@ -1,10 +1,8 @@
-//! **What admin-con's tests stand on**: a trace file behind the fake relay and
-//! the fake weaver-admin service, a running admin-con, and an invoker of
-//! scripted steps. The tests here and those that run the real server share it.
+//! **What admin-con's tests stand on**: the fake weaver-admin service, a
+//! running admin-con, and an invoker of scripted steps. The tests here and those that run the real server share it.
 
 use super::admin_con::{self, AdminConConfig, Invoker, NoVerbs};
 use super::client::{Backoff, LinkStatus, Source, Trust};
-use super::fake_relay::FakeRelay;
 use super::fake_server::FakeServer;
 use super::fake_service::{Act, FakeService, Script};
 use super::frames::{Plane, Principal, VerbFault, VerbOutcome};
@@ -12,8 +10,6 @@ use super::gate_con_rig::FAST;
 use super::schema_lay::SchemaLay;
 use super::service_invoker::ServiceInvoker;
 use super::tests::SOON;
-use serde_json::json;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,83 +20,20 @@ use tokio::task::JoinHandle;
 /// load at the box's bound and would hold every stop for minutes.
 pub const GRACE: Duration = Duration::from_secs(5);
 
-/// A trace file in a temporary directory, the fake relay that serves it,
-/// and the fake weaver-admin service whose trace connections splice to
-/// that relay: the door admin-con reads it through.
+/// The fake weaver-admin service admin-con opens its trace and its log on.
 pub struct Trace {
-    pub _dir: tempfile::TempDir,
-    pub path: PathBuf,
-    pub relay: FakeRelay,
-    /// The fake service the trace is opened on.
     pub service: FakeService,
     /// The service's socket, the config's `admin_socket`.
     pub socket: PathBuf,
 }
 
-/// One trace record: its kind, and `n` in its payload to tell events apart.
-pub fn record(n: u64, kind: &str) -> String {
-    format!(
-        "{}\n",
-        json!({
-            "kind": kind, "run": "run-1", "wall_ms": 1_790_000_000_000i64 + n as i64,
-            "payload": {"n": n, "declaration": format!("sha-{n}")}
-        })
-    )
-}
-
 // A test's rig, public to the tests of both ends alone.
-#[allow(clippy::len_without_is_empty, clippy::new_without_default)]
+#[allow(clippy::new_without_default)]
 impl Trace {
-    /// An empty trace whose relay runs: the door open.
     pub fn new() -> Self {
-        Self::with(|relay| relay)
-    }
-
-    /// An empty trace whose relay is shaped by `shape` and runs.
-    pub fn with(shape: impl FnOnce(FakeRelay) -> FakeRelay) -> Self {
-        let mut trace = Self::closed_with(shape);
-        trace.relay.start();
-        trace
-    }
-
-    /// An empty trace whose relay does not run: the door closed.
-    pub fn closed() -> Self {
-        Self::closed_with(|relay| relay)
-    }
-
-    pub fn closed_with(shape: impl FnOnce(FakeRelay) -> FakeRelay) -> Self {
-        let dir = crate::test_dir::tempdir().unwrap();
-        let path = dir.path().join("trace.ndjson");
-        std::fs::write(&path, "").unwrap();
-        let relay = shape(FakeRelay::new(&path));
         let service = FakeService::start(&["show"], "idle");
-        service.with(|s| s.relay = Some(relay.socket.clone()));
         let socket = service.socket.clone();
-        // Beside the socket, where `installed` names it.
-        Self {
-            _dir: dir,
-            path,
-            relay,
-            service,
-            socket,
-        }
-    }
-
-    pub fn append_raw(&self, bytes: &[u8]) {
-        let mut f = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&self.path)
-            .unwrap();
-        f.write_all(bytes).unwrap();
-        f.sync_all().unwrap();
-    }
-
-    pub fn append(&self, n: u64, kind: &str) {
-        self.append_raw(record(n, kind).as_bytes());
-    }
-
-    pub fn len(&self) -> u64 {
-        std::fs::metadata(&self.path).unwrap().len()
+        Self { service, socket }
     }
 }
 
@@ -108,20 +41,7 @@ impl Trace {
 #[derive(Default)]
 pub struct Step {
     pub delay: Duration,
-    /// Written to the trace file before the snapshot, as admin would have
-    /// written it just ahead of the invocation.
-    pub first_append: Option<(PathBuf, String)>,
-    /// Written to the trace file after the snapshot, as admin would while
-    /// the verb ran.
-    pub then_append: Option<(PathBuf, String)>,
     pub then_state: Option<String>,
-}
-
-/// Append one line to a file and sync it.
-pub fn append_line(path: &Path, line: &str) {
-    let mut f = std::fs::OpenOptions::new().append(true).open(path).unwrap();
-    f.write_all(line.as_bytes()).unwrap();
-    f.sync_all().unwrap();
 }
 
 /// **The fake weaver-admin service, and admin-con's real client of it**
@@ -158,12 +78,6 @@ impl Service {
         let mut script = Script::of(None, Act::State);
         script.delay = step.delay;
         script.then_state = step.then_state;
-        script.before = step
-            .first_append
-            .map(|(path, line)| Box::new(move || append_line(&path, &line)) as _);
-        script.after = step
-            .then_append
-            .map(|(path, line)| Box::new(move || append_line(&path, &line)) as _);
         self.fake.script(script);
     }
 
@@ -544,17 +458,15 @@ pub fn config(path: &Path) -> AdminConConfig {
     cfg
 }
 
-/// admin-con's config for a fake server and a fake relay.
+/// admin-con's config for a fake server and a fake service.
 pub fn prompt_config(server: &FakeServer, trace: &Trace) -> AdminConConfig {
     AdminConConfig {
         link: server.link(Plane::Admin),
         admin_socket: Some(trace.socket.clone()),
-        backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
         stop_grace: GRACE,
         grants_bound: Duration::from_secs(super::client::HELLO_SECS),
-        boundary_bound: admin_con::BOUNDARY_BOUND,
         drain_bound: admin_con::DRAIN_BOUND,
         models_dir: None,
         transfer_pace: Default::default(),

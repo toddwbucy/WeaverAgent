@@ -6,12 +6,11 @@
 use super::client::{Backoff, Connect, Connection, Incoming, Link};
 use super::entries::Entries;
 pub(super) use super::fake_server::FakeServer;
-use super::frames::{FromClient, Line, LineReader, Plane, Position, ToClient, WireBytes};
+use super::frames::{FromClient, Line, LineReader, Plane, ToClient, WireBytes};
 use super::gate_con::{self, GateConConfig};
 pub use super::gate_con_rig::*;
 use super::tests::SOON;
 use crate::adapters::gate::{self, GateError, Request};
-use crate::traceview::TraceEvent;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWriteExt};
@@ -77,7 +76,6 @@ async fn a_server_line_past_the_bound_ends_the_connection() {
             .connect(FromClient::Hello {
                 agent: "karl".into(),
                 plane: Plane::Gate,
-                tail: None,
                 ceiling: None,
                 door: None,
                 no_transfer: None,
@@ -383,7 +381,6 @@ async fn gate_con_states_that_a_line_may_carry_names() {
         capabilities,
         ceiling,
         door,
-        tail,
         ..
     } = hello
     else {
@@ -391,7 +388,7 @@ async fn gate_con_states_that_a_line_may_carry_names() {
     };
     assert_eq!(plane, Plane::Gate);
     assert_eq!(capabilities, Some(vec!["line_names".to_owned()]));
-    assert!(ceiling.is_none() && door.is_none() && tail.is_none());
+    assert!(ceiling.is_none() && door.is_none());
     running.stop().await;
 }
 
@@ -449,7 +446,6 @@ async fn a_hello_answer_naming_an_absurd_cadence_is_a_protocol_fault() {
         link.connect(FromClient::Hello {
             agent: "karl".into(),
             plane: Plane::Gate,
-            tail: None,
             ceiling: None,
             door: None,
             no_transfer: None,
@@ -531,7 +527,6 @@ async fn a_certificate_refused_in_the_handshake_is_re_read() {
                 let hello = FromClient::Hello {
                     agent: config.agent.clone(),
                     plane: Plane::Gate,
-                    tail: None,
                     ceiling: None,
                     door: None,
                     no_transfer: None,
@@ -590,7 +585,6 @@ async fn a_dial_refused_in_a_frame_is_re_read() {
                 let hello = FromClient::Hello {
                     agent: config.agent.clone(),
                     plane: Plane::Gate,
-                    tail: None,
                     ceiling: None,
                     door: None,
                     no_transfer: None,
@@ -638,7 +632,7 @@ async fn a_dial_refused_in_a_frame_is_re_read() {
 /// bytes.** The fake server answers the hello with a fifteen-second cadence,
 /// asks for turns with large closes and never reads again, so gate-con's
 /// sends and its writer back up. A shutdown then returns within the grace,
-/// not a cadence after it: the relay's sends watch shutdown, and the
+/// not a cadence after it: the exchange's sends watch shutdown, and the
 /// writer's drain gets only what remains of the grace.
 #[tokio::test]
 async fn a_stop_finishes_within_the_grace_when_the_server_stopped_reading() {
@@ -704,7 +698,6 @@ async fn a_connector_dials_from_its_local_address() {
             link.connect(FromClient::Hello {
                 agent: "karl".into(),
                 plane: Plane::Gate,
-                tail: None,
                 ceiling: None,
                 door: None,
                 no_transfer: None,
@@ -738,26 +731,6 @@ fn part(n: u64) -> FromClient {
     }
 }
 
-fn event(seq: u64) -> FromClient {
-    FromClient::Event {
-        position: Position {
-            generation: "g".into(),
-            offset: seq,
-            digest: String::new(),
-        },
-        replayed: true,
-        event: TraceEvent {
-            seq,
-            mark: None,
-            run: None,
-            turn: None,
-            kind: None,
-            raw: "A".repeat(LARGE).into(),
-            replayed: false,
-        },
-    }
-}
-
 fn small(id: u64) -> FromClient {
     FromClient::Turn {
         id,
@@ -778,7 +751,6 @@ async fn peer_with(cadence: u64) -> (Connection, LineReader<impl AsyncRead + Unp
     let hello = FromClient::Hello {
         agent: "karl".into(),
         plane: Plane::Admin,
-        tail: None,
         ceiling: None,
         door: None,
         no_transfer: None,
@@ -805,7 +777,6 @@ async fn taken(reader: &mut LineReader<impl AsyncRead + Unpin>, count: usize) ->
             };
             names.push(match serde_json::from_str::<FromClient>(&line).unwrap() {
                 FromClient::Feed { n, .. } => format!("feed {n}"),
-                FromClient::Event { event, .. } => format!("event {}", event.seq),
                 FromClient::Turn { id, .. } => format!("turn {id}"),
                 FromClient::Entry { .. } => "entry".to_owned(),
                 FromClient::FeedInstance { .. } => "instance".to_owned(),
@@ -821,7 +792,7 @@ async fn taken(reader: &mut LineReader<impl AsyncRead + Unpin>, count: usize) ->
 
 /// **A small frame waits behind one large frame and not behind every large
 /// frame asked before it** (Spec 5, rule 10): the peer reads nothing while
-/// large sends of both kinds are asked, each polled once, and then a small
+/// several large sends are asked, each polled once, and then a small
 /// one. What the peer then finds ahead of the small one is the first large
 /// frame alone. The raw path keeps the same rule.
 ///
@@ -833,7 +804,7 @@ async fn a_small_frame_waits_behind_one_large_frame() {
     let beside = conn.sender().unwrap();
     conn.send(part(0)).await.unwrap();
     let mut waiting = Vec::new();
-    for frame in [event(1), part(2), event(3)] {
+    for frame in [part(1), part(2), part(3)] {
         let mut send = Box::pin(conn.send(frame));
         let _ = futures::poll!(send.as_mut());
         waiting.push(send);
@@ -855,7 +826,7 @@ async fn a_small_frame_waits_behind_one_large_frame() {
     );
     assert!(sent.iter().all(Result::is_ok), "{sent:?}");
     assert!(raw.is_ok());
-    assert_eq!(rest, ["event 1", "feed 2", "event 3", "feed 4"]);
+    assert_eq!(rest, ["feed 1", "feed 2", "feed 3", "feed 4"]);
     // A close waits for every holder of the write path.
     drop(beside);
     conn.close().await;
@@ -870,12 +841,12 @@ async fn a_small_frame_waits_behind_one_large_frame() {
 async fn large_and_small_frames_arrive_in_the_order_sent() {
     let (conn, mut reader, _write) = quiet_peer().await;
     let sends = async {
-        for frame in [part(1), small(2), event(3), small(4)] {
+        for frame in [part(1), small(2), part(3), small(4)] {
             conn.send(frame).await.unwrap();
         }
     };
     let ((), names) = tokio::join!(sends, taken(&mut reader, 4));
-    assert_eq!(names, ["feed 1", "turn 2", "event 3", "turn 4"]);
+    assert_eq!(names, ["feed 1", "turn 2", "feed 3", "turn 4"]);
     conn.close().await;
 }
 

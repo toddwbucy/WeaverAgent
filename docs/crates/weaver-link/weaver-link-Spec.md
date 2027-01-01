@@ -98,8 +98,8 @@ nor names that number.
    and range as the contract's table has them, and that it holds no other replay. It
    answers `replay_held` with `n` 0, or the `verb` frame, and then no part is owed.
 3. **The server sends part 1, and each later part only after the `replay_held` before
-   it.** Between two parts the link carries every other frame both ways, so a `show`, an
-   `ack` or a line of the feed waits behind one part at most.
+   it.** Between two parts the link carries every other frame both ways, so a `show` or a
+   line of the feed waits behind one part at most.
 4. **With the last part admin-con judges the whole**: the count of bytes and the digest.
    The ask then takes its place among the waiting verb asks, and the last `replay_held`
    says so. Where the stream is wrong, or no place is free, the `verb` frame comes
@@ -289,3 +289,29 @@ The tests prove that gate-con states the word and nothing of the admin plane's; 
 hello above parses; that all three names go from the frame to the line at the gate, and
 that a frame without them makes the line that holds the text alone; and that the bound
 is judged with the names in the line.
+
+## 8. The trace's door in the hello
+
+This section is new text. It replaces, in section 7.2 of `weaver-web-Spec`, that a hello
+or a `door` frame carries a `tail`, that the hello's answer carries `acknowledged`, and
+that `event`, `ack` and `caught_up` carry the trace.
+
+**An admin hello says `"door":false`, always.** admin-con opens the trace only after the
+hello's answer, when the server has named the next line. Then the `door` frame says that
+it stands open, with its time. Neither carries a `tail`.
+
+**No frame `event`, `ack` or `caught_up` exists, and no position of the trace's file.**
+They were the old trace relay's. An admin-con sent its two, and was sent `ack`, only where
+its own service spoke a version of the operator contract below 11. The service and
+admin-con come in one install, so from version 11 on that never happens.
+
+**The member stays although it never changes.** A server of before this act takes a hello
+with no `tail` only where the hello says that the door is closed. It refuses one that says
+open, and one that names no door, and the appliance would lose its connection. The member
+may leave once no such server stands.
+
+An admin-con of before may still send a `tail`, and a server of before may answer a
+hello with `acknowledged`. A side that does not know a member reads past it.
+
+The tests prove that the hello says so with an agent laid and with none, that none
+of the three frames parses, and that an answer with `acknowledged` does.

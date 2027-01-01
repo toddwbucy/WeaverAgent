@@ -265,7 +265,6 @@ impl FeedDoor {
             FromClient::Door {
                 open: true,
                 wall_ms: wall_ms(),
-                tail: None,
             },
             FromClient::FeedInstance { instance },
         ]
@@ -297,7 +296,6 @@ impl FeedDoor {
             vec![FromClient::Door {
                 open: false,
                 wall_ms: wall_ms(),
-                tail: None,
             }]
         } else {
             Vec::new()
