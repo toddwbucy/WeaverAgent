@@ -445,22 +445,32 @@ async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
         next: 1,
     };
     write.write_all(&send(next)).await.unwrap();
-    // The opening's `show`, landed, frees the ordinary asks.
-    write.write_all(&ask(9, "show")).await.unwrap();
-    loop {
-        match tokio::time::timeout(SOON, reader.next()).await.unwrap() {
-            Line::Frame(line) => {
-                if let FromClient::Verb { id: 9, .. } = serde_json::from_str(&line).unwrap() {
-                    break;
-                }
-            }
-            other => panic!("the connection ended: {other:?}"),
+    // The hello's `show` and then the one of the feed's opening, each landed,
+    // free the ordinary asks.
+    for (id, door) in [(9, false), (10, true)] {
+        let mut opened = !door;
+        let mut answered = false;
+        if !door {
+            write.write_all(&ask(id, "show")).await.unwrap();
         }
+        while !(opened && answered) {
+            match tokio::time::timeout(SOON, reader.next()).await.unwrap() {
+                Line::Frame(line) => match serde_json::from_str(&line).unwrap() {
+                    FromClient::Door { open: true, .. } if door => {
+                        opened = true;
+                        write.write_all(&ask(id, "show")).await.unwrap();
+                    }
+                    FromClient::Verb { id: of, .. } if of == id => answered = true,
+                    _ => {}
+                },
+                other => panic!("the connection ended: {other:?}"),
+            }
+        }
+        write
+            .write_all(&send(ToClient::Landed { id }))
+            .await
+            .unwrap();
     }
-    write
-        .write_all(&send(ToClient::Landed { id: 9 }))
-        .await
-        .unwrap();
     write.write_all(&ask(1, "unload")).await.unwrap();
     let until = tokio::time::Instant::now() + SOON;
     while !fake.with(|s| s.ran.iter().any(|(verb, _)| verb == "unload")) {
@@ -537,6 +547,97 @@ async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
         .unwrap()
         .unwrap()
         .unwrap();
+}
+
+/// **The feed's opening holds the ordinary asks too** (#1168, Spec 7.2): the
+/// server asks a `show` after its door frame as after any other, and closes the
+/// connection where that one does not land. So a person's `load` asked before
+/// the landing is not run, and the feed's door does not open again before it
+/// either. Perturbations: open the feed's door with no hold, and the `load`
+/// runs first; let the feed open under the hold, and its second opening comes
+/// before the landing.
+#[tokio::test]
+async fn the_feeds_opening_holds_the_ordinary_asks_until_its_show_landed() {
+    use super::feed_rig::{I01, fake_at_11, served};
+    let server = FakeServer::start().await;
+    let fake = fake_at_11(&["show", "load"]);
+    fake.with(|s| {
+        s.instance = I01.to_owned();
+        s.feed_idle = Duration::from_millis(50);
+        s.feeds.push_back(super::fake_feed::Served {
+            closes: true,
+            ..served(Vec::new())
+        });
+        s.feeds.push_back(served(Vec::new()));
+    });
+    let mut cfg = prompt_config(&server, &Trace::new());
+    cfg.admin_socket = Some(fake.socket.clone());
+    let con = Running::serving(cfg);
+    let (mut reader, mut write) = server.admit(15).await;
+    let send = |frame: ToClient| {
+        let mut line = serde_json::to_vec(&frame).unwrap();
+        line.push(b'\n');
+        line
+    };
+    let ask = |id: u64, verb: &str, principal: Principal| {
+        send(ToClient::Verb {
+            id,
+            verb: verb.to_owned(),
+            principal,
+        })
+    };
+    let next = || {
+        send(ToClient::FeedNext {
+            instance: Some(I01.to_owned()),
+            next: 1,
+        })
+    };
+    // The next door frame or answer to a verb, or none within `wait`.
+    let heard = async |reader: &mut super::frames::LineReader<_>, wait: Duration| loop {
+        match tokio::time::timeout(wait, reader.next()).await {
+            Err(_) => return None,
+            Ok(Line::Frame(line)) => match serde_json::from_str::<FromClient>(&line).unwrap() {
+                FromClient::Door { open, .. } => return Some(format!("door {open}")),
+                FromClient::Verb { id, .. } => return Some(format!("verb {id}")),
+                _ => {}
+            },
+            Ok(other) => panic!("the connection ended: {other:?}"),
+        }
+    };
+    // The hello's `show` is landed before the feed is named, so the hold that
+    // follows is the feed's own.
+    let server_asks = |id| ask(id, "show", Principal::Server);
+    write.write_all(&server_asks(1)).await.unwrap();
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("verb 1"));
+    write.write_all(&landed(1)).await.unwrap();
+    write.write_all(&next()).await.unwrap();
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("door true"));
+
+    assert_eq!(
+        heard(&mut reader, SOON).await.as_deref(),
+        Some("door false")
+    );
+
+    // The feed is named again, so its second opening is due and waits.
+    write.write_all(&next()).await.unwrap();
+    let person = Principal::Person {
+        person_id: ADA.into(),
+    };
+    write.write_all(&ask(2, "load", person)).await.unwrap();
+    write.write_all(&server_asks(3)).await.unwrap();
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("verb 3"));
+    let quiet = Duration::from_millis(700);
+    assert_eq!(heard(&mut reader, quiet).await, None, "before the landing");
+    let ran = || fake.with(|s| s.ran.iter().map(|(v, _)| v.clone()).collect::<Vec<_>>());
+    assert_eq!(ran(), ["show", "show"], "the load ran before the landing");
+
+    write.write_all(&landed(3)).await.unwrap();
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("verb 2"));
+    assert_eq!(ran(), ["show", "show", "load"]);
+    assert_eq!(heard(&mut reader, SOON).await.as_deref(), Some("door true"));
+    drop(reader);
+    drop(write);
+    drop(con);
 }
 
 /// **An opening that waits on its read is interrupted by a stop**: the
