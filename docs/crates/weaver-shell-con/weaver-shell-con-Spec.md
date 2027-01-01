@@ -953,7 +953,7 @@ raise's answer is longer by the same 120.
 
 **So whoever waits for a verb waits longer.** For such an agent `save-point`, `load` and
 `unload` may each take 120 seconds more than for another, and **`force-unload` at most
-352 seconds**. admin-con's 960 seconds for a verb hold all of them. Weaver Web's server
+352 seconds**. admin-con's 1,080 seconds for a verb hold all of them. Weaver Web's server
 waits for each of them too, with a bound of its own, and must raise it before the first
 such agent is made.
 

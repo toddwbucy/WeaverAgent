@@ -90,10 +90,11 @@ pub const VERIFY_RESERVE: Duration = Duration::from_secs(5);
 /// `unload` back.
 pub const DRAIN_BOUND: Duration = Duration::from_secs(10);
 /// The bound on one invocation when the config names none (Spec 7.2): it
-/// must exceed the box's own load bound, 900 seconds unless the agent's
-/// root names another, so a load that answers in time is never answered
-/// `unknown`.
-pub const VERB_BOUND: Duration = Duration::from_secs(960);
+/// must exceed the longest load, so that one that answers in time is never
+/// answered `unknown`. That is the box's own load bound, 900 seconds unless the
+/// agent's root names another, and the 120 that an agent with a tool of
+/// shell-con's has for its files (`weaver-shell-con-Spec` section 12.3).
+pub const VERB_BOUND: Duration = Duration::from_secs(1080);
 /// **The bound on the model's check when the config names none** (Spec
 /// 7.2; the contract's section 8.13): two hours. The check is one full
 /// read of the base, about 58.6 GB for a 30B model at 16 bits, ten minutes
@@ -109,9 +110,9 @@ pub const CHECK_BOUND_MAX: Duration = Duration::from_secs(86_400);
 /// spans never overlap and an older answer can never follow a newer one.
 pub const VERBS_IN_FLIGHT: usize = 1;
 /// The orderly stop's grace when the config names none (Spec 8): the box's
-/// load bound, 900 seconds, plus the unload's 105, plus a margin, so a stop
+/// longest load, 1,020 seconds, plus the unload's 105, plus a margin, so a stop
 /// that meets a `load` or an `unload` in flight waits for it.
-pub const STOP_GRACE: Duration = Duration::from_secs(1080);
+pub const STOP_GRACE: Duration = Duration::from_secs(1200);
 
 // ---------- the invoker ----------
 
@@ -4833,6 +4834,47 @@ mod tests;
 #[cfg(test)]
 mod bound_tests {
     use super::*;
+
+    /// The number that follows `name` in one of the workspace's files.
+    fn number(path: &str, name: &str) -> u64 {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+        let text = std::fs::read_to_string(&path).expect("the file stands");
+        let digits: String = text
+            .split_once(name)
+            .unwrap_or_else(|| panic!("{} holds no {name}", path.display()))
+            .1
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '_')
+            .filter(|c| *c != '_')
+            .collect();
+        digits.parse().expect("a number")
+    }
+
+    /// **admin-con waits longer than the longest load** (#1122): admin's own
+    /// default bound, and what the lay of an agent's files adds to it. The stop
+    /// waits longer than that, and the unit longer than the stop. This crate
+    /// links none of the agent's, so the numbers are read where they stand.
+    ///
+    /// Perturbation: put the bound back to 960 seconds, and a load that takes
+    /// its time is answered `unknown` while it still may succeed.
+    #[test]
+    fn a_verbs_wait_is_longer_than_the_longest_load() {
+        let load = number(
+            "../weaver-admin/src/main.rs",
+            "DEFAULT_LOAD_BOUND: std::time::Duration = std::time::Duration::from_secs(",
+        );
+        let files = number("../weaver-types/src/wire.rs", "FILES_BOUND_MS: u64 = ") / 1000;
+        let unit = number(
+            "../../deploy/units/weaver-web-admin-con@.service.in",
+            "\nTimeoutStopSec=",
+        );
+        assert!(
+            VERB_BOUND.as_secs() >= load + files + 60,
+            "{load} + {files}"
+        );
+        assert!(STOP_GRACE >= VERB_BOUND + Duration::from_secs(120));
+        assert_eq!(unit, STOP_GRACE.as_secs() + 60);
+    }
 
     /// **The model's check takes its own bound and every other ask the
     /// verb's** (Spec 7.2; the contract's section 8.13): one full read of
