@@ -1271,6 +1271,11 @@ prompt() {
     local w=$S/w/$1
     env -i HOME="$S" PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" bash --norc --noprofile -i -c ". '$ROOT/walk/setup-prompt.sh'" 2>/dev/null
 }
+# installed WORLD LINE...: the installed walk's settings, which the prompt reads
+installed() {
+    local d=$S/w/$1/root/opt/weaver-appliance/libexec/weaver-setup; shift
+    mkdir -p "$d"; printf '%s\n' "$@" >"$d/settings"
+}
 # want DESC CASE RC REGEX...: the case's exit status, and each regex in its transcript
 want() {
     local d=$1 c=$2 rc=$3 got=$4 miss=; shift 4
@@ -1310,6 +1315,7 @@ FP_ADMIN_ROWS=('      a001 b102 c203 d304' '      e405 f506 0607 1708' '      28
 printk() { mkdir -p "$S/w/$1/root/proc/sys/kernel"; printf '7\t4\t1\t7\n' >"$S/w/$1/root/proc/sys/kernel/printk"; }
 # ---------------------------------------------------------------- the clean pass, W0 to W5
 world clean; tool_parts clean; echo /dev/tty1 >"$S/w/clean/tty"; echo 1000 >"$S/w/clean/uid"; printk clean
+installed clean WALK_RUNNER=sudo
 { printf '## clean-pass\n## A new machine: the prompt at login, then the walk from start to end.\n\n'
   printf '## (W0: the login at the console, as the account the machine came with)\n'; prompt clean; printf '## (the person types sudo weaver-setup)\n'; } >"$T/clean-pass.w0"
 rm -f "$S/w/clean/uid"
@@ -1482,13 +1488,27 @@ kill -TERM "$(pgrep -P "$kq3")" 2>/dev/null; exec 7>&-; wait "$kq3"
     || bad "the console's level after a termination: level while waiting $lv, exit $(cat "$S/kq3.rc"), now $(tr '\t' ' ' <"$S/w/kq3/root/proc/sys/kernel/printk")"
 
 # ---------------------------------------------------------------- W0: the prompt
-world w0
+world w0; installed w0 WALK_RUNNER=root
 out=$(prompt w0); grep -q 'This machine is not set up yet' <<<"$out" && grep -q 'Type weaver-setup' <<<"$out" && ok "W0: the prompt shows at the console while not paired" || bad "W0: no prompt"
-echo 1000 >"$S/w/w0/uid"; out=$(prompt w0); grep -q 'Type sudo weaver-setup' <<<"$out" && ok "W0: an account's login is told to type sudo weaver-setup" || bad "W0: the account's prompt"
+echo 1000 >"$S/w/w0/uid"; out=$(prompt w0); grep -q 'Type weaver-setup' <<<"$out" && ok "W0: under WALK_RUNNER=root an account's login is told no sudo" || bad "W0: WALK_RUNNER=root names: $out"
+installed w0 WALK_RUNNER=sudo SECOND_RUN=stop
+out=$(prompt w0); grep -q 'Type sudo weaver-setup' <<<"$out" && ok "W0: an account's login is told to type sudo weaver-setup" || bad "W0: the account's prompt"
 echo /dev/pts/0 >"$S/w/w0/tty"; out=$(prompt w0); grep -q 'Type sudo weaver-setup' <<<"$out" && ok "W0: the prompt shows over SSH" || bad "W0: the prompt shows over SSH"
 rm -f "$S/w/w0/uid"; echo none >"$S/w/w0/tty"; out=$(prompt w0); [ -z "$out" ] && ok "W0: no prompt without a terminal" || bad "W0: a prompt without a terminal"
 rm -f "$S/w/w0/tty"; mkdir -p "$S/w/w0/root/var/lib/weaver-setup"; echo console=x >"$S/w/w0/root/var/lib/weaver-setup/paired"
 out=$(prompt w0); [ -z "$out" ] && ok "W0: no prompt once paired" || bad "W0: a prompt on a paired machine"
+# The command is named from the setting, read as data, and none where it cannot be read.
+rm -f "$S/w/w0/root/var/lib/weaver-setup/paired"
+unnamed() { out=$(prompt w0); grep -q 'This machine is not set up yet' <<<"$out" && ! grep -q 'Type ' <<<"$out"; }
+rm -rf "$S/w/w0/root/opt/weaver-appliance/libexec"
+unnamed && ok "W0: with no settings file the prompt names no command" || bad "W0: no settings file: $out"
+installed w0 WALK_RUNNER= SECOND_RUN=stop
+unnamed && ok "W0: with the setting empty the prompt names no command" || bad "W0: an empty setting: $out"
+installed w0 "touch $S/w/w0/sourced" 'WALK_RUNNER=$(touch '"$S/w/w0/sourced"')'
+unnamed && [ ! -e "$S/w/w0/sourced" ] && ok "W0: the settings are read as data and never run" || bad "W0: the settings were run, or a command was named: $out"
+installed w0 WALK_RUNNER=sudo
+out=$(env -i PATH="$P" WALK_ROOT="$S/w/w0/root" WALK_WORLD="$S/w/w0" bash --posix --norc --noprofile -i -c "set -eu; . '$ROOT/walk/setup-prompt.sh'; echo after" 2>/dev/null)
+grep -q 'Type sudo weaver-setup' <<<"$out" && grep -qx after <<<"$out" && ok "W0: a POSIX shell under set -eu goes on after the prompt" || bad "W0: a POSIX shell: $out"
 
 # ---------------------------------------------------------------- W1: the start
 world w1

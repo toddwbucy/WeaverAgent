@@ -762,6 +762,8 @@ finish@@the steps' order"
  "a library path with a space is not read@@walk/read-lines.py@@LDD_FOUND = re.compile(r\"\\t(.+?) => (/.+) @@LDD_FOUND = re.compile(r\"\\t(\\S+) => (/\\S+) @@a library whose path holds a space is compared"
  "a lease moved at the shared word is recorded as it was@@$F@@        seen_hold && break@@        break@@an address changed while one network is asked about is asked again"
  "the record takes an address nobody confirmed@@$F@@\"data=\${SEEN[\$P_DATA]}\"@@\"data=\${A_ADDR[\$(plane_addr \"\$P_DATA\")]}\"@@the record holds the confirmed address, not the card's first"
+ "the prompt does not read who runs the walk@@walk/setup-prompt.sh@@            WALK_RUNNER=root) cmd=\"weaver-setup\" ;;@@            WALK_RUNNER=root) cmd=\"sudo weaver-setup\" ;;@@under WALK_RUNNER=root an account's login is told no sudo"
+ "the prompt names a command it could not read@@walk/setup-prompt.sh@@    local cmd= line@@    local cmd=weaver-setup line@@with no settings file the prompt names no command"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file
 # it perturbs, before any row runs: a row that matches nothing, or two places or more, is

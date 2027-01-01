@@ -27,7 +27,7 @@ act, which the walk's text asks them not to take.
 | File | What it is |
 |---|---|
 | `walk/weaver-setup` | The walk: W1 the start, W9 the second run, W3 this machine, W2 the network, W4 the disks, W5 where each disk is mounted, W6 the survey, W7 the pairing, the model step and the agent's step. `weaver-setup --check` makes W3's readings and changes nothing |
-| `walk/setup-prompt.sh` | W0: a profile snippet that prints the prompt at a login with a terminal, at the console or over SSH, while the machine is not paired |
+| `walk/setup-prompt.sh` | W0: a profile snippet that prints the prompt at a login with a terminal, at the console or over SSH, while the machine is not paired. It names the command that the installed walk's `WALK_RUNNER` allows, and none where it cannot read it |
 | `walk/address-issue` | NetworkManager's dispatcher script, installed as `/etc/NetworkManager/dispatcher.d/50-weaver-address`: the console's lines above its login prompt, each card that is up with its addresses, or that `sudo weaver-setup` sets them (the appliance's part I8) |
 | `walk/read-disks.py` | lsblk's JSON read into one line per disk (Python, because it parses JSON) |
 | `walk/read-net.py` | `ip -j addr show` and `ip -j route show default` read into one line per card, per address and for the default. Two more modes read `getent ahostsv4` and `ahostsv6` and `ip -j route get` for the check before the pairing's call |
