@@ -31,7 +31,7 @@
 //! No `Default` on any type here (`traits-no-default`): absence is never read as a
 //! default unless a charter says so, per `weaver-types-PRD` section 5.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0277
 //! fn has_default<T: Default>() {}
 //! has_default::<weaver_traits::Message>();
 //! ```
@@ -41,7 +41,7 @@
 //! without a wildcard arm fails to compile in a consumer crate, which is
 //! `#[non_exhaustive]` doing its work where a consumer would feel it.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0004
 //! fn f(r: weaver_traits::Role) -> u8 {
 //!     match r {
 //!         weaver_traits::Role::User => 0,
@@ -51,7 +51,7 @@
 //! }
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0004
 //! fn f(b: weaver_traits::ContentBlock) -> u8 {
 //!     match b {
 //!         weaver_traits::ContentBlock::Text { .. } => 0,
@@ -69,7 +69,7 @@
 //! it: the flagship judgment method of the prior tree must not exist, and
 //! the pin fires the day someone adds one.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0599
 //! fn judged(tool: &dyn weaver_traits::Tool) {
 //!     let _ = tool.invocation_properties("input");
 //! }

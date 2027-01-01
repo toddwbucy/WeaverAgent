@@ -26,7 +26,7 @@
 //! No `Deserialize` (`harness-tool-result-granted-not-minted`): bytes never
 //! mint a grant, on any seam, in any test.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0277
 //! fn de<T: for<'de> serde::Deserialize<'de>>() {}
 //! de::<weaver_coordinator::ToolResult>();
 //! ```
@@ -35,14 +35,14 @@
 //! `pub(crate)`, so the struct literal below does not compile and no public
 //! function returns one from anything a consumer can supply.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0451
 //! let fake = weaver_coordinator::ToolResult { content: String::new() };
 //! ```
 //!
 //! No conversion from the record: the conversation's `ToolResultBlock` is a
 //! serde record that grants nothing, and no `From` bridges it back.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0277
 //! fn from<T: From<weaver_traits::ToolResultBlock>>() {}
 //! from::<weaver_coordinator::ToolResult>();
 //! ```
