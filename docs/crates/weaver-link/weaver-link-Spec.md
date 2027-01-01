@@ -28,8 +28,6 @@ byte could be compared with Weaver Web's:
 
 - The four schema and query fixtures under `tests/fixtures/` are the same bytes as those
   of `crates/weaver-types/tests/fixtures/`.
-- `tests/fixtures/weaver_board.py` is an older `loop-runner/weaver_board.py`, pinned by
-  its digest.
 - `src/schema_file/schema-file-cd6dc8fc.md` is a copy of section 2.1 of
   `weaver-types-Spec`, read at the commit that its first line names. Its forty-four trace
   kinds hold `tool.files`, which no rule names. A server built before the kind refuses a
