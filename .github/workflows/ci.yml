@@ -142,6 +142,13 @@ jobs:
       - name: the connectors
         if: ${{ !cancelled() }}
         run: cargo test -p weaver-link -p weaver-connectors --locked --no-fail-fast
+      # A package of its own, outside the workspace, so no step above compiles it.
+      - name: the stand-in SPU
+        if: ${{ !cancelled() }}
+        run: |
+          cd tools/spu-stub
+          cargo build --locked
+          cargo test --locked
 
   # The deploy scripts' suite in four parts, every test in exactly one of them.
   plans:

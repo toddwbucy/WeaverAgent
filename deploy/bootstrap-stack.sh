@@ -25,9 +25,11 @@
 # the set. It installs nothing, here or anywhere, and reads nothing of this
 # box's stack, so a build box that runs an agent writes one beside it. It
 # refuses a tree that is not a clean git checkout, since a set names one
-# commit. **A build box needs no card**: nothing in a carry set reads the
-# hardware, both kernel builds compile for a fixed list of architectures, and
-# the driver's own library, which a box with no driver lacks, is the run
+# commit. **A build box needs no card where CUDA_COMPUTE_CAP is set**: the
+# engine's kernel build compiles for a fixed list of architectures, candle's
+# for the one CUDA_COMPUTE_CAP names, and, where it is unset, for the card's
+# own (#636), so a box with neither stops at the build.
+# The driver's own library, which a box with no driver lacks, is the run
 # box's and never carried. The operator names the toolkit by the nvcc on PATH
 # and its host compiler by NVCC_CCBIN, as for any build.
 #
@@ -489,8 +491,8 @@ say "build"
 # define. **A card off that list gets no ggml device code from this build**,
 # so the gguf engine does not run on it. A family is served by adding its
 # -real entry, at the price of build time. Neither setting reaches an engine
-# or kernel build the target directory already holds: the build scripts of
-# llama-cpp-sys-2 and weaver-spu rerun on neither variable.
+# build the target directory already holds: the build script of
+# llama-cpp-sys-2 reruns on neither variable.
 run_build() {
   local log="${BUILT%/release}/weaver-deploy-build-$$.log" rc=0
   BUILD_MESSAGES=$(mktemp "${BUILT%/release}/weaver-deploy-messages-XXXXXX") \

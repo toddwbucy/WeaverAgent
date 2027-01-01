@@ -49,6 +49,32 @@ fn the_groups_are_the_primary_and_the_supplementary_ones() {
     assert!(peer.groups.contains(&group), "the supplementary group read");
 }
 
+/// **The callers that the agent's own settings name decide who may dial**, per
+/// `weaver-gate-Spec` section 3: the peer the kernel names is admitted where
+/// the access rule names its uid, and refused where the rule names another uid,
+/// names nobody, or denies it beside admitting it. Perturbation: admit a peer
+/// that the rule does not name, or judge the grants before the denial, and
+/// this fails.
+#[test]
+fn a_caller_the_access_rule_does_not_name_is_refused() {
+    let (near, _far) = UnixStream::pair().expect("pair");
+    let peer = peer_identity(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the credential reads");
+    let rule = |allowed: &[u32], denied: &[u32]| AccessRule {
+        allowed_uids: allowed.iter().copied().collect(),
+        allowed_gids: BTreeSet::new(),
+        denied_uids: denied.iter().copied().collect(),
+    };
+    let another = peer.uid + 1;
+    assert_eq!(judged(&peer, &rule(&[peer.uid], &[])), Some(vec![]));
+    assert_eq!(judged(&peer, &rule(&[another], &[])), None, "another uid");
+    assert_eq!(judged(&peer, &rule(&[], &[])), None, "nobody");
+    assert_eq!(
+        judged(&peer, &rule(&[peer.uid], &[peer.uid])),
+        None,
+        "denied beside admitted"
+    );
+}
+
 /// **A group rule admits a peer holding the gid as a supplementary group**,
 /// and refuses one that holds no gid the rule names, per `weaver-gate-Spec`
 /// section 3 and `weaver-types-Spec` section 3. Perturbation: read no

@@ -620,15 +620,14 @@ organs never linking, and both are primitives in the sense of section 2: mechani
 without motive, the purpose being the operator's loop's and the schema the agent's laid
 schema, which Weaver Web writes and the operator's loop never changes, on the operator's
 ruling of 2026-12-11. **Its opinions are the operator's to set**: wherever an operator
-could reasonably want a different answer, the operator's loop exposes the choice as a
-setting in a `[state-management]` table of the agent's declaration, each setting with a
-compiled default, and the `load` event records the values in effect, so a record says
-what its loop was told. Which settings exist is a later act's. Custody, the rebuild from
-the trace, and every state write passing through the tee are never settings. **Every
-judgment the operator's loop makes is recorded on the trace**, the model-made ones
-included, a classification or a ranking as surely as a flush, so the state those
-judgments make stays rebuildable from the record without re-asking a model, per
-`weaver-trace-PRD` section 3.1.
+could reasonably want a different answer, the operator's loop states the choice in its
+own wire file, or in the decode cap laid beside it, and the `load` event names that file
+with its digest and that cap, so a record says which loop ran. The declaration has no
+table of settings for a loop. Custody, the rebuild from the trace, and every state write
+passing through the tee are never settings. **Every judgment the operator's loop makes
+is recorded on the trace**, the model-made ones included, a classification or a ranking
+as surely as a flush, so the state those judgments make stays rebuildable from the
+record without re-asking a model, per `weaver-trace-PRD` section 3.1.
 
 **Each organ presents its contracts to the coordinator loop and presents nothing to any
 other organ.** A contract is what an organ offers the integrator, being the vocabulary
@@ -1124,11 +1123,10 @@ returns by the same door and reads from state's save points when it comes.
 operator's words of 2026-11-29 (`weaver-admin-operator-contract` section 8.9), and no
 loop is compiled into the worker. `loop-file`, a declaration naming code the worker
 runs, is retired with the Python worker on 2026-10-20 (#180), and a declaration carrying
-it refuses by name. The loop's opinions are settings in the declaration's
-`[state-management]` table, recorded on the load event: the table's grammar is
-`weaver-types-Spec`'s, with the declaration's other keys, and its meaning is
-`weaver-coordinator-Spec`'s, with the loop, per the operator's ruling of 2026-10-02 on #58's
-sixth question.
+it refuses by name. The loop's opinions stand in its own wire file and in the decode cap
+laid beside it, and the load event names the file with its digest, and the cap. The
+table of settings that the ruling of 2026-10-02 on #58's sixth question gave the
+declaration was never built.
 
 **Save points as task- or workflow-level presets are parked here by name**, on the
 operator's ruling of 2026-10-02 on #58: a known-good context returned to repeatedly for

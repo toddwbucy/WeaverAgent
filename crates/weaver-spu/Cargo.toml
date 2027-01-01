@@ -25,13 +25,6 @@ path = "src/lib.rs"
 name = "weaver-spu"
 path = "src/main.rs"
 
-# The salvaged build script compiles kernels/transformer.cu, and only when the
-# `cuda` feature is on: it reads CARGO_FEATURE_CUDA and returns without doing
-# anything when that is absent, which is what keeps the no-feature build free of
-# a CUDA toolchain requirement.
-[build-dependencies]
-cc = "1"
-
 [[bin]]
 # The classify process, per weaver-spu-Spec section 11: the second bin
 # target, behind the device gate because its forward is candle's.

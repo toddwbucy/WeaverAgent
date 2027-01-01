@@ -18,7 +18,7 @@ to 0.19.10 so CUDA 13.4 builds natively, and it retired the
 2026-09-25 and a fork fix for an upstream regression that fails `rms_norm` on
 every dense checkpoint without a norm bias. Both were landed and tested on
 the development laptop, on the operator's ruling that the hypervisor verifies them on Monday. The
-development laptop reading is in `crates/weaver-spu/kernels/PROVENANCE.md`'s Blackwell
+development laptop reading is in `crates/weaver-spu/HARDWARE.md`'s Blackwell
 row. The Ampere row still reads CUDA 13.0 from 2026-08-06, and the installed
 runtime on the hypervisor is a binary at the old pins until step 6 reinstalls it.
 
@@ -95,7 +95,7 @@ new home, the annotations on #639 and #679 carrying the audit of that date.
    A6000s the two-card tests are the ones only the hypervisor can run: pin them to
    the two A6000s with `CUDA_VISIBLE_DEVICES`, point the artifact variables at
    real models, and make them run.
-5. Re-measure the Ampere row of `PROVENANCE.md` at the new pins, every column,
+5. Re-measure the Ampere row of `crates/weaver-spu/HARDWARE.md` at the new pins, every column,
    and land it as one pull request under the rule: its body names #699's items
    on the hypervisor gate at 0.19.10 (the audit's 639.4) and the repin's hypervisor
    verification. Tick them on #699 after the merge.

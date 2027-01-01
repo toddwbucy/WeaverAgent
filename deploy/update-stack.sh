@@ -1091,9 +1091,8 @@ say "build"
 # settings and for its reasons: nvcc's `-objtemp`, ahead of any
 # NVCC_APPEND_FLAGS the operator sets, and ggml's cubin-only list. A card off
 # that list gets no ggml device code from this build. Neither setting reaches
-# an engine or kernel build the target directory already holds, so an update
-# into a target an earlier build filled ships the engine and kernel objects
-# that build made.
+# an engine build the target directory already holds, so an update into a
+# target an earlier build filled ships the engine objects that build made.
 BUILD_MESSAGES=$(mktemp "${BUILT%/release}/weaver-deploy-messages-XXXXXX") \
   || die "no file for the build's messages could be made beside $BUILT"
 # No exit trap stands yet (the install arms one), so a signal during the

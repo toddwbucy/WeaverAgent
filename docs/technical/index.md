@@ -73,12 +73,12 @@ A crate that governs a domain and holds a two-initiator channel with the harness
 
 ## The surfaces written against
 
-Where judgment enters the program rather than travels through it. **The loop is
-written per turn and takes effect on the next crossing. Extending the floor is a
-build-time change** and is grouped here because both are places a person decides
+Where judgment enters the program rather than travels through it. **A change
+to the loop takes effect at the next load. Extending the floor is a build-time change**
+and is grouped here because both are places a person decides
 something rather than places the framework does.
 
-- [The loop](weaver-agent/loop.md) - loop 0 and loop 1, the seat's nine calls, the one
+- [The loop](weaver-agent/loop.md) - loop 0 and loop 1, the board's asks, the one
   crossing, and everything the framework refuses to decide
 - [Extending the program](weaver-agent/extending.md) - the floor, the seams, a new
   organ, and where the framework's requirements stop
