@@ -46,6 +46,11 @@ P=(
     [ \"\$wrote_stamp\" = 0 ] || rm -f -- \"\$st\"
     refuse \"The MANIFEST could not be written whole@@    rm -f -- \"\$mf.part\"
     refuse \"The MANIFEST could not be written whole@@seal: MANIFEST not written"
+ "seal takes no lock@@$S_@@flock -n 9 || refuse@@true || refuse@@seal: a second run during the first, at the stamp"
+ "seal lets the lock go before the MANIFEST@@$S_@@mf=\$R\$REC/MANIFEST
+@@mf=\$R\$REC/MANIFEST
+flock -u 9
+@@seal: a second run during the first, at the MANIFEST"
  "the stamp is written again on every run@@$S_@@if [ -f \"\$st\" ] && [ \"\$old_body\" = \"\$body\" ]@@if false && [ \"\$old_body\" = \"\$body\" ]@@seal: a second run"
  "the MANIFEST is written again on every run@@$S_@@if [ -f \"\$mf\" ] && cmp -s -- \"\$mf.part\" \"\$mf\"; then@@if false; then@@seal: a second run"
  "the MANIFEST lists itself@@$S_@@ -not -path \"\${REC#/}/MANIFEST\" -not@@ -not@@seal: the MANIFEST's form"
@@ -368,20 +373,24 @@ if@@finish-copy job: nm-stop failing refuses"
  "I6 reads no account in admin-con's unit@@$C_@@    one User 'User=weaver-admincon' ||@@    true ||@@check-parts I6: admin-con's unit running it as another account is missing"
  "I6 reads no group in admin-con's unit@@$C_@@    one Group 'Group=weaver-admincon' ||@@    true ||@@check-parts I6: admin-con's unit running it in another group is missing"
  "I6 reads no config path in admin-con's unit@@$C_@@    one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@    true || one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@check-parts I6: admin-con's unit reading the unescaped instance's config is missing"
- "I6 reads every section@@$C_@@    svc=\$(awk '/^[[:space:]]*\\[/ { s = (\$0 ~ /^\\[Service\\][[:space:]]*\$/); next } s' \"\$R\$au\")@@    svc=\$(cat -- \"\$R\$au\")@@check-parts I6: the account and group outside [Service] are missing"
+ "I6 reads every section@@$C_@@service_lines() { awk '/^[[:space:]]*\\[/ { s = (\$0 ~ /^\\[Service\\][[:space:]]*\$/); next } s' \"\$1\"; }@@service_lines() { cat -- \"\$1\"; }@@check-parts I6: the account and group outside [Service] are missing"
  "I6 counts no assignment@@$C_@@[ \"\$(grep -cE \"^[[:space:]]*\$1[[:space:]]*=\" <<<\"\$svc\")\" = 1 ] && @@@@check-parts I6: a later assignment running admin-con as another account is missing"
  "I6 reads a prefixed command@@$C_@@'ExecStart=/[^ ]+ (.* )?--config@@'ExecStart=[^ ]+ (.* )?--config@@check-parts I6: a command with a prefix is missing"
- "I6 reads a continued line@@$C_@@    ! grep -qE '\\\\[[:space:]]*\$' -- \"\$R\$au\" ||@@    true ||@@check-parts I6: a continued line is missing"
+ "I6 reads a continued line@@$C_@@    ! grep -qE '\\\\[[:space:]]*\$' -- \"\$R\$au\" || M+=(\"admin-con@@    true || M+=(\"admin-con@@check-parts I6: a continued line is missing"
  "I6 reads a DynamicUser@@$C_@@    ! grep -qE '^[[:space:]]*DynamicUser[[:space:]]*=' -- \"\$R\$au\" ||@@    true ||@@check-parts I6: DynamicUser is missing"
- "I6 reads nothing beside the unit@@$C_@@    unit_alone \"\$au\" User Group ExecStart DynamicUser@@    :@@check-parts I6: a drop-in folder of admin-con's unit is missing"
+ "I6 reads nothing beside the unit@@$C_@@    unit_alone \"\$au\"@@    :@@check-parts I6: a drop-in folder of admin-con's unit is missing"
  "I6 reads no dash prefix@@$C_@@    while [[ \$n == *-* ]]; do n=\${n%-*}; dirs+=(\"\$n-.\$type.d\"); done@@    :@@check-parts I6: a drop-in folder of a dash prefix is missing"
  "I6 reads no system.control@@$C_@@UNIT_DIRS=\"/etc/systemd/system.control @@UNIT_DIRS=\"@@check-parts I6: admin-con's unit in system.control is missing"
- "I6 reads no instance's file@@$C_@@\"\$R\$d/\$stem\"*\".\$type\" \"\$R\$d/\$stem\"*\".\$type.d\"@@\"\$R\$d/\$stem.\$type\" \"\$R\$d/\$stem\"*\".\$type.d\"@@check-parts I6: a file of an instance of admin-con is missing"
- "I6 reads no instance's folder@@$C_@@\"\$R\$d/\$stem\"*\".\$type.d\" \"\${dirs@@\"\$R\$d/\$stem.\$type.d\" \"\${dirs@@check-parts I6: a drop-in folder for an instance of admin-con is missing"
- "I6 passes every service.d@@$C_@@\"\${dirs[@]/#/\$R\$d/}\" \"\$R\$d/\$type.d\"; do@@\"\${dirs[@]/#/\$R\$d/}\"; do@@check-parts I6: a folder of every service's drop-ins outside /usr/lib is missing"
- "I6 reads no key in the distribution's drop-ins@@$C_@@                        ! grep -qE \"^[[:space:]]*\$k[[:space:]]*=\" -- \"\$f\" ||@@                        true ||@@check-parts I6: the distribution's drop-in assigning User is missing"
- "I6 reads the distribution's links@@$C_@@                    if [ ! -f \"\$f\" ] || [ -L \"\$f\" ]; then M+=@@                    if false; then M+=@@check-parts I6: the distribution's drop-in that is not a plain file is missing"
- "I6 refuses the distribution's drop-ins@@$C_@@            if [ \"\${e#\"\$R\"}\" = \"/usr/lib/systemd/system/\$type.d\" ] && [ -d \"\$e\" ] && [ ! -L \"\$e\" ]; then@@            if false; then@@check-parts I6: the distribution's drop-ins assigning no key it reads: exit"
+ "I6 reads no instance's file@@$C_@@\"\$R\$d/\$stem\"\$any\".\$type\" \"\$R\$d/\$stem\"\$any\".\$type.d\"@@\"\$R\$d/\$stem.\$type\" \"\$R\$d/\$stem\"\$any\".\$type.d\"@@check-parts I6: a file of an instance of admin-con is missing"
+ "I6 reads no instance's folder@@$C_@@\"\$R\$d/\$stem\"\$any\".\$type.d\" \"\${dirs@@\"\$R\$d/\$stem.\$type.d\" \"\${dirs@@check-parts I6: a drop-in folder for an instance of admin-con is missing"
+ "I6 passes every service.d@@$C_@@\"\${dirs[@]/#/\$R\$d/}\" \"\$R\$d/\$type.d\"; do@@\"\${dirs[@]/#/\$R\$d/}\"; do@@check-parts I6 I11: a folder of every service's drop-ins outside /usr/lib is missing"
+ "I6 reads no line of the distribution's drop-ins@@$C_@@                    [ -z \"\$k\" ] ||@@                    true ||@@check-parts I6 I11: the distribution's drop-in with a command before the service's is missing"
+ "I6 takes a continued line in the distribution's drop-ins@@$C_@@TimeoutStopFailureMode=[a-z]+[[:space:]]*'@@TimeoutStopFailureMode=.*|abort'@@check-parts I6 I11: the distribution's drop-in with a continued line is missing"
+ "I11 reads nothing beside the units@@$C_@@    unit_alone \"/etc/systemd/system/\$u\"@@    :@@check-parts I11: a drop-in folder of the service's unit is missing"
+ "I11 takes a longer name for the service's@@$C_@@    [[ \$stem != *@ ]] || any='*'@@    any='*'@@check-parts I6 I11: the distribution's own drop-in: exit"
+ "I11 takes a continued line@@$C_@@    ! grep -qE '\\\\[[:space:]]*\$' -- \"\$R\$au\" || M+=(\"\$au, with no@@    true || M+=(\"\$au, with no@@check-parts I11: a continued line in the service's unit is missing"
+ "I6 reads the distribution's links@@$C_@@                    if [ ! -f \"\$f\" ] || [ -L \"\$f\" ]; then M+=@@                    if false; then M+=@@check-parts I6 I11: the distribution's drop-in that is not a plain file is missing"
+ "I6 refuses the distribution's drop-ins@@$C_@@            if [ \"\${e#\"\$R\"}\" = \"/usr/lib/systemd/system/\$type.d\" ] && [ -d \"\$e\" ] && [ ! -L \"\$e\" ]; then@@            if false; then@@check-parts I6 I11: the distribution's own drop-in: exit"
  "I6 refuses no missing record@@$C_@@[ -s \"\$R\$CONNECTORS\" ] || M+=(\"the stack's record of the connectors, \$CONNECTORS\")
 for u in weaver-web-admin-con@.service@@for u in weaver-web-admin-con@.service@@check-parts F1 I6: no record of the connectors is missing"
  "F1 refuses no missing record@@$C_@@[ -s \"\$R\$CONNECTORS\" ] || M+=(\"the stack's record of the connectors, \$CONNECTORS\")
@@ -422,8 +431,8 @@ for u in gate-con@@for u in gate-con@@check-parts F1 I6: no record of the connec
  "I11 reads no unit file@@$C_@@for u in weaver-admin.socket weaver-admin.service; do
     owned \"/etc/systemd/system/\$u\" root 644 file@@for u in weaver-admin.socket weaver-admin.service; do
     :@@check-parts I11: no socket unit for the weaver-admin service is missing"
- "I11 reads no ExecStart@@$C_@@if [ -f \"\$au\" ] && { @@if false && { @@check-parts I11: a service unit whose ExecStart names another program is missing"
- "I11 takes a second ExecStart@@$C_@@[ \"\$(grep -c '^ExecStart=' -- \"\$au\")\" != 1 ] || @@@@check-parts I11: a service unit with a second ExecStart is missing"
+ "I11 reads no ExecStart@@$C_@@    one ExecStart \"ExecStart=\$ADMIN_EXEC\" ||@@    true ||@@check-parts I11: a service unit whose ExecStart names another program is missing"
+ "I11 takes a second ExecStart@@$C_@@[ \"\$(grep -cE \"^[[:space:]]*\$1[[:space:]]*=\" <<<\"\$svc\")\" = 1 ] && @@@@check-parts I11: a service unit with a second ExecStart is missing"
  "I11 reads no unit active@@$C_@@            [ \"\$a\" = active ] || M+=(\"\$u active, not \${a:-unread}\")@@            :@@check-parts I11: an inactive unit"
  "I11 asks active on any root@@$C_@@        if [ \"\$RUNNING\" = 1 ]; then
             a=@@        if true; then

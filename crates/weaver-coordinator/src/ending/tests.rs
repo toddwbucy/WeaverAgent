@@ -23,8 +23,25 @@ pub(crate) fn ended(script: &str) -> Pid {
     Pid::from_raw(child.id() as i32)
 }
 
+/// A child whose end has closed, which is when the code under test looks
+/// (#1121). The kernel writes a core before it closes what the process held, so
+/// a dump costs the look no time. Perturbation: look at once, and a slow dump
+/// outlasts the look.
+#[expect(clippy::zombie_processes, reason = "the code under test looks at it")]
+fn closed(script: &str) -> Pid {
+    use std::io::Read;
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", script])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("a child");
+    let mut end = child.stdout.take().expect("its end");
+    end.read_to_end(&mut Vec::new()).expect("closes");
+    Pid::from_raw(child.id() as i32)
+}
+
 fn told(script: &str, kills: &Kills) -> serde_json::Value {
-    let pid = ended(script);
+    let pid = closed(script);
     PLANTED.with(|planted| *planted.borrow_mut() = Some(kills.clone()));
     let mut account = serde_json::json!({});
     tell(&mut account, pid);

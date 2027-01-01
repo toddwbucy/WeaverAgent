@@ -446,6 +446,26 @@ fn value_at<'a>(payload: &'a RawValue, path: &str) -> Option<&'a RawValue> {
 pub struct Tee {
     election: Election,
     channel: UnixStream,
+    cut: CutMark,
+}
+
+/// **Whether an ask beside the tee was cut** (#730). The coordinator loop's asks
+/// and the tee's lines go out on one channel. An ask that the channel took only
+/// in part stands there as half a line, and the member would read the tee's next
+/// line joined to it. So whoever sends the asks sets this, and the tee writes
+/// nothing more.
+#[derive(Debug, Clone, Default)]
+pub struct CutMark(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl CutMark {
+    /// An ask went out in part.
+    pub fn set(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    fn is_set(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Acquire)
+    }
 }
 
 impl Tee {
@@ -486,14 +506,33 @@ impl Tee {
             return Err(error);
         }
         channel.set_nonblocking(true)?;
-        Ok(Tee { election, channel })
+        Ok(Tee {
+            election,
+            channel,
+            cut: CutMark::default(),
+        })
+    }
+
+    /// The tee, with the mark of whoever asks on the same channel.
+    #[must_use]
+    pub fn beside(self, cut: CutMark) -> Tee {
+        Tee { cut, ..self }
+    }
+
+    /// Whether an ask beside it was cut, and so nothing more crosses.
+    pub(crate) fn cut(&self) -> bool {
+        self.cut.is_set()
     }
 
     /// Feed one canonical line. `false` means the seam is broken and the
     /// tee is done: the cheapest honest answer is to stop distilling until
     /// the next load, per the contract's dead-peer clause. The distillate
-    /// is lost, never the turn.
+    /// is lost, never the turn. So is every one after an ask that was cut
+    /// ([`CutMark`]).
     pub fn feed(&mut self, line: &str) -> bool {
+        if self.cut() {
+            return false;
+        }
         match distill(line, &self.election) {
             Some(frame) => self.send(frame.as_bytes()),
             None => true,

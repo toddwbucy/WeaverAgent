@@ -161,7 +161,7 @@ else. Nothing else on this site is a surface you build against.
 
 **To write a loop**, read [The loop](weaver-agent/loop.md) first. It is where an
 operator's judgment enters a turn, and it is the surface with the shortest turnaround:
-an edit runs on the next crossing. Then read the contracts for the seams the seat's
+an edit runs from the next load. Then read the contracts for the seams the seat's
 calls cross.
 
 **To add something the program does not have yet** - a shape on a seam, a tool the trait

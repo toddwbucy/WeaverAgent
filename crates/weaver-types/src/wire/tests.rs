@@ -147,6 +147,7 @@ fn state_fault_cases_keep_component_and_conformance_results_distinct() {
     for (case, spelling) in [
         (FaultCase::StateLost, "state_lost"),
         (FaultCase::StateAnswerPastBound, "state_answer_past_bound"),
+        (FaultCase::StateUnanswered, "state_unanswered"),
     ] {
         let encoded = serde_json::to_value(case).unwrap();
         assert_eq!(encoded, spelling);
@@ -216,6 +217,17 @@ fn each_seams_refusal_record_is_written_as_spelled_and_read_closed() {
 fn a_lifecycle_refusal_is_written_as_spelled() {
     for (refusal, wire) in [
         (LifecycleRefusal::Unauthorized, r#"{"kind":"unauthorized"}"#),
+        // No word, no member: the bytes of every cause but the service's.
+        (
+            LifecycleRefusal::DescriptorsUnusable { word: None },
+            r#"{"kind":"descriptors_unusable"}"#,
+        ),
+        (
+            LifecycleRefusal::DescriptorsUnusable {
+                word: Some("buffer_full".into()),
+            },
+            r#"{"kind":"descriptors_unusable","word":"buffer_full"}"#,
+        ),
         (
             LifecycleRefusal::ConfigInvalid { field: None },
             r#"{"kind":"config_invalid","field":null}"#,

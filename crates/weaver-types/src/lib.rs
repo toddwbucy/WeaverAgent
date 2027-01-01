@@ -15,7 +15,7 @@
 //! never asserts it, so the machinery for constructing one from socket bytes
 //! must not exist.
 //!
-//! ```compile_fail
+//! ```compile_fail,E0277
 //! fn de<T: for<'de> serde::Deserialize<'de>>() {}
 //! de::<weaver_types::PeerIdentity>();
 //! ```
@@ -101,7 +101,7 @@
 //!         LifecycleRefusal::NoSuchAgent => "no_such_agent",
 //!         LifecycleRefusal::CarriedWork => "carried_work",
 //!         LifecycleRefusal::OutOfOrder => "out_of_order",
-//!         LifecycleRefusal::DescriptorsUnusable => "descriptors_unusable",
+//!         LifecycleRefusal::DescriptorsUnusable { .. } => "descriptors_unusable",
 //!         LifecycleRefusal::BoundaryUnverified => "boundary_unverified",
 //!         LifecycleRefusal::ConfigInvalid { .. } => "config_invalid",
 //!         LifecycleRefusal::ArtifactUnresolvable => "artifact_unresolvable",
@@ -142,6 +142,7 @@
 //! ```
 
 pub mod admin_act;
+pub mod ask_ordinal;
 pub mod chat_forms;
 mod config;
 pub mod conversation;

@@ -239,30 +239,30 @@ scan_sorted() {
 }
 # The folders systemd reads a system unit's files and drop-ins from.
 UNIT_DIRS="/etc/systemd/system.control /run/systemd/system.control /run/systemd/transient /run/systemd/generator.early /etc/systemd/system /etc/systemd/system.attached /run/systemd/system /run/systemd/system.attached /run/systemd/generator /usr/local/lib/systemd/system /usr/lib/systemd/system /run/systemd/generator.late"
-# unit_alone FILE KEY...: FILE stands alone, as a missing line for each entry that would
-# change how systemd runs its unit or an instance of it: a file of the unit's name or of an
-# instance's in any folder of UNIT_DIRS but FILE itself, a drop-in folder of the unit's
+# unit_alone FILE: FILE stands alone, as a missing line for each entry that would
+# change how systemd runs its unit or an instance of it: a file of the unit's name or, of a
+# template, of an instance's in any folder of UNIT_DIRS but FILE itself, a drop-in folder of the unit's
 # name, of an instance's or of a dash prefix of the name, and a folder of the type's
 # drop-ins anywhere but the distribution's /usr/lib/systemd/system, where each drop-in is
-# a plain file that assigns none of KEY.... It reads names and those files alone, and
-# follows no link.
+# a plain file that sets what Fedora 45's own sets, TimeoutStopFailureMode, and nothing
+# else. It reads names and those files alone, and follows no link.
 unit_alone() {
-    local file=$1 base stem type n d e k; shift
+    local file=$1 base stem type n d e f k any=
     local -a dirs=()
     base=${file##*/}; type=${base##*.}; stem=${base%.*}
+    [[ $stem != *@ ]] || any='*'
     n=$stem
     while [[ $n == *-* ]]; do n=${n%-*}; dirs+=("$n-.$type.d"); done
     for d in $UNIT_DIRS; do
-        for e in "$R$d/$stem"*".$type" "$R$d/$stem"*".$type.d" "${dirs[@]/#/$R$d/}" "$R$d/$type.d"; do
+        for e in "$R$d/$stem"$any".$type" "$R$d/$stem"$any".$type.d" "${dirs[@]/#/$R$d/}" "$R$d/$type.d"; do
             [ -e "$e" ] || [ -L "$e" ] || continue
             [ "${e#"$R"}" != "$file" ] || continue
             if [ "${e#"$R"}" = "/usr/lib/systemd/system/$type.d" ] && [ -d "$e" ] && [ ! -L "$e" ]; then
                 for f in "$e"/*; do
                     [ -e "$f" ] || [ -L "$f" ] || continue
                     if [ ! -f "$f" ] || [ -L "$f" ]; then M+=("${f#"$R"} as a plain file"); continue; fi
-                    for k in "$@"; do
-                        ! grep -qE "^[[:space:]]*$k[[:space:]]*=" -- "$f" || M+=("${f#"$R"} assigning no $k")
-                    done
+                    k=$(grep -vxE '[[:space:]]*([#;].*)?|\[Service\][[:space:]]*|TimeoutStopFailureMode=[a-z]+[[:space:]]*' -- "$f" | head -n 1)
+                    [ -z "$k" ] || M+=("${f#"$R"} setting TimeoutStopFailureMode alone, not $k")
                 done
                 continue
             fi
@@ -270,6 +270,11 @@ unit_alone() {
         done
     done
 }
+# service_lines FILE: the lines of FILE's [Service] sections alone, where systemd reads the
+# keys of a service.
+service_lines() { awk '/^[[:space:]]*\[/ { s = ($0 ~ /^\[Service\][[:space:]]*$/); next } s' "$1"; }
+# one KEY RX: $svc assigns KEY once, in a line that RX matches whole.
+one() { [ "$(grep -cE "^[[:space:]]*$1[[:space:]]*=" <<<"$svc")" = 1 ] && grep -qxE -- "$2" <<<"$svc"; }
 # sys_account NAME: a system account with no login and a primary group of its own with
 # no member. Before the walk lays an agent, it is in no other group either.
 sys_account() {
@@ -633,10 +638,8 @@ done
 # systemd runs it.
 au=/etc/systemd/system/weaver-web-admin-con@.service
 if [ -f "$R$au" ] && [ ! -L "$R$au" ]; then
-    unit_alone "$au" User Group ExecStart DynamicUser
-    # Its [Service] sections alone, where systemd reads these keys.
-    svc=$(awk '/^[[:space:]]*\[/ { s = ($0 ~ /^\[Service\][[:space:]]*$/); next } s' "$R$au")
-    one() { [ "$(grep -cE "^[[:space:]]*$1[[:space:]]*=" <<<"$svc")" = 1 ] && grep -qxE -- "$2" <<<"$svc"; }
+    unit_alone "$au"
+    svc=$(service_lines "$R$au")
     one User 'User=weaver-admincon' || M+=("admin-con's unit running it as weaver-admincon")
     one Group 'Group=weaver-admincon' || M+=("admin-con's unit running it in the group weaver-admincon")
     one ExecStart 'ExecStart=/[^ ]+ (.* )?--config /etc/weaver-web/connectors/%i/admin/admin-con\.toml( .*)?' \
@@ -747,14 +750,18 @@ report I10 "no card comes up by itself"
 # the kit pins no set (the ruling of 2026-12-01, K1 (a)): each unit root's, 0644,
 # and enabled, the service's one ExecStart= naming /opt/weaver/bin/weaver-admin-service,
 # and each active where the root is the running machine. admin-con asks the service on its
-# socket.
+# socket. The service's unit is read as I6 reads admin-con's: its [Service] sections alone,
+# in the plain spelling, and nothing beside either unit may change how systemd runs it.
 ADMIN_EXEC=/opt/weaver/bin/weaver-admin-service
 for u in weaver-admin.socket weaver-admin.service; do
     owned "/etc/systemd/system/$u" root 644 file
+    unit_alone "/etc/systemd/system/$u"
 done
-au=$R/etc/systemd/system/weaver-admin.service
-if [ -f "$au" ] && { [ "$(grep -c '^ExecStart=' -- "$au")" != 1 ] || ! grep -qx "ExecStart=$ADMIN_EXEC" -- "$au"; }; then
-    M+=("/etc/systemd/system/weaver-admin.service, with one ExecStart= naming $ADMIN_EXEC")
+au=/etc/systemd/system/weaver-admin.service
+if [ -f "$R$au" ] && [ ! -L "$R$au" ]; then
+    svc=$(service_lines "$R$au")
+    one ExecStart "ExecStart=$ADMIN_EXEC" || M+=("$au, with one ExecStart= naming $ADMIN_EXEC")
+    ! grep -qE '\\[[:space:]]*$' -- "$R$au" || M+=("$au, with no line continued")
 fi
 if ! lacking systemctl "whether the weaver-admin service's units are enabled and active"; then
     for u in weaver-admin.socket weaver-admin.service; do

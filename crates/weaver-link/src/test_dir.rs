@@ -267,7 +267,9 @@ mod tests {
         // bound of 87.
         let temporary: std::path::PathBuf = std::env::temp_dir().components().collect();
         let length = temporary.as_os_str().len();
-        let name = 85usize.saturating_sub(length + 1).max(1);
+        // A root of `/` takes no separator before the padding's name.
+        let separator = usize::from(!temporary.as_os_str().as_encoded_bytes().ends_with(b"/"));
+        let name = 85usize.saturating_sub(length + separator).max(1);
         let padded = (length < 85).then(|| {
             tempfile::Builder::new()
                 .prefix("")
@@ -279,7 +281,7 @@ mod tests {
             .as_ref()
             .map_or(temporary.clone(), |padded| padded.path().to_owned());
         let expected = if length < 85 {
-            length + 1 + name
+            length + separator + name
         } else {
             length
         };

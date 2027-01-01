@@ -27,7 +27,7 @@
 //! discipline stated as an absence. There is no method here that clears a range,
 //! and the pin below is that its absence is a compile error to depend on:
 //!
-//! ```compile_fail
+//! ```compile_fail,E0599
 //! use weaver_spu::decoder::session::Session;
 //! fn pin(session: &mut Session) {
 //!     // No scoped clear exists on this type, and this is what says so. The

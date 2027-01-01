@@ -316,7 +316,12 @@ pub(super) fn seed_carrying(
                     // asked it would wait out its bound and refuse.
                     continue;
                 };
-                if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+                if answers
+                    .write_all(
+                        format!("{}\n", crate::replay::tests::numbered(&line, answer)).as_bytes(),
+                    )
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -484,7 +489,7 @@ fn a_seeding_enter_that_does_not_judge_refuses_before_load() {
         let expected = if member {
             LifecycleRefusal::Malformed
         } else {
-            LifecycleRefusal::DescriptorsUnusable
+            LifecycleRefusal::DescriptorsUnusable { word: None }
         };
         assert_eq!(seeded.refusal, Some(expected), "{what} refuses");
         assert!(

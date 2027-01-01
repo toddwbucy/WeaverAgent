@@ -40,12 +40,13 @@
 //! assert!(NonEmpty::from_vec(Vec::<f32>::new()).is_none());
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! use weaver_spu::measurement::Signals;
 //! // The field is not a bare vector, so an empty one cannot stand for absence.
 //! let signals = Signals {
 //!     entropy_bits: Some(Vec::<f32>::new()),
 //!     surprisal_bits: None,
+//!     perplexity: None,
 //! };
 //! ```
 

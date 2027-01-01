@@ -1172,6 +1172,50 @@ impl Fixture {
     }
 }
 
+/// A feed whose line of 15,000 bytes is half written: its connection, which
+/// has read none of it and has said `taken` for it, and the line's number.
+fn taken_half_written(name: &str) -> (Fixture, Client, Client, u64) {
+    let fx = fixture_with(name, |service| {
+        service.trace_send_buffer = Some(4096);
+        service.timing.send = Duration::from_secs(3);
+    });
+    let mut worker = fx.intake();
+    let n = fx.seen().next;
+    worker.send(&padded(0, 15_000));
+    eventually("the line is numbered", || fx.seen().next == n + 1);
+    let mut feed = fx.feed_from(n);
+    std::thread::sleep(Duration::from_millis(300));
+    feed.send(&format!(r#"{{"taken":{{"n":{n}}}}}"#));
+    std::thread::sleep(Duration::from_millis(300));
+    (fx, worker, feed, n)
+}
+
+/// **A `taken` for a line half written keeps the line where its write fails**
+/// (section 8.5.3, #863). Perturbation: apply it at once, and the next
+/// connection reads `gone`.
+#[test]
+fn a_taken_for_a_line_half_written_keeps_it() {
+    let (fx, _worker, feed, n) = taken_half_written("taken-half-written");
+    assert!(fx.seen().held_bytes > 15_000, "the line is held yet");
+    feed.stream.shutdown(std::net::Shutdown::Both).unwrap();
+    let first = fx.feed_from(n).fed();
+    assert!(
+        first.starts_with(&format!(r#"{{"n":{n},"#)),
+        "the unfinished line is gone: {:?}",
+        &first[..first.len().min(80)]
+    );
+}
+
+/// **And frees it once the line is written whole**, with no second `taken`.
+/// Perturbation: drop the `taken` that waits, and the line stays held.
+#[test]
+fn a_taken_that_waited_frees_its_line_once_it_is_whole() {
+    let (fx, _worker, mut feed, n) = taken_half_written("taken-waited");
+    let line = feed.fed();
+    assert!(line.starts_with(&format!(r#"{{"n":{n},"#)));
+    eventually("the line is let go", || fx.seen().held_bytes == 0);
+}
+
 /// A worker's line of `n` bytes, one JSON object.
 fn padded(i: usize, n: usize) -> String {
     let head = format!(r#"{{"e":{i},"pad":""#);

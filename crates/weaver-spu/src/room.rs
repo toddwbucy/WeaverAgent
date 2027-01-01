@@ -28,13 +28,14 @@
 //! context**, with the larger of the full and sliding-window head lengths.
 //! The engine allocates no more than that, so the charge never under-asks.
 //!
-//! **Recurrent and hybrid architectures keep the even fraction for now.** The
+//! **Recurrent and hybrid architectures keep the even fraction for now, and no
+//! device is asked for less than the tensors it holds** ([`Layout::held`]). The
 //! amendment's per-layer table for them (recurrent state, cacheless layers,
 //! the per-architecture classification and its refusals) is the second child
 //! act of the device pair work, deferred by the operator's Granite-first
 //! priority so that the Qwen3.5 and Nemotron-H admissions that pass today do
-//! not regress. [`Layout::deferred`] is the one place that says so, and the
-//! admission judges such an artifact as it did before this act.
+//! not regress. [`Layout::deferred`] is the one place that says so. No cache
+//! of such an artifact is charged.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -387,6 +388,29 @@ impl Layout {
         }
     }
 
+    /// The tensors `division` puts on each device: its layers, the every-device
+    /// bound, and the output on the last. No cache and no adapter. `None` for
+    /// a division of another depth, or an overflow.
+    pub fn held(&self, division: &Division) -> Option<Vec<Share>> {
+        if division.layers() != self.layers {
+            return None;
+        }
+        let mut shares = vec![
+            Share {
+                every_device: self.every_device_bytes,
+                ..Share::default()
+            };
+            division.counts().len()
+        ];
+        for layer in 0..self.layers {
+            let share = &mut shares[division.index_of(layer)?];
+            let weights = self.layer_bytes[layer as usize].checked_add(self.per_layer_bytes)?;
+            share.weights = share.weights.checked_add(weights)?;
+        }
+        shares.last_mut()?.output = self.output_bytes;
+        Some(shares)
+    }
+
     /// Each device's share under `division`, at `positions` context
     /// positions, with the adapter's per-target bytes where the fixture
     /// supplies one. `None` for a deferred layout, a division of another
@@ -405,12 +429,8 @@ impl Layout {
         else {
             return None;
         };
-        if division.layers() != self.layers {
-            return None;
-        }
-        let width = division.counts().len();
-        let last = width - 1;
-        let mut shares = vec![Share::default(); width];
+        let mut shares = self.held(division)?;
+        let last = shares.len() - 1;
         let padded = u64::from(positions).div_ceil(CONTEXT_PAD) * CONTEXT_PAD;
         // The value cache is sized to the largest layer's width when the
         // engine stores it transposed, so every layer is charged that width.
@@ -418,18 +438,12 @@ impl Layout {
         let value_row = widest.checked_mul(*value)?;
         for layer in 0..self.layers {
             let share = &mut shares[division.index_of(layer)?];
-            let weights = self.layer_bytes[layer as usize].checked_add(self.per_layer_bytes)?;
-            share.weights = share.weights.checked_add(weights)?;
             let key_row = kv_heads[layer as usize].checked_mul(*key)?;
             let cache = key_row
                 .checked_add(value_row)?
                 .checked_mul(padded)?
                 .checked_mul(CACHE_ELEMENT)?;
             share.cache = share.cache.checked_add(cache)?;
-        }
-        shares[last].output = self.output_bytes;
-        for share in shares.iter_mut() {
-            share.every_device = self.every_device_bytes;
         }
         for (target, bytes) in adapter.into_iter().flatten() {
             match place(target, self.layers) {

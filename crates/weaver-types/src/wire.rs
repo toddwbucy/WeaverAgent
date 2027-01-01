@@ -1079,7 +1079,15 @@ pub enum LifecycleRefusal {
     NoSuchAgent,
     CarriedWork,
     OutOfOrder,
-    DescriptorsUnusable,
+    /// **A descriptor of the run does not stand**, the record's sink among
+    /// them. `word` stands only where the weaver-admin service refused the
+    /// record's intake: the service's own word, `busy`, `stopping` or
+    /// `buffer_full` among them, per `weaver-types-Spec` section 3.1. A sink
+    /// that no service answered for carries none.
+    DescriptorsUnusable {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        word: Option<String>,
+    },
     BoundaryUnverified,
     ConfigInvalid {
         field: Option<FieldName>,
@@ -2810,7 +2818,7 @@ define_opened! {
     /// preserves the bytes and deliberately grants no rendering or placement proof.
     /// There is no public inherent decoder bypassing the Deserialize trait gate.
     ///
-    /// ```compile_fail
+    /// ```compile_fail,E0599
     /// let _ = weaver_types::Opened::deserialize(
     ///     &mut serde_json::Deserializer::from_str("{}"),
     /// );
@@ -3431,6 +3439,10 @@ pub enum FaultCase {
     /// `weaver-types-Spec` section 4: its account names the ask, the answer's
     /// size and the bound. The member lives and the run serves on.
     StateAnswerPastBound,
+    /// The state member did not answer one ask inside its bound, per
+    /// `weaver-types-Spec` section 4: its account names the ask and how long it
+    /// was waited for. The channel stands and the next ask is sent.
+    StateUnanswered,
 }
 
 #[cfg(test)]

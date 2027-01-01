@@ -480,7 +480,7 @@ turn path states a boundary rather than a containment.
 **It is not an injection answer, and this is the corpus's only statement of where
 injection lives.** A tool's answer is world-authored content entering the next
 prompt, **so the answer path has an injection surface.** Its owner is the
-network-facing wrapper behind the tool contract rather than this crate, and the
+network-facing wrapper that runs the tool rather than this crate, and the
 mechanisms that would address it, small activation networks and rerankers and
 categorizers inside the reasoning process, are not built. Injection is named here to
 place it and to demote it, so the boundary claim is not asked to contain it.

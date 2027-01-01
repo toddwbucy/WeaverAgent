@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json, value::RawValue};
 use weaver_trace::{ElectedKind, Election, Tee};
+use weaver_types::ask_ordinal::{split_ordinal, with_ordinal};
 
 use weaver_state::Store;
 use weaver_state::engine::sqlite::Sqlite;
@@ -582,6 +583,8 @@ struct Member {
     tee: Option<Tee>,
     wire: UnixStream,
     buffer: Vec<u8>,
+    // The asks sent that carry a number, counted as the harness counts them.
+    asked: u64,
     // The member's room, removed with it after Drop stops and reaps the
     // member: its save points live here and nothing else of the store does.
     directory: Directory,
@@ -680,6 +683,7 @@ impl Member {
             tee: None,
             wire,
             buffer: Vec::new(),
+            asked: 0,
             directory,
         }
     }
@@ -766,9 +770,27 @@ impl Member {
         self.ask_with(ask, body)
     }
     fn ask_with(&mut self, ask: &str, body: Value) -> String {
-        self.send(&format!("{}\n", json!({"ask":{ask:body}})));
-        self.receive(WAIT)
-            .unwrap_or_else(|| panic!("missing {ask} answer: {}", self.log()))
+        let frame = format!("{}\n", json!({"ask":{ask:body}}));
+        // `snapshot` says its number in its own body.
+        let number = if ask == "snapshot" {
+            self.send(&frame);
+            None
+        } else {
+            Some(self.send_numbered(&frame))
+        };
+        let answer = self
+            .receive(WAIT)
+            .unwrap_or_else(|| panic!("missing {ask} answer: {}", self.log()));
+        match number {
+            Some(number) => echoed(&answer, number),
+            None => answer,
+        }
+    }
+    /// Send `frame` under the next ask number, and answer that number.
+    fn send_numbered(&mut self, frame: &str) -> u64 {
+        self.asked += 1;
+        self.send(&with_ordinal(frame, self.asked));
+        self.asked
     }
     /// The next snapshot ordinal this driver sends, per residency from 1 as
     /// the harness counts it; one counter for the process serves every
@@ -1014,7 +1036,7 @@ fn dead_driver_retry_replaces_the_prefix() {
         assert!(Instant::now() < until, "dead prefix never landed");
         std::thread::sleep(Duration::from_millis(5));
     }
-    rebuilt.send("{\"ask\":{\"replay\":{}}}\n");
+    let parked = rebuilt.send_numbered("{\"ask\":{\"replay\":{}}}\n");
     assert!(
         rebuilt.receive(Duration::from_millis(150)).is_none(),
         "unsealed prefix answered replay"
@@ -1023,6 +1045,7 @@ fn dead_driver_retry_replaces_the_prefix() {
     let answer = rebuilt
         .receive(WAIT)
         .expect("retry must release the parked replay at its seal");
+    let answer = echoed(&answer, parked);
     let left = answer_events(&live.ask("replay", None), "replay");
     let right = answer_events(&answer, "replay");
     println!("E1 retry expected={expected:?} live={left:?} reconstructed={right:?}");
@@ -1057,10 +1080,11 @@ fn a_replay_past_a_mebibyte_answers_and_past_its_bound_names_its_size() {
     for (messages, whole) in [(8, true), (65, false)] {
         let lines: Vec<String> = (0..messages).map(line).collect();
         let mut member = Member::new(election(), true, DESTINATION);
-        member.send("{\"ask\":{\"replay\":{}}}\n");
+        let parked = member.send_numbered("{\"ask\":{\"replay\":{}}}\n");
         let crossed = member.preload_lines(&lines, &election(), DESTINATION);
         assert_eq!(crossed, messages);
         let answer = member.receive(Duration::from_secs(60)).expect("answered");
+        let answer = echoed(&answer, parked);
         let answer: Value = serde_json::from_str(&answer).expect("parses");
         let replay = &answer["answer"]["replay"];
         if whole {
@@ -1274,7 +1298,7 @@ fn malformed_preload_elections_leave_custody_untouched() {
             "the seed was restored at the spawn"
         );
         // Shape is a barrier proving the prior replay ask reached parking.
-        member.send("{\"ask\":{\"replay\":{}}}\n");
+        let parked = member.send_numbered("{\"ask\":{\"replay\":{}}}\n");
         member.ask("shape", None);
         assert!(member.receive(Duration::from_millis(25)).is_none());
         let retry_opener = weaver_trace::opener(
@@ -1332,6 +1356,7 @@ fn malformed_preload_elections_leave_custody_untouched() {
         let answer = member
             .receive(WAIT)
             .expect("retry releases original parked replay");
+        let answer = echoed(&answer, parked);
         let value: Value = serde_json::from_str(&answer).unwrap();
         let events = value["answer"]["replay"]["events"].as_array().unwrap();
         assert_eq!(events.len(), 1, "{answer}");
@@ -1395,6 +1420,16 @@ struct Stamped {
     sequence: u64,
     turn: u64,
     digest: String,
+}
+/// `answer` without its number, which must be the ask's `number`.
+fn echoed(answer: &str, number: u64) -> String {
+    let (carried, frame) = split_ordinal(answer.trim_end())
+        .unwrap_or_else(|| panic!("the answer carries no number: {answer}"));
+    assert_eq!(
+        carried, number,
+        "the answer echoes the ask's number: {answer}"
+    );
+    frame + "\n"
 }
 fn stamp_of(frame: &str, ask: &str) -> Stamped {
     let value: Value = serde_json::from_str(frame).unwrap();

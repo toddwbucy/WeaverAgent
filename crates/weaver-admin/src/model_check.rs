@@ -308,6 +308,25 @@ pub(crate) fn check(
     check_watched(binding, roots, account, &mut || {})
 }
 
+/// **This process's soft limit of open files becomes its hard one**: the walk
+/// holds every file and folder of the artifact open to the check's end, and a
+/// root shell begins with room for 1024. A limit that does not move is no
+/// fault of its own, since the walk answers for a file it cannot open.
+fn raise_open_files() {
+    use nix::libc::{RLIMIT_NOFILE, getrlimit, rlimit, setrlimit};
+    let mut limit = rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: getrlimit and setrlimit write and read the one rlimit here.
+    unsafe {
+        if getrlimit(RLIMIT_NOFILE, &mut limit) == 0 && limit.rlim_cur < limit.rlim_max {
+            limit.rlim_cur = limit.rlim_max;
+            setrlimit(RLIMIT_NOFILE, &limit);
+        }
+    }
+}
+
 /// [`check`], with `before_relisting` run after the last digest and before
 /// the second listings, the point the instruments change an entry at.
 fn check_watched(
@@ -322,6 +341,7 @@ fn check_watched(
         root,
         relative,
     } = admit(binding, roots)?;
+    raise_open_files();
     let artifact = Path::new(&binding.artifact.0);
     let root_fd = open_root(&root, roots)?;
     let mut walk = Walk {

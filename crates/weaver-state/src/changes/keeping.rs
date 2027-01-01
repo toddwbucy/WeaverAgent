@@ -2,7 +2,8 @@
 //! `weaver-state-Spec` section 3.1: the files' names, the one a load lands,
 //! and what a save point does to them.
 
-use std::os::fd::BorrowedFd;
+use std::os::fd::{AsFd, BorrowedFd};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use super::{
@@ -44,6 +45,9 @@ pub struct Keeping<'a> {
     /// Files that stand and are not written: each goes once a save point is
     /// proved.
     older: Vec<String>,
+    /// The thread that removes the files before the last proved save point. It
+    /// answers the ones that would not go, for the next save point to try.
+    clearing: Option<Receiver<Vec<String>>>,
     /// This run's file. **It is begun before the member answers its load**, so
     /// that no question waits on its making, and [`Keeping::leave`] removes
     /// one that holds no finished turn. After a save point it is begun at the
@@ -84,6 +88,7 @@ impl<'a> Keeping<'a> {
             follows,
             number: newest.unwrap_or(0),
             older: Vec::new(),
+            clearing: None,
             writer: None,
             turn_ended: false,
             since: None,
@@ -129,14 +134,14 @@ impl<'a> Keeping<'a> {
         // for long enough for a slow drive's syncs, and the questions after
         // the first change are not.
         if wanted.keep && keeping.writer.is_none() {
-            keeping.begin();
+            keeping.begin(ChangesWriter::begin);
         }
         Ok(keeping)
     }
 
     /// One change landed in memory: it joins the queue. Nothing here waits
-    /// for the drive but the first change after a save point, whose file is
-    /// made here.
+    /// for the drive: the file of the first change after a save point is made
+    /// by its writer's own thread.
     ///
     /// **Answers `false` where more landed since a save point was taken than
     /// may be held for it**: its acknowledgement never came, so the save point
@@ -162,7 +167,12 @@ impl<'a> Keeping<'a> {
             return;
         }
         if self.writer.is_none() {
-            self.begin();
+            self.begin(|room, name, follows| {
+                let room = room
+                    .try_clone_to_owned()
+                    .map_err(|e| ChangesFault::new(name, format!("hold the room: {e}")))?;
+                ChangesWriter::begin_behind(room, name, follows)
+            });
         }
         let Some((_, writer)) = &self.writer else {
             return;
@@ -177,9 +187,12 @@ impl<'a> Keeping<'a> {
 
     /// Make this run's next file. One that cannot be made stops the writing
     /// and says so, and the run goes on.
-    fn begin(&mut self) {
+    fn begin(
+        &mut self,
+        begins: impl FnOnce(BorrowedFd<'_>, &str, Follows) -> Result<ChangesWriter, ChangesFault>,
+    ) {
         let name = name(self.number + 1);
-        match ChangesWriter::begin(self.room, &name, self.follows) {
+        match begins(self.room, &name, self.follows) {
             Ok(writer) => {
                 self.number += 1;
                 self.writer = Some((name, writer));
@@ -218,24 +231,58 @@ impl<'a> Keeping<'a> {
     /// file before it goes, and what landed since begins a new one that
     /// follows it. A run whose writer had stopped begins again here, since the
     /// save point holds what its file lacks.
+    ///
+    /// **Nothing here waits for the drive**: the files go on a thread of their
+    /// own, and [`Keeping::leave`] waits for it. A file that is still there at
+    /// a load follows an older save point, so that load lands none of it.
     pub fn proved(&mut self, digest: [u8; 32]) {
-        if let Some((name, writer)) = self.writer.take() {
-            drop(writer);
-            self.older.push(name);
-        }
-        let room = self.room;
-        self.older.retain(|name| {
-            let gone = remove(room, name);
-            if let Err(fault) = &gone {
-                eprintln!("{}", serde_json::json!({"state_fault": fault.to_string()}));
-            }
-            gone.is_err()
-        });
+        self.clear();
         self.follows = Follows::SavePoint(digest);
         self.turn_ended = false;
         self.stopped = None;
         for (change, ends_a_turn) in self.since.take().unwrap_or_default() {
             self.write(&change, ends_a_turn);
+        }
+    }
+
+    /// Remove every file before the save point, on a thread.
+    fn clear(&mut self) {
+        let writer = self.writer.take().map(|(name, writer)| {
+            self.older.push(name);
+            writer
+        });
+        let mut names = std::mem::take(&mut self.older);
+        let before = self.clearing.take();
+        let (answers, clearing) = channel();
+        let cleared = self.room.try_clone_to_owned().and_then(|room| {
+            std::thread::Builder::new()
+                .name("state-clearing".into())
+                .spawn(move || {
+                    // The older file's batch in hand ends first.
+                    drop(writer);
+                    names.extend(
+                        before
+                            .and_then(|before| before.recv().ok())
+                            .unwrap_or_default(),
+                    );
+                    names.retain(|name| {
+                        let gone = remove(room.as_fd(), name);
+                        if let Err(fault) = &gone {
+                            eprintln!("{}", serde_json::json!({"state_fault": fault.to_string()}));
+                        }
+                        gone.is_err()
+                    });
+                    let _ = answers.send(names);
+                })
+        });
+        match cleared {
+            Ok(_) => self.clearing = Some(clearing),
+            // The files stand until a load sees them, and that load's first
+            // save point removes them.
+            Err(e) => eprintln!(
+                "{}",
+                serde_json::json!({"state_fault": format!("the older changes files stay: {e}")})
+            ),
         }
     }
 
@@ -270,10 +317,27 @@ impl<'a> Keeping<'a> {
     /// the member**: past the bound its thread is left behind for the
     /// process's end.
     pub fn leave(mut self) {
+        let deadline = Instant::now() + LEAVING;
+        self.leave_file(deadline);
+        if let Some(clearing) = self.clearing.take()
+            && clearing
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .is_err()
+        {
+            eprintln!(
+                "{}",
+                serde_json::json!({
+                    "state_fault": "the older changes files were not removed before the member ended"
+                })
+            );
+        }
+    }
+
+    fn leave_file(&mut self, deadline: Instant) {
         let Some((name, writer)) = self.writer.take() else {
             return;
         };
-        if !writer.drain(Instant::now() + LEAVING) {
+        if !writer.drain(deadline) {
             let behind = writer.behind();
             eprintln!(
                 "{}",

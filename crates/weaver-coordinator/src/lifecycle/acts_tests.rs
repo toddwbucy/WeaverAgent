@@ -561,9 +561,12 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
         for line in std::io::BufReader::new(answering).lines() {
             let Ok(line) = line else { break };
             if line.starts_with(r#"{"ask":{"restored""#)
-                && answers
-                    .write_all(b"{\"answer\":{\"restored\":{}}}\n")
-                    .is_err()
+                && writeln!(
+                    answers,
+                    "{}",
+                    crate::replay::tests::numbered(&line, r#"{"answer":{"restored":{}}}"#)
+                )
+                .is_err()
             {
                 break;
             }
@@ -587,7 +590,9 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
     // assertion below would hang the suite rather than fail it.
     drop(reader);
     let run = match entered {
-        Err(EnterFailure::AfterLoad(run, LifecycleRefusal::DescriptorsUnusable)) => run,
+        Err(EnterFailure::AfterLoad(run, LifecycleRefusal::DescriptorsUnusable { word: None })) => {
+            run
+        }
         Err(EnterFailure::AfterLoad(_, other)) => panic!("refused otherwise: {other:?}"),
         Err(EnterFailure::BeforeLoad(other)) => panic!("refused before load: {other:?}"),
         Ok(_) => panic!("the enter answered Ready over a sink that took nothing"),

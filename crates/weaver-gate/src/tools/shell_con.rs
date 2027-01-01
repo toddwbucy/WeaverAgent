@@ -30,9 +30,9 @@ use super::{ContainmentSupervisor, ExecutionAnswer, ShellEnd, Supervision, Unans
 
 /// **How long past the clock the gate waits for a call's answer**, or past
 /// the cancel where one was sent first (contract section 5): shell-con's own
-/// ending takes at most 25 of these 30 seconds, 15 to kill and empty and 10
+/// ending takes at most 25 of these 29 seconds, 15 to kill and empty and 10
 /// to compare the folder.
-pub const ANSWER_WAIT: Duration = Duration::from_secs(30);
+pub const ANSWER_WAIT: Duration = Duration::from_secs(29);
 
 /// **The same for a save and a lay**, which compare nothing.
 pub const FILES_ANSWER_WAIT: Duration = Duration::from_secs(20);
@@ -42,9 +42,10 @@ pub const FILES_ANSWER_WAIT: Duration = Duration::from_secs(20);
 /// section 7), so the call completes by the clock plus [`CALL_BOUND`].
 pub const LOSS_BOUND: Duration = Duration::from_secs(10);
 
-/// **Past the clock, when a call's answer is sent at the latest**: the wait
-/// and the loss's kill (contract section 5).
-pub const CALL_BOUND: Duration = ANSWER_WAIT.saturating_add(LOSS_BOUND);
+/// **Past the clock, when a call's answer is sent at the latest**: the wait,
+/// the loss's kill, and a second in which the loss itself is answered
+/// (contract section 5).
+pub const CALL_BOUND: Duration = Duration::from_secs(40);
 
 /// The room of the `files` line's object as the message renders it, its two
 /// quotes taken from the bound. It is within every message.

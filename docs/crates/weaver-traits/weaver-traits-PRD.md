@@ -34,12 +34,10 @@ admired in one place.
 The coordinator loop consumes this crate's message model, so the obvious question is why
 these definitions are not internal to the coordinator loop.
 
-The answer comes from `weaver-types`, not from any crate not yet chartered. The agent
-config file names a tool set, and the wire carries the message vocabulary (the
-permission mode it also named is retired by #29). If those definitions lived in the
-coordinator loop, then `weaver-types` would depend on `weaver-coordinator`, and the
-floor would sit above the thing it is meant to be beneath. A neutral crate below both
-breaks that inversion.
+The answer comes from `weaver-types`, not from any crate not yet chartered. The wire
+carries the message vocabulary. If those definitions lived in the coordinator loop, then
+`weaver-types` would depend on `weaver-coordinator`, and the floor would sit above the
+thing it is meant to be beneath. A neutral crate below both breaks that inversion.
 
 That is a complete argument from the two crates that exist. It does not appeal to
 what the SPU or the gate might turn out to need, because those are demands their own
@@ -48,18 +46,13 @@ anticipation.
 
 ## 3. What it holds
 
-Everything here is present because the coordinator loop demonstrably needs it, with one
-exception: `Tool` is kept for the first registered service the agent addresses through
-the gate (section 3.1), and no crate implements or uses it. The set grows
-when a later crate demands more, and it grows by the ritual: a crate PRD added or
+Everything here is present because the coordinator loop demonstrably needs it. The set
+grows when a later crate demands more, and it grows by the ritual: a crate PRD added or
 changed names the floor edit it needs, which lands with it or is named as owed.
 
 ```graph
 node: weaver-traits
 kind: crate
-
-node: tool-trait
-kind: vocabulary
 
 node: provider-trait
 kind: vocabulary
@@ -73,10 +66,6 @@ to: WeaverTools
 
 edge: defines
 from: weaver-traits
-to: tool-trait
-
-edge: defines
-from: weaver-traits
 to: provider-trait
 
 edge: defines
@@ -84,57 +73,29 @@ from: weaver-traits
 to: message-model
 ```
 
-Identifiers are kebab-case per the Document Format, so the `Tool` and `Provider`
-traits are `tool-trait` and `provider-trait` here.
+Identifiers are kebab-case per the Document Format, so the `Provider` trait is
+`provider-trait` here.
 
-This crate declares no seam and no floor link. It defines and performs nothing, so
-it signs nothing, and its governance runs entirely through the `draws` edges that
-contracts declare against these three.
+This crate declares no seam and no floor link. It defines and performs nothing, so it
+signs nothing, and its governance runs entirely through the `draws` edges that contracts
+declare against these two.
 
-### 3.1 The tool contract
+### 3.1 The tool contract, retired
 
-`Tool` is the interface a registered outward service implements, and a tool
-must declare what the model may call it with. An earlier form of this
-sentence had every tool implementing it and the coordinator loop's engine dispatching
-tools it does not know the identity of, and the tool boundary ruling of
-2026-08-18 narrowed both halves: the tool the gate runs itself is the shell, its
-own verb dispatched with no table, shell-con's two tools are reached by the gate's
-dial (`weaver-gate-shell-con-contract`), the inward callables of `weaver-internal`
-are reached by their own surface, and what remains for object dispatch is
-the elected outward corner `weaver-traits-Spec` section 5 always named.
+**The trait `Tool` left this crate on the operator's approval of 2027-01-01** (#15, #3).
+It was kept for the first registered service that the agent addresses through the gate.
+shell-con is that service, and the gate reaches it by its own contract
+(`weaver-gate-shell-con-contract`). The shell is the gate's own verb, and the inward
+callables of `weaver-internal` are reached by their own surface. So nothing was left for
+the trait to serve.
 
-The vocabulary its signature names comes with it: the schema a tool advertises, the
-input it accepts, the output and outcome it produces, and the error it returns. These
-are pure data the contract requires, with no dependency on anything that does work.
-
-**This definition opened with the tool workflow on 2026-08-17, and the block's own
-terms are what opened it.** The block held because tool dispatch was internal to the
-coordinator loop and no seam crossed it, so no vocabulary clause could draw
-`tool-trait`. The ratified loop boundary of 2026-08-11 inverted that ground: every tool
-sits outside the reasoning loop, dispatch crosses the gate seam, and the tool workflow
-drew the definition - the clause that could not exist while no seam crossed is the
-clause that demanded it. It is kept for the registered service the agent addresses
-through the gate (section 3.1 above), and no crate implements or dispatches it. The
-gate's shell is its own verb, dispatched with no table, and draws nothing from this
-crate, as `weaver-coordinator-gate-contract` section 7 records (#172). The block's
-history stands as stated: recorded on the working list from 2026-07-29, landed here
-2026-08-01, held until the workflow demanded the shape.
-
-**What this contract deliberately does not carry is a safety classification.** The
-previous tree made `Tool::invocation_properties` the crate's flagship enforcement type,
-a per-invocation read, mutate, or destructive judgment that every tool was obliged to
-return. That is gone, and the ground it rests on outlived the clause that first stated
-it. Apex section 3 step 7 moved tool safety off the tool: it read that a tool executes
-as the agent's constrained user bounded by filesystem permissions, sudoers, and cgroups,
-and the egress ruling of 2026-08-07 replaced that, for a registered application the
-agent addresses across a socket, with a containment that is the application's own and
-not this program's to state. The shell the gate runs per call is contained by the
-agent's account and its `tools/` cgroup (#111). **Every reading puts the judgment
-somewhere other than in a method the tool answers**, which is the whole of what this negative needed. A trait method
-asking a tool whether it is dangerous is a heuristic standing where a boundary already
-stands, and its presence would invite the belief that the answer is load-bearing. The
-ruling narrows what this program claims about that boundary and takes nothing back from
-the reason this crate carries no classification.
+**No tool carries a safety classification, and that rule stands without the trait.** The
+previous tree obliged every tool to judge each call as read, mutate or destructive. What
+a tool can reach is bounded by the kernel: by the agent's account and its `tools/`
+cgroup for the shell (#111), and by shell-con's own containment for its tools. A method
+that asks a tool whether it is dangerous is a heuristic standing where a boundary
+already stands, and its presence would invite the belief that the answer is
+load-bearing.
 
 ### 3.2 The provider contract
 
@@ -142,10 +103,9 @@ the reason this crate carries no classification.
 loop issues decode requests without naming a wire format, and the concrete transport is
 constructed at the worker composition root and injected. That injection has to be
 against something, and this is that something. Its signature is deferred:
-`src/provider.rs` holds its place and defines no trait (`weaver-traits-Spec`
-section 6). Its vocabulary comes with it: the
-request, the streamed response, and the error. **No vocabulary clause draws
-`provider-trait`, and the reason is the same shape as `tool-trait`'s:** its consumer is
+`src/provider.rs` holds its place and defines no trait (`weaver-traits-Spec` section 6).
+Its vocabulary comes with it: the request, the streamed response, and the error. **No
+vocabulary clause draws `provider-trait`, and the reason is its place:** its consumer is
 the composition root's injection, inside the body, on the near side of the seam's
 transport, so no seam crosses it and no contract has a clause to draw it with.
 

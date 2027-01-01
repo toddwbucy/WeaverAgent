@@ -763,7 +763,7 @@ pub enum FromClient {
     /// **A `trace_full`'s answer** (Spec 7.11, 8), naming the ask's id and
     /// exactly one of three: the service's `answer`; its `refused`, with
     /// the ceiling a `buffer_refused` names; or admin-con's own fault, where
-    /// no answer came within [`crate::link::admin_con::TRACE_FULL_BOUND`],
+    /// no answer came within admin-con's `TRACE_FULL_BOUND`,
     /// its queue was full, or its service speaks below version 11.
     TraceFull {
         id: u64,

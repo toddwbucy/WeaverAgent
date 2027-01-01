@@ -60,10 +60,11 @@ use tokio::sync::watch;
 /// anyway, so a writer that never idles cannot hold an `unload` back.
 pub const DRAIN_BOUND: Duration = Duration::from_secs(10);
 /// The bound on one invocation when the config names none (Spec 7.2): it
-/// must exceed the box's own load bound, 900 seconds unless the agent's
-/// root names another, so a load that answers in time is never answered
-/// `unknown`.
-pub const VERB_BOUND: Duration = Duration::from_secs(960);
+/// must exceed the longest load, so that one that answers in time is never
+/// answered `unknown`. That is the box's own load bound, 900 seconds unless the
+/// agent's root names another, and the 120 that an agent with a tool of
+/// shell-con's has for its files (`weaver-shell-con-Spec` section 12.3).
+pub const VERB_BOUND: Duration = Duration::from_secs(1080);
 /// **The bound on the model's check when the config names none** (Spec
 /// 7.2; the contract's section 8.13): two hours. The check is one full
 /// read of the base, about 58.6 GB for a 30B model at 16 bits, ten minutes
@@ -79,9 +80,9 @@ pub const CHECK_BOUND_MAX: Duration = Duration::from_secs(86_400);
 /// spans never overlap and an older answer can never follow a newer one.
 pub const VERBS_IN_FLIGHT: usize = 1;
 /// The orderly stop's grace when the config names none (Spec 8): the box's
-/// load bound, 900 seconds, plus the unload's 105, plus a margin, so a stop
+/// longest load, 1,020 seconds, plus the unload's 105, plus a margin, so a stop
 /// that meets a `load` or an `unload` in flight waits for it.
-pub const STOP_GRACE: Duration = Duration::from_secs(1080);
+pub const STOP_GRACE: Duration = Duration::from_secs(1200);
 
 // ---------- the invoker ----------
 
@@ -941,12 +942,14 @@ pub async fn run<I: Invoker>(
     // **No agent laid, no admin log read** (Spec 7.2): the log does not
     // exist yet, and its absence is no failure.
     let laid = cfg.laid();
+    let ceiling_known = Arc::new(admin_log::Ceiling::default());
     let _log = laid.map(|laid| {
         admin_log::follow(
             laid.admin_socket.to_owned(),
             cfg.link.agent.clone(),
             entries.clone(),
             admin_log::BACKOFF,
+            ceiling_known.clone(),
             shutdown.clone(),
         )
     });
@@ -990,6 +993,7 @@ pub async fn run<I: Invoker>(
             let invoker = hello_invoker.clone();
             let entries = hello_entries.clone();
             let failing = grants_failing.clone();
+            let ceiling_known = ceiling_known.clone();
             // **The transfer is offered where the models place stands as
             // admin-con's own** (Spec 8.3), read at each hello, so a place
             // the kit hands over later is offered at the next.
@@ -1013,6 +1017,7 @@ pub async fn run<I: Invoker>(
                 let ceiling: BTreeSet<String> = match answered {
                     Ok(verbs) => {
                         failing.store(false, Ordering::Relaxed);
+                        ceiling_known.answered(!verbs.is_empty());
                         verbs.into_iter().collect()
                     }
                     Err(why) => {
@@ -1478,18 +1483,19 @@ async fn carry<I: Invoker>(
     let mut in_flight = futures::stream::FuturesUnordered::new();
     // Whether a waiting ask's hold behind a detached process was logged.
     let mut held_logged = false;
-    // **An admission serves its own `show` first, and holds every ordinary
-    // ask until that `show` is landed** (Spec 7.2): where the ceiling grants
-    // `show`, ordinary asks wait from the hello until **the server reports
-    // that `show` landed**. A local send of the answer is not that: the
-    // frame is only queued, and the listener may still fail to land it and
-    // close `store_unavailable`, so a release there would be a clock in
-    // disguise. **The hold runs on no clock of admin-con's**: the server
-    // always asks at the admission where the ceiling grants `show`, and if
-    // it does not, or the `show` faults, answers anything but a state, or
-    // does not land, no `landed` comes and its own deadline or refusal
-    // closes the connection, which ends the hold.
-    let mut admission_show = owes_show(&ceiling);
+    // **An opening serves its own `show` first, and holds every ordinary ask
+    // until that `show` is landed** (Spec 7.2): the admission is one and the
+    // feed's door another (#1168). Where the ceiling grants `show`, ordinary
+    // asks wait from the hello or the door frame until **the server reports
+    // that `show` landed**. A local send of the answer is not that: the frame
+    // is only queued, and the listener may still fail to land it and close
+    // `store_unavailable`, so a release there would be a clock in disguise.
+    // **The hold runs on no clock of admin-con's**: the server always asks at
+    // an opening where the ceiling grants `show`, and if it does not, or the
+    // `show` faults, answers anything but a state, or does not land, no
+    // `landed` comes and its own deadline or refusal closes the connection,
+    // which ends the hold.
+    let mut opening_show = owes_show(&ceiling);
     // **Every `show` the server asked and this served under the hold**,
     // the landing of any of which releases it (Spec 7.2): a re-ask is
     // served under the hold too, and the server may report no landing of
@@ -1506,7 +1512,7 @@ async fn carry<I: Invoker>(
         for id in queue.landed.drain(..) {
             if held_shows.contains(&id) {
                 held_shows.clear();
-                admission_show = false;
+                opening_show = false;
             }
         }
         for frame in queue.feed.drain(..) {
@@ -1518,15 +1524,15 @@ async fn carry<I: Invoker>(
         // waits its turn in arrival order; `VERBS_IN_FLIGHT` is the rule's
         // one number.
         while in_flight.len() < VERBS_IN_FLIGHT
-            && queue.servable(admission_show)
+            && queue.servable(opening_show)
             && let Ok(permit) = opts.slot.permit.clone().try_acquire_owned()
-            && let Some(ask) = queue.next(admission_show)
+            && let Some(ask) = queue.next(opening_show)
         {
-            if admission_show && ask.served_under_the_hold() {
+            if opening_show && ask.served_under_the_hold() {
                 held_shows.push(ask.id);
             }
             // **Under the hold only a `show` the server asked is served, at
-            // once and with no drain** (Spec 7.2): the admission's held
+            // once and with no drain** (Spec 7.2): the opening's held
             // behind a long drain would miss its deadline. Every live event
             // written before its invocation is relayed after its answer, in
             // order, so the row may briefly read older than the snapshot but
@@ -1539,7 +1545,7 @@ async fn carry<I: Invoker>(
             // answered `not_started` at a stop, so the drain races the stop.
             // Dropping the drain is safe: the feed's read is cancel-safe and
             // the connection's writer takes a frame whole or not at all.
-            if !admission_show {
+            if !opening_show {
                 let stopped = tokio::select! {
                     biased;
                     _ = shutdown.changed() => true,
@@ -1749,7 +1755,7 @@ async fn carry<I: Invoker>(
         // is logged once, with that verb's name**: on a fresh connection it
         // can be the admission's `show`, and an operator reading admissions
         // that keep closing `admission_incomplete` reads why here.
-        let held = in_flight.is_empty() && queue.servable(admission_show) && !opts.slot.free();
+        let held = in_flight.is_empty() && queue.servable(opening_show) && !opts.slot.free();
         if held && !held_logged {
             let running = opts.slot.running.lock().unwrap().clone();
             tracing::warn!(
@@ -1869,7 +1875,9 @@ async fn carry<I: Invoker>(
             }
         }
         let feed_open = feed.as_ref().is_some_and(FeedDoor::is_open);
-        let feed_due = feed.as_ref().is_some_and(FeedDoor::opening_due);
+        // **The feed's opening waits for a standing hold, and sets one**
+        // (#1168): the server asks a `show` after its door frame too.
+        let feed_due = !opening_show && feed.as_ref().is_some_and(FeedDoor::opening_due);
         let feed_try = feed
             .as_ref()
             .map_or_else(tokio::time::Instant::now, |f| f.next_try);
@@ -1880,14 +1888,16 @@ async fn carry<I: Invoker>(
             }
             // The slot freed by a timed-out verb's process ending wakes an
             // ask waiting for it.
-            () = opts.slot.freed(), if !opts.slot.free() && queue.servable(admission_show) => {}
+            () = opts.slot.freed(), if !opts.slot.free() && queue.servable(opening_show) => {}
             frames = async { feed.as_mut().expect("the feed's door").read().await }, if feed_open => {
                 if let Err(end) = send_frames(conn, frames).await {
                     return end;
                 }
             }
             () = tokio::time::sleep_until(feed_try), if feed_due => {
-                let frames = feed.as_mut().expect("the feed's door").open().await;
+                let feed = feed.as_mut().expect("the feed's door");
+                let frames = feed.open().await;
+                opening_show = feed.is_open() && owes_show(&ceiling);
                 if let Err(end) = send_frames(conn, frames).await {
                     return end;
                 }
@@ -1901,9 +1911,9 @@ async fn carry<I: Invoker>(
     }
 }
 
-/// **Whether an admission owes a `show`, and so holds
-/// ordinary asks until the server reports it landed**: where the ceiling
-/// grants it. The one place the hold is decided.
+/// **Whether an opening, the admission or the feed's door, owes a `show`, and
+/// so holds ordinary asks until the server reports it landed**: where the
+/// ceiling grants it. The one place the hold is decided.
 fn owes_show(ceiling: &BTreeSet<String>) -> bool {
     ceiling.contains("show")
 }
@@ -3266,6 +3276,47 @@ mod tests;
 #[cfg(test)]
 mod bound_tests {
     use super::*;
+
+    /// The number that follows `name` in one of the workspace's files.
+    fn number(path: &str, name: &str) -> u64 {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+        let text = std::fs::read_to_string(&path).expect("the file stands");
+        let digits: String = text
+            .split_once(name)
+            .unwrap_or_else(|| panic!("{} holds no {name}", path.display()))
+            .1
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '_')
+            .filter(|c| *c != '_')
+            .collect();
+        digits.parse().expect("a number")
+    }
+
+    /// **admin-con waits longer than the longest load** (#1122): admin's own
+    /// default bound, and what the lay of an agent's files adds to it. The stop
+    /// waits longer than that, and the unit longer than the stop. This crate
+    /// links none of the agent's, so the numbers are read where they stand.
+    ///
+    /// Perturbation: put the bound back to 960 seconds, and a load that takes
+    /// its time is answered `unknown` while it still may succeed.
+    #[test]
+    fn a_verbs_wait_is_longer_than_the_longest_load() {
+        let load = number(
+            "../weaver-admin/src/main.rs",
+            "DEFAULT_LOAD_BOUND: std::time::Duration = std::time::Duration::from_secs(",
+        );
+        let files = number("../weaver-types/src/wire.rs", "FILES_BOUND_MS: u64 = ") / 1000;
+        let unit = number(
+            "../../deploy/units/weaver-web-admin-con@.service.in",
+            "\nTimeoutStopSec=",
+        );
+        assert!(
+            VERB_BOUND.as_secs() >= load + files + 60,
+            "{load} + {files}"
+        );
+        assert!(STOP_GRACE >= VERB_BOUND + Duration::from_secs(120));
+        assert_eq!(unit, STOP_GRACE.as_secs() + 60);
+    }
 
     /// **The model's check takes its own bound and every other ask the
     /// verb's** (Spec 7.2; the contract's section 8.13): one full read of

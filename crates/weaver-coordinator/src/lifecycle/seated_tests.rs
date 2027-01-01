@@ -429,7 +429,12 @@ fn enter_seated_with(
                 } else {
                     continue;
                 };
-                if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+                if answers
+                    .write_all(
+                        format!("{}\n", crate::replay::tests::numbered(&line, answer)).as_bytes(),
+                    )
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -726,8 +731,7 @@ fn texts(delta: &[weaver_traits::Message]) -> Vec<(weaver_traits::Role, String)>
 ///
 /// Perturbations: push the loop's prompt unconditionally (in the default
 /// wires' `contribution` or `reentry_text`) and the delta assertions fail; read
-/// `Prompt.identity` as the predicate and the seat reads unseated, the
-/// assembled identity being empty; read the Open's `prefix_tokens` and the
+/// the Open's `prefix_tokens` and the
 /// unseated case below fails, the BOS counting.
 #[test]
 fn a_seated_prefix_takes_no_loop_prompt_no_continuity_and_a_bare_reentry() {

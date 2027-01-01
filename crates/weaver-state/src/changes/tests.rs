@@ -606,13 +606,17 @@ fn a_wrong_header_is_a_fault() {
 }
 
 /// **A removed file is gone, and an absent one is no fault and reads as
-/// none.** Perturbation: make `ENOENT` a fault in `remove`.
+/// none.** Each removal syncs the room, the second too, since the first's sync
+/// may have failed. Perturbations: make `ENOENT` a fault in `remove`; answer an
+/// absent name with no sync.
 #[test]
 fn remove_takes_the_file_and_accepts_its_absence() {
     let room = Room::new();
     written(&room, NAME, &[b"one"]);
+    let before = SYNCS.get().0;
     assert_eq!(remove(room.fd(), NAME), Ok(()));
     assert!(!room.file(NAME).exists());
     assert_eq!(remove(room.fd(), NAME), Ok(()));
+    assert_eq!(SYNCS.get().0 - before, 2);
     assert!(read(room.fd(), NAME).expect("no fault").is_none());
 }

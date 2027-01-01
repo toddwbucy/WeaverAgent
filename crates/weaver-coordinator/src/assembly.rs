@@ -21,12 +21,12 @@ const MESSAGE_KINDS: [Kind; 3] = [
     Kind::MessageToolResult,
 ];
 
-/// The parts of a prompt, in the order apex section 3 step 4 fixes: the
-/// identity prefix, then the message sequence, then the tool schemas. The
+/// The parts of a prompt that this crate assembles, in order: the message
+/// sequence, then the tool schemas. The system prompt that apex section 3 step
+/// 4 puts first is seated at the SPU by the open and is not assembled here. The
 /// per-model phrasing is re-erected per decoder and is not this crate's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Prompt {
-    pub identity: String,
     pub messages: Vec<Message>,
     pub tool_schemas: Vec<String>,
     /// **Message-kind records that did not decode**, counted rather than
@@ -43,8 +43,6 @@ impl Prompt {
     /// same records assemble the same prompt, byte for byte.
     pub fn render(&self) -> String {
         let mut out = String::new();
-        out.push_str(&self.identity);
-        out.push('\n');
         for message in &self.messages {
             out.push_str(&serde_json::to_string(message).unwrap_or_default());
             out.push('\n');
@@ -64,7 +62,7 @@ impl Prompt {
 /// Iteration is sequence order because the structure is append-only and its
 /// iterator yields landing order, which is what makes the assembly
 /// deterministic over one structure's contents.
-pub fn assemble(structure: &WorkingStructure, identity: &str, tool_schemas: &[String]) -> Prompt {
+pub fn assemble(structure: &WorkingStructure, tool_schemas: &[String]) -> Prompt {
     let mut messages = Vec::new();
     let mut undecodable = 0;
     for record in structure.iter() {
@@ -77,7 +75,6 @@ pub fn assemble(structure: &WorkingStructure, identity: &str, tool_schemas: &[St
         }
     }
     Prompt {
-        identity: identity.to_string(),
         messages,
         tool_schemas: tool_schemas.to_vec(),
         undecodable,

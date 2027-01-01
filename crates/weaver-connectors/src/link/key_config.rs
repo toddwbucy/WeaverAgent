@@ -376,6 +376,13 @@ pub fn adopt_at(a: &Adopting<'_>, now: UnixTime) -> Result<AnswerFile, AdoptRefu
             a.key_file.display()
         )));
     }
+    // The config holds the path as a TOML string, which is UTF-8.
+    if a.key_file.to_str().is_none() {
+        return Err(AdoptRefused::Usage(format!(
+            "{:?}: key_file is not UTF-8",
+            a.key_file
+        )));
+    }
     let request_pem = read_request_line(a.request).map_err(AdoptRefused::Usage)?;
     let requested = request_key(&request_pem).ok_or_else(|| {
         AdoptRefused::Usage(format!(
@@ -540,7 +547,10 @@ fn config_of(plane: Plane, answer: &AnswerFile, key_file: &Path) -> String {
     );
     table.insert(
         "key_file".into(),
-        key_file.to_string_lossy().into_owned().into(),
+        key_file
+            .to_str()
+            .expect("adopt checked that the path is UTF-8")
+            .into(),
     );
     format!(
         "# Written by `{}-con adopt` from the pairing's answer. Its key is the file key_file\n\

@@ -1921,7 +1921,7 @@ fn every_served_form_is_written_in_its_own_characters() {
             let mut written = (entry.renderer)()
                 .render_identity(&canonical(&cases[case]))
                 .expect("the case renders");
-            written.push_str(entry.generation_opener);
+            written.push_str(opener_of(entry, form.sha256));
             assert_eq!(
                 Some(written.as_str()),
                 expected.as_str(),
@@ -1939,9 +1939,51 @@ fn every_served_form_is_written_in_its_own_characters() {
     assert_eq!((talks, with_calls), (32, 4));
 }
 
+/// How a served form opens the model's turn. Nemotron's texts do not stand
+/// here, and its row opens every one of them alike.
+fn opener_of(entry: &'static Declaration, sha256: &str) -> &'static str {
+    if KEPT_ELSEWHERE.contains(&entry.family) {
+        return entry.generation_opener;
+    }
+    opener(entry, &form_text(sha256))
+}
+
+/// **Every form that thinks aloud is served with thinking off** (#1068): a
+/// served form whose text reads `enable_thinking` opens the model's turn with an
+/// empty thought, and no other does, Qwen3-Coder's of the same kind among them.
+///
+/// Perturbation: take one of Qwen 3's sums from the list and this fails, naming
+/// it. Give `qwen3moe`'s row the opener whole and Coder's form fails.
+#[test]
+fn a_form_that_thinks_opens_with_an_empty_thought() {
+    let mut thinking = 0;
+    for form in CHAT_FORMS.iter().filter(|form| form.tested.serves()) {
+        if KEPT_ELSEWHERE.contains(&form.kind) {
+            continue;
+        }
+        let text = form_text(form.sha256);
+        let entry = select(&FamilyName(form.kind.into()), TemplateReading::One(&text))
+            .expect("a served form selects");
+        let thinks = text.contains("enable_thinking");
+        assert_eq!(
+            opener(entry, &text).contains("</think>"),
+            thinks,
+            "{} {}",
+            form.kind,
+            form.sha256
+        );
+        thinking += usize::from(thinks);
+    }
+    assert_eq!(
+        thinking, 6,
+        "Granite's one and Qwen 3's four, one of them in two kinds"
+    );
+}
+
 /// **Named limit: an earlier thought is kept** (Spec section 5). Qwen 3's form
 /// drops the thought of an answer once the user speaks again, and the row
-/// writes the turn as the live cache holds it.
+/// writes the turn as the live cache holds it. With thinking off a model of it
+/// seldom has one.
 ///
 /// Perturbation: drop a thought from an assistant's turn and this fails, which
 /// is the signal to retire the limit.

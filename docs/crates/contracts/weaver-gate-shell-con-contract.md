@@ -525,10 +525,11 @@ then shell-con's one answer line, then shell-con's close.
 - **The call's deadline is the caller's clock plus the containment bound and the
   comparison's 10 seconds**, 40 seconds past the clock, as
   `weaver-coordinator-gate-contract` section 2 promises. The gate waits for the answer,
-  and the `files` line before it, until 30 seconds past the clock, or past the cancel
+  and the `files` line before it, until 29 seconds past the clock, or past the cancel
   where it sent one first. Past that shell-con is lost, and the gate's kill takes at
-  most 10 seconds more (section 7). shell-con's own ending takes at most 25 of the 30:
-  15 to kill and empty and 10 to compare (section 3). So an answered call completes by
+  most 10 seconds more (section 7), which leaves the last second to answer the loss.
+  shell-con's own ending takes at most 25 of the 29: 15 to kill and empty and 10 to
+  compare (section 3). So an answered call completes by
   its deadline, and a gate that cannot contain exits by it, the coordinator loop's close
   then falling within that section's second arm.
 - **The gate runs one call at a time, so the gate's other dialers wait while a request

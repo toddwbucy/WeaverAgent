@@ -119,16 +119,22 @@ wait for its return. The list is closed (section 2.2 of the contract).
 |---|---|
 | `seated()` | whether a prompt is seated |
 | `first_turn()` | whether the context holds no turn yet |
-| `fullness()` | resident, capacity and prefix, as plain counts |
-| `flush(keep)` | the resident counts either side, the context cut back to a prefix |
-| `recall(last_turns)` | the message events of the newest turns, envelopes whole |
-| `shape()` | the session's runs, each with its held event counts by kind |
-| `decode(delta)` | a tag for one pass through the model, whose result `wait(tag)` gives |
+| `fullness()` | resident, capacity and prefix, as plain counts, or `None` |
+| `flush(keep)` | the resident counts either side, the context cut back to a prefix, or `None` where the cut was refused |
+| `recall(last_turns)` | the message events of the newest turns, envelopes whole, or `None` |
+| `shape()` | the session's runs, each with its held event counts by kind, or `None` |
+| `decode(delta)` | one pass through the model: its generation, a halt, or `{"capped": n}` past the decodes that a turn may ask |
 | `write(key, value)` | whether the value was taken into state |
-| `read(key)` | the newest value written under the key |
-| `query(name, params)` | the rows of a named query of the agent's schema |
-| `change_state(name, values)` | whether a row of the agent's schema landed, or why not |
-| `consult(name, messages)` | the answer of a further model that the agent declares |
+| `read(key)` | `{"found": True, "value": v}` with the newest value under the key, `{"found": False}`, or `None` |
+| `query(name, params)` | `{"columns": [...], "rows": [...], "more": b}` of a named query of the agent's schema, `{"refused": reason}`, or `None` |
+| `change_state(name, values)` | `{"landed": True}` for a row of the agent's schema, `{"refused": reason}` where nothing was changed, or `None` where no answer came in time, so the row may stand |
+| `consult(name, messages)` | `{"text": s, "finish": f}` of a further model that the agent declares, a halt, `{"capped": n}`, or `{"refused": reason}` |
+
+**`None` is no answer, and not an empty one.** The organ that was asked did not answer, or
+could not: `fullness()` gives it too before the context's first generation.
+
+Each call waits for its answer. `ask("decode", ...)` sends the same ask and gives a tag,
+and `wait(tag)` gives its answer later.
 
 Two more end the pass: `end(reply)`, with a reply or none, and `refuse()`. `turn(delta)`
 is a decode and the end with its reply in one call.
@@ -194,8 +200,9 @@ The springs are where wires land. They are not everywhere.
 **A loop that fails keeps the agent in service.** Nothing runs in its place: no plain turn
 answers for it.
 
-- **A loop that refuses, or whose code throws,** ends its turn as stopped, and the person
-  is told so. The next message opens the next pass.
+- **A loop that refuses, or whose code throws before it ends its pass,** ends its turn as
+  stopped, and the person is told so. Where the code throws after `end()` or `refuse()`,
+  the pass stands as it ended. The next message opens the next pass.
 - **A loop that breaks the contract, dies, or is silent past 10 seconds of its own time**
   ends its turn too. The coordinator records why, as `loop_broken`, and starts a fresh
   copy of the same file.

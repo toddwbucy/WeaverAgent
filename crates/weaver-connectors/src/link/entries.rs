@@ -21,7 +21,7 @@
 //! A connector's restart draws a new run, so its sequence starts afresh
 //! and nothing of an earlier run is mistaken for a resend.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
@@ -50,6 +50,9 @@ struct Inner {
     next: u64,
     backlog: VecDeque<Waiting>,
     bytes: usize,
+    /// Handed to this connection's pump and not acknowledged, those the
+    /// backlog has dropped since included.
+    handed: BTreeSet<u64>,
     /// Dropped since the last report.
     dropped: u64,
     /// The connector's own source, for its reports.
@@ -78,6 +81,7 @@ impl Entries {
                 next: 1,
                 backlog: VecDeque::new(),
                 bytes: 0,
+                handed: BTreeSet::new(),
                 dropped: 0,
                 source,
                 acks: 0,
@@ -121,6 +125,7 @@ impl Entries {
             let gone = inner.backlog.pop_front().expect("a front");
             inner.bytes -= gone.bytes;
         }
+        inner.handed.retain(|s| *s > seq);
         report_drops(&mut inner);
         drop(inner);
         self.wake.notify_one();
@@ -130,6 +135,7 @@ impl Entries {
     /// are reported as one entry.
     pub(crate) fn reconnected(&self) {
         let mut inner = self.inner.lock().unwrap();
+        inner.handed.clear();
         report_drops(&mut inner);
         drop(inner);
         self.wake.notify_one();
@@ -138,16 +144,17 @@ impl Entries {
     /// The next entry past `sent` to send on a connection, where fewer
     /// than [`WINDOW`] sent on it wait for their acknowledgement.
     pub(crate) fn next_after(&self, sent: u64) -> Option<(u64, FromClient)> {
-        let inner = self.inner.lock().unwrap();
-        let in_flight = inner.backlog.iter().filter(|w| w.seq <= sent).count();
-        if in_flight >= WINDOW {
+        let mut inner = self.inner.lock().unwrap();
+        if inner.handed.range(..=sent).count() >= WINDOW {
             return None;
         }
-        inner
+        let next = inner
             .backlog
             .iter()
             .find(|w| w.seq > sent)
-            .map(|w| (w.seq, w.frame.clone()))
+            .map(|w| (w.seq, w.frame.clone()))?;
+        inner.handed.insert(next.0);
+        Some(next)
     }
 
     /// Wait for an entry pushed or acknowledged since.
@@ -167,9 +174,10 @@ impl Entries {
         self.inner
             .lock()
             .unwrap()
-            .backlog
-            .front()
-            .is_some_and(|w| w.seq <= sent)
+            .handed
+            .range(..=sent)
+            .next()
+            .is_some()
     }
 
     /// The entries waiting, by source and object, oldest first.
@@ -221,7 +229,7 @@ fn push_in(inner: &mut Inner, source: &str, entry: serde_json::Value) {
     } else {
         entry
     };
-    let bytes = serde_json::to_string(&entry).map(|s| s.len()).unwrap_or(0) + source.len();
+    let bytes = size_of(source, &entry);
     let seq = inner.next;
     inner.next += 1;
     let frame = FromClient::Entry {
@@ -242,22 +250,31 @@ fn push_in(inner: &mut Inner, source: &str, entry: serde_json::Value) {
     }
 }
 
+/// What an entry takes of [`BACKLOG_BYTES`].
+fn size_of(source: &str, entry: &serde_json::Value) -> usize {
+    serde_json::to_string(entry).map(|s| s.len()).unwrap_or(0) + source.len()
+}
+
 /// **The drops, as one entry**, where there were any and there is room for
 /// it without dropping another.
 fn report_drops(inner: &mut Inner) {
     if inner.dropped == 0 || inner.backlog.len() >= BACKLOG_ENTRIES {
         return;
     }
-    let count = std::mem::take(&mut inner.dropped);
-    tracing::error!("{count} log entries were dropped from the backlog, oldest first");
+    let count = inner.dropped;
     let source = inner.source;
-    push_in(
-        inner,
-        source,
-        json!({
-            "kind": "entries_dropped",
-            "message": format!("{count} entries were dropped from the backlog, oldest first, while the server could not take them"),
-            "count": count,
-        }),
-    );
+    let report = json!({
+        "kind": "entries_dropped",
+        "message": format!("{count} entries were dropped from the backlog, oldest first, while the server could not take them"),
+        "count": count,
+    });
+    if inner.bytes + size_of(source, &report) > BACKLOG_BYTES {
+        return;
+    }
+    inner.dropped = 0;
+    tracing::error!("{count} log entries were dropped from the backlog, oldest first");
+    push_in(inner, source, report);
 }
+
+#[cfg(test)]
+mod tests;

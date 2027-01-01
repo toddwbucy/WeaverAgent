@@ -130,7 +130,7 @@ impl<'r> OpenedSession<'r> {
             resident,
             renderer: (resident.declaration.renderer)(),
             template: resident.declaration.template,
-            generation_opener: resident.declaration.generation_opener,
+            generation_opener: resident.generation_opener,
             parameters,
             turn_generations: None,
             stop,

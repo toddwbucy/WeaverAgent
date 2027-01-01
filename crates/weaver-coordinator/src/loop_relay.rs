@@ -393,8 +393,8 @@ impl<W: Write> LoopRelay<W> {
                             "recall",
                             rendered(&json!({"last_turns": last_turns})),
                             rendered(
-                                &seat
-                                    .recall(last_turns)
+                                &budget
+                                    .unless_answered(|| seat.recall(last_turns))
                                     .map_or(Value::Null, |events| recalled(&events)),
                             ),
                         ),
@@ -402,8 +402,8 @@ impl<W: Write> LoopRelay<W> {
                             "shape",
                             rendered(&json!({})),
                             rendered(
-                                &seat
-                                    .session_shape()
+                                &budget
+                                    .unless_answered(|| seat.session_shape())
                                     .map_or(Value::Null, |shape| shaped(&shape)),
                             ),
                         ),
@@ -430,7 +430,7 @@ impl<W: Write> LoopRelay<W> {
                         // does not carry it (the contract's section 2.2).
                         Ask::Read { key } => {
                             let arguments = spelled(format!(r#"{{"key":{}}}"#, quoted(&key)));
-                            let value = match seat.read(&key) {
+                            let value = match budget.unless_answered(|| seat.read(&key)) {
                                 None => spelled("null".to_string()),
                                 Some(ReadAnswer::Absent) => {
                                     spelled(r#"{"found":false}"#.to_string())
@@ -714,6 +714,17 @@ impl Budget {
     }
     fn spend(&mut self, since: Instant) {
         self.spend_less(since, Duration::ZERO);
+    }
+    /// **A wait for the state member that brought nothing is the loop's time**
+    /// (section 5), and one that brought its answer is not. So a member that
+    /// hangs costs a pass no more than its bound (#1120).
+    fn unless_answered<T>(&mut self, ask: impl FnOnce() -> Option<T>) -> Option<T> {
+        let since = Instant::now();
+        let answer = ask();
+        if answer.is_none() {
+            self.spend(since);
+        }
+        answer
     }
     /// What passed since `since`, less the harness's own time inside it.
     fn spend_less(&mut self, since: Instant, harness: Duration) {

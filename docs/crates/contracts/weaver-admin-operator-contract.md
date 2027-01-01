@@ -558,7 +558,10 @@ envelope).
 
 **At the sink, two failures.** A sink that cannot be opened, the service not standing or
 refusing the intake, refuses the load `DescriptorsUnusable` naming the service
-(`weaver-admin-Spec` section 5). A sink that fails mid-run, the service stopping or
+(`weaver-admin-Spec` section 5). **Where the service refused, the answer carries its
+word** in the member `word`, as the service's `refused` line gives it (section 8.2):
+`{"kind":"descriptors_unusable","word":"buffer_full"}`. Every other cause of
+`DescriptorsUnusable` answers without the member, admin having no word to give. A sink that fails mid-run, the service stopping or
 dying, fails the run's next record, and its service ends (`weaver-coordinator-Spec` section
 4): a run does not serve on without its record. So a stop or restart of the service ends
 every loaded agent's run (section 3). A Weaver Web that falls behind is neither: the
@@ -1102,13 +1105,15 @@ run's id, the agent, the verb, the principal and the outcome, and in Weaver Web'
 audit. It is never in `admin.log` or the trace.
 
 **One ask at a time on a connection.** The connector sends its next ask once the
-previous one's final line has arrived. A line sent while an ask is outstanding is
-refused `ask_outstanding` and the connection is closed, a run machine A already admitted
-going on. The frames of an open series are no such line: the series' ask is outstanding
-while they cross (section 8.20). An unknown ask is refused `ask_unknown` and the
-connection stands. A line past
-4096 bytes, or one that does not parse, is refused `ask_malformed` and closes it. A
-connection with no ask outstanding may stand idle without limit.
+previous one's final line has arrived. **An ask counts as answered when the service
+begins to write its last reply** (#689, the operator's approval of 2027-01-01), so a
+line that arrives while that reply is being written is the next ask, read after it. A
+line sent while an ask is outstanding is refused `ask_outstanding` and the connection is
+closed, a run machine A already admitted going on. The frames of an open series are no
+such line: the series' ask is outstanding while they cross (section 8.20). An unknown
+ask is refused `ask_unknown` and the connection stands. A line past 4096 bytes, or one
+that does not parse, is refused `ask_malformed` and closes it. A connection with no ask
+outstanding may stand idle without limit.
 
 ### 8.5 The trace (version 11)
 
@@ -1251,7 +1256,7 @@ the size, and an `on_full` line, which has no space of its own, is written only 
 fits the size and the room beside what is held for them. An intake that would not fit is
 refused `buffer_full` (section 8.2), and one that names a series is judged for the
 series' room too (section 8.20), and the load is refused `DescriptorsUnusable`
-(`weaver-admin-coordinator-contract` section 6). An `on_full` change that would not fit is
+naming that word (section 5). An `on_full` change that would not fit is
 refused `buffer_full` and changes nothing until lines are taken (section 8.5.4). An
 agent's buffer so holds at most 64 KiB more than the largest size among the run standing
 and the runs whose lines are still held.
@@ -1300,7 +1305,9 @@ only when Weaver Web holds it, and never when it was only sent. **A `taken` abov
 highest line sent on this connection is malformed**, judged first and whatever an older
 connection was sent, so a catcher on a new connection sends `from` and receives a line
 before its first `taken`. Otherwise a `taken` at or below the agent's last `taken` frees
-nothing and is ignored.
+nothing and is ignored. A `taken` that names a line which the service is still writing
+frees the lines before it, and that line once it is written whole. Where the write fails,
+the line stays held.
 
 **When nothing was sent for 250 milliseconds, the service sends `idle`**, naming the
 number the next line will take:
@@ -1559,7 +1566,7 @@ service:
 | A `loop` answer | its line, at most 4096 bytes with its newline, then at most 262144 bytes | a connector bounding its read here reads past it as a fault |
 | A send on a control connection (`open`, a refusal, `grants`, `started`, `ran`, `fault`, `run`, a `loop` frame), and a refusal that closes a connection of any purpose | written whole within 10 seconds of its first byte | the connection closed, a run machine A admitted going on. A connector that stops reading holds no place past it |
 
-The connector's own bounds (its 960 seconds on a verb, its 1,080 seconds of grace at a
+The connector's own bounds (its 1,080 seconds on a verb, its 1,200 seconds of grace at a
 stop, its 16 asks queued, its record bound of 2 MiB on the trace) are the connector's and
 bind nothing here.
 
@@ -1663,7 +1670,7 @@ the M events.
 | K11 | V: a line of the feed numbered, or held and not yet sent | K11, the line sent whole, in number order |
 | K11 | V: 250 milliseconds pass with nothing sent, or 5 seconds since the last `idle` | K11, `idle` naming the next number |
 | K11 | C: a `from` naming a number no higher than the next line's | K11. The line being written finishes, then the lines from the number named, `gone` first where it is below the oldest held |
-| K11 | C: a `taken` naming a number no higher than the highest line sent | K11. The lines through its number are freed for the agent, a number below the last `taken` ignored |
+| K11 | C: a `taken` naming a number no higher than the highest line sent | K11. The lines through its number are freed for the agent, the line still being written once it is written whole, a number below the last `taken` ignored |
 | K7, K11 | V: a newer trace connection of the agent opens | K9, closed once the line being written finishes, within 10 seconds |
 | K7, K11 | V: a send not written whole within 10 seconds | K9, closed. The feed keeps every line held |
 | K7, K11 | C: close | K9. The feed keeps every line held |
@@ -3586,8 +3593,8 @@ series is refused `buffer_short`. Three compute `needs`, each from the same two 
    (`weaver-admin-Spec` section 5), so a series run at a root shell is judged here too,
    and so is a room that fell after the ask, or a setting changed to `hold` after it.
    Refused there, no entry is written and nothing is published by the run, which ends:
-   `ran` carries `DescriptorsUnusable`, as for every refused intake, and its `stderr`
-   names `buffer_short` and the four numbers.
+   `ran` carries `DescriptorsUnusable` with the `word` `buffer_short`, as for every refused
+   intake (section 5), and its `stderr` names it too, with the four numbers.
 
 From that second judgment to the run's `end` nothing takes the room away: the size is
 fixed, the setting waits (section 8.5.4), and the only lines that enter are the run's
@@ -4448,7 +4455,7 @@ and a second rule for many save points that count as one.
   sections 8, 8.2, 8.4 and 8.10, `weaver-trace-PRD` section 3.1, `weaver-trace-Spec`
   section 3, `weaver-admin-PRD` sections 2 and 3, `weaver-admin-Spec` sections 8 and 11,
   `weaver-admin-coordinator-contract` sections 3 and 5, `weaver-coordinator-trace-contract`,
-  `weaver-coordinator-Spec` section 6.1, `weaver-coordinator-loop-contract` section 6,
+  `weaver-coordinator-Spec` section 6.1,
   `weaver-types-Spec` section 4.2 and `weaver-spu-Spec`'s carrier identity land in the admin acts' act, docs only. The code
   acts that build them follow it. Weaver Web's half, showing `elapsed_ms` and reading
   `admin.act` from the trace, is the other seat's, against section 8.15.
