@@ -238,50 +238,6 @@ pub(crate) fn parse_declaration(
     })
 }
 
-// ADMIN-STE100, Q6 and Q7. Judge before the common inventory walks host paths.
-// A tool needs no classifier (the operator's ruling of 2026-12-20,
-// `weaver-admin-Spec-amendment` ADMIN-STE100): only the gate's admission of a
-// dialer other than the operator is judged here.
-fn judge_classifier_election(
-    config: &AgentConfig,
-    elected: bool,
-    operator: u32,
-) -> Result<(), LifecycleRefusal> {
-    if elected {
-        return Ok(());
-    }
-    if let Some(gate) = &config.gate_instruction
-        && (!gate.access_rule.allowed_gids.is_empty()
-            || gate
-                .access_rule
-                .allowed_uids
-                .iter()
-                .any(|uid| *uid != operator && !gate.access_rule.denied_uids.contains(uid)))
-    {
-        return Err(LifecycleRefusal::ConfigInvalid {
-            field: Some(FieldName("gate-instruction.access-rule".into())),
-        });
-    }
-    Ok(())
-}
-
-/// The inventory's judgments with the gate-dialer rule ahead of them, `elected`
-/// being whether the declaration elects a classifier.
-///
-/// No load calls it: whether the rule takes effect is the operator's to say.
-#[cfg_attr(not(test), allow(dead_code))]
-fn take_inventory_judging_dialers(
-    name: &AgentName,
-    source: &str,
-    elected: bool,
-    boundary: &Boundary,
-    operator: u32,
-) -> Result<Inventory, LifecycleRefusal> {
-    let config = parse_declaration(source)?;
-    judge_classifier_election(&config, elected, operator)?;
-    judge_config(name, source, config, boundary, None)
-}
-
 fn judge_config(
     name: &AgentName,
     source: &str,
