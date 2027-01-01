@@ -3290,6 +3290,10 @@ sed -i 's/^agent=Agent1$/agent=admin1/' "$S/w/agn/root$V/paired"; : >"$S/w/agn/u
 rc=$(rc_of walk_more root agn agent-name "The walk again: the machine is paired under a reserved word." </dev/null)
 want "The agent: a paired name that is a reserved word stops the walk as well" agent-name 1 "$rc" \
     '^This machine is paired as the agent admin1, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
+sed -i 's/^agent=admin1$/agent=pair/' "$S/w/agn/root$V/paired"; : >"$S/w/agn/units/${U1/first/pair}.enabled"; : >"$S/w/agn/units/${U1/first/pair}.active"
+rc=$(rc_of walk_more root agn agent-name "The walk again: the machine is paired under the name of the pairing's own account." </dev/null)
+want "The agent: a paired name whose account is the pairing's own stops the walk as well" agent-name 1 "$rc" \
+    '^This machine is paired as the agent pair, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
 lacks "  and the operator is not told to press the button that would start the model's move" agent-name '== The model ==|Build it|== The agent =='
 [ "$(calls agn 'admin-con setup describe ') $(calls agn 'create-agent ') $(calls agn 'weaver-admin ')" = "0 0 0" ] && [ ! -e "$S/w/agn/root$V/making" ] \
     && ok "  and neither asks Weaver Web nor runs create-agent.sh" || bad "The agent: a name create-agent.sh does not take went on: $(grep -c . "$S/w/agn/calls") calls"

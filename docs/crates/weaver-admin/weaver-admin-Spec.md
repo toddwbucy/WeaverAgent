@@ -2185,18 +2185,20 @@ account's shape and not only its name, a system account with no login shell, no 
 no group that reaches another account's door, so a standing account is never adopted
 unjudged. The third box account, `weaver-admin`, the trace's custodian and the rule's
 user of every agent, is laid and judged the same way, and its name is refused below,
-since it begins `admin`.
+since it begins `admin`. **The name `pair` refuses with them**: `weaver-pair` is the
+account the appliance runs its pairing under, and it is refused on every machine, so a
+name that stands on one is good on all.
 
 **A name beginning `admin`, and the name `stack`, refuse as well.** Each agent has a
 folder of its own beside the config base, the base's parent joined with the name
-(`/etc/weaver/<name>/` where the base is `/etc/weaver/admin`), `root:root 0755`, laid
-by `deploy/create-agent.sh`, in which the inventory looks for the loop folder (below).
-The config bases are every `/etc/weaver/admin*`, as `deploy/decommission.sh` discovers
-them, and the stack's record is `/etc/weaver/stack`, so an agent named `adminx` would
-lay a folder decommission reads as a config base. The operator's list of 2026-11-26
-names `admin`, `admincon`, `gatecon` and any name ending in `-state`, and each is
-refused by the rules above. The other suffixes stay refused while an account or a group
-of that name stands:
+(`/etc/weaver/<name>/` where the base is `/etc/weaver/admin`), `root:root 0755`, laid by
+`deploy/create-agent.sh`, in which the inventory looks for the loop folder (below). The
+config bases are every `/etc/weaver/admin*`, as `deploy/decommission.sh` discovers them,
+and the stack's record is `/etc/weaver/stack`, so an agent named `adminx` would lay a
+folder decommission reads as a config base. The operator's list of 2026-11-26 names
+`admin`, `admincon`, `gatecon` and any name ending in `-state`, and each is refused by
+the rules above. The other suffixes stay refused while an account or a group of that
+name stands:
 
 - `-trace` and `-relay`: the trace group, `weaver-<name>-trace`, and the relay's
   account, `weaver-<name>-relay`, of an agent laid before the trace streamed to Weaver
@@ -3120,20 +3122,20 @@ serving binding alone, and a declaration naming no kind is serving.
    `weaver-admin-Spec-vm-environment` section 1), or the stack's own models directory,
    `<prefix>/models`, where the runbooks and the carry install lay models. Where both
    roots hold the path, the deeper one is its root, so a `models-root` that holds
-   `<prefix>/models` beneath it leaves the stack's artifacts judged from the stack's root.
-   Any other path refuses `ModelUnread` with the reason `off-mount`. A descriptor is held on that
-   root, opened as a directory from `/` by `openat2` with `RESOLVE_NO_SYMLINKS`, which
-   triggers an automount where one stands. Every directory above the root must be owned
-   by root and writable by neither its group nor others, so no other account can
-   redirect that path, else `ModelUnread` with the reason `custody`. The root itself may
-   be written by the pull's account. **Every file and directory of the artifact is
-   opened from that descriptor** by `openat2` with `RESOLVE_BENEATH`,
-   `RESOLVE_NO_MAGICLINKS` and `RESOLVE_NO_XDEV`, so a filesystem mounted beneath the
-   root is not crossed, so the kernel resolves each relative link under its own hop
-   bound, and an absolute link or a link that leads off the mount, one swapped in during
-   the run included, fails the open. An `EAGAIN` from `openat2`, which the kernel
-   answers on a `..` component when a rename or a mount anywhere moved during the
-   lookup, is retried up to 8 times before it counts as a failure. The root read
+   `<prefix>/models` beneath it leaves the stack's artifacts judged from the stack's
+   root. Any other path refuses `ModelUnread` with the reason `off-mount`. A descriptor
+   is held on that root, opened as a directory from `/` by `openat2` with
+   `RESOLVE_NO_SYMLINKS`, which triggers an automount where one stands. Every directory
+   above the root must be owned by root and writable by neither its group nor others, so
+   no other account can redirect that path, else `ModelUnread` with the reason
+   `custody`. The root itself may be written by the pull's account. **Every file and
+   directory of the artifact is opened from that descriptor** by `openat2` with
+   `RESOLVE_BENEATH`, `RESOLVE_NO_MAGICLINKS` and `RESOLVE_NO_XDEV`, so a filesystem
+   mounted beneath the root is not crossed, so the kernel resolves each relative link
+   under its own hop bound, and an absolute link or a link that leads off the mount, one
+   swapped in during the run included, fails the open. An `EAGAIN` from `openat2`, which
+   the kernel answers on a `..` component when a rename or a mount anywhere moved during
+   the lookup, is retried up to 8 times before it counts as a failure. The root read
    therefore never leaves the root, whichever account writes beneath it. **Each file is
    first opened with `O_PATH` and `O_CLOEXEC`** and must be a regular file by `fstat`,
    so a device node or a named pipe is refused before any open that could act on it.
@@ -3146,19 +3148,20 @@ serving binding alone, and a declaration naming no kind is serving.
    `weaver-spu-PRD` section 7 at pairing. It is then opened again by the same name under
    the same flags, read-only with `O_NONBLOCK` and `O_CLOEXEC`, and must be the same
    file by `st_dev` and `st_ino`, and its header and bytes are read through that second
-   descriptor alone. A directory of the walk is opened the same way with `O_DIRECTORY`
-   and listed through its own descriptor, and one already open on the walk's path, by
-   `st_dev` and `st_ino`, refuses as a loop. **Names come from the entries as written**,
-   never from a link's target: the split pattern, the container selection and the walk's
-   relative paths read the names the artifact holds, as the SPU's do. The SPU reads a
-   safetensors artifact's sidecars from its container's target directory, so a
-   safetensors layout of links into a blob store does not load though it passes here,
-   and the operator lays such a model as regular files. The files are the artifact's in
-   the order the weights hash reads them (`weaver-spu-Spec` section 3): one file, a
-   split's shards in split order, or a directory's regular files in the canonical walk's
-   order, dot-entries outside it. A file that does not resolve, is not a regular file,
-   leads off the root, closes a loop or cannot be read refuses `ModelUnread` naming it
-   and the reason.
+   descriptor alone. Every descriptor of the walk stays open to the check's end, so the
+   check first raises its own soft limit of open files to the hard one. A directory of
+   the walk is opened the same way with `O_DIRECTORY` and listed through its own
+   descriptor, and one already open on the walk's path, by `st_dev` and `st_ino`,
+   refuses as a loop. **Names come from the entries as written**, never from a link's
+   target: the split pattern, the container selection and the walk's relative paths read
+   the names the artifact holds, as the SPU's do. The SPU reads a safetensors artifact's
+   sidecars from its container's target directory, so a safetensors layout of links into
+   a blob store does not load though it passes here, and the operator lays such a model
+   as regular files. The files are the artifact's in the order the weights hash reads
+   them (`weaver-spu-Spec` section 3): one file, a split's shards in split order, or a
+   directory's regular files in the canonical walk's order, dot-entries outside it. A
+   file that does not resolve, is not a regular file, leads off the root, closes a loop
+   or cannot be read refuses `ModelUnread` naming it and the reason.
 3. **The precision is read from the headers of the containers the load reads**, without
    loading, selected as the SPU's resolution selects them (`container_within` in the SPU
    crate, beside `weaver-spu-Spec` section 3's walk): a reference naming a file is that

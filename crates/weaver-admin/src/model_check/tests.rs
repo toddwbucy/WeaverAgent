@@ -1250,3 +1250,44 @@ fn a_digest_mismatch_outranks_the_chat_form() {
         &artifact,
     );
 }
+
+/// **An artifact of more files than the soft limit of open files is checked**:
+/// every file stays open to the check's end, and the limit a root shell begins
+/// with is 1024.
+///
+/// Perturbation: leave the limit as it is and a readable file answers
+/// `unreadable`.
+#[test]
+fn an_artifact_of_more_files_than_the_soft_limit_is_checked() {
+    let mut limit = nix::libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: getrlimit and setrlimit read and write one rlimit.
+    unsafe {
+        assert_eq!(
+            0,
+            nix::libc::getrlimit(nix::libc::RLIMIT_NOFILE, &mut limit)
+        );
+        limit.rlim_cur = 1024;
+        assert_eq!(0, nix::libc::setrlimit(nix::libc::RLIMIT_NOFILE, &limit));
+    }
+    let fixture = fixture("many");
+    let model = safetensors(&["BF16"]);
+    fixture.write("dir/model.safetensors", &model);
+    let sidecar = b"s".to_vec();
+    let mut files: Vec<&[u8]> = vec![&model];
+    for n in 0..1100 {
+        fixture.write(&format!("dir/z{n:04}.json"), &sidecar);
+        files.push(&sidecar);
+    }
+    let directory = fixture.root.join("dir");
+    let answer = fixture.check(&directory, list(&files), FileType::Bf16);
+    assert!(
+        matches!(
+            answer,
+            Ok(LifecycleAnswer::ModelChecked { files: 1101, .. })
+        ),
+        "a readable artifact of 1101 files answered {answer:?}"
+    );
+}

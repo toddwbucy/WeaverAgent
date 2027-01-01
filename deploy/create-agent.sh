@@ -143,8 +143,8 @@
 # Each is laid where it is absent and, where an account of the name stands,
 # judged before it is used: a system account with no login shell, no home, a
 # primary group of its own, and no group outside what its allow-list admits.
-# None is ever laid per agent, and the names `gatecon` and `admincon`, and
-# every name beginning `admin`, are refused as agents' (weaver-admin-Spec
+# None is ever laid per agent, and the names `gatecon`, `admincon` and `pair`,
+# and every name beginning `admin`, are refused as agents' (weaver-admin-Spec
 # section 4). The rule naming one caller is this script's convention, and
 # nothing refuses a rule naming more (#70).
 #
@@ -312,13 +312,15 @@ done
 [[ "$NAME" =~ ^[a-z][a-z0-9]{1,15}$ ]] || die "the name is lowercase letters and digits, 2 to 16 characters: '$NAME'"
 # **The box's connector accounts' names are not agents'** (weaver-admin-Spec
 # section 4): an agent named gatecon would own weaver-gatecon, the caller of
-# every gate on the box, as its own identity. Admin refuses both names too.
+# every gate on the box, as its own identity. So it is with pair, whose account
+# the appliance runs its pairing under. Admin refuses the three names too.
 # **Nor is a name beginning admin, or stack** (weaver-admin-Spec section 4):
 # the agent's own folder /etc/weaver/<name>/ stands beside admin's config
 # bases, which decommission.sh discovers as every /etc/weaver/admin*, and the
 # stack's record /etc/weaver/stack.
 case "$NAME" in
   gatecon|admincon) die "'$NAME' is reserved: weaver-$NAME is the box's $NAME account (weaver-admin-Spec section 4), so no agent takes the name" ;;
+  pair) die "'$NAME' is reserved: weaver-$NAME is the account the appliance runs its pairing under (weaver-admin-Spec section 4), so no agent takes the name" ;;
   admin*|stack) die "'$NAME' is reserved: /etc/weaver/$NAME would stand among admin's config bases (every /etc/weaver/admin*) or as the stack's record (/etc/weaver/stack) (weaver-admin-Spec section 4), so no agent takes the name" ;;
 esac
 [ -n "$ARTIFACT" ] || die "name the artifact the decoder binds: --artifact <path>"
@@ -1207,7 +1209,7 @@ UID_MIN=$(awk '$1 == "UID_MIN" { v = $2 } END { print v }' /etc/login.defs 2>/de
 agent_name_ok() {
   [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || return 1
   case "$1" in
-    *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|*-shellcon|gatecon|admincon|admin*|stack) return 1 ;;
+    *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|*-shellcon|gatecon|admincon|pair|admin*|stack) return 1 ;;
   esac
   return 0
 }
