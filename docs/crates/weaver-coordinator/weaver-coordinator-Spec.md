@@ -2753,10 +2753,11 @@ record carries no `flush` event for the cut, that event being authored only from
 confirmation's counts. **A record reader reads that absence as an unknown cut, never as
 no cut**: no `flush` event follows the ask, and, where the SPU hung up, its death authored as an `OrganDeathObserved` fault naming
 no turn. A confirmed cut the recorder will not take leaves the same absence, service
-then ending on the recorder's latch. **A seam that stays open and silent holds the turn
-unbounded**, the flush port's wait having no deadline (#527): the pass waits, and the
-wait lasts until the channel ends or admin's escalation under `weaver-admin-Spec`
-section 3's bounds ends the run.
+then ending on the recorder's latch. **A seam that stays open and silent holds the
+turn, and admin's forced stop is the limit** (#527, the operator's approval of
+2027-01-01): the flush port's wait has no deadline of its own, and the decode seam has no
+way to cancel a cut. The pass waits until the channel ends or admin's escalation under
+`weaver-admin-Spec` section 3's bounds ends the run.
 
 **The wind-down's flush cuts every context, then the wind-down generates at the
 declared scale** (`weaver-spu-adapter-scale-Spec-amendment`, SCL-3). The coordinator

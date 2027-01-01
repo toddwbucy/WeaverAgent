@@ -1102,13 +1102,15 @@ run's id, the agent, the verb, the principal and the outcome, and in Weaver Web'
 audit. It is never in `admin.log` or the trace.
 
 **One ask at a time on a connection.** The connector sends its next ask once the
-previous one's final line has arrived. A line sent while an ask is outstanding is
-refused `ask_outstanding` and the connection is closed, a run machine A already admitted
-going on. The frames of an open series are no such line: the series' ask is outstanding
-while they cross (section 8.20). An unknown ask is refused `ask_unknown` and the
-connection stands. A line past
-4096 bytes, or one that does not parse, is refused `ask_malformed` and closes it. A
-connection with no ask outstanding may stand idle without limit.
+previous one's final line has arrived. **An ask counts as answered when the service
+begins to write its last reply** (#689, the operator's approval of 2027-01-01), so a
+line that arrives while that reply is being written is the next ask, read after it. A
+line sent while an ask is outstanding is refused `ask_outstanding` and the connection is
+closed, a run machine A already admitted going on. The frames of an open series are no
+such line: the series' ask is outstanding while they cross (section 8.20). An unknown
+ask is refused `ask_unknown` and the connection stands. A line past 4096 bytes, or one
+that does not parse, is refused `ask_malformed` and closes it. A connection with no ask
+outstanding may stand idle without limit.
 
 ### 8.5 The trace (version 11)
 
@@ -4448,7 +4450,7 @@ and a second rule for many save points that count as one.
   sections 8, 8.2, 8.4 and 8.10, `weaver-trace-PRD` section 3.1, `weaver-trace-Spec`
   section 3, `weaver-admin-PRD` sections 2 and 3, `weaver-admin-Spec` sections 8 and 11,
   `weaver-admin-coordinator-contract` sections 3 and 5, `weaver-coordinator-trace-contract`,
-  `weaver-coordinator-Spec` section 6.1, `weaver-coordinator-loop-contract` section 6,
+  `weaver-coordinator-Spec` section 6.1,
   `weaver-types-Spec` section 4.2 and `weaver-spu-Spec`'s carrier identity land in the admin acts' act, docs only. The code
   acts that build them follow it. Weaver Web's half, showing `elapsed_ms` and reading
   `admin.act` from the trace, is the other seat's, against section 8.15.
