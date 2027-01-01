@@ -21027,14 +21027,17 @@ class DecommissionTests(unittest.TestCase):
         """**The rules stay aside only once the archive is whole**: one that
         dies, or is stopped, after it put them aside puts each back, one that
         finishes leaves them aside, and one an earlier run left aside is not
-        this run's to move. Perturbations: drop the trap, or the finish's own
-        end of it, and a case fails."""
+        this run's to move. Perturbations: drop the trap, the finish's own end
+        of it, or the signals' own traps while the rules move, and a case
+        fails."""
         archive = self.script[self.script.index('if [ "$MODE" = archive ]; then'):]
         door = archive[archive.index('  say "the delegated door'):archive.index("  # **The keys found again")]
         whole = archive[archive.index("  # Whole: the rules stay aside"):archive.index('  say "archived. review')]
+        # The script alone is stopped while it waits for the move of a rule.
+        slow = """mv() { bash -c 'kill -TERM "$1"; sleep 0.3; shift; exec mv "$@"' _ $$ "$@"; }\n"""
         # A terminal that is gone: nobody reads what it prints, and it hangs up.
         gone = "exec 1>&3; kill -HUP $$; sleep 5\n"
-        for name, end, back in (("dies", 'die "no space left"\n', True), ("stopped", "kill -TERM $$; sleep 5\n", True),
+        for name, end, back in (("dies", 'die "no space left"\n', True), ("stopped in a move", "sleep 5\n", True), ("stopped", "kill -TERM $$; sleep 5\n", True),
                                 ("hangs up", gone, True), ("finishes", whole + "exit 0\n", False)):
             with self.subTest(archive=name), tempfile.TemporaryDirectory() as scratch:
                 rules = Path(scratch)
@@ -21044,7 +21047,8 @@ class DecommissionTests(unittest.TestCase):
                 program = ("set -euo pipefail\nsay() { :; }\nplan() { :; }\nquery_runs() { RUNNING=(); }\n"
                            + self.die_line() + "MOVED=()\n" + shell_function(self.script, "open_door")
                            + 'plan() { printf "%s\\n" "$*"; }\nexec 3> >(:); wait $!\n'
-                           + f"DEST={scratch}/no-archive\nas_op() {{ \"$@\"; }}\nSUDO_RULES=({scratch}/weaver-a {scratch}/weaver-c {scratch}/.weaver-b.decommissioning)\n" + door + end)
+                           + f"DEST={scratch}/no-archive\nas_op() {{ \"$@\"; }}\nSUDO_RULES=({scratch}/weaver-a {scratch}/weaver-c {scratch}/.weaver-b.decommissioning)\n"
+                           + (slow if name == "stopped in a move" else "") + door + end)
                 env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
                 ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode == 0, name == "finishes", ran.stderr)
