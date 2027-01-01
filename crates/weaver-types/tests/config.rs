@@ -68,7 +68,10 @@ fn live_toml_model_binding_refuses_positional_array_as_bad_value() {
     let error =
         parse(&source).expect_err("the live admin parser refuses a positional ModelBinding");
     assert_eq!(error.kind, ConfigErrorKind::BadValue);
-    assert_eq!(error.field, None);
+    assert_eq!(
+        error.field,
+        Some(FieldName("spu-instruction.decoder.model-binding".into()))
+    );
     // The public parser returns the typed error above. Pin the current lower
     // layer's wording separately; it names JSON even when invoked from TOML.
     let raw = toml::from_str::<weaver_types::AgentConfig>(&source).unwrap_err();
@@ -253,39 +256,136 @@ fn a_name_given_twice_refuses() {
     }
 }
 
-/// **A number where a table belongs refuses `BadValue`**, per
-/// `weaver-types-Spec` section 2, for each table of the declaration.
-/// Perturbation: drop `invalid type` from `classify_toml_error` and each
-/// refuses `Malformed` but `state-schema`, which its own check names.
+/// A declaration that holds every table of the grammar.
+fn every_table() -> String {
+    let digest = "a".repeat(64);
+    let base = full_config()
+        .replace("tool-set = []", "tool-set = [\"run_python\"]")
+        .replace(
+            "tunable-values = {}",
+            "tunable-values = { temperature = 0.5 }\nfield-election = { depth = 2 }",
+        );
+    format!(
+        "{base}{}\n\
+         [spu-instruction.classify.model-binding]\n\
+         artifact = \"labels\"\n\
+         devices = [2]\n\n\
+         [spu-instruction.consults.second.model-binding]\n\
+         artifact = \"x.gguf\"\n\
+         devices = [7]\n\
+         sha256 = \"{digest}\"\n\
+         file-type = \"q8_0\"\n\n\
+         [spu-instruction.consults.second.tunable-values]\n\
+         temperature = 0.5\n\
+         top-k = 20\n\
+         top-p = 0.9\n\
+         repetition-penalty = 1.1\n\
+         repetition-window = 64\n\
+         seed = 7\n\n\
+         [lifecycle]\n\
+         drain-bound = 5\n\n\
+         [state-store]\n\
+         engine = \"sqlite\"\n\n\
+         [state-schema]\n\
+         sha256 = \"{digest}\"\n\
+         version = 1\n\
+         origin = \"here\"\n\n\
+         [shell-con]\n\
+         clock-max-seconds = 30\n\n\
+         [shell-con.python]\n\
+         open-files = 64\n",
+        adapter_table("1.0"),
+    )
+}
+
+/// A value of a declaration, written on one line.
+fn written(value: &toml::Value) -> String {
+    let members = |table: &toml::Table| -> Vec<String> {
+        let member = |(key, value)| format!("{key} = {}", written(value));
+        table.iter().map(member).collect()
+    };
+    match value {
+        toml::Value::Table(table) => format!("{{ {} }}", members(table).join(", ")),
+        toml::Value::Array(values) => {
+            let values: Vec<String> = values.iter().map(written).collect();
+            format!("[{}]", values.join(", "))
+        }
+        toml::Value::String(text) => format!("\"{text}\""),
+        toml::Value::Integer(number) => number.to_string(),
+        toml::Value::Float(number) => format!("{number:?}"),
+        toml::Value::Boolean(said) => said.to_string(),
+        toml::Value::Datetime(_) => unreachable!("a declaration holds no time"),
+    }
+}
+
+/// The paths of every table under `table`, a parent before its children.
+fn tables(table: &toml::Table, above: &str, found: &mut Vec<String>) {
+    for (key, value) in table {
+        if let Some(inner) = value.as_table() {
+            let path = format!("{above}{key}");
+            found.push(path.clone());
+            tables(inner, &format!("{path}."), found);
+        }
+    }
+}
+
+/// **Only a table stands where a table belongs** (`weaver-types-Spec` section
+/// 2): in the place of each table of the declaration, a number, an empty
+/// array, an array of the table's own values and a table of an array each
+/// refuse `BadValue` naming the table, a consult's as `spu-instruction.consults`.
+/// The deserializer takes an array for a struct's members in their order, and
+/// what reads the ranges by key would find no key in it.
+///
+/// Perturbations, each watched to fail: drop `check_declared_tables` from
+/// `parse`; let an array through in it; drop a name from `DECLARED_TABLES`.
+/// Three names may go unseen: the two of the consults, which the tables below
+/// them name alike, and `state-schema`, which its own check names too.
 #[test]
-fn a_number_where_a_table_belongs_refuses() {
-    let full = full_config();
-    let (head, gate) = full
-        .split_once("[gate-instruction.access-rule]")
-        .expect("the gate has a table");
-    assert!(!gate.contains("\n["), "the gate's table is the last");
-    for (case, source) in [
-        (
-            "spu-instruction",
-            "session = \"s\"\ntool-set = []\nspu-instruction = 1\n".to_string(),
-        ),
-        (
-            "tunable-values",
-            full.replace("tunable-values = {}", "tunable-values = 1"),
-        ),
-        ("gate-instruction", format!("gate-instruction = 1\n{head}")),
-        (
-            "access-rule",
-            format!("{head}[gate-instruction]\naccess-rule = 1\n"),
-        ),
-        ("consults", format!("spu-instruction.consults = 1\n{full}")),
-        ("lifecycle", format!("lifecycle = 1\n{full}")),
-        ("shell-con", format!("shell-con = 1\n{full}")),
-        ("state-store", format!("state-store = 1\n{full}")),
-        ("state-schema", format!("state-schema = 1\n{full}")),
-    ] {
-        let err = parse(&source).expect_err(case);
-        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{case}");
+fn only_a_table_stands_where_a_table_belongs() {
+    let source = every_table();
+    parse(&source).expect("every table together parses");
+    let document: toml::Table = source.parse().unwrap();
+    let mut paths = Vec::new();
+    tables(&document, "", &mut paths);
+    assert_eq!(paths.len(), 19, "{paths:?}");
+    for path in &paths {
+        let (above, last) = path.rsplit_once('.').unwrap_or(("", path));
+        let table = path
+            .split('.')
+            .fold(&document, |at, name| at[name].as_table().unwrap())
+            .clone();
+        let named = match path.starts_with("spu-instruction.consults") {
+            true => "spu-instruction.consults",
+            false => path,
+        };
+        for wrong in [
+            toml::Value::Array(table.values().cloned().collect()),
+            toml::Value::Array(Vec::new()),
+            toml::Value::Integer(1),
+            toml::Value::Array(vec![toml::Value::Table(table.clone())]),
+        ] {
+            let mut document = document.clone();
+            let mut at = &mut document;
+            for name in above.split('.').filter(|name| !name.is_empty()) {
+                at = at.get_mut(name).unwrap().as_table_mut().unwrap();
+            }
+            at.insert(last.to_string(), wrong.clone());
+            let source: String = document
+                .iter()
+                .map(|(key, value)| format!("{key} = {}\n", written(value)))
+                .collect();
+            let wrong = written(&wrong);
+            let err = parse(&source).expect_err(&format!("{path} = {wrong}"));
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{path} = {wrong}");
+            assert_eq!(err.field, Some(FieldName(named.into())), "{path} = {wrong}");
+        }
+    }
+    // A consult and the classifier take no adapter, in an array as in a table.
+    for under in ["consults.second", "classify"] {
+        let header = format!("[spu-instruction.{under}.model-binding]\n");
+        let source = source.replace(&header, &format!("{header}adapter = []\n"));
+        let err = parse(&source).expect_err(under);
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{under}");
     }
 }
 
