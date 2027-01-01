@@ -525,7 +525,7 @@ if verb in ("start", "restart"):
         except tomllib.TOMLDecodeError:
             why = "%s: the config does not parse" % cfg; table = {}
         known = {"server", "server_name", "agent", "agent_id", "plane", "server_certificate", "certificate",
-                 "key_file", "local_address", "admin_socket", "backfill_bytes", "verb_bound_secs", "stop_grace_secs"}
+                 "key_file", "local_address", "admin_socket", "verb_bound_secs", "stop_grace_secs"}
         for m in ("weaver_admin", "trace_socket", "admin_log"):
             if why is None and m in table:
                 why = "%s: %s is retired; admin-con asks the service at admin_socket" % (cfg, m)

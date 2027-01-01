@@ -3,8 +3,8 @@
 //! socket in a temporary directory, admitting the test's own uid in place of
 //! the connector account's, judging each opening line, and serving the three
 //! purposes as the contract states them. It reaches no agent and no
-//! privileged program: a verb's answer is scripted, and a trace connection is
-//! spliced to a `FakeRelay` serving a temporary file.
+//! privileged program: a verb's answer is scripted, and a trace connection
+//! carries the lines a test queues.
 //!
 //! What it can do, the contract's list:
 //! - refuse an opening with any word, or a malformed one by its own judging,
@@ -20,11 +20,9 @@
 //!   run unstarted, and answer a later `run` with it standing or ended;
 //! - forget its runs as a restart does, drawing a new `instance`, while a
 //!   scripted run goes on;
-//! - run a hook before it takes its state and one after, which write the
-//!   trace file, and record each verb it ran with its principal;
-//! - on a trace connection, refuse `relay_unreachable`, splice to the relay,
-//!   close before the header as a relay that died (refusing the next opening
-//!   `relay_unreachable`) or as one whose window passed (admitting the next);
+//! - run a hook before it takes its state and one after, and record each verb it ran with its principal;
+//! - on a trace connection, serve the feed of section 8.5.3, and refuse
+//!   `relay_unreachable` below version 11;
 //! - on a log connection, send scripted messages, `log_behind`, or close, the
 //!   newest log connection replacing the older;
 //! - speak version 5 (the model's check at pairing, section 8.13), version
@@ -378,8 +376,6 @@ pub struct State {
     pub runs: Vec<String>,
     /// The one agent the fake serves, named by its first opening.
     pub agent: Option<String>,
-    /// The relay's socket a trace connection is spliced to.
-    pub relay: Option<PathBuf>,
     /// **At version 11, the trace connections' recorded answers** (contract
     /// section 8.5.3), one taken by each opening in order; with none queued
     /// a connection is answered as an agent with no feed yet: `open`, then
@@ -400,10 +396,6 @@ pub struct State {
     pub feed_conns: u64,
     /// While nothing is sent, an `idle` this often (5 s at the service).
     pub feed_idle: Duration,
-    pub relay_died: bool,
-    pub die_next: bool,
-    pub window_next: bool,
-    pub stall_next: bool,
     /// **Each agent's full-buffer setting and size** (section 8.5.4), held
     /// in the fake's memory as the service holds them: an agent with no
     /// entry is `hold` at the ceiling.
@@ -649,7 +641,6 @@ impl FakeService {
             ran: Vec::new(),
             runs: Vec::new(),
             agent: None,
-            relay: None,
             feeds: VecDeque::new(),
             feed_heard: Vec::new(),
             feed_later: VecDeque::new(),
@@ -657,10 +648,6 @@ impl FakeService {
             close_feeds: false,
             feed_conns: 0,
             feed_idle: Duration::from_secs(5),
-            relay_died: false,
-            die_next: false,
-            window_next: false,
-            stall_next: false,
             trace_settings: std::collections::BTreeMap::new(),
             trace_ceiling: 67_108_864,
             trace_full_heard: Vec::new(),
@@ -783,30 +770,6 @@ impl FakeService {
             s.ended = None;
         });
         self.epoch.send_modify(|e| *e += 1);
-    }
-
-    /// The next trace opening is answered `open` and closed before any
-    /// header byte, as a relay that died after the dial; every opening
-    /// after it is refused `relay_unreachable`.
-    pub fn relay_dies_next(&self) {
-        self.with(|s| s.die_next = true);
-    }
-
-    /// The next trace opening is answered `open` and closed before any
-    /// header byte, as a relay whose window passed; the next is admitted.
-    pub fn window_passes_next(&self) {
-        self.with(|s| s.window_next = true);
-    }
-
-    /// The next trace opening is answered `open` and closed before any
-    /// header byte, as a relay whose window passed, and the one after it is
-    /// answered `open` and sends nothing until the connector closes, as a
-    /// relay that took the request late and is slow to answer.
-    pub fn window_passes_then_stalls(&self) {
-        self.with(|s| {
-            s.window_next = true;
-            s.stall_next = true;
-        });
     }
 
     /// Send one message down the log connection standing, if one stands.
@@ -3116,64 +3079,13 @@ fn gate_adopt(s: &State, bytes: &[u8], sha256: &str) -> (i32, serde_json::Value)
     )
 }
 
-/// **A trace connection**: the relay's dial before `open`, then the splice.
-async fn trace(reader: BufReader<UnixStream>, state: Arc<Mutex<State>>, version: u64) {
+/// **A trace connection**: the feed, which version 11 brought.
+async fn trace(mut reader: BufReader<UnixStream>, state: Arc<Mutex<State>>, version: u64) {
     if version >= admin_service::FEED_VERSION {
         return feed(reader, state, version).await;
     }
-    let mut reader = reader;
-    let (relay, die, window, stall) = {
-        let mut s = state.lock().unwrap();
-        let relay = s.relay.clone().filter(|_| !s.relay_died);
-        let die = std::mem::take(&mut s.die_next);
-        let window = std::mem::take(&mut s.window_next);
-        // The stall waits for the opening after the window's.
-        let stall = !die && !window && std::mem::take(&mut s.stall_next);
-        if die {
-            s.relay_died = true;
-        }
-        (relay, die, window, stall)
-    };
-    let unreachable = || refused(Refused::new(word::RELAY_UNREACHABLE, "no relay stands"));
-    let Some(relay) = relay else {
-        write(reader.get_mut(), &unreachable()).await;
-        return;
-    };
-    if stall {
-        // `open`, then nothing until the connector closes.
-        let open = open_line(&state, Purpose::Trace, version);
-        write(reader.get_mut(), &open).await;
-        let _ = tokio::time::timeout(
-            Duration::from_secs(60),
-            tokio::io::copy(&mut reader, &mut tokio::io::sink()),
-        )
-        .await;
-        return;
-    }
-    if die || window {
-        // `open`, then a close before any header byte.
-        let open = open_line(&state, Purpose::Trace, version);
-        write(reader.get_mut(), &open).await;
-        let mut request = Vec::new();
-        let _ = tokio::time::timeout(
-            Duration::from_secs(1),
-            tokio::io::AsyncBufReadExt::read_until(&mut reader, b'\n', &mut request),
-        )
-        .await;
-        return;
-    }
-    let Ok(mut dialed) = UnixStream::connect(&relay).await else {
-        write(reader.get_mut(), &unreachable()).await;
-        return;
-    };
-    let open = open_line(&state, Purpose::Trace, version);
-    write(reader.get_mut(), &open).await;
-    let early = reader.buffer().to_vec();
-    if !early.is_empty() {
-        let _ = dialed.write_all(&early).await;
-    }
-    let mut client = reader.into_inner();
-    let _ = tokio::io::copy_bidirectional(&mut client, &mut dialed).await;
+    let below = Refused::new(word::RELAY_UNREACHABLE, "the fake serves the feed alone");
+    write(reader.get_mut(), &refused(below)).await;
 }
 
 /// **A trace connection at version 11** (contract section 8.5.3): `open`,

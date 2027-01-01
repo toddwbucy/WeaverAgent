@@ -940,7 +940,6 @@ fn is_large(frame: &FromClient) -> bool {
         FromClient::Event { .. } | FromClient::Feed { .. } => true,
         FromClient::Hello { .. }
         | FromClient::Heartbeat
-        | FromClient::CaughtUp
         | FromClient::ReplayHeld { .. }
         | FromClient::Turn { .. }
         | FromClient::Verb { .. }

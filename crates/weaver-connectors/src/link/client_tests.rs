@@ -77,7 +77,6 @@ async fn a_server_line_past_the_bound_ends_the_connection() {
             .connect(FromClient::Hello {
                 agent: "karl".into(),
                 plane: Plane::Gate,
-                tail: None,
                 ceiling: None,
                 door: None,
                 no_transfer: None,
@@ -383,7 +382,6 @@ async fn gate_con_states_that_a_line_may_carry_names() {
         capabilities,
         ceiling,
         door,
-        tail,
         ..
     } = hello
     else {
@@ -391,7 +389,7 @@ async fn gate_con_states_that_a_line_may_carry_names() {
     };
     assert_eq!(plane, Plane::Gate);
     assert_eq!(capabilities, Some(vec!["line_names".to_owned()]));
-    assert!(ceiling.is_none() && door.is_none() && tail.is_none());
+    assert!(ceiling.is_none() && door.is_none());
     running.stop().await;
 }
 
@@ -449,7 +447,6 @@ async fn a_hello_answer_naming_an_absurd_cadence_is_a_protocol_fault() {
         link.connect(FromClient::Hello {
             agent: "karl".into(),
             plane: Plane::Gate,
-            tail: None,
             ceiling: None,
             door: None,
             no_transfer: None,
@@ -531,7 +528,6 @@ async fn a_certificate_refused_in_the_handshake_is_re_read() {
                 let hello = FromClient::Hello {
                     agent: config.agent.clone(),
                     plane: Plane::Gate,
-                    tail: None,
                     ceiling: None,
                     door: None,
                     no_transfer: None,
@@ -590,7 +586,6 @@ async fn a_dial_refused_in_a_frame_is_re_read() {
                 let hello = FromClient::Hello {
                     agent: config.agent.clone(),
                     plane: Plane::Gate,
-                    tail: None,
                     ceiling: None,
                     door: None,
                     no_transfer: None,
@@ -638,7 +633,7 @@ async fn a_dial_refused_in_a_frame_is_re_read() {
 /// bytes.** The fake server answers the hello with a fifteen-second cadence,
 /// asks for turns with large closes and never reads again, so gate-con's
 /// sends and its writer back up. A shutdown then returns within the grace,
-/// not a cadence after it: the relay's sends watch shutdown, and the
+/// not a cadence after it: the exchange's sends watch shutdown, and the
 /// writer's drain gets only what remains of the grace.
 #[tokio::test]
 async fn a_stop_finishes_within_the_grace_when_the_server_stopped_reading() {
@@ -704,7 +699,6 @@ async fn a_connector_dials_from_its_local_address() {
             link.connect(FromClient::Hello {
                 agent: "karl".into(),
                 plane: Plane::Gate,
-                tail: None,
                 ceiling: None,
                 door: None,
                 no_transfer: None,
@@ -778,7 +772,6 @@ async fn peer_with(cadence: u64) -> (Connection, LineReader<impl AsyncRead + Unp
     let hello = FromClient::Hello {
         agent: "karl".into(),
         plane: Plane::Admin,
-        tail: None,
         ceiling: None,
         door: None,
         no_transfer: None,

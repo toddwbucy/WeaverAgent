@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The prompt's trial on the run machine (act 5): admin-con's four version 4 asks
-against the standing service. The load's record of what it seated streams to
+"""The prompt's trial on the run machine (act 5): admin-con's four asks of the
+prompt against the standing service. The load's record of what it seated streams to
 Weaver Web, and the door that read it from a trace file stands retired.
 
     sudo -u weaver-admincon python3 -I -c "$(cat deploy/prompt-trial.py)" service AGENT < PROMPT
@@ -14,16 +14,15 @@ connector's account need not read the checkout. In order, each step stopping
 the trial where it fails:
 
   1. the grants name the six lines it runs, and `loop` finds a loop laid,
-     before anything changes: an agent made before version 4 holds no
-     `seed`, `read-prompt` or `list-save-points` line and is recreated, an
-     observer's rule holds no `seed`, and a seed on an agent with no loop
-     would publish a save point its load then refuses;
-  2. `install_prompt` runs `seed`, answered `prompt_seeded` naming this
-     prompt's sha256 and byte count: **the first check**, that `seed` lets go
+     before anything changes: an agent made before version 8 holds no
+     `install-state` line and is recreated, an observer's rule holds none
+     either, and an install on an agent with no loop would publish a save point its load then refuses;
+  2. `install_prompt` runs `install-state`, answered `prompt_seeded` naming
+     this prompt's sha256 and byte count: **the first check**, that it lets go
      of its run lock before the leave waits for it (weaver-admin-Spec section
      4, step 6), since a kept lock answers the leave's refusal after the
      after-left bound instead;
-  3. `prompt` sends the frame of the same bytes, naming the seed's save point;
+  3. `prompt` sends the frame of the same bytes, naming the install's save point;
   4. `save_points` lists that save point last, holding the prompt, loadable;
   5. `restore_named` names it again while the agent is down, and `prompt`
      still names the same sha256;
@@ -45,7 +44,7 @@ import time
 SOCKET = "/run/weaver-admin.sock"
 WAIT = 600.0
 PRINCIPAL = {"kind": "server"}
-NEEDED = ("seed", "read-prompt", "list-save-points", "restore", "read-loop", "load")
+NEEDED = ("install-state", "read-prompt", "list-save-points", "restore", "read-loop", "load")
 
 
 class Failed(Exception):
@@ -57,17 +56,17 @@ def say(text):
 
 
 class Control:
-    """One control connection at version 4, read a line at a time."""
+    """One control connection at version 14, read a line at a time."""
 
     def __init__(self, path, agent):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.settimeout(WAIT)
         self.sock.connect(path)
         self.buf = b""
-        self.send({"weaver_admin": {"version": 4, "purpose": "control", "agent": agent}})
+        self.send({"weaver_admin": {"version": 14, "purpose": "control", "agent": agent}})
         opened = self.value()
-        if opened.get("open", {}).get("version") != 4:
-            raise Failed(f"the service did not open version 4: {opened}")
+        if opened.get("open", {}).get("version") != 14:
+            raise Failed(f"the service did not open version 14: {opened}")
 
     def send(self, value, after=b""):
         self.sock.sendall(json.dumps(value, separators=(",", ":")).encode() + b"\n" + after)
@@ -139,25 +138,24 @@ def service(agent, prompt, path):
     granted = answered["grants"].get("verbs", [])
     missing = [line for line in NEEDED if line not in granted]
     if missing:
-        why = "an agent made before version 4 holds no seed, read-prompt or list-save-points " \
-              "line, and is recreated"
-        if "read-prompt" in granted and "seed" not in granted:
-            why = "an observer's rule never grants seed: the trial needs an operator's rule"
+        why = "an agent made before version 8 holds no install-state line, and is recreated"
+        if "read-prompt" in granted and not {"seed", "install-state"} & set(granted):
+            why = "an observer's rule never grants install-state: the trial needs an operator's rule"
         raise Failed(f"1: the grants lack {', '.join(missing)} ({granted}); {why}")
     final, _ = c.run({"loop": {"principal": PRINCIPAL}})
     laid = final.get("loop")
     if not isinstance(laid, dict) or not isinstance(laid.get("length"), int):
-        raise Failed(f"1: no loop is laid, so the load would refuse after the seed: {final}")
+        raise Failed(f"1: no loop is laid, so the load would refuse after the install: {final}")
     c.bytes(laid["length"])
     say(f"PASS 1: the grants name {', '.join(NEEDED)}, and a loop is laid")
     final, took = c.run({"install_prompt": {"length": len(prompt), "sha256": sha,
                                             "principal": PRINCIPAL}}, prompt)
-    seeded = ran_answer(final, "seed")
+    seeded = ran_answer(final, "install-state")
     if seeded.get("kind") != "prompt_seeded" or seeded.get("sha256") != sha \
             or seeded.get("bytes") != len(prompt) or not isinstance(seeded.get("save_point"), str):
-        raise Failed(f"2: seed answered {seeded}")
+        raise Failed(f"2: install-state answered {seeded}")
     save_point = seeded["save_point"]
-    say(f"PASS 2: seed answered prompt_seeded in {took:.1f} s, its run lock let go before "
+    say(f"PASS 2: install-state answered prompt_seeded in {took:.1f} s, its run lock let go before "
         f"the leave, the save point {save_point}")
     read_prompt(c, sha, save_point, "3")
     listing = ran_answer(c.run({"save_points": {"principal": PRINCIPAL}})[0], "list-save-points")

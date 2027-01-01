@@ -45,6 +45,13 @@ fn follow(fake: &FakeService, backoff: Backoff) -> Reading {
     }
 }
 
+/// A fake service at the one version the log opens at.
+fn log_fake() -> FakeService {
+    let fake = FakeService::start(&["show"], "idle");
+    fake.with(|s| s.speaks = super::admin_service::VERSION);
+    fake
+}
+
 /// The log connections the fake admitted.
 fn logs(fake: &FakeService) -> usize {
     fake.with(|s| s.opened.iter().filter(|p| **p == Purpose::Log).count())
@@ -107,9 +114,14 @@ fn shapes(entries: &Entries) -> Vec<String> {
 /// against admin-con's real uid again, and the service's judgment is lost.
 #[tokio::test]
 async fn each_message_is_an_entry_and_own_is_the_services_judgment() {
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     let r = follow(&fake, SHORT);
     wait_logs(&fake, 1).await;
+    // The log opens at the one version the service and admin-con speak.
+    assert_eq!(
+        fake.with(|s| s.asked.clone()),
+        [super::admin_service::VERSION]
+    );
     let me = unsafe { libc::getuid() };
     fake.log(&LogEvent::Line {
         line: json!({"verb": "load", "uid": me + 1}),
@@ -160,7 +172,7 @@ async fn each_message_is_an_entry_and_own_is_the_services_judgment() {
 /// after a refusal, and the gap reads as continuous.
 #[tokio::test]
 async fn a_close_and_a_reopening_after_a_refusal_are_each_a_discontinuity() {
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     let r = follow(&fake, SHORT);
     wait_logs(&fake, 1).await;
     fake.log_close();
@@ -207,7 +219,7 @@ async fn a_close_and_a_reopening_after_a_refusal_are_each_a_discontinuity() {
 /// reopened at once**, not on the backoff.
 #[tokio::test]
 async fn log_behind_is_a_discontinuity_reopened_at_once() {
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     let slow = Backoff {
         base: Duration::from_secs(30),
         cap: Duration::from_secs(30),
@@ -230,7 +242,7 @@ async fn log_behind_is_a_discontinuity_reopened_at_once() {
 /// an admission, and the same word after it raises nothing.
 #[tokio::test]
 async fn log_unread_raises_one_entry_per_change_not_per_retry() {
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     fake.refuse(Some(Purpose::Log), word::LOG_UNREAD);
     let r = follow(&fake, SHORT);
     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -282,7 +294,7 @@ async fn every_word_refusing_the_log_opening_is_placed() {
         (word::LOG_UNREAD, true),
     ];
     for (refusal, raises) in table {
-        let fake = FakeService::start(&["show"], "idle");
+        let fake = log_fake();
         fake.refuse(Some(Purpose::Log), refusal);
         let r = follow(&fake, SHORT);
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -309,7 +321,7 @@ async fn every_word_refusing_the_log_opening_is_placed() {
 /// admission again, and the openings come every half step without end.
 #[tokio::test]
 async fn an_opening_closed_at_once_does_not_reset_the_backoff() {
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     fake.with(|s| s.log_closes_at_once = true);
     let backoff = Backoff {
         base: Duration::from_millis(50),
@@ -339,7 +351,7 @@ async fn an_opening_closed_at_once_does_not_reset_the_backoff() {
 /// `log_behind`, and the second reopening comes with no wait.
 #[tokio::test]
 async fn a_second_log_behind_with_no_line_between_waits_on_the_backoff() {
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     let backoff = Backoff {
         base: Duration::from_secs(2),
         cap: Duration::from_secs(2),
@@ -382,7 +394,7 @@ async fn a_second_log_behind_with_no_line_between_waits_on_the_backoff() {
 /// a discontinuity, and the connection reopened.
 #[tokio::test]
 async fn ask_malformed_on_the_log_closes_it_with_an_entry() {
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     let r = follow(&fake, SHORT);
     wait_logs(&fake, 1).await;
     let mut line =
@@ -408,7 +420,7 @@ async fn the_reader_ends_at_the_stop_in_the_backoff_and_in_an_opening() {
         base: Duration::from_secs(30),
         cap: Duration::from_secs(30),
     };
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     fake.refuse(Some(Purpose::Log), word::FULL);
     let r = follow(&fake, slow);
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -417,7 +429,7 @@ async fn the_reader_ends_at_the_stop_in_the_backoff_and_in_an_opening() {
         .await
         .expect("ended in the backoff")
         .unwrap();
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     fake.with(|s| s.answer_delay = Duration::from_secs(60));
     let r = follow(&fake, slow);
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -432,7 +444,7 @@ async fn the_reader_ends_at_the_stop_in_the_backoff_and_in_an_opening() {
 /// **The reader ends at the stop**, and where the stop's sender is gone.
 #[tokio::test]
 async fn the_reader_ends_at_the_stop() {
-    let fake = FakeService::start(&["show"], "idle");
+    let fake = log_fake();
     let r = follow(&fake, SHORT);
     wait_logs(&fake, 1).await;
     r._stop.send(true).unwrap();

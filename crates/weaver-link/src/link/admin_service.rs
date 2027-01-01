@@ -67,8 +67,7 @@
 //! connector naming the version, the purpose and the agent, and the service
 //! answers it with `open`, naming its `instance`, or with one `refused` line
 //! and the close. On a trace connection, after `open`, the bytes are the
-//! feed's at version 11 (`link::feed`) and the relay's below it
-//! (`link::relay`), so this module hands the stream over and reads no more of
+//! feed's (`link::feed`), so this module hands the stream over and reads no more of
 //! it.
 //!
 //! **Every line is read within its bound and never past it** (section 8.7):
@@ -1840,7 +1839,7 @@ impl Connection {
         log_line(&line).map(Some).map_err(LineError::Malformed)
     }
 
-    /// **The stream, for the relay's wire after a trace's `open`**, with any
+    /// **The stream, for the feed's wire after a trace's `open`**, with any
     /// byte already read past the answer kept in its buffer. Taken at a
     /// line's boundary: a part line a dropped read held is discarded.
     pub fn into_inner(self) -> BufReader<UnixStream> {

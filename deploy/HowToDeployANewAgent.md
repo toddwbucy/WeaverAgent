@@ -906,8 +906,8 @@ has no `remove-loop` line, so on a connection of version 10 a `remove_loop` answ
 `not_granted`, and it is recreated too (section 8.9). One made before the
 `keep-save-points` verb has no `keep-save-points` line, so that ask answers
 `not_granted`, and it is recreated, or its rule takes the line by hand as
-`REDEPLOY.md` shows for `replay`. `deploy/prompt-trial.py` drives version 4's four
-asks against the standing service as the connector's account; its header gives the
+`REDEPLOY.md` shows for `replay`. `deploy/prompt-trial.py` drives the prompt's
+four asks against the standing service as the connector's account; its header gives the
 command line. Its `seated` door, which read the next load's `seated` from a trace file,
 refuses as retired until Weaver Web exports a run record.
 

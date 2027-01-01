@@ -197,23 +197,6 @@ impl FakeServer {
             .await
     }
 
-    /// As `admit_answering`, the answer naming a server position and sent
-    /// only after `delay`: a slow server's hello.
-    pub async fn admit_late(
-        &self,
-        cadence_secs: u64,
-        acknowledged: Option<super::frames::Position>,
-        delay: Duration,
-    ) -> (
-        LineReader<tokio::io::ReadHalf<ServerStream>>,
-        tokio::io::WriteHalf<ServerStream>,
-    ) {
-        let (_, reader, write) = self
-            .admit_full(cadence_secs, None, None, acknowledged, delay)
-            .await;
-        (reader, write)
-    }
-
     /// As `admit`, handing back the hello the connector sent.
     pub async fn admit_hello(
         &self,

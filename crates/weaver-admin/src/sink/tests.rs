@@ -38,7 +38,7 @@ fn stand(
     (socket, service)
 }
 
-const OPEN: &str = "{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}\n";
+const OPEN: &str = "{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"}}\n";
 
 /// **On `open` the connected socket is handed on, and nothing past the
 /// answer's line is taken**: the stand-in sends `open` and `hold` in one
@@ -56,7 +56,7 @@ fn an_open_answer_hands_the_connected_socket_on() {
     let (socket, service) = stand(&dir, move |opening, mut stream| {
         assert_eq!(
             opening,
-            "{\"weaver_admin\":{\"version\":11,\"purpose\":\"intake\",\"agent\":\"alpha\"}}\n"
+            "{\"weaver_admin\":{\"version\":14,\"purpose\":\"intake\",\"agent\":\"alpha\"}}\n"
         );
         stream
             .write_all(format!("{OPEN}{{\"hold\":{{}}}}\n").as_bytes())
@@ -232,9 +232,9 @@ fn an_answer_out_of_shape_refuses() {
     let long = format!("\"{}\"", "x".repeat(ANSWER_LINE_MAX + 1));
     for line in [
         "{\"open\":{\"version\":10,\"instance\":\"0123456789abcdef\"}}".to_string(),
-        "{\"open\":{\"version\":11}}".to_string(),
-        "{\"open\":{\"version\":11,\"instance\":\"0123\"}}".to_string(),
-        "{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"},\"x\":1}".to_string(),
+        "{\"open\":{\"version\":14}}".to_string(),
+        "{\"open\":{\"version\":14,\"instance\":\"0123\"}}".to_string(),
+        "{\"open\":{\"version\":14,\"instance\":\"0123456789abcdef\"},\"x\":1}".to_string(),
         "{\"refused\":{\"detail\":\"no word\"}}".to_string(),
         "{\"hold\":{}}".to_string(),
         "open".to_string(),

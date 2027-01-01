@@ -23,7 +23,7 @@ const SERVICE_SOCKET: &str = "/run/weaver-admin.sock";
 
 /// The surface version the intake opens at (`weaver-admin-operator-contract`
 /// section 8.5).
-const INTAKE_VERSION: u64 = 11;
+const INTAKE_VERSION: u64 = 14;
 
 /// The bound on the service's answer, section 5 step 2.
 const ANSWER_BOUND: Duration = Duration::from_secs(10);

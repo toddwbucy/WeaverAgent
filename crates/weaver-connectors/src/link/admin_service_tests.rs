@@ -10,7 +10,6 @@ use super::admin_service::{
     self, ANSWER_WAIT, Ask, ControlLine, Discontinuity, Final, LineError, LogEvent, LogLine,
     OPENING_BOUND, OpenError, Opened, Purpose, word,
 };
-use super::fake_relay::FakeRelay;
 use super::fake_service::{Act, Cut, FakeService, Grants, Script, raw_opening};
 use super::frames::Principal;
 use std::sync::Arc;
@@ -633,13 +632,11 @@ async fn a_run_stands_from_its_grant_and_a_later_run_ask_names_it() {
 /// nowhere and sent to no one.
 #[tokio::test]
 async fn a_restart_closes_every_connection_and_forgets_its_runs() {
-    let dir = crate::test_dir::tempdir().unwrap();
-    let file = dir.path().join("trace.ndjson");
-    std::fs::write(&file, b"{\"n\":1}\n").unwrap();
-    let mut relay = FakeRelay::new(&file);
-    relay.start();
     let fake = FakeService::start(&["show", "load"], "idle");
-    fake.with(|s| s.relay = Some(relay.socket.clone()));
+    fake.with(|s| {
+        s.speaks = admin_service::VERSION;
+        s.feed_idle = Duration::from_millis(20);
+    });
     let release = Arc::new(Notify::new());
     let mut script = Script::answer(Some("load"), serde_json::json!({"kind": "loaded"}));
     script.release = Some(release.clone());
@@ -650,12 +647,12 @@ async fn a_restart_closes_every_connection_and_forgets_its_runs() {
     let mut trace = open(&fake, Purpose::Trace).await.into_inner();
     trace
         .get_mut()
-        .write_all(b"{\"offset\":0}\n")
+        .write_all(b"{\"from\":{\"n\":1}}\n")
         .await
         .unwrap();
-    let mut header = String::new();
-    trace.read_line(&mut header).await.unwrap();
-    assert!(header.contains("\"header\""), "{header}");
+    let mut idle = String::new();
+    trace.read_line(&mut idle).await.unwrap();
+    assert!(idle.contains("\"idle\""), "{idle}");
     c.ask(&Ask::Verb {
         verb: "load".into(),
         principal: person(),
@@ -840,53 +837,6 @@ async fn a_control_connection_takes_one_ask_at_a_time() {
     assert_eq!(
         tokio::time::timeout(SHORT, c.next_control()).await.unwrap(),
         Ok(None)
-    );
-}
-
-/// **A trace connection is the relay's wire after `open`**, the relay
-/// dialed first; with no relay it is refused `relay_unreachable`; a relay
-/// that died closes before the header and then refuses; a passed window
-/// closes before the header and then admits.
-#[tokio::test]
-async fn a_trace_connection_is_the_relays_wire_after_open() {
-    let dir = crate::test_dir::tempdir().unwrap();
-    let file = dir.path().join("trace.ndjson");
-    std::fs::write(&file, b"{\"n\":1}\n").unwrap();
-    let mut relay = FakeRelay::new(&file);
-    relay.start();
-    let fake = FakeService::start(&["show"], "idle");
-    assert_eq!(
-        refused(&fake, Purpose::Trace).await.word,
-        word::RELAY_UNREACHABLE
-    );
-    fake.with(|s| s.relay = Some(relay.socket.clone()));
-    let header = async || {
-        let mut stream = open(&fake, Purpose::Trace).await.into_inner();
-        stream
-            .get_mut()
-            .write_all(b"{\"offset\":0}\n")
-            .await
-            .unwrap();
-        let mut line = String::new();
-        let n = tokio::time::timeout(SHORT, stream.read_line(&mut line))
-            .await
-            .unwrap()
-            .unwrap();
-        (n, line)
-    };
-    let (_, line) = header().await;
-    assert!(line.contains("\"header\""), "{line}");
-    fake.window_passes_next();
-    assert_eq!(header().await.0, 0, "a close before any header byte");
-    assert!(
-        header().await.1.contains("\"header\""),
-        "the next is admitted"
-    );
-    fake.relay_dies_next();
-    assert_eq!(header().await.0, 0, "a close before any header byte");
-    assert_eq!(
-        refused(&fake, Purpose::Trace).await.word,
-        word::RELAY_UNREACHABLE
     );
 }
 

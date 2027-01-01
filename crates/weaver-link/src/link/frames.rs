@@ -494,9 +494,9 @@ impl std::str::FromStr for Plane {
     }
 }
 
-/// The acknowledged position of Spec 7.2, in the relay's terms: the file's
-/// identity as the relay's header names it (device, inode and birth time),
-/// the byte offset within the file at a record boundary, and the sha256 hex
+/// The acknowledged position of Spec 7.2, which the trace of an admin-con
+/// below the operator contract's version 11 carries: the trace file's
+/// identity (device, inode and birth time), the byte offset within the file at a record boundary, and the sha256 hex
 /// of the whole record ending there, empty at offset zero. The server holds
 /// it for the life of its process and persists nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -629,18 +629,14 @@ pub const ENTRY_BOUND: usize = 16 * 1024;
 #[serde(tag = "svc", rename_all = "snake_case")]
 pub enum FromClient {
     /// The roster: the agent's name and the plane, a check against the
-    /// certificate's binding and never a source (Spec 8). On the admin
-    /// plane the trace door's state, and where it is open the position
-    /// admin-con took as the opening's boundary, which fixes the replay's
-    /// end (Spec 7.2); a closed door carries none.
+    /// certificate's binding and never a source (Spec 8).
     Hello {
         agent: String,
         plane: Plane,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        tail: Option<Position>,
         /// **On the admin plane, the trace door's state** (Spec 7.2, 2.12):
-        /// open where admin-con reached the relay, closed where it did not.
-        /// Absent on the gate plane.
+        /// closed at every hello, since the feed's connection opens only
+        /// once the server has named the next line. Absent on the gate
+        /// plane.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         door: Option<bool>,
         /// **On the admin plane, the ceiling** (Spec 8): exactly the verbs
@@ -672,12 +668,6 @@ pub enum FromClient {
     /// section 5.2): 0 answers the ask and says that the first may come, and
     /// the last says that the ask now waits its turn.
     ReplayHeld { id: u64, n: u64 },
-    /// **The replay has reached the boundary** (Spec 7.2): sent once by
-    /// admin-con when what it relays from behind the file's tail is done,
-    /// immediately after the hello's answer when there is nothing to
-    /// replay. The server classifies every event before it as replayed and
-    /// every event after it as live.
-    CaughtUp,
     /// The gate plane's answer to a turn ask: the close, or the typed
     /// error.
     Turn {
@@ -736,25 +726,14 @@ pub enum FromClient {
         error: Option<VerbFault>,
     },
     /// **The trace door's state changed on the live connection** (Spec
-    /// 7.2, 2.12), dated by admin-con. **An opening is an admission of the
-    /// trace**: it carries the boundary admin-con took, events until the
-    /// next `caught_up` are the opening's replay, and the server asks
-    /// `show` where the ceiling grants it. A closing carries none.
-    Door {
-        open: bool,
-        wall_ms: u64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        tail: Option<Position>,
-    },
-    /// One trace event from admin-con with its position and whether it
-    /// was relayed from behind the file's tail (Spec 7.2). **`replayed`
-    /// appears twice on the wire.** The frame's own flag is admin-con's
-    /// word, a check the listener logs against its verdict, which the
-    /// replay's end (`caught_up`) decides. The `replayed` member inside
-    /// `event` is the window's, set by the listener when it lands the
-    /// frame; its value on the wire carries nothing, admin-con leaving it
-    /// false, and `serde(default)` keeps a connector that omits it
-    /// readable.
+    /// 7.2, 2.12), dated by admin-con.
+    Door { open: bool, wall_ms: u64 },
+    /// One trace event with its position, as an admin-con below the operator
+    /// contract's version 11 relayed it (Spec 7.2). The admin-con of this
+    /// repository sends the feed's frames and never this one. Its `replayed`
+    /// is that admin-con's word; the `replayed` member inside `event` is the
+    /// window's, set by the listener when it lands the frame, and
+    /// `serde(default)` keeps a connector that omits it readable.
     Event {
         position: Position,
         replayed: bool,
@@ -1573,11 +1552,6 @@ mod shape {
         let hello = FromClient::Hello {
             agent: "karl".into(),
             plane: Plane::Admin,
-            tail: Some(Position {
-                generation: "g1".into(),
-                offset: 120,
-                digest: "d".into(),
-            }),
             ceiling: Some(vec!["show".to_owned()]),
             door: Some(true),
             no_transfer: None,
@@ -1621,7 +1595,8 @@ mod shape {
             "{\"svc\":\"refusal\",\"reason\":\"not_live\"}"
         );
         assert!(serde_json::from_str::<FromClient>("{\"svc\":\"heartbeat\"}").is_ok());
-        assert!(serde_json::from_str::<FromClient>("{\"svc\":\"caught_up\"}").is_ok());
+        // The relay's own frame left with the relay.
+        assert!(serde_json::from_str::<FromClient>("{\"svc\":\"caught_up\"}").is_err());
         assert!(serde_json::from_str::<FromClient>("{\"svc\":\"nonsense\"}").is_err());
 
         // **A hello's member a side does not know is ignored** (Spec 8):
