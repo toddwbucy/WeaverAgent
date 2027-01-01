@@ -491,10 +491,11 @@ failures, never an output too long.
 **shell-con's calls keep this section's one clock, and complete 10 seconds later.** The
 call's deadline is the caller's number plus the containment bound and the 10 seconds of
 the comparison for the list of changed files: shell-con's own kill takes at most 15
-seconds of the bound, the gate waits for the answer until 30 seconds past the clock, and
-its kill at a loss takes at most 10 more (`weaver-gate-shell-con-contract` section 5). A
-gate that cannot contain the loss exits by the deadline, and the coordinator loop's
-close falls within twice the bound and those 10 seconds. The shell's sum is unchanged.
+seconds of the bound, the gate waits for the answer until 29 seconds past the clock, and
+its kill at a loss takes at most 10 more, with a second left to answer it
+(`weaver-gate-shell-con-contract` section 5). A gate that cannot contain the loss exits
+by the deadline, and the coordinator loop's close falls within twice the bound and those
+10 seconds. The shell's sum is unchanged.
 
 All four are content rather than channel faults, per the layer split every
 seam of this program runs, because each is a fact the model must learn: a
