@@ -7462,18 +7462,6 @@ Each names what settles it, and none is this Spec's to settle alone.
   two by agent, verb and time. **Settled by:** the operator's ruling, since carrying the
   service's run into the root program is a caller-chosen input to root, whatever its
   path.
-- **The value the argument vector does not carry.** Section 6's vector carries the
-  socket path, the two placed organ binaries, the SPU's the agent's own, the
-  gate's socket in its door, the headroom where the root names it, the derived classify binary where one
-  stands, and the derived launcher and grant file where the enter carries a loop, and
-  the worker's remaining input is named here rather than routed, because routing it now
-  would carry a value nothing reads: the assembled prompt's identity. The state member
-  holds the identity the SPU makes resident as the session's prefix, the assembled
-  prompt holds a second the loop reads, and whether those are one thing is the assembly
-  question. **Settled by:** the assembly and distillation act. Until then the worker
-  defaults it, which is why a load stands without it. The tool schemas are not such a
-  value: the coordinator loop makes them from the enter's grants (`weaver-types-Spec`
-  section 2.2).
 - **The sandbox's hardening. Settled 2026-10-03**
   with the agent's departure from systemd (#50): hardening is the operator's to wrap
   around a packaged agent, with systemd, a container or anything else, and is not this
