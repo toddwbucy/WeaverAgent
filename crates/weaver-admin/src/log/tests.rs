@@ -494,3 +494,35 @@ fn the_operations_log_never_turns_over() {
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// **A line that the log takes in part is not written on** (#81, Spec section
+/// 8): a pipe with room for a part of it stands for a disk that fills.
+/// Perturbation: write all of it, and the second write is refused as one that
+/// would block.
+#[test]
+fn a_line_taken_in_part_fails_and_is_written_no_further() {
+    use std::io::Read;
+    let (mut reads, writes) = std::io::pipe().unwrap();
+    let writes = OwnedFd::from(writes);
+    nix::fcntl::fcntl(&writes, nix::fcntl::FcntlArg::F_SETPIPE_SZ(4096)).unwrap();
+    nix::fcntl::fcntl(
+        &writes,
+        nix::fcntl::FcntlArg::F_SETFL(nix::fcntl::OFlag::O_NONBLOCK),
+    )
+    .unwrap();
+    let mut log = OperationsLog {
+        file: std::fs::File::from(writes),
+    };
+    let said = log
+        .record(&act("load", &"x".repeat(6000), None))
+        .expect_err("not whole");
+    assert!(
+        said.to_string()
+            .starts_with("the log took 4096 of a line's "),
+        "{said}"
+    );
+    drop(log);
+    let mut took = Vec::new();
+    reads.read_to_end(&mut took).unwrap();
+    assert_eq!(took.len(), 4096);
+}

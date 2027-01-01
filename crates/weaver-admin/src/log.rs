@@ -334,8 +334,16 @@ impl OperationsLog {
         let mut rendered = serde_json::to_string(&serde_json::Value::Object(line))
             .map_err(std::io::Error::other)?;
         rendered.push('\n');
-        self.file.write_all(rendered.as_bytes())?;
-        self.file.flush()
+        // A short write is the line's failure and is never made whole by a
+        // second one, which another writer's line could come before.
+        let wrote = self.file.write(rendered.as_bytes())?;
+        if wrote < rendered.len() {
+            return Err(std::io::Error::other(format!(
+                "the log took {wrote} of a line's {} bytes",
+                rendered.len()
+            )));
+        }
+        Ok(())
     }
 }
 
