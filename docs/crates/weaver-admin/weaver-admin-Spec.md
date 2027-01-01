@@ -286,7 +286,7 @@ operator's approval of 2026-12-29, `keep-save-points`, which sets how many save 
 the agent keeps and which are marked to stay (section 4, the save points kept), with
 the agent name as the one further argument, which every verb takes. `seed` is renamed
 `install-state` on the operator's ruling of 2026-12-11, the old word kept as its alias
-while the service speaks version 8 to 12 (section 4, the prompt
+while the service speaks version 8 or later (section 4, the prompt
 and the save points).
 **The verbs are the application layer's primitives,
 and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
@@ -2738,7 +2738,7 @@ cases.
 
 **`install-state` is `seed` renamed**, on the operator's ruling of 2026-12-11, "Seed is
 renamed Install state". The old word `seed` stays an alias of `install-state` while the
-service speaks version 8 to 12: the same verb, the same input and the same answers,
+service speaks version 8 or later: the same verb, the same input and the same answers,
 reached by its own fixed line, which an operator's rule grants beside
 `install-state`'s. Its removal moves to a later version, not yet named
 (`weaver-admin-operator-contract` section 8.16). The
@@ -4497,7 +4497,7 @@ nothing cleans up. A mount that fails ends the child before its exec, and the lo
 refuses. An agent made before this may still hold an old `.nv` in its home folder. Nothing
 reads it any more, and the operator may remove it while the agent is unloaded.
 
-**Specified, not yet built:** on the operator's approval of 2026-12-29, each of admin's
+**On the operator's approval of 2026-12-29**, each of admin's
 starts of the worker, the state member, shell-con and the gate-con command
 names the SELinux domain its child is to run in, per section 12.
 

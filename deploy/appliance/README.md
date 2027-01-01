@@ -125,7 +125,7 @@ its own yet. The appliance's list of parts gives each part's source.
 - **admin-con's unit**, `/etc/systemd/system/weaver-web-admin-con@.service`, a regular file.
 - **The weaver-admin service's units**, `/etc/systemd/system/weaver-admin.socket` and
   `weaver-admin.service`, regular files. The walk enables and starts them after the pairing
-  (W7). admin-con from Weaver Web's `main` asks the service on `/run/weaver-admin.sock`,
+  (W7). admin-con, this repository's own, asks the service on `/run/weaver-admin.sock`,
   and holds no sudo rule.
 - **What the start still reads of gate-con:** its account, its program and its folder
   `pairing/gate`. The walk no longer calls gate-con (W7, below): its request, move and
@@ -933,7 +933,7 @@ Confirm afterwards hashes what the pull laid before it shows progress.
 
 ## Who runs what
 
-Root runs the walk, admin-con's request, which Weaver Web's `main` runs as root, and,
+Root runs the walk, admin-con's request, which runs as root, and,
 at the agent's step, `weaver-admin validate` and, from root's own login,
 `create-agent.sh`. Every other command runs under its own account through `setpriv`
 (no privilege kept, environment cleared), in a session of its own through `setsid`, reading

@@ -114,7 +114,7 @@ operator's ruling of 2026-12-09, an operator's rule also grants `check-model` (s
 8.13), and an observer's does not. Since the declared schema's act, on the operator's
 rulings of 2026-12-11, `seed` is renamed `install-state`, and an operator's rule also
 grants `install-state` and `lay-schema`, beside `seed`, which stays `install-state`'s
-alias while the service speaks version 8 to 12 (section 8.16), and an observer's
+alias while the service speaks version 8 or later (section 8.16), and an observer's
 grants none of the three. Since the held turn's act, on the operator's ruling of
 2026-12-16, an operator's rule also grants `release-turn` and `refuse-turn` (section
 8.17), `install-tables` (section 8.18) and `set-conversation` (section 8.19), and an
@@ -2684,16 +2684,17 @@ root's.
 
 **`install-state` is `seed` renamed.** On a connection of version 8 or later, `install_prompt`
 reads the grant of `install-state` and runs its line, and is otherwise as section 8.12
-states. **`seed_state` stays an alias of `install_state` at versions 8 to 12**: the
+states. **`seed_state` stays an alias of `install_state` from version 8 on**: the
 same frame, judgments and answers, run on `weaver-admin seed <agent>`, the root
 program's alias of `install-state`, and reading the grant of `seed`, and so at version
 10, which names the loop alone (section 8.9), at version 11, which adds the trace
-feed alone (section 8.5), and at version 12, which adds the install in a series alone
-(section 8.20). `seed_state`'s removal moves to a later version, not yet
+feed alone (section 8.5), at version 12, which adds the install in a series alone
+(section 8.20), at version 13, which adds the replay alone (section 8.21), and at
+version 14, which adds the kept save points alone (section 8.22). `seed_state`'s removal moves to a later version, not yet
 named. That version drops `seed_state`, the grant of `seed` and the root program's word
 `seed`, and states how it answers an older connection's `install_prompt` and
 `seed_state`, which run the `seed` line as written. The binding `Seeding` and the
-answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 12.
+answers `PromptSeeded` and `StateSeeded` keep their names from version 8 on.
 
 **`lay_schema`**, then the bytes:
 
