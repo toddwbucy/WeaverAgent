@@ -4403,6 +4403,21 @@ fn a_diagnostic_enter_records_nothing_ahead_of_the_bracket() {
     }
 }
 
+/// **Nor does an identity that does not fit**: the enter refuses, and its fault
+/// would stand ahead of the bracket. Perturbation: author it under either
+/// binding, and the record holds it alone.
+#[test]
+fn a_diagnostic_enter_records_no_fault_of_an_identity_past_the_bound() {
+    let (events, ..) = enter_against_a_member_seating(
+        None,
+        true,
+        EMPTY_RESTORED,
+        seeding::PAST_BOUND,
+        LeaveMode::SelfUnwind,
+    );
+    assert_eq!(events, Vec::<serde_json::Value>::new());
+}
+
 /// **An enter with no member seats no prefix**, per `weaver-coordinator-Spec`
 /// section 6.1 on the operator's ruling of 2026-10-06: the member is the
 /// identity's one source, the enter carries no prompt, and a serving load
