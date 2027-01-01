@@ -7953,9 +7953,12 @@ esac
     def test_the_connectors_units_keep_weaver_webs_lines_and_are_filled_in(self):
         """**Every line that systemd reads in the three templates is Weaver
         Web's**, at the commit the connectors came from, by the digest of the
-        lines that are no comment. The comments are this repository's. The
-        rendered ones hold no parameter. Perturbation: change a directive of a
-        template, or fill one parameter less, and this fails."""
+        lines that are no comment, but for the one line named below: admin-con's
+        stop time, which follows its longer wait for a load (#1122). The comments
+        are this repository's. The rendered ones hold no parameter. Perturbation:
+        change a directive of a template, or fill one parameter less, and this
+        fails."""
+        ours = {"weaver-web-admin-con@.service": ("TimeoutStopSec=1260\n", "TimeoutStopSec=1140\n")}
         digests = {"weaver-web-admin-con@.service": "7279a902817a7ab673e42dc16503d5e5e8a16f50d9b31a1d53c975a86491be67",
                    "weaver-web-gate-con@.service": "b96ff98969932ac93c4aa114cc51bacad3c7c692e2493a564fe89d9fce9270a6",
                    "weaver-web-gate-con@.path": "afc5570f4639bb6b9cd03d5dd6b50e1c06da2f811189ee282b4efc8474eae0a3"}
@@ -7966,6 +7969,9 @@ esac
                 body = (DEPLOY / "units" / f"{unit}.in").read_text()
                 self.assertNotIn("weaver-web-stage", body)
                 read = "".join(l for l in body.splitlines(True) if not l.startswith("#"))
+                if unit in ours:
+                    self.assertEqual(read.count(ours[unit][0]), 1)
+                    read = read.replace(*ours[unit])
                 self.assertEqual(hashlib.sha256(read.encode()).hexdigest(), digest)
                 rendered = self.rendered_connector_unit(unit)
                 self.assertEqual(rendered.encode(), wanted[Path(self.env["WEAVER_UNIT_DIR"]) / unit])
