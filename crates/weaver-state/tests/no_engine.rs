@@ -34,7 +34,7 @@ fn duplicate_above(fd: RawFd, minimum: RawFd) -> OwnedFd {
 
 #[test]
 fn no_engine_refuses_every_start_mode_without_answering_or_touching_holdings() {
-    for (mode, has_run_lock) in ["legacy", "legacy-preload", "serving", "diagnostic", "seed"]
+    for (mode, has_run_lock) in ["territory", "preload"]
         .into_iter()
         .flat_map(|mode| [true, false].map(|has_run_lock| (mode, has_run_lock)))
     {
@@ -61,20 +61,11 @@ fn no_engine_refuses_every_start_mode_without_answering_or_touching_holdings() {
         let log = std::fs::File::create(&log_path).unwrap();
         let mut command = Command::new(env!("CARGO_BIN_EXE_weaver-state"));
         match mode {
-            "legacy" => {
+            "territory" => {
                 command.arg(&scratch.0);
             }
-            "legacy-preload" => {
-                command.arg(&scratch.0).arg(&preload);
-            }
-            "diagnostic" => {
-                command
-                    .arg("--mode=diagnostic")
-                    .arg(&scratch.0)
-                    .arg(&preload);
-            }
             _ => {
-                command.arg(format!("--mode={mode}")).arg(&scratch.0);
+                command.arg(&scratch.0).arg(&preload);
             }
         }
         command
@@ -83,7 +74,7 @@ fn no_engine_refuses_every_start_mode_without_answering_or_touching_holdings() {
             .stderr(log);
         // SAFETY: only async-signal-safe descriptor operations run after fork.
         // Sources are above the fixed slots. fd4 is deliberately absent, as on
-        // a legacy first load, and each dup2 clears CLOEXEC on its destination.
+        // a first load, and each dup2 clears CLOEXEC on its destination.
         unsafe {
             command.pre_exec(move || {
                 if nix::libc::dup2(door_raw, 3) == -1 {

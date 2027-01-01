@@ -6,9 +6,6 @@
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
-#[cfg(feature = "sqlite")]
-pub mod serving_sqlite;
-
 /// **Whether an image's header names UTF-8**, its text encoding the
 /// big-endian number at bytes 56 to 59, 1 for UTF-8, per `weaver-state-Spec`
 /// section 3. It is read from the bytes and not asked of a connection: a new

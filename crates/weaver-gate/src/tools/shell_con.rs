@@ -304,7 +304,7 @@ impl<'a> Dial<'a> {
                 "{tool} is not elected for this agent - its declaration's tool-set leaves it out"
             )));
         }
-        let ceiling = weaver_types::state_flow::SHELL_CON_MAX_CLOCK_MS;
+        let ceiling = weaver_types::SHELL_CON_MAX_CLOCK_MS;
         if execution.clock_ms == 0 || execution.clock_ms > ceiling {
             return Ok(refused(format!(
                 "the caller's clock of {}ms is outside shell-con's range of 1 to {ceiling}ms",

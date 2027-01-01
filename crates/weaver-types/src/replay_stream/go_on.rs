@@ -8,9 +8,9 @@ use serde::Serialize;
 
 use super::{Pairs, REPLAY_STREAM_BOUND, ReplayLine, ReplaySource, Seal, StreamFault, is_sha256};
 use super::{decode_lines, turn_number, unread};
-use crate::state_flow::decode_strict;
+use crate::strict::decode_strict;
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// **What is not the source's**: the turn after the cut, by its number, and
 /// the digest of the source's own message of that turn. `from_sha256` is `null`
 /// where the source has no later turn, or its next one is Loop 0's own, and is
@@ -24,7 +24,7 @@ pub struct ReplayChange {
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// The save point that the source's run opened on, by its digest, and the size
 /// and digest of the stream of the lines that the run then landed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -35,7 +35,7 @@ pub struct ReplayState {
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// **`go_on`, where it is an object.** Every member is required.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReplayGoOn {
@@ -95,7 +95,7 @@ impl ReplayGoOn {
     }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// **What the enter says of the state's stream**, which follows the first
 /// one's bytes in the same sealed memfd: its size, the lines that lie between
 /// its opener and its seal, and the last of them.
@@ -107,7 +107,7 @@ pub struct EnterState {
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// **What the enter carries of playing on**: the change the ask named, and
 /// the state's stream.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -117,14 +117,14 @@ pub struct EnterGoOn {
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 struct Opener {
     session: String,
     election: serde_json::Map<String, serde_json::Value>,
 }
 }
 
-crate::state_flow::codec::closed_object! {
+crate::strict::closed_object! {
 /// A line of the tee: its envelope, its pairs, and beside them what the
 /// operator's rules read and what was left out for size.
 #[allow(dead_code)]

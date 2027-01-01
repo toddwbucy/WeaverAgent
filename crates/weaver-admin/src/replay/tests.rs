@@ -473,7 +473,6 @@ fn the_end_of_an_unmarked_run_writes_no_marker() {
     };
     let seen = |state| {
         Payload::Answer(LifecycleAnswer::State {
-            plan: None,
             state,
             load: None,
             constituents: Vec::new(),
@@ -626,7 +625,6 @@ fn show_passes_a_replay_on_and_the_log_holds_no_text_of_it() {
     let worker = recording_worker(
         &config,
         vec![Payload::Answer(LifecycleAnswer::State {
-            plan: None,
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),
@@ -749,7 +747,6 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
     answer(
         "observe",
         Payload::Answer(LifecycleAnswer::State {
-            plan: None,
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),

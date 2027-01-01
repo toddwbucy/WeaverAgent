@@ -22,8 +22,6 @@
 
 use serde::{Deserialize, Serialize};
 
-mod plan;
-
 use crate::config::{FieldName, GateInstruction, SpuInstruction, ToolName};
 
 /// The receiver's buffer bound: a message exceeding it sets the truncation flag
@@ -347,13 +345,6 @@ pub enum RefusingOrgan {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LifecycleDirective {
-    /// Root's exact fixed-file proposal; interpretation belongs to the worker.
-    #[serde(deserialize_with = "plan::directive")]
-    PlanUpdate {
-        cause: crate::Cause,
-        document_sha256: crate::state_flow::Digest,
-        document: String,
-    },
     /// Boxed, per `weaver-types-Spec` section 4.2 as of 2026-09-06 and issue
     /// #475: the payload carried the enum's whole size onto every unit
     /// variant, and a boxed field crosses the seam as the field does.
@@ -652,12 +643,6 @@ pub enum SavePointLeg {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LifecycleAnswer {
-    /// A committed root plan update, including its exact content position.
-    #[serde(deserialize_with = "plan::answer")]
-    PlanUpdated {
-        plan: crate::state_flow::PlanRef,
-        source: crate::state_flow::SourcePosition,
-    },
     Ready,
     /// **`Left` names the leave's save point**, as of A3.2, so admin publishes
     /// it with its trace position; none where the leave was forced, the
@@ -726,8 +711,6 @@ pub enum LifecycleAnswer {
         /// section and issue.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         load: Option<Box<LoadFacts>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        plan: Option<crate::state_flow::PlanSummary>,
         /// **The run's constituent processes**, every pid holding the run
         /// lock's description, the worker, the state member and the relay,
         /// which `show` adds from the holder scan the escalation already runs,
@@ -1091,31 +1074,6 @@ pub struct Composer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LifecycleRefusal {
-    #[serde(deserialize_with = "plan::refusal")]
-    PlanUpdateRefused {
-        case: crate::state_flow::PlanUpdateCase,
-        detail: String,
-        rejected_blocks: Vec<crate::state_flow::DecimalU64>,
-        read_code: Option<crate::state_flow::ReadRefusalCode>,
-    },
-    #[serde(deserialize_with = "deserialize_state_management_refusal")]
-    StateManagementInvalid {
-        stage: crate::state_flow::StateManagementStage,
-        code: crate::state_flow::StateManagementCode,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        rule_id: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        path: Option<String>,
-        detail: String,
-    },
-    #[serde(deserialize_with = "deserialize_persistence_refusal")]
-    StatePersistenceInvalid {
-        stage: crate::state_flow::PersistenceStage,
-        case: crate::state_flow::PersistenceCase,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        artifact_id: Option<String>,
-        detail: String,
-    },
     Unauthorized,
     Malformed,
     NoSuchAgent,
@@ -1147,8 +1105,7 @@ pub enum LifecycleRefusal {
     WorkerWouldNotExit,
     /// A stop's or an observation's answer did not arrive within its bound,
     /// at `stop`, at `show`, or at a `load` meeting a silent run, which never
-    /// ends it: the run was left as it stands. At `plan-update` this is not a
-    /// negative commit receipt; a lost answer never authorizes a replay.
+    /// ends it: the run was left as it stands.
     Unanswered,
     OrganRefused {
         organ: RefusingOrgan,
@@ -1594,115 +1551,6 @@ pub enum PromptInput {
     Encoding,
     Identity,
     Entries,
-}
-
-type StateManagementRefusalFields = (
-    crate::state_flow::StateManagementStage,
-    crate::state_flow::StateManagementCode,
-    Option<String>,
-    Option<String>,
-    String,
-);
-
-// The same validated variant decoder runs inside recursive OrganRefused and
-// every Payload/OrganEnvelope, rather than relying on callers to revalidate.
-fn deserialize_state_management_refusal<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<StateManagementRefusalFields, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Fields {
-        #[serde(deserialize_with = "string_code")]
-        stage: crate::state_flow::StateManagementStage,
-        #[serde(deserialize_with = "string_code")]
-        code: crate::state_flow::StateManagementCode,
-        rule_id: Option<String>,
-        path: Option<String>,
-        detail: String,
-    }
-    fn string_code<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-        T: Deserialize<'de>,
-    {
-        let code = String::deserialize(deserializer)?;
-        T::deserialize(serde::de::value::StringDeserializer::<D::Error>::new(code))
-    }
-    struct Object;
-    impl<'de> serde::de::Visitor<'de> for Object {
-        type Value = Fields;
-        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            formatter.write_str("a state-management refusal object")
-        }
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Fields, A::Error> {
-            Fields::deserialize(serde::de::value::MapAccessDeserializer::new(map))
-        }
-    }
-    let fields = deserializer.deserialize_map(Object)?;
-    if !fields.code.permits_stage(fields.stage) {
-        return Err(serde::de::Error::custom(
-            "state-management code is invalid at this stage",
-        ));
-    }
-    Ok((
-        fields.stage,
-        fields.code,
-        fields.rule_id,
-        fields.path,
-        fields.detail,
-    ))
-}
-
-// The custom decoder belongs to this variant. It also runs when OrganRefused
-// carries it, without exposing a second public decoder that skips validation.
-fn deserialize_persistence_refusal<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<
-    (
-        crate::state_flow::PersistenceStage,
-        crate::state_flow::PersistenceCase,
-        Option<String>,
-        String,
-    ),
-    D::Error,
-> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Fields {
-        #[serde(deserialize_with = "string_code")]
-        stage: crate::state_flow::PersistenceStage,
-        #[serde(deserialize_with = "string_code")]
-        case: crate::state_flow::PersistenceCase,
-        artifact_id: Option<String>,
-        detail: String,
-    }
-    // A derived fieldless enum also accepts an externally tagged object. These
-    // closed lifecycle codes are strings, including inside OrganRefused.
-    fn string_code<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-        T: Deserialize<'de>,
-    {
-        let code = String::deserialize(deserializer)?;
-        T::deserialize(serde::de::value::StringDeserializer::<D::Error>::new(code))
-    }
-    struct Object;
-    impl<'de> serde::de::Visitor<'de> for Object {
-        type Value = Fields;
-        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            formatter.write_str("a persistence refusal object")
-        }
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Fields, A::Error> {
-            Fields::deserialize(serde::de::value::MapAccessDeserializer::new(map))
-        }
-    }
-    let fields = deserializer.deserialize_map(Object)?;
-    if !fields.case.permits_stage(fields.stage) {
-        return Err(serde::de::Error::custom(
-            "persistence case is invalid at this stage",
-        ));
-    }
-    Ok((fields.stage, fields.case, fields.artifact_id, fields.detail))
 }
 
 /// What admin supplies in the enter directive, per
@@ -3006,16 +2854,6 @@ impl PartialEq for Opened {
     }
 }
 
-/// One refused input, attributed to the run-local offer under TYPES-INPUT.
-/// This record grants neither filing nor a component halt.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct InputRefusal {
-    pub input_id: crate::state_flow::DecimalU64,
-    pub case: crate::state_flow::InputRefusalCase,
-    pub detail: String,
-}
-
 /// What a seam turned away, as the record carries it, per
 /// `weaver-types-Spec` section 4 and `weaver-trace-PRD` section 3.1's
 /// twenty-first kind.
@@ -3041,13 +2879,6 @@ pub enum RefusalRecord {
         asked: TokenAsk,
         refusal: TokenRefusal,
     },
-    /// An attributed placement refusal under TYPES-DECODE. This is an
-    /// operation outcome and carries no decoder mutation or halt authority.
-    Placement {
-        assembly_id: crate::state_flow::DecimalU64,
-        code: crate::state_flow::PlacementCode,
-        detail: String,
-    },
     Lifecycle {
         asked: LifecycleAsk,
         refusal: LifecycleRefusal,
@@ -3062,34 +2893,9 @@ pub enum RefusalRecord {
         case: WorldRefusal,
         exchange: ExchangeId,
     },
-    /// An admitted internal plan operation, separate from a root management ask.
-    #[serde(deserialize_with = "plan::operation_refusal")]
-    PlanOperation {
-        operation: crate::state_flow::PlanPortOperation,
-        expected: crate::state_flow::PlanRef,
-        step_id: Option<crate::state_flow::StepId>,
-        refusal: crate::state_flow::PlanOperationRefused,
-    },
     /// **Classify carries no ask**, its content standing in the
     /// `classify.request` event the harness authored before the exchange.
     Classify { refusal: LabelRefusal },
-    /// The pre-turn input check's attributed operation refusal.
-    Input(InputRefusal),
-    /// A checked recall binding with no single unconditional noun operation.
-    RecallRequest(crate::state_flow::RecallRequestRefusal),
-    /// A model pass cannot supply a usable tool statement, attempts a call
-    /// during restatement, or returns an empty correction. This is no component halt.
-    ProtocolRepair {
-        source_id: crate::state_flow::SourceBlockId,
-        case: crate::state_flow::ProtocolRepairCase,
-        detail: String,
-    },
-    /// Structural refusal of a compiled instruction's template or provenance.
-    Instruction {
-        template_id: String,
-        case: crate::state_flow::InstructionRefusal,
-        detail: String,
-    },
 }
 
 /// Why a line of the world's was refused before any turn opened, per
@@ -3182,8 +2988,6 @@ pub enum TokenAsk {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "ask", rename_all = "snake_case")]
 pub enum LifecycleAsk {
-    #[serde(deserialize_with = "plan::ask")]
-    PlanUpdate,
     Enter,
     Leave,
     Stop,
@@ -3618,11 +3422,6 @@ pub enum FaultCase {
     /// operator's approval of 2026-12-28) the agent stays loaded and the next
     /// message tries once more. For the loop of a load, the load is refused.
     LoopNotStarted,
-    /// Component failure of the one serving flow. The harness owns its account.
-    StateFlowFailed,
-    /// A correct conformance result exposed an invalid template certificate.
-    /// This reports an operation defect and never implies a component halt.
-    StateTemplateRejected,
     /// The agent's state no longer takes what happens, or no longer answers,
     /// per `weaver-types-Spec` section 4 (the operator's approval of
     /// 2026-12-28): the tee was lost, or the state seam died. The run serves

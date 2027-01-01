@@ -329,7 +329,7 @@ fn manifest_scan_follows_default_path_and_recursive_children_for_each_target() {
     let files = Sources::new(&[
         (
             "entry.rs",
-            "mod common; #[path = \"entry/ste100.rs\"] mod ste100;",
+            "mod common; #[path = \"entry/duty.rs\"] mod duty;",
         ),
         ("loaded.rs", "#![cfg(feature = \"gguf\")] mod common;"),
         ("seam.rs", "mod common;"),
@@ -342,7 +342,7 @@ fn manifest_scan_follows_default_path_and_recursive_children_for_each_target() {
             "const FILE: &str = \"WEAVER_RECURSIVE\";",
         ),
         (
-            "entry/ste100.rs",
+            "entry/duty.rs",
             "#[path = \"../common/fixture.rs\"] mod fixture; const FILE: &str = \"WEAVER_ENTRY\";",
         ),
         (
@@ -509,7 +509,7 @@ fn manifest_scan_recursive_path_fails_without_infinite_walk() {
 }
 
 #[test]
-fn manifest_scan_actual_common_and_entry_helpers_are_in_their_consuming_targets() {
+fn manifest_scan_actual_common_helpers_are_in_their_consuming_targets() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     for target in ["entry.rs", "loaded.rs", "seam.rs"] {
         let scan = read(&root.join(target));
@@ -518,14 +518,5 @@ fn manifest_scan_actual_common_and_entry_helpers_are_in_their_consuming_targets(
                 .contains_key(&root.join("common/mod.rs").canonicalize().unwrap()),
             "{target}"
         );
-        if target == "entry.rs" {
-            for child in ["entry/ste100.rs", "common/ste100_fixture.rs"] {
-                assert!(
-                    scan.source_gates
-                        .contains_key(&root.join(child).canonicalize().unwrap()),
-                    "{child}"
-                );
-            }
-        }
     }
 }

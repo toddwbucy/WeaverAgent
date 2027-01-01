@@ -282,14 +282,14 @@ for entry in "$STACK"/*; do
 done
 
 # **One reader for every value this script takes from a declaration**, through
-# python3's tomllib, so the script decodes what admin decodes within the TOML
-# 1.0 grammar declarations are written in, per weaver-types-Spec section 2: a
-# literal string, an escape, a dotted key and an inline table each read as the
-# value they are, where a line-matching reader saw one spelling and missed or
-# mangled the rest. It prints the string at a dotted path, checks that a
-# table stands there, or (`any`) that anything does, and answers 3 where the
-# path is absent. A file that does
-# not parse, or a value of another kind than asked, refuses by name.
+# python3's tomllib, which reads TOML 1.0 before Python 3.15 and 1.1 from it.
+# Declarations are written in the 1.0 grammar, per weaver-types-Spec section 2,
+# and there the script decodes what admin decodes: a literal string, an escape,
+# a dotted key and an inline table each read as the value they are, where a
+# line-matching reader saw one spelling and missed or mangled the rest. It
+# prints the string at a dotted path, checks that a table stands there, or
+# (`any`) that anything does, and answers 3 where the path is absent. A file
+# that does not parse, or a value of another kind than asked, refuses by name.
 # **`declared KEY KIND [NAME]` reads the document on stdin**, never a path of
 # its own: who may open a declaration is the caller's question (below), and
 # this reader answers only what the text says. NAME is what a refusal calls
@@ -302,7 +302,7 @@ path = sys.argv[3] if len(sys.argv) > 3 else "the declaration"
 try:
     value = tomllib.load(sys.stdin.buffer)
 except (OSError, tomllib.TOMLDecodeError) as e:
-    sys.exit(f"{path} is not a TOML 1.0 document, the grammar every reader in the suite shares (weaver-types-Spec section 2): {e}")
+    sys.exit(f"{path} is not a TOML document this python3 reads; a declaration is written in TOML 1.0, which every reader in the suite reads (weaver-types-Spec section 2): {e}")
 for part in key.split("."):
     if not isinstance(value, dict) or part not in value:
         sys.exit(3)

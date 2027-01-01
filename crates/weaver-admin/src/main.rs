@@ -58,28 +58,16 @@ mod ready;
 mod replay;
 mod restore_input;
 mod save_points;
-mod scope;
-mod shell_con;
-// Dormant root lifecycle composition; selected only with the qualified worker.
 mod schema_lay;
-#[allow(dead_code)]
-mod serving_capture_window;
-#[allow(dead_code)]
-mod serving_leave;
-#[allow(dead_code)]
-mod serving_observe;
-#[allow(dead_code)]
-mod serving_plan;
-mod stop_exchange;
-mod tables_install;
-// Complete replacement component, inactive until FOUNDATION-TRANSITION cutover.
-#[allow(dead_code)]
-mod seed;
+mod scope;
 mod shell;
+mod shell_con;
 mod sink;
 mod stack;
 mod start;
+mod stop_exchange;
 mod surface;
+mod tables_install;
 mod verb_table;
 mod verbs;
 
@@ -385,17 +373,10 @@ fn cause_from(sudo_uid: Option<&std::ffi::OsStr>) -> Result<weaver_types::Cause,
 }
 
 fn run() -> Result<Said, LifecycleRefusal> {
-    run_arguments(std::env::args().skip(1).collect(), false)
+    run_arguments(std::env::args().skip(1).collect())
 }
 
-/// Replacement command entry, held with the paired serving dispatcher. The
-/// active binary calls run above; this is not an alternate runtime switch.
-#[allow(dead_code)]
-fn run_foundation_arguments(arguments: Vec<String>) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    run_arguments(arguments, true).map(|said| said.answer)
-}
-
-fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, LifecycleRefusal> {
+fn run_arguments(arguments: Vec<String>) -> Result<Said, LifecycleRefusal> {
     // **Authorization is the kernel's, and what this crate checks is the
     // name.** The invocation runs as root or performs nothing: no predicate,
     // no allow set, and no deny set, the operator being the party the kernel
@@ -409,17 +390,8 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
     let start = acts::ActStart::draw();
     // The cause is judged before any verb, so a malformed one refuses having
     // touched nothing.
-    let cause = cause_from(std::env::var_os("SUDO_UID").as_deref())?;
-    let request = if foundation {
-        surface::parse_foundation_arguments(arguments).inspect_err(|_| {
-            diag!("{}", surface::FOUNDATION_HELP);
-        })?
-    } else {
-        surface::parse_arguments(arguments)?
-    };
-    if matches!(request, surface::Request::PlanUpdate(_)) && cause.uid != 0 {
-        return Err(LifecycleRefusal::Unauthorized);
-    }
+    cause_from(std::env::var_os("SUDO_UID").as_deref())?;
+    let request = surface::parse_arguments(arguments)?;
     // **A refusal before the agent's root is admitted has no admin.log to
     // reach**, per Spec section 8: it goes to standard error alone.
     let forced = matches!(request, surface::Request::ForceUnload(_));
@@ -433,7 +405,7 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
     use std::os::fd::AsFd as _;
     let standard_input = std::io::stdin();
     let input = input_of(standard_input.as_fd(), &request);
-    dispatch_said(&config, request, serving_plan::update, input, &start)
+    dispatch_said(&config, request, input, &start)
 }
 
 /// **Whether a verb waits for the state disk.** Every verb opens the
@@ -468,23 +440,8 @@ fn dispatch(
     config: &ServiceConfig,
     request: surface::Request,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    dispatch_with_plan(config, request, serving_plan::update)
-}
-
-#[cfg(test)]
-fn dispatch_with_plan(
-    config: &ServiceConfig,
-    request: surface::Request,
-    plan: impl FnOnce(&ServiceConfig, &AgentName) -> Result<LifecycleAnswer, LifecycleRefusal>,
-) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    dispatch_said(
-        config,
-        request,
-        plan,
-        std::io::empty(),
-        &acts::ActStart::draw(),
-    )
-    .map(|said| said.answer)
+    dispatch_said(config, request, std::io::empty(), &acts::ActStart::draw())
+        .map(|said| said.answer)
 }
 
 /// **One verb, dispatched and recorded**, with `input` the standard input
@@ -495,7 +452,6 @@ fn dispatch_with_plan(
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
-    plan: impl FnOnce(&ServiceConfig, &AgentName) -> Result<LifecycleAnswer, LifecycleRefusal>,
     input: impl std::io::Read,
     start: &acts::ActStart,
 ) -> Result<Said, LifecycleRefusal> {
@@ -512,8 +468,7 @@ fn dispatch_said(
     // are written as any refusal's are (Spec section 8).
     if !matches!(
         request,
-        surface::Request::PlanUpdate(_)
-            | surface::Request::ReadLoop(_)
+        surface::Request::ReadLoop(_)
             | surface::Request::ReadPrompt(_)
             | surface::Request::ListSavePoints(_)
     ) && let Err(refusal) = prepare_run_directory(config, 0)
@@ -613,7 +568,7 @@ fn dispatch_said(
         }
         surface::Request::Show(_) => ("show", show_said(config)),
         other => {
-            let (verb, outcome) = dispatch_answer(config, other, plan);
+            let (verb, outcome) = dispatch_answer(config, other);
             (verb, outcome.map(Said::from))
         }
     };
@@ -728,7 +683,6 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
         LifecycleAnswer::State {
             state,
             load,
-            plan,
             constituents,
             replay: Some(standing),
             changes,
@@ -741,7 +695,6 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
             let mut rendered = serde_json::to_value(LifecycleAnswer::State {
                 state: state.clone(),
                 load: load.clone(),
-                plan: plan.clone(),
                 constituents: constituents.clone(),
                 replay: Some(standing.clone()),
                 changes: changes.clone(),
@@ -758,7 +711,6 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
 fn dispatch_answer(
     config: &ServiceConfig,
     request: surface::Request,
-    plan: impl FnOnce(&ServiceConfig, &AgentName) -> Result<LifecycleAnswer, LifecycleRefusal>,
 ) -> (&'static str, Result<LifecycleAnswer, LifecycleRefusal>) {
     match request {
         surface::Request::Validate(agent) => ("validate", validate(config, &agent)),
@@ -768,7 +720,6 @@ fn dispatch_answer(
         surface::Request::Show(_) => ("show", show(config)),
         surface::Request::SavePoint(agent) => ("save-point", save_point(config, &agent)),
         surface::Request::ForceUnload(_) => ("force-unload", force_unload(config)),
-        surface::Request::PlanUpdate(agent) => ("plan-update", plan(config, &agent)),
         surface::Request::CheckModel(agent) => ("check-model", model_check::run(config, &agent)),
         surface::Request::InstallLoop(_)
         | surface::Request::InstallState(_)
@@ -2593,7 +2544,6 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
     let mut standing = Standing::default();
     match run_load(config, agent, &mut standing, None, &mut None) {
         Ok(()) => Ok(LifecycleAnswer::State {
-            plan: None,
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),
@@ -4390,7 +4340,6 @@ fn show_then<T>(
         VerbAction::ShowUnloaded => unloaded_by_ladder(config)?,
         VerbAction::ShowWorkersWord => match seen {
             Seen::RunLockHeld(WorkerSeen::Idle) => LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Idle,
                 load,
                 constituents: constituents(&run_directory),
@@ -4398,7 +4347,6 @@ fn show_then<T>(
                 changes,
             },
             Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
-                plan: None,
                 state: weaver_types::AgentState::Active,
                 load,
                 constituents: constituents(&run_directory),
@@ -4695,7 +4643,6 @@ fn unload_within(
         | verb_table::VerbAction::RefuseUnanswered
         | verb_table::VerbAction::Start
         | verb_table::VerbAction::DirectSavePoint
-        | verb_table::VerbAction::DirectPlanUpdate
         | verb_table::VerbAction::NameForNextLoad
         | verb_table::VerbAction::ShowUnloaded
         | verb_table::VerbAction::ShowWorkersWord
@@ -5121,7 +5068,6 @@ fn verb_of(forced: bool) -> &'static str {
 /// The answer an unload gives where the run has ended.
 fn unloaded_answer() -> LifecycleAnswer {
     LifecycleAnswer::State {
-        plan: None,
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
@@ -5185,24 +5131,6 @@ fn standing_leave_refusal(refusal: &LifecycleRefusal) -> bool {
             | LifecycleRefusal::SavePointNotTaken { .. }
             | LifecycleRefusal::ActivityNotAtRest
             | LifecycleRefusal::Unauthorized
-    )
-}
-
-/// Paired serving capture accepts only the failed-unwind outcomes in ADMIN-SAVE.
-/// FailedRun has no current worker producer; retain it as defensive evidence,
-/// never as authority for the publisher's artifact identities or locations.
-fn terminal_unwind_refusal(refusal: &weaver_types::state_flow::capture::CaptureRefusal) -> bool {
-    use weaver_types::state_flow::capture::{CaptureRefusal, SaveRefusal};
-    matches!(
-        refusal,
-        CaptureRefusal::Lifecycle(
-            LifecycleRefusal::Malformed
-                | LifecycleRefusal::DescriptorsUnusable
-                | LifecycleRefusal::OrganRefused {
-                    organ: weaver_types::RefusingOrgan::Gate,
-                    ..
-                }
-        ) | CaptureRefusal::Save(SaveRefusal::FailedRun { .. })
     )
 }
 
@@ -5434,6 +5362,7 @@ struct RunNoted {
 
 impl RunNoted {
     /// A run whose marker stands or stood, as every serving run's does.
+    #[cfg(test)]
     fn marked(run: &str) -> RunNoted {
         RunNoted {
             run: Some(run.to_string()),

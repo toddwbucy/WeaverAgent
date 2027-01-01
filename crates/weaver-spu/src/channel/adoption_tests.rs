@@ -24,7 +24,6 @@ unsafe fn adopt_named(name: &str) -> Result<Held, EntryFault> {
     // SAFETY: caller provides uniquely inherited raw ends for the first claim,
     // or proves the permanent claim already exists for a refused repeat.
     match name {
-        "ste100" => unsafe { adopt_ste100() }.map(Held::Single),
         "classify" => unsafe { adopt_classify() }.map(Held::Classify),
         "decoder" => unsafe { adopt() }.map(Held::Decoder),
         _ => panic!("unknown isolated adoption case"),
@@ -132,20 +131,15 @@ fn inherited_adoption_is_once_only_across_all_entry_points_and_fd_reuse() {
         assert_eq!(reused.as_raw_fd(), 3);
         // SAFETY: the earlier adoption permanently holds the claim, so this
         // retry cannot wrap or close the genuinely owned reused descriptor.
-        require_repeat_refusal(unsafe { adopt_ste100() }.map(Held::Single));
+        require_repeat_refusal(unsafe { adopt_classify() }.map(Held::Classify));
         still_open(reused.as_fd());
         println!("\n{COMPLETE}");
         return;
     }
     for case in [
-        "ste100:ste100",
         "classify:classify",
-        "ste100:classify",
-        "classify:ste100",
         "decoder:decoder",
-        "decoder:ste100",
         "decoder:classify",
-        "ste100:decoder",
         "classify:decoder",
     ] {
         probe_child(
@@ -167,7 +161,7 @@ fn refused_preownership_descriptor_validation_does_not_consume_the_first_claim()
             assert!(matches!(
                 // SAFETY: only raw inherited ends exist; count refusal occurs
                 // before ownership of either can be transferred.
-                unsafe { adopt_ste100() },
+                unsafe { adopt_classify() },
                 Err(EntryFault::DescriptorCountWrong { found: 2 })
             ));
             assert_eq!(unsafe { nix::libc::close(4) }, 0);
@@ -185,7 +179,7 @@ fn refused_preownership_descriptor_validation_does_not_consume_the_first_claim()
         }
         // SAFETY: the raw inherited fd3 has no other owner; both preceding
         // malformed-layout cases refused before consuming the claim.
-        let owned = unsafe { adopt_ste100() }.unwrap();
+        let owned = unsafe { adopt_classify() }.unwrap().end;
         still_open(owned.as_fd());
         assert_eq!(
             send(

@@ -162,7 +162,6 @@ impl Setup<'_> {
                         weaver_types::AgentState::Idle
                     },
                     load: self.load.clone(),
-                    plan: None,
                     constituents: Vec::new(),
                     replay: self.standing.clone().map(Box::new),
                     changes: None,

@@ -167,8 +167,6 @@ mod structure;
 mod tee;
 mod writer;
 
-pub mod serving;
-
 pub use canonical::{MonotonicNs, Sequence};
 pub use event::REPLY_TEXT_BOUND;
 pub use event::{

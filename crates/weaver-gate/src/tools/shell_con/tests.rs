@@ -304,7 +304,7 @@ fn a_tool_the_grant_leaves_out_refuses_with_nothing_dialled() {
 fn a_clock_outside_the_range_refuses_with_nothing_dialled() {
     let bench = Bench::both();
     let listener = bench.listen();
-    let ceiling = weaver_types::state_flow::SHELL_CON_MAX_CLOCK_MS;
+    let ceiling = weaver_types::SHELL_CON_MAX_CLOCK_MS;
     for clock in [0, ceiling + 1] {
         assert_refused(
             &bench.call(&execution(RUN_PYTHON_TOOL, code("1"), clock)),

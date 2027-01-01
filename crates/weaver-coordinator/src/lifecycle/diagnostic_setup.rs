@@ -201,7 +201,6 @@ impl<'a> Setup<'a> {
                         LifecycleAnswer::State {
                             state: weaver_types::AgentState::Unloaded,
                             load: None,
-                            plan: None,
                             constituents: Vec::new(),
                             replay: None,
                             changes: None,
@@ -212,7 +211,6 @@ impl<'a> Setup<'a> {
                         }
                     } else {
                         LifecycleAnswer::State {
-                            plan: None,
                             state: weaver_types::AgentState::Idle,
                             load: self.load.clone(),
                             constituents: Vec::new(),

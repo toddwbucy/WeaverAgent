@@ -14,13 +14,8 @@ pub mod changes;
 pub mod engine;
 mod filter;
 pub mod save_point;
-pub mod serving_bytes;
-pub mod serving_clock;
-mod serving_store;
 mod store;
 pub mod typed;
-
-pub use serving_store::{FileCommit, FileFault, ObservedFiling, ReadFault, ServingStore};
 
 pub use filter::{
     FILTER_OUTCOME_BOUND, RULE_ROW_BOUND, RULE_TABLES_BOUND, RuleHolding, RuleLanding, RuleRefusal,

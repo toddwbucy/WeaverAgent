@@ -381,7 +381,7 @@ fn a_timed_line_carries_its_end_reading_and_omits_an_unmeasured_duration() {
     let _ = std::fs::remove_file(&path);
     let mut log = OperationsLog::open(&path, None).unwrap();
     for elapsed_ms in [Some(4), None] {
-        let mut timed = act("plan-update", "validated", None);
+        let mut timed = act("validate", "validated", None);
         timed.timed = Some(Timed {
             act: Some("00112233aabbccdd".into()),
             started_ms: 3,
