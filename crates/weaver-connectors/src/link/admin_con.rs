@@ -3717,6 +3717,10 @@ async fn drain_feed(
     // it. A read that is always ready never lets `timeout_at` see its
     // deadline, so each loop checks it itself.
     let until = tokio::time::Instant::now() + bound;
+    // **Said before the first read**, at debug, so that whoever tests a stop
+    // against a drain can wait for it (`weaver-connectors-Spec` section 5,
+    // rule 9).
+    tracing::debug!("the drain before a verb begins");
     // **A `from` the server's word owes goes before the drain reads**
     // (Spec 7.11): an `idle` read before it is sent would be relayed though
     // the service wrote it before reading the `from`, and the server would
