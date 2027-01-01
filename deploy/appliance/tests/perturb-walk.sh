@@ -589,6 +589,9 @@ finish@@the steps' order"
  "the shell's notice of a death reaches the console@@$F@@--root-operator >\"\$out\" 2>\"\$err\" </dev/null ); } 2>>\"\$LOGS/create-agent.log\"@@--root-operator >\"\$out\" 2>\"\$err\" </dev/null ); }@@The agent: the signal's record"
  "the record making is written after create-agent.sh@@$F@@        rec_put \"\$STATE/making\" \"tools=\$TOOLS\" \"confirmed=\$confirmed\" || rec_fail
         say \"Setup runs create-agent.sh@@        say \"Setup runs create-agent.sh@@The agent: create-agent.sh ran with no record"
+ "setup goes on after a record making it could not write@@$F@@        rec_put \"\$STATE/making\" \"tools=\$TOOLS\" \"confirmed=\$confirmed\" || rec_fail
+        say \"Setup runs create-agent.sh@@        rec_put \"\$STATE/making\" \"tools=\$TOOLS\" \"confirmed=\$confirmed\"
+        say \"Setup runs create-agent.sh@@The agent: create-agent.sh ran with no record"
  "the record making is not there while create-agent.sh runs@@$F@@        rec_put \"\$STATE/making\" \"tools=\$TOOLS\" \"confirmed=\$confirmed\" || rec_fail
         say \"Setup runs create-agent.sh@@        : >\"\$STATE/making.not\" || rec_fail
         say \"Setup runs create-agent.sh@@The agent: the record before create-agent.sh"
