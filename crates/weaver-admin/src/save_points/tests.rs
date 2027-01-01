@@ -882,10 +882,9 @@ fn room_of_save_points(
     Owner,
     Vec<(String, String)>,
 ) {
-    let folder = std::env::temp_dir().join(format!("weaver-admin-{tag}-{}", std::process::id()));
-    // Two tests of one name would share a folder, and the first to end would remove it.
-    std::fs::create_dir(&folder).expect("no other test has a folder of this name");
-    let scratch = crate::scratch::Scratch(folder);
+    // A folder of its own for each call, so no other test and no earlier run can hold its name.
+    let folder = std::env::temp_dir().join(format!("weaver-admin-{tag}-XXXXXX"));
+    let scratch = crate::scratch::Scratch(nix::unistd::mkdtemp(&folder).expect("a fresh folder"));
     let room = scratch.0.join("room");
     let dir = scratch.0.join("published");
     std::fs::create_dir(&room).unwrap();
