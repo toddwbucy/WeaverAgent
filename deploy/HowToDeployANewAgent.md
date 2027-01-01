@@ -623,7 +623,9 @@ agent's scope, `weaver.slice/weaver-<name>.scope/weaver-<name>/` (the member in
 `constituents/`, the worker in `worker/run/`). It then unloads, and checks that every
 constituent is gone, the agent's cgroup is gone, and `show` reads unloaded. A load that
 does not answer `idle` is refused, and the worker's own words are in
-`<territory>/worker.log`, the state member's in `<territory>/state/state.log`. In the
+`<territory>/worker.log`, the state member's in `<territory>/state/state.log`. Each
+turns over where a run starts and it holds 10 MiB or more, and the older file stands
+beside it as `.1`. In the
 record Weaver Web holds, a healthy first load writes `load`, plus `recall` where the
 agent has been seeded; a load writes no `message.system`, the prompt being on the trace
 only in the `Seeding` run that entered it. The load event's payload names the session,

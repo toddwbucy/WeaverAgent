@@ -18172,9 +18172,10 @@ class SelinuxModuleTests(unittest.TestCase):
         room its own type** (`weaver-admin-Spec` section 12.4), by the labels
         and by the rules for a new file: three logs lie in the territory and
         state.log in the room that a load makes, as the code reads. The most
-        exact pattern wins, as libselinux orders them. Perturbations: name
+        exact pattern wins, as libselinux orders them. The one older file that
+        a log keeps, `.1`, has the log's own label. Perturbations: name
         state.log with the other three in weaver.fc, or in weaver.te; drop
-        the room's own rule."""
+        the room's own rule; drop `.1` from a label."""
         main = (DEPLOY.parent / "crates/weaver-admin/src/main.rs").read_text()
         for name in ("admin", "worker", "shell-con"):
             self.assertIn(f'self.territory.join("{name}.log")', main)
@@ -18185,7 +18186,8 @@ class SelinuxModuleTests(unittest.TestCase):
             return max(fits)[2]
         for base in ("/var/lib/weaver-agent", "/mnt/weaver/state", "/srv/weaver-state"):
             at = f"{base}/a/weaver-a"
-            for name in ("admin.log", "worker.log", "shell-con.log", "state/state.log"):
+            for name in ("admin.log", "worker.log", "shell-con.log", "state/state.log",
+                         "worker.log.1", "shell-con.log.1", "state/state.log.1"):
                 self.assertEqual(label(f"{at}/{name}"), "weaver_log_t", name)
             for name in ("state", "state/changes"):
                 self.assertEqual(label(f"{at}/{name}"), "weaver_room_t", name)

@@ -5751,6 +5751,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         .unwrap();
     let harness_end = stand_state_member(
         &service,
+        "load",
         &inventory,
         &run_lock,
         None,
@@ -5825,7 +5826,7 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     let run_lock = start::take_run_lock(&run_directory).unwrap().unwrap();
     let card_cache = crate::card_cache::make(&run_directory).unwrap();
     let (leaky_read, _leaky_write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
-    let log = start::open_log(&base.join("worker.log"), None).unwrap();
+    let (log, _) = start::open_log(&base.join("worker.log"), None).unwrap();
     // **A descriptor the caller left inheritable**, as a root shell may:
     // without the seal it would cross the worker's exec.
     // SAFETY: F_DUPFD without the flag on a descriptor this test owns.
@@ -6369,7 +6370,7 @@ fn a_constituent_that_cannot_move_itself_never_execs() {
     std::fs::create_dir_all(&run_directory).unwrap();
     let run_lock = start::take_run_lock(&run_directory).unwrap().unwrap();
     let card_cache = crate::card_cache::make(&run_directory).unwrap();
-    let log = start::open_log(&base.join("worker.log"), None).unwrap();
+    let (log, _) = start::open_log(&base.join("worker.log"), None).unwrap();
     // Opened read-only: the child's write of `0` fails.
     let unwritable = std::fs::File::open("/dev/null").unwrap();
     let placement = std::os::fd::AsRawFd::as_raw_fd(&unwritable);
