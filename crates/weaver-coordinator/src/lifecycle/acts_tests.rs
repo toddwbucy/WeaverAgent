@@ -587,7 +587,9 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
     // assertion below would hang the suite rather than fail it.
     drop(reader);
     let run = match entered {
-        Err(EnterFailure::AfterLoad(run, LifecycleRefusal::DescriptorsUnusable)) => run,
+        Err(EnterFailure::AfterLoad(run, LifecycleRefusal::DescriptorsUnusable { word: None })) => {
+            run
+        }
         Err(EnterFailure::AfterLoad(_, other)) => panic!("refused otherwise: {other:?}"),
         Err(EnterFailure::BeforeLoad(other)) => panic!("refused before load: {other:?}"),
         Ok(_) => panic!("the enter answered Ready over a sink that took nothing"),

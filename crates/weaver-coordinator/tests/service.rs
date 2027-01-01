@@ -404,7 +404,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
         },
     );
     match peer.read() {
-        Payload::Refusal(LifecycleRefusal::DescriptorsUnusable) => {}
+        Payload::Refusal(LifecycleRefusal::DescriptorsUnusable { word: None }) => {}
         other => panic!("an enter with no sink refuses, got {other:?}"),
     }
     // The position held: a leave is still out of order, which it would not be

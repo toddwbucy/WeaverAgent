@@ -558,7 +558,10 @@ envelope).
 
 **At the sink, two failures.** A sink that cannot be opened, the service not standing or
 refusing the intake, refuses the load `DescriptorsUnusable` naming the service
-(`weaver-admin-Spec` section 5). A sink that fails mid-run, the service stopping or
+(`weaver-admin-Spec` section 5). **Where the service refused, the answer carries its
+word** in the member `word`, as the service's `refused` line gives it (section 8.2):
+`{"kind":"descriptors_unusable","word":"buffer_full"}`. Every other cause of
+`DescriptorsUnusable` answers without the member, admin having no word to give. A sink that fails mid-run, the service stopping or
 dying, fails the run's next record, and its service ends (`weaver-coordinator-Spec` section
 4): a run does not serve on without its record. So a stop or restart of the service ends
 every loaded agent's run (section 3). A Weaver Web that falls behind is neither: the
@@ -1251,7 +1254,7 @@ the size, and an `on_full` line, which has no space of its own, is written only 
 fits the size and the room beside what is held for them. An intake that would not fit is
 refused `buffer_full` (section 8.2), and one that names a series is judged for the
 series' room too (section 8.20), and the load is refused `DescriptorsUnusable`
-(`weaver-admin-coordinator-contract` section 6). An `on_full` change that would not fit is
+naming that word (section 5). An `on_full` change that would not fit is
 refused `buffer_full` and changes nothing until lines are taken (section 8.5.4). An
 agent's buffer so holds at most 64 KiB more than the largest size among the run standing
 and the runs whose lines are still held.
@@ -3586,8 +3589,8 @@ series is refused `buffer_short`. Three compute `needs`, each from the same two 
    (`weaver-admin-Spec` section 5), so a series run at a root shell is judged here too,
    and so is a room that fell after the ask, or a setting changed to `hold` after it.
    Refused there, no entry is written and nothing is published by the run, which ends:
-   `ran` carries `DescriptorsUnusable`, as for every refused intake, and its `stderr`
-   names `buffer_short` and the four numbers.
+   `ran` carries `DescriptorsUnusable` with the `word` `buffer_short`, as for every refused
+   intake (section 5), and its `stderr` names it too, with the four numbers.
 
 From that second judgment to the run's `end` nothing takes the room away: the size is
 fixed, the setting waits (section 8.5.4), and the only lines that enter are the run's

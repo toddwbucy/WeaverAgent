@@ -1079,7 +1079,15 @@ pub enum LifecycleRefusal {
     NoSuchAgent,
     CarriedWork,
     OutOfOrder,
-    DescriptorsUnusable,
+    /// **A descriptor of the run does not stand**, the record's sink among
+    /// them. `word` stands only where the weaver-admin service refused the
+    /// record's intake: the service's own word, `busy`, `stopping` or
+    /// `buffer_full` among them, per `weaver-types-Spec` section 3.1. A sink
+    /// that no service answered for carries none.
+    DescriptorsUnusable {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        word: Option<String>,
+    },
     BoundaryUnverified,
     ConfigInvalid {
         field: Option<FieldName>,
