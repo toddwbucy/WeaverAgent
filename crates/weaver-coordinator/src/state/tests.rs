@@ -212,6 +212,74 @@ fn an_answer_that_is_only_late_retires_nothing_and_is_dropped_by_its_number() {
     member.join().expect("the member");
 }
 
+/// **A late replay's answer retires nothing, whatever its size** (#1120): it may
+/// be 16 mebibytes, and the next ask, whose own answer is held to one, reads past
+/// it and drops it by its number. A drain that took a part of it changes nothing.
+/// An answer of the next ask's own that is past its bound still ends the seam.
+///
+/// Perturbations: read the next ask's line to its own bound alone, and the seam
+/// is dead; let any line by while a replay is owed, and the last case is answered.
+#[test]
+fn a_late_replay_past_the_next_asks_bound_is_dropped_by_its_number() {
+    let long = |kind: &str, ordinal: u64| {
+        let fill = "x".repeat(2 * ANSWER_BOUND_BYTES);
+        let answer = match kind {
+            "replay" => format!(
+                concat!(
+                    r#"{{"answer":{{"replay":{{"events":[{{"envelope":{{"session":"s","#,
+                    r#""run":"r-1","kind":"message.user","sequence":"4"}},"#,
+                    r#""pairs":{{"content":"{}"}}}}]}}}}}}"#
+                ),
+                fill
+            ),
+            _ => shape_of(&fill),
+        };
+        with_ordinal(&answer, ordinal)
+    };
+    for (before_the_next_ask, own_is_long) in [(0, false), (600_000, false), (0, true)] {
+        let (ours, mut peer) = UnixStream::pair().expect("pair");
+        let mut seam = StateSeam::new(ours);
+        let late = long("replay", 1);
+        let (part, rest) = late.split_at(before_the_next_ask);
+        let (part, rest) = (part.to_string(), rest.to_string());
+        let own = match own_is_long {
+            true => long("shape", 2),
+            false => with_ordinal(&shape_of("r-own"), 2),
+        };
+        let (tell, told) = std::sync::mpsc::channel::<()>();
+        let member = std::thread::spawn(move || {
+            let mut asked = BufReader::new(peer.try_clone().expect("the peer")).lines();
+            assert!(asked.next().unwrap().unwrap().contains("replay"));
+            told.recv().expect("the replay was given up");
+            // What does not fit the channel waits for the next ask's reads.
+            let mut writer = peer.try_clone().expect("the peer");
+            let first = std::thread::spawn(move || writer.write_all(part.as_bytes()));
+            assert!(asked.next().unwrap().unwrap().ends_with(r#""ordinal":2}"#));
+            first.join().expect("the part").expect("writes");
+            // A seam that is dead reads no more of either.
+            let _ = peer.write_all(rest.as_bytes());
+            let _ = peer.write_all(own.as_bytes());
+        });
+        assert_eq!(seam.ask_replay(50), None, "nobody answers");
+        assert!(!seam.dead(), "the member lives");
+        tell.send(()).expect("the member");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let shape = seam.ask_shape();
+        assert_eq!(seam.dead(), own_is_long, "{before_the_next_ask}");
+        assert_eq!(
+            shape.map(|shape| shape.runs[0].run.clone()),
+            (!own_is_long).then(|| "r-own".to_string())
+        );
+        drop(seam);
+        member.join().expect("the member");
+    }
+}
+
+/// A `shape` answer of one run.
+fn shape_of(run: &str) -> String {
+    format!(r#"{{"answer":{{"shape":{{"runs":[{{"run":"{run}","kinds":{{}}}}]}}}}}}"#)
+}
+
 /// **A closed channel is the dead peer, and no miss of one ask**: nothing more
 /// is asked, and `state_lost` says it once a run.
 #[test]

@@ -534,6 +534,10 @@ pub struct StateSeam {
     broken: bool,
     /// The number of the last ask that carries it as the frame's last member.
     asks: u64,
+    /// **The last replay that nobody answered in time, by its ask's number.** Its
+    /// answer may still come, and up to [`REPLAY_ANSWER_BOUND_BYTES`], so until
+    /// a later ask is answered a longer line is read to that size and dropped.
+    replay_owed: Option<u64>,
     /// **The drain ended inside a line** (#140): the rest of that late frame
     /// is still owed to no ask, so the next line read is discarded where it
     /// is that rest, and the retry's answer is never read behind a suffix
@@ -642,6 +646,7 @@ impl StateSeam {
             late: false,
             broken: false,
             asks: 0,
+            replay_owed: None,
             discarding: false,
             snapshot_ordinal: 1,
             residual: Vec::new(),
@@ -1141,6 +1146,9 @@ impl StateSeam {
             None
         };
         if answered.is_none() {
+            if self.late {
+                self.replay_owed = Some(self.asks);
+            }
             self.missed();
         }
         answered
@@ -1262,6 +1270,7 @@ impl StateSeam {
             };
             let late = match weaver_types::ask_ordinal::split_ordinal(&line) {
                 Some((ordinal, answer)) if ordinal == self.asks => {
+                    self.replay_owed = None;
                     // The replay's own parse reads its size as an answer.
                     self.past_bound =
                         past_bound(&answer, &self.asked).filter(|past| past.ask != "replay");
@@ -1349,6 +1358,11 @@ impl StateSeam {
         // What was searched for the line's end already, so a long answer is
         // read once and not once per chunk of it.
         let mut searched = 0;
+        // A late replay's line may be as long as the replay's own bound.
+        let reads_to = match self.replay_owed {
+            Some(_) => bound_bytes.max(REPLAY_ANSWER_BOUND_BYTES),
+            None => bound_bytes,
+        };
         loop {
             let end = buffer[searched..].iter().position(|&b| b == b'\n');
             if let Some(position) = end.map(|at| searched + at) {
@@ -1364,11 +1378,22 @@ impl StateSeam {
                     continue;
                 }
                 let line = String::from_utf8_lossy(&buffer[..position]).into_owned();
+                // Past this wait's own bound, only the late replay is let by,
+                // for the caller to drop by its number.
+                if position > bound_bytes
+                    && self.replay_owed.is_some_and(|owed| {
+                        weaver_types::ask_ordinal::split_ordinal(&line)
+                            .is_none_or(|(ordinal, _)| ordinal > owed)
+                    })
+                {
+                    self.broken = true;
+                    return None;
+                }
                 self.residual = buffer[position + 1..].to_vec();
                 return Some(line);
             }
             searched = buffer.len();
-            if buffer.len() > bound_bytes {
+            if buffer.len() > reads_to {
                 self.broken = true;
                 return None;
             }
