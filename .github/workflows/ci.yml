@@ -133,8 +133,21 @@ jobs:
             echo "left out below ABI 9: ${skip[*]}"
           fi
           # A step starts with SIGPIPE ignored, which no terminal does.
-          env --default-signal=PIPE cargo test --workspace --exclude weaver-link --exclude weaver-connectors \
-            --locked --no-fail-fast -- "${skip[@]}"
+          # The tests get a temporary folder of their own, and a run that ends leaves
+          # nothing in it, a failed test included (#621). It is open to every account,
+          # as the suites in a user namespace are another one, and its name is short:
+          # the longest socket path of the tests leaves 12 bytes for it.
+          mkdir -m 1777 /tmp/t
+          ran=0
+          TMPDIR=/tmp/t env --default-signal=PIPE cargo test --workspace --exclude weaver-link --exclude weaver-connectors \
+            --locked --no-fail-fast -- "${skip[@]}" || ran=$?
+          left=$(ls -A /tmp/t)
+          if [ -n "$left" ]; then
+            echo "the tests left these in their temporary folder:"
+            echo "$left"
+            exit 1
+          fi
+          exit $ran
       # Last: it builds a state member without its engine over the other one.
       - name: the state member without an engine
         if: ${{ !cancelled() }}
