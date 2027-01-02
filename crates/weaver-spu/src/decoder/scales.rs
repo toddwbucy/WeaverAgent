@@ -35,9 +35,6 @@ use weaver_types::{
 use super::backend::{DecodeFault, TokenId};
 use super::session::{PlacementPosition, Session};
 
-/// **The bound on a session's contexts**, per SCL-3: the load's and one more.
-pub const SCALE_CONTEXTS: usize = 2;
-
 /// **The scale a context attaches at** (SCL-3): its own, once, and at `0`
 /// or `-0` nothing at all, the base model being a context with nothing
 /// attached. `None`, a base-only load, attaches nothing. The engine reads

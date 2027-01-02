@@ -4856,8 +4856,9 @@ fn a_retry_on_an_ended_run_publishes_the_room_first() {
 /// concludes open** (Codex on #94 at 197e80b): the file is
 /// this run's, its stamp naming the run the marker stands open on, but
 /// no leave answered, so a plain unload publishes it and the marker
-/// stays open for the next load's `NoCleanUnload`. Perturbation: close
-/// the marker clean on this run's own file and it reads closed.
+/// stays open for the next load's `NoCleanUnload`. The act's record names
+/// that run (#1214). Perturbation: close the marker clean on this run's own
+/// file and it reads closed; note no run, and the record names none.
 #[test]
 fn a_run_ended_with_its_own_demand_file_concludes_open() {
     let (config, report, _base) = territory_with_one_room_file("own-demand");
@@ -4866,10 +4867,12 @@ fn a_run_ended_with_its_own_demand_file_concludes_open() {
         Some(&save_points::Marker::Open { run: "r-1".into() }),
     )
     .unwrap();
+    let _ = acts::ActStart::draw();
     assert_eq!(
         unload_within(&config, TEST_UNLOAD_BOUNDS, false),
         Ok(unloaded_answer())
     );
+    assert_eq!(acts::noted_run().as_deref(), Some("r-1"));
     assert_eq!(manifest_digests(&config), [report.save_point]);
     assert_eq!(
         save_points::read_marker(&config.root),
@@ -6220,11 +6223,17 @@ fn agent_cgroup_owned_for(
 /// only with the agent's cgroup gone** (`weaver-admin-Spec` 6.1, C2's
 /// instrument; 3.0, S0d), and `show` names the stray until then (rung (iv)).
 /// Perturbation: drop the run end from the ended run's conclusion, and the
-/// unload answers `InTransition` naming the stray.
+/// unload answers `InTransition` naming the stray. **The act's record names
+/// that run** (#1214): note it after the run end, and it names the marker's.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_an_unload_over_an_ended_run_ends_its_stray() {
     let (config, _report, _base) = territory_with_one_room_file("cg-unload");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-0".into() }),
+    )
+    .unwrap();
     let (scratch, agent) = agent_cgroup_for(&config, "cg-unload", "r-1");
     let mut stray = containment::tests::escaper_in(&agent.child("worker/run").unwrap());
     match show(&config) {
@@ -6233,9 +6242,15 @@ fn containment_an_unload_over_an_ended_run_ends_its_stray() {
         }
         other => panic!("show names the stray, not {other:?}"),
     }
+    let _ = acts::ActStart::draw();
     assert_eq!(
         unload_within(&config, TEST_UNLOAD_BOUNDS, false),
         unloaded()
+    );
+    assert_eq!(
+        acts::noted_run().as_deref(),
+        Some("r-1"),
+        "the act names the run that it ended, and not the marker's"
     );
     assert!(stray.wait().is_ok(), "the stray is ended");
     assert!(
@@ -6354,6 +6369,101 @@ fn a_rollback_names_why_the_run_lock_stayed_held() {
     assert!(
         account.contains("the run lock did not free, left for the next unload"),
         "{account}"
+    );
+}
+
+/// **An unload whose escalation is refused still names the run** (#1214): no
+/// worker listens, and the run lock's holder is outside the agent's scope.
+/// Perturbation: note the run only where the escalation has ended it, and the
+/// record names none.
+#[test]
+fn an_unload_that_may_not_end_the_holder_names_the_run() {
+    let (config, _scratch) = scratch_config("unload-outside-holder");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-1".into() }),
+    )
+    .unwrap();
+    let _held = start::take_run_lock(&config.run_directory())
+        .unwrap()
+        .expect("the lock is free");
+    // No process stands in this scope, so this one, the holder, is outside it.
+    start::TEST_SCOPE.with(|named| {
+        *named.borrow_mut() = Some("/weaver.slice/weaver-no-such-agent.scope".into());
+    });
+    let _ = acts::ActStart::draw();
+    let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, false);
+    start::TEST_SCOPE.with(|named| *named.borrow_mut() = None);
+    assert_eq!(answered, Err(LifecycleRefusal::LockHolderUnknown));
+    assert_eq!(acts::noted_run().as_deref(), Some("r-1"));
+}
+
+/// **An escalation that empties the agent's scope leaves the run it ended
+/// named** (#1214): PID1 takes the cgroup with the scope's last process, so
+/// after the escalation the record's cgroup is gone and the marker of a load
+/// that died early still stands on the run before. The holder here takes the
+/// cgroup away as it ends. Perturbation: note the run again after the
+/// escalation, and the act names `r-0`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_an_escalation_that_empties_the_scope_names_the_run_it_ended() {
+    use std::io::Read;
+    let (config, _report, _base) = territory_with_one_room_file("cg-emptied");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-0".into() }),
+    )
+    .unwrap();
+    let (scratch, agent) = agent_cgroup_for(&config, "cg-emptied", "r-1");
+    let lock = start::take_run_lock(&config.run_directory())
+        .unwrap()
+        .expect("the lock is free");
+    // The lock's description is the child's standard input, and its own copy
+    // here goes, so the lock frees as the child ends.
+    // SAFETY: the lock outlives the borrow.
+    let held = unsafe { std::os::fd::BorrowedFd::borrow_raw(lock.raw()) }
+        .try_clone_to_owned()
+        .unwrap();
+    let mut holder = std::process::Command::new("python3")
+        .args(["-I", "-c"])
+        .arg(
+            "import os, signal, sys\n\
+             def end(*_):\n    \
+                 [os.rmdir(d) for d, _, _ in os.walk(sys.argv[1], topdown=False)]\n    \
+                 os._exit(0)\n\
+             signal.signal(signal.SIGTERM, end)\n\
+             print('ready', flush=True)\n\
+             while True: signal.pause()",
+        )
+        .arg(format!("/sys/fs/cgroup{}", agent.relative()))
+        .stdin(held)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(lock);
+    let mut ready = [0; 5];
+    holder
+        .stdout
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut ready)
+        .unwrap();
+    let _ = acts::ActStart::draw();
+    let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, false);
+    assert!(holder.wait().unwrap().success(), "the holder took it away");
+    assert!(
+        scratch
+            .cgroup
+            .child(&agent_cgroup::cgroup_name(&config.agent))
+            .is_err(),
+        "the agent's cgroup is gone"
+    );
+    assert_eq!(answered, unloaded());
+    assert_eq!(
+        acts::noted_run().as_deref(),
+        Some("r-1"),
+        "the act names the run that it ended, and not the marker's"
     );
 }
 

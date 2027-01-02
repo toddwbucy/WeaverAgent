@@ -1,7 +1,7 @@
 //! conforms: web-a-schema-file-is-the-agents-grammar-as-read
 //!
 //! **The schema file** (Spec 6.4; WeaverAgent's `weaver-types-Spec`
-//! section 2.1, held beside this module as read, `schema-file-cd6dc8fc.md`):
+//! section 2.1, which the tests read in the document itself):
 //! `schema.toml`, the tables with their search indexes and what a running
 //! agent may do to each, the election, the named queries, the named appends,
 //! the prepared writes and the trace filter rules an agent's state stands
@@ -17,9 +17,9 @@
 //! prepared under the state member's authorizer, is [`prove`]'s, behind the
 //! `schema` feature.
 //!
-//! This crate links no crate of the agent (Spec 1). The passage is held as
-//! read, and a test fails where the reserved names, the bounds, the fixed
-//! tables' shapes, a rule's kinds or template 1 here and in the copy differ.
+//! This crate links no crate of the agent (Spec 1). A test fails where the
+//! reserved names, the bounds, the fixed tables' shapes, a rule's kinds or
+//! template 1 here and in the passage differ.
 
 pub mod access;
 pub mod fixed;
@@ -31,9 +31,6 @@ pub mod write;
 
 use serde_json::{Map, Value};
 use toml::Value as Toml;
-
-/// **The WeaverAgent commit the schema file's grammar was read at.**
-pub const SCHEMA_FILE_READ_AT: &str = "cd6dc8fc0d4b0e02504a6cfc3cb2b915f60d4114";
 
 /// The most bytes a schema file holds.
 pub const FILE_BOUND: usize = 65_536;
@@ -109,13 +106,6 @@ pub const RESERVED: [&str; 43] = [
     "governing_version",
     "governing_current",
 ];
-
-/// **The reserved names ahead of the copy read**: a name the agent reserves
-/// before the passage read at [`SCHEMA_FILE_READ_AT`] carries it, refused
-/// here at once. Its test fails once the copy carries the name, so the name
-/// is taken off this list when the copy moves. None stands today: `file`,
-/// the last, is in the copy.
-pub const RESERVED_AHEAD_OF_THE_COPY: [&str; 0] = [];
 
 /// The prefixes no table name takes: the engine's, and the election's
 /// indexes.
@@ -559,8 +549,8 @@ pub fn is_reserved(name: &str) -> bool {
 
 /// **The rules a parse judges by.** Today's are the agent's as read, which
 /// every new write and every lay meets. A version saved before them is read
-/// by the rules of its day: the checks added at [`SCHEMA_FILE_READ_AT`] that
-/// refuse what an older rule took (the name `turn`, the fixed tables'
+/// by the rules of its day: the later checks that refuse what an older rule
+/// took (the name `turn`, the fixed tables'
 /// shapes, the eight together, the election's rendering bound) are left
 /// out, so a saved version still loads, shows, and can be based on or
 /// discarded, and what today's rules refuse meets them, with its sentence,

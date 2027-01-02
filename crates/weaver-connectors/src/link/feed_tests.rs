@@ -92,7 +92,7 @@ async fn every_recorded_feed_reads_through_the_client_as_it_was_sent() {
             }
         }
     }
-    assert!(read > 2000, "the rows carried {read} lines");
+    assert_eq!(read, 286, "the lines that the rows carried");
 }
 
 /// **A `taken` that the service does not read ends within its bound**

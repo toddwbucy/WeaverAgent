@@ -85,9 +85,8 @@ declare against these two.
 **The trait `Tool` left this crate on the operator's approval of 2027-01-01** (#15, #3).
 It was kept for the first registered service that the agent addresses through the gate.
 shell-con is that service, and the gate reaches it by its own contract
-(`weaver-gate-shell-con-contract`). The shell is the gate's own verb, and the inward
-callables of `weaver-internal` are reached by their own surface. So nothing was left for
-the trait to serve.
+(`weaver-gate-shell-con-contract`). The shell is the gate's own verb. So nothing was
+left for the trait to serve.
 
 **No tool carries a safety classification, and that rule stands without the trait.** The
 previous tree obliged every tool to judge each call as read, mutate or destructive. What

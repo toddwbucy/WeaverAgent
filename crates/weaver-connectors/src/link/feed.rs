@@ -17,11 +17,7 @@ use crate::link::admin_service::{self, ANSWER_WAIT, Opened, Purpose};
 use crate::link::frames::FEED_LINE_BOUND;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-
-/// **`from` goes within this of `open`** (contract section 8.5.3).
-pub const FROM_WITHIN: Duration = Duration::from_secs(10);
 
 /// The longest line read from the service, its newline included: a
 /// worker's line past its bound is sent as `malformed` (contract section

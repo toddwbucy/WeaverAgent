@@ -40,7 +40,7 @@ close it for every later load. Admin hands it over as descriptor 3
 | --- | --- | --- | --- |
 | SHC-3 | 8 | What is left: what `bash` adds | the contract 8 |
 | SHC-8 | 8 | bash | the contract 2 and 8, `weaver-types-Spec` 2 and 2.2, `weaver-admin-Spec` 4 and 9, the build scripts |
-| SHC-9 | 9 | The shell leaves the gate | `weaver-gate-PRD` 2, 7 and 10, `weaver-gate-Spec` 2, 8 and 8.1, `weaver-coordinator-Spec` 2.2, `weaver-admin-Spec` 6.1 and 12, `weaver-internal-Spec` 2 |
+| SHC-9 | 9 | The shell leaves the gate | `weaver-gate-PRD` 2, 7 and 10, `weaver-gate-Spec` 2, 8 and 8.1, `weaver-coordinator-Spec` 2.2, `weaver-admin-Spec` 6.1 and 12 |
 | SHC-10 | 10 | The files are written behind | `weaver-state-Spec` 3.1, `weaver-coordinator-state-contract` 2, the contract |
 | SHC-11 | 11 | The folders the operator lists | `weaver-types-Spec` 2, `weaver-admin-Spec` 4 and 6, the contract 6 and 8 |
 
@@ -131,8 +131,7 @@ part. The shell in the gate runs beside the worker's organs, under the account t
 the agent's sockets.
 
 This replaces the ruling of 2026-08-18 on the tool boundary where it says that the shell
-is the gate's own verb. What it says of the inward callables stands. The gate holds no
-tool. It passes calls to shell-con.
+is the gate's own verb. The gate holds no tool. It passes calls to shell-con.
 
 | It goes | Where it is today |
 | --- | --- |

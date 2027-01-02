@@ -5,7 +5,7 @@
 //! read): the engine's FTS5 table over a declared table's rows, which the
 //! agent's state member stands and keeps and a named query reads by its
 //! name, `<name> MATCH :q`. The judgment is the agent's (`weaver-types`
-//! `config/schema/parse.rs` at [`super::SCHEMA_FILE_READ_AT`]), in its
+//! `config/schema/parse.rs`), in its
 //! order.
 
 use toml::Value as Toml;

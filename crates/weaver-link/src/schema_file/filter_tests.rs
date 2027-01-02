@@ -5,10 +5,9 @@
 //! at the member the agent's parse names, and both written back whole.
 
 use super::rule::{MATCH_BOUND, REFUSED_KINDS, RULES_BOUND, TRACE_KINDS, carried};
+use super::tests::prose;
 use super::*;
 use crate::examples::{ORIGIN_PROBES, PROBES, RULE, SEARCH};
-
-const COPY: &str = include_str!("schema-file-cd6dc8fc.md");
 
 /// **The fixtures are the agent's bytes.**
 #[test]
@@ -35,11 +34,6 @@ fn the_fixtures_are_the_agents_byte_for_byte() {
     }
 }
 
-/// The copy's prose, its line breaks as spaces.
-fn prose() -> String {
-    COPY.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 /// The passage's names in backticks between two phrases.
 fn named<'a>(prose: &'a str, from: &str, to: &str) -> Vec<&'a str> {
     let start = prose.find(from).expect(from) + from.len();
@@ -48,7 +42,7 @@ fn named<'a>(prose: &'a str, from: &str, to: &str) -> Vec<&'a str> {
 }
 
 /// **A rule's kinds, its refused nine, its bounds and an index's shadow
-/// names are the copy's**, in its order.
+/// names are the passage's**, in its order.
 #[test]
 fn the_rules_and_the_indexs_words_are_the_agents_as_read() {
     let prose = prose();

@@ -799,35 +799,6 @@ impl OrganChannel {
         Ok((envelope, sink, state_end, entries, fourth, fifth))
     }
 
-    /// Sends one envelope carrying one descriptor as ancillary data, the
-    /// sending side of the receive above. Used by the tests that stand a
-    /// coordination peer up, and by any composition root that speaks this
-    /// seam.
-    pub fn send_with_descriptor(
-        &self,
-        envelope: &OrganEnvelope,
-        descriptor: BorrowedFd<'_>,
-    ) -> Result<(), ChannelFault> {
-        let body = serde_json::to_vec(envelope).map_err(|_| ChannelFault::Undecodable)?;
-        if body.len() > MAX_ENVELOPE_BYTES {
-            return Err(ChannelFault::Truncated {
-                bound: MAX_ENVELOPE_BYTES,
-            });
-        }
-        let fds = [descriptor.as_raw_fd()];
-        let control = [ControlMessage::ScmRights(&fds)];
-        let slices = [IoSlice::new(&body)];
-        sendmsg::<()>(
-            self.end.as_raw_fd(),
-            &slices,
-            &control,
-            MsgFlags::empty(),
-            None,
-        )
-        .map_err(|_| ChannelFault::Closed)?;
-        Ok(())
-    }
-
     /// Sends one envelope carrying two descriptors as ancillary data, the
     /// sending side of an enter that stands the state leg: the sink first
     /// and the state channel's end second, per the contract's supply order.
@@ -891,12 +862,6 @@ impl OrganChannel {
         )
         .map_err(|_| ChannelFault::Closed)?;
         Ok(())
-    }
-
-    /// Yields the owned descriptor, for a composition root that created a pair
-    /// here and hands one end to its consumer. Ownership moves with it.
-    pub fn into_fd(self) -> OwnedFd {
-        self.end
     }
 }
 

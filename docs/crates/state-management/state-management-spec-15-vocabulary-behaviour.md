@@ -634,8 +634,7 @@ gate is the agent's request**, on his words of about 14:03 UTC: "if it left thro
 gate then the agent requested it not the harness". So what comes back through the gate
 as the agent's request is `external`, and what the coordinator loop does itself is
 internal, with the coordinator loop's or the loop's mark: a refusal or a kill in its own
-word, its own functions, and the loop's inward callables (the calculator of
-`weaver-internal`).
+word, and its own functions.
 
 **Where a tool stands is the operator's placement**, on his words of about 14:08 UTC:
 "it depends on where the operator puts the script". **An internal tool** is an autonomic
@@ -667,13 +666,11 @@ is governed outside the agent, by firewall rules and identity and access managem
   does not place a tool past the gate, the operator's placement does.
 - **No decode's tool round reaches a tool of the agent's own.** The coordinator loop
   sends every call it runs to the gate, whose one granted tool is the shell, past the
-  boundary, and the loop's inward callables are never offered to the model
-  (`weaver-internal-Spec` section 2). So a round's result the gate answered is
-  `external`, and its `message.tool_result` record carries it
-  (`weaver-coordinator-Spec-amendment` HARNESS-AUTHOR). A call the coordinator loop
-  closes in its own word, without the gate (a tool not elected, or one killed at a
-  leave), holds none of the world's text and takes the coordinator loop's own mark, as
-  `tool.call.completed`'s row gives it.
+  boundary. So a round's result the gate answered is `external`, and its
+  `message.tool_result` record carries it (`weaver-coordinator-Spec-amendment`
+  HARNESS-AUTHOR). A call the coordinator loop closes in its own word, without the gate
+  (a tool not elected, or one killed at a leave), holds none of the world's text and
+  takes the coordinator loop's own mark, as `tool.call.completed`'s row gives it.
 - **A decode's answer is `model`**, and the coordinator loop computes its mark against
   that decode's tool results, which it holds as it fed them back: where the answer holds
   a tool result by the copy rules above, it takes `external`, since rule 3 applies to
@@ -1488,14 +1485,15 @@ panel and WeaverAnalysis's reader can be written against it:
   classifier serving plan with it, and a declaration naming the table refused.
 - `weaver-spu-Spec-amendment` and `weaver-spu-Spec`: the `weaver-spu-ste100` checker
   bin retired. The STE LoRA adapter a `translate` ask uses stands.
-- The clauses gated on the election: `Loops/ste-conversion-loop.md` 2.04 and its other
-  election lines; in `weaver-coordinator-Spec-amendment` the classifier port, the input
-  check and HARNESS-LEDGER's classifier rows, the mark coordinator keeping the refusal
-  of 2026-11-02 (Q3) with no condition; the binding's rows in
-  `weaver-state-Spec-amendment`, `weaver-trace-Spec-amendment` (the `ste100.result`
-  kind retired there) and `weaver-gate-Spec-amendment`; Spec 06 RELOAD-CLASSIFY with
-  its state table rows; and Spec 07 SCOPE. Spec 02 section 0 and
-  `weaver-coordinator-spu-ste100-contract` section 0 say they are retired in the documents.
+- The clauses gated on the election: 2.04 of the STE conversion loop's document and its
+  other election lines, a document since removed; in `weaver-coordinator-Spec-amendment`
+  the classifier port, the input check and HARNESS-LEDGER's classifier rows, the mark
+  coordinator keeping the refusal of 2026-11-02 (Q3) with no condition; the binding's
+  rows in `weaver-state-Spec-amendment`, `weaver-trace-Spec-amendment` (the
+  `ste100.result` kind retired there) and `weaver-gate-Spec-amendment`; Spec 06
+  RELOAD-CLASSIFY with its state table rows; and Spec 07 SCOPE. Spec 02 section 0 and
+  `weaver-coordinator-spu-ste100-contract` section 0 say they are retired in the
+  documents.
 
 **Written in the channels and conversations pull request** (act S15-A, A4,
 2026-12-16, on the operator's rulings of 18:42 and 18:43 UTC):

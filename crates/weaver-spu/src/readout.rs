@@ -6,12 +6,9 @@
 //! **The reduction happens at the tap, before anything leaves the device.**
 //! Apex section 3 step 6 has the activations reduced in place and the reduction
 //! returning by the same path as the generation, so no per-layer tensor crosses
-//! the seam and the volume the seam carries is the reduction's. That is stated
-//! here as a type rather than as a discipline: [`Tap::observe`] is handed a
-//! layer's activations by reference and answers nothing, accumulating into the
-//! reduction it owns, and the only thing that leaves is [`Reduction`]. There is
-//! no path on this seam that returns a per-layer tensor, so a caller cannot
-//! carry one off the device by mistake.
+//! the seam and the volume the seam carries is the reduction's. Both taps fold
+//! into a [`Reduction`], and it is the only thing that leaves. It holds one
+//! figure for each layer and never the layer.
 //!
 //! **One shape, whichever backend produced it.** The native path uses the
 //! candle fork's `forward_with_intermediates` and the GGUF path the ggml
@@ -43,8 +40,7 @@
 //! **A tap that fails while elected is a fault, not an absence.** Per charter
 //! section 13.10: an elected observability that silently stopped observing is a
 //! record that reads as a run without readout rather than a run whose readout
-//! broke. [`TapOutcome`] carries no case for a quiet nothing, which is what
-//! makes the distinction unrepresentable rather than merely discouraged.
+//! broke.
 
 use crate::family::Declaration;
 
@@ -60,21 +56,6 @@ impl ReadoutElection {
     pub fn elected(&self) -> bool {
         self.0
     }
-}
-
-/// What a tap answers with, per layer.
-///
-/// **There is no case for a quiet absence.** A tap either observed or it
-/// faulted, and the caller cannot record "nothing happened" without saying
-/// which. That is the whole of section 7's fault-not-absence claim expressed as
-/// a type.
-#[derive(Debug, Clone, PartialEq)]
-pub enum TapOutcome {
-    /// The layer was observed and folded into the reduction.
-    Observed,
-    /// The tap failed while elected. Carries what failed, because a fault the
-    /// record cannot name is a fault the operator cannot act on.
-    Faulted { detail: String },
 }
 
 /// Why a readout election could not be honored.
@@ -229,19 +210,6 @@ impl Reduction {
     pub fn per_layer_norm(&self) -> &[f32] {
         &self.per_layer_norm
     }
-}
-
-/// The seam both taps drive.
-///
-/// **`observe` answers no tensor.** It is handed a borrowed layer and folds it,
-/// so the per-layer activations have no route off the device through this
-/// trait. `finish` yields the reduction, which is the volume the seam carries.
-pub trait Tap {
-    /// Fold one layer's activations in, at the tap.
-    fn observe(&mut self, layer: usize, activations: &[f32]) -> TapOutcome;
-
-    /// Hand back the reduction and end the tap.
-    fn finish(self: Box<Self>) -> Reduction;
 }
 
 /// Judge a readout election against what the family declares, at admit.

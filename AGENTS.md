@@ -2,8 +2,8 @@
 
 ## Project Structure & Module Organization
 
-This Rust 2024 workspace is the agent of the WeaverTools suite. It holds thirteen
-packages under `crates/weaver-*`, eleven of them the agent's. Each crate keeps
+This Rust 2024 workspace is the agent of the WeaverTools suite. It holds twelve
+packages under `crates/weaver-*`, ten of them the agent's. Each crate keeps
 implementation in `src/` and integration tests in `tests/`, with fixtures where needed.
 `weaver-traits` and `weaver-types` are the floor; the harness connects the organs
 through contracted seams, every one a Unix socket where a process line is crossed. The

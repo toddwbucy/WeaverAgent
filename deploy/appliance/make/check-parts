@@ -449,8 +449,8 @@ if [ -f "$R/opt/weaver-appliance/bin/weaver-survey" ] && [ "$(head -c 2 -- "$R/o
     M+=("the survey, starting with #!")
 fi
 report F2
-# The survey's own rule (guest/ready/weaver-survey, 83-92): one version line, of two
-# numbers with a point between, and a MANIFEST it can read.
+# The survey's own rule (WeaverTools appliance/survey/weaver-survey, its `image`): one
+# version line, of two numbers with a point between, and a MANIFEST it can read.
 st=$R/etc/weaver-appliance/stamp
 if [ ! -f "$st" ]; then M+=("the stamp, which make/seal writes last")
 elif [ "$(grep -c '^appliance\.version = ' -- "$st")" != 1 ] || ! grep -qE '^appliance\.version = [0-9]+\.[0-9]+$' -- "$st"; then

@@ -8,9 +8,10 @@
 # lives inside a test binary is answering after the subject has already been
 # changed underneath it. Measured 2026-09-15 at 9caf02b with `hex = "0.4"` added
 # to `weaver-admin/Cargo.toml` and the lock left alone: `cargo test -p
-# weaver-internal --offline --test manifest` exits 0 reporting two passed and
-# leaves `Cargo.lock` modified by one line, while this gate exits 1 on the same
-# tree and leaves the lock untouched. That is issue #551's third ask.
+# weaver-internal --offline --test manifest`, a package that has left since, exits
+# 0 reporting two passed and leaves `Cargo.lock` modified by one line, while this
+# gate exits 1 on the same tree and leaves the lock untouched. That is issue
+# #551's third ask.
 #
 # **This is not an H gate and no ruling names it.** No document in this corpus
 # carries a rule about the lock, so it is build hygiene under the resolution the

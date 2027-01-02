@@ -7,7 +7,8 @@
 # appliance made by hand, written after every other part and before make/finish, as root,
 # on the machine being made. The hand-made parts' proposal, section 1.3, is what it
 # follows, and WeaverTools' build Spec gives the two files'
-# form (docs/profiles/weaver-appliance-build-Spec.md, "The stamp and the MANIFEST").
+# form (docs/profiles/weaver-appliance-build-Spec.md at
+# 7661e66c41730538d63eb3aa54aade8863528c22, "The stamp and the MANIFEST").
 #
 # - No argument has a default. VERSION is two numbers with a point between, as the survey
 #   reads it. Each commit is the full 40-character commit the binaries came from.

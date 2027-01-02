@@ -75,15 +75,6 @@ pub struct ChatTemplates {
 }
 
 impl ChatTemplates {
-    /// One text under the metadata key and no sidecar: a GGUF's shape, and
-    /// a test's.
-    pub fn from_key(text: &str) -> Self {
-        ChatTemplates {
-            key: TemplateKey::Text(text.to_string()),
-            sidecar: None,
-        }
-    }
-
     /// No text at all.
     pub fn absent() -> Self {
         ChatTemplates {

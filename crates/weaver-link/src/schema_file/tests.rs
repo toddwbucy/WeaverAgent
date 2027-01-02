@@ -2,13 +2,19 @@
 
 use super::*;
 
-/// The passage as read, from its heading on.
-const COPY: &str = include_str!("schema-file-cd6dc8fc.md");
+/// **The passage that states the grammar**, `weaver-types-Spec` section 2.1,
+/// from its heading to the next section's, out of the document itself.
+pub(super) fn passage() -> &'static str {
+    let spec = include_str!("../../../../docs/crates/weaver-types/weaver-types-Spec.md");
+    let start = spec.find("### 2.1 The schema file\n").unwrap();
+    let end = start + spec[start..].find("\n### 2.2 ").unwrap();
+    &spec[start..end]
+}
 
-/// The passage's text with its line breaks as spaces, so a phrase the copy
-/// wraps is found whole.
-fn prose() -> String {
-    COPY.split_whitespace().collect::<Vec<_>>().join(" ")
+/// The passage's text with its line breaks as spaces, so a phrase it wraps
+/// is found whole.
+pub(super) fn prose() -> String {
+    passage().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn refusal(source: &str) -> Refused {
@@ -22,23 +28,14 @@ fn one_table(columns: &str) -> String {
 
 const KEY_COLUMN: &str = "[[table.column]]\nname = \"k\"\ntype = \"text\"\nrequired = true\n";
 
-/// **The copy is the one read at the pin**, its first line naming the
-/// commit [`SCHEMA_FILE_READ_AT`] holds.
-#[test]
-fn the_schema_file_was_read_at_its_pin() {
-    let first = COPY.lines().next().unwrap();
-    assert!(first.contains(SCHEMA_FILE_READ_AT), "{first}");
-    assert!(COPY.contains("### 2.1 The schema file"));
-}
-
 /// **Template 1 is the agent's, byte for byte**, and parses whole: one
 /// table, its election, its query.
 #[test]
 fn template_1_is_the_agents_as_read() {
-    let fence = COPY
+    let fence = passage()
         .split("```toml\n")
         .find(|block| block.starts_with("about = \"Template 1"))
-        .expect("the copy writes template 1 in full")
+        .expect("the passage writes template 1 in full")
         .split("```")
         .next()
         .unwrap();
@@ -62,10 +59,9 @@ fn template_1_is_the_agents_as_read() {
     );
 }
 
-/// **The reserved names are the copy's**: every identifier the passage
-/// names between "A table never takes a name" and the refusal that closes
-/// it, and none more, besides the names reserved ahead of the copy, each of
-/// which the copy does not name yet.
+/// **The reserved names are the passage's**: every identifier it names
+/// between "A table never takes a name" and the refusal that closes it, and
+/// none more.
 #[test]
 fn the_reserved_names_are_the_agents_as_read() {
     let prose = prose();
@@ -80,13 +76,6 @@ fn the_reserved_names_are_the_agents_as_read() {
         .step_by(2)
         .filter(|token| is_identifier(token))
         .collect();
-    for ahead in RESERVED_AHEAD_OF_THE_COPY {
-        assert!(
-            !named.contains(&ahead),
-            "the copy names {ahead} now; take it off RESERVED_AHEAD_OF_THE_COPY"
-        );
-    }
-    named.extend(RESERVED_AHEAD_OF_THE_COPY);
     named.sort_unstable();
     named.dedup();
     let mut ours: Vec<&str> = RESERVED
@@ -104,7 +93,7 @@ fn the_reserved_names_are_the_agents_as_read() {
     assert!(!is_reserved("entries"));
 }
 
-/// **The bounds are the copy's**: the file, the tables, the columns, the
+/// **The bounds are the passage's**: the file, the tables, the columns, the
 /// queries, the appends, the statement, admin's entry bound and the
 /// election's rendering.
 #[test]
@@ -451,7 +440,7 @@ fn an_append_is_read() {
     }
 }
 
-/// **Each refusal of an append names its member**, as the copy names them:
+/// **Each refusal of an append names its member**, as the passage names them:
 /// `append.<n>.table`, `append.<n>.binding` and
 /// `append.<n>.binding.<m>.column`.
 ///
@@ -651,21 +640,21 @@ fn the_appends_are_bounded() {
     assert_eq!((r.word, r.field.as_str()), (Word::BadValue, "append"));
 }
 
-/// **The fixed shapes are the copy's**: each row of the copy's table, its
+/// **The fixed shapes are the passage's**: each row of its table, its
 /// key and each column's name, type and flag (`?` optional), against
-/// [`fixed::FIXED`], in the copy's order; the row naming three tables
-/// gives each the one shape. The copy states `queries` in a sentence of its
+/// [`fixed::FIXED`], in its order; the row naming three tables
+/// gives each the one shape. The passage states `queries` in a sentence of its
 /// own, not in the table, so it is read from there.
 ///
 /// Perturbation: change any column's type in `FIXED`, and this fails.
 #[test]
 fn the_fixed_shapes_are_the_agents_as_read() {
-    /// A table as the copy's row names it: name, key, and each column's
+    /// A table as the passage's row names it: name, key, and each column's
     /// name, type and whether it is required.
     type Read = (String, Vec<String>, Vec<(String, String, bool)>);
-    let start = COPY.find("| Table | Key | Columns |").unwrap();
+    let start = passage().find("| Table | Key | Columns |").unwrap();
     let mut read: Vec<Read> = Vec::new();
-    for line in COPY[start..].lines().skip(2) {
+    for line in passage()[start..].lines().skip(2) {
         if !line.starts_with('|') {
             break;
         }
@@ -713,8 +702,10 @@ fn the_fixed_shapes_are_the_agents_as_read() {
     assert_eq!(read, ours[..9]);
     // `queries`: "the key `name`, then `purpose` text, ... every one
     // required but `frame`".
-    let start = COPY.find("**`queries` stands beside the nine").unwrap();
-    let said = COPY[start..].replace('\n', " ");
+    let start = passage()
+        .find("**`queries` stands beside the nine")
+        .unwrap();
+    let said = passage()[start..].replace('\n', " ");
     let said = &said[said.find("the key `name`").unwrap()..];
     let said = &said[..said.find("every one required but `frame`").unwrap()];
     let words: Vec<&str> = said.split('`').collect();
