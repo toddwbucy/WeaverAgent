@@ -199,7 +199,7 @@ mod tests {
         present.sort();
         named.sort();
         assert_eq!(present, named);
-        assert_eq!(named.len(), 34);
+        assert_eq!(named.len(), 32);
     }
 
     /// **Every fixture reads by the recorder's rule**, each line regenerated

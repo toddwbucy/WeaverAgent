@@ -174,10 +174,6 @@ pub const SAVE_POINT_BOUND: usize = 255;
 /// same.
 pub const BYTES_WAIT: Duration = Duration::from_secs(10);
 
-/// **A `loop` answer's header, with its newline**: the service faults a
-/// header past 4096 bytes (section 8.9), so admin-con reads none past it.
-pub const LOOP_HEADER_BOUND: usize = 4096;
-
 /// The opening line and the service's answer to it, each with its newline
 /// (section 8.7).
 pub const OPENING_BOUND: usize = 4096;

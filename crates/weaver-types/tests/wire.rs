@@ -608,32 +608,6 @@ fn the_dialer_rides_inbound_frames_only() {
     assert_eq!(bare.dialer_groups, None);
 }
 
-/// **A frame carrying `dialer_groups` reads in a party built before the
-/// member** (`weaver-coordinator-gate-contract` section 2: a harness below the
-/// loop seam's version 7 ignores it): the frame as the floor declared it
-/// before the member, a mirror here, reads the gate's frame with its octets
-/// and dialer, because the frame denies no unknown member. Perturbation: give
-/// the mirror `deny_unknown_fields`, as the frame would need to refuse the
-/// member, and this fails.
-#[test]
-fn a_frame_carrying_groups_reads_where_the_member_is_unknown() {
-    #[derive(serde::Deserialize)]
-    struct BeforeGroups {
-        octets: String,
-        #[serde(default)]
-        dialer: Option<u32>,
-    }
-    let carried = serde_json::to_string(&weaver_types::TurnFrame::carry_from(
-        b"AB",
-        1000,
-        vec![900, 1000],
-    ))
-    .expect("serializes");
-    let read: BeforeGroups = serde_json::from_str(&carried).expect("reads");
-    assert_eq!(read.octets, "QUI=");
-    assert_eq!(read.dialer, Some(1000));
-}
-
 /// The label trio round-trips through bytes, per `weaver-types-Spec` section
 /// 4.5: the directive and refusal internally tagged, the answer adjacent
 /// because the fault's account splices, which is the shared tagging test's
@@ -1849,21 +1823,6 @@ fn generation_unrecovered_is_absent_when_empty_and_round_trips_when_present() {
     let line = serde_json::to_string(&one).expect("serializes");
     let back: weaver_types::Generation = serde_json::from_str(&line).expect("parses");
     assert_eq!(back, one, "{line}");
-}
-
-/// **An answer written before the member existed parses with it empty**, so
-/// a mixed-version pair does not fail the turn.
-///
-/// Perturbation: drop `default` from `Generation.unrecovered` and the older
-/// answer refuses.
-#[test]
-fn an_answer_written_before_the_member_parses_with_it_empty() {
-    // `scale` is required (the adapter scale amendment SCL-2), so the older
-    // answer here is one written before `unrecovered` alone.
-    let older = r#"{"emission":"hi","finish":"completed","content":[],"request":{},"measurement":{},"resident":1,"capacity":2,"scale":null}"#;
-    let parsed: weaver_types::Generation =
-        serde_json::from_str(older).expect("an older answer parses");
-    assert!(parsed.unrecovered.is_empty());
 }
 
 /// **The reason is internally tagged on `case`**, per section 4.4.

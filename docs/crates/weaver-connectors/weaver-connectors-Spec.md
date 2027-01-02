@@ -148,7 +148,7 @@ They came as copies, as `weaver-link-Spec` section 2 says of its own:
   `crates/weaver-admin/tests/fixtures/`' own.
 - `tests/fixtures/trace-feed/` was derived from an older
   `tools/trace-catcher/fixtures/`, with the kernel's name taken out of each first line.
-  Its `SOURCE.txt` names the commit.
+  Its `SOURCE.txt` names the commit, and the files that are left out.
 
 ## 3. The guards
 

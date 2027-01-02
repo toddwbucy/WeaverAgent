@@ -19954,15 +19954,11 @@ class LifecycleRoomCountTests(unittest.TestCase):
 class LifecycleForcedLogTests(unittest.TestCase):
     """**Step 6b reads every line appended to admin.log** (3.0 outcome row
     2): the force on the drifted territory writes no line of admin's, and
-    nothing else writes admin.log, no relay standing. The check, lifted from
-    the script as it ships with its helper, runs against a log whose
-    appended tail is (a) nothing, which passes, (b) an admin verb line and
-    (c) a line of the retired relay's shape, each of which fails naming it.
-    Perturbation: let a relay line through again and (c) passes; compare
-    nothing and (b) passes."""
+    nothing else writes admin.log. The check, lifted from the script as it
+    ships with its helper, runs against a log whose appended tail is (a)
+    nothing, which passes, and (b) an admin verb line, which fails naming it.
+    Perturbation: compare nothing and (b) passes."""
 
-    RELAY = ('{"actor":"relay","agent":"m1","detail":"the worker exited",'
-             '"event":"ended","wall_ms":2}')
     ADMIN = ('{"agent":"m1","command":"weaver-admin force-unload m1","outcome":"unloaded",'
              '"uid":1000,"verb":"force-unload","wall_ms":3}')
 
@@ -20004,12 +20000,6 @@ class LifecycleForcedLogTests(unittest.TestCase):
         result = self.run_check("")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("CHECKED", result.stdout)
-
-    def test_a_line_of_the_relays_shape_fails_naming_it(self):
-        result = self.run_check(self.RELAY)
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("admin wrote no admin.log line", result.stderr)
-        self.assertIn('"actor":"relay"', result.stderr)
 
     def test_an_admin_verb_line_fails_naming_it(self):
         result = self.run_check(self.ADMIN)

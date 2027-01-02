@@ -1,8 +1,7 @@
 //! **The examples the agent's documents give**, each byte for byte as read:
 //! what the tests of both ends parse, write and compare against.
 
-/// WeaverAgent's fixtures at [`SCHEMA_FILE_READ_AT`](crate::schema_file::SCHEMA_FILE_READ_AT), under
-/// `crates/weaver-types/tests/fixtures/`, and the probes that stand on the
+/// The agent's fixtures under `crates/weaver-types/tests/fixtures/`, and the probes that stand on the
 /// third.
 pub const SEARCH: &str = include_str!("../tests/fixtures/schema-search-example.toml");
 pub const RULE: &str = include_str!("../tests/fixtures/schema-one-rule.toml");
