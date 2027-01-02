@@ -518,17 +518,11 @@ fn recv_with(end: BorrowedFd<'_>, flags: MsgFlags) -> Result<Option<Vec<u8>>, Ch
     Ok(Some(buffer))
 }
 
-/// Construct a lifecycle end from an already-owned descriptor.
+/// Construct a decode end from an already-owned descriptor.
 ///
 /// This exists for the suite, which needs a channel over a socketpair it made
 /// rather than over an inherited number. It is not an adoption path: [`adopt`]
 /// remains the one place an inherited number becomes owned.
-#[doc(hidden)]
-pub fn lifecycle_from_owned(end: OwnedFd) -> LifecycleChannel {
-    LifecycleChannel { end }
-}
-
-/// The decode-end counterpart of [`lifecycle_from_owned`], on the same grounds.
 #[doc(hidden)]
 pub fn decode_from_owned(end: OwnedFd) -> DecodeSocket {
     DecodeSocket { end }

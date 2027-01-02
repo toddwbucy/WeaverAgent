@@ -792,12 +792,9 @@ pub struct Declaration {
     /// rather than probed, because an election judged at admit cannot wait for
     /// a forward to find out.
     ///
-    /// **Every shipped family declares `false` today and that is the truthful
-    /// value, not a placeholder.** Nothing implements [`crate::readout::Tap`],
-    /// because neither backend exists, so a family advertising a tap it cannot
-    /// perform would be admitted under an election nothing could honor, which
-    /// is the expensive lie the admit judgment exists to prevent. Each flips in
-    /// the act that stands its engine's tap up, and not before.
+    /// A family whose engine cannot tap says `false`: one that advertised a tap
+    /// it cannot perform would be admitted under an election nothing could
+    /// honor.
     pub taps_readout: bool,
     /// **Whether this family's tap holds a column to answer**, per
     /// `weaver-spu-Spec` section 7's diagnostic clause and charter section

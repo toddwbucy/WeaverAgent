@@ -2,8 +2,7 @@
 //!
 //! A table's `access` and the prepared writes, against the agent's grammar
 //! as read. The files and the cases are those of WeaverAgent's own tests of
-//! its parse (`config/schema/tests/access.rs` at
-//! [`super::SCHEMA_FILE_READ_AT`]): each refusal is one change in a file that
+//! its parse (`config/schema/tests/access.rs`): each refusal is one change in a file that
 //! parses, so a case fails where its rule is removed.
 
 use super::access::{Access, Does, FILLED, WRITES_BOUND};

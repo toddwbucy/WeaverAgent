@@ -2,7 +2,7 @@
 //!
 //! **What a running agent may do to a table, and its prepared writes**
 //! (Spec 6.4; WeaverAgent's `weaver-types-Spec` section 2.1, judged as its
-//! `config/schema/parse.rs` judges it at [`super::SCHEMA_FILE_READ_AT`]):
+//! `config/schema/parse.rs` judges it):
 //! a table's `access` is one of four words, and `[[write]]` names one row's
 //! add, change or remove on one table. The person who lays the schema states
 //! both, the agent's state member holds them, and nothing a running agent

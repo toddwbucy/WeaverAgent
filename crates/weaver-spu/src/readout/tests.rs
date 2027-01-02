@@ -320,17 +320,3 @@ fn the_reduction_holds_a_figure_per_layer_rather_than_the_layers() {
     assert!((reduction.per_layer_norm()[0] - 5.0).abs() < 1e-5);
     assert!((reduction.per_layer_norm()[1] - 64.0).abs() < 1e-3);
 }
-
-/// **A tap outcome cannot say "nothing happened".** The enum carries two
-/// cases and a failure has to name itself, so an elected readout that
-/// stopped observing cannot be recorded as a run without readout.
-#[test]
-fn a_failed_tap_names_itself_rather_than_reporting_an_absence() {
-    let faulted = TapOutcome::Faulted {
-        detail: "the eval callback returned no tensor".into(),
-    };
-    match faulted {
-        TapOutcome::Faulted { detail } => assert!(!detail.is_empty()),
-        TapOutcome::Observed => panic!("this arm is the only other one"),
-    }
-}

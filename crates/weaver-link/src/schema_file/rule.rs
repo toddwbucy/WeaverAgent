@@ -8,8 +8,7 @@
 //! the one `INSERT` from the copies, so a rule holds no SQL and no person
 //! writes its table's rows: Install state leaves the table out.
 //!
-//! The judgment is the agent's (`weaver-types` `config/schema/rule.rs` at
-//! [`super::SCHEMA_FILE_READ_AT`]), in its order, each refusal naming the
+//! The judgment is the agent's (`weaver-types` `config/schema/rule.rs`), in its order, each refusal naming the
 //! member the agent's names.
 
 use toml::Value as Toml;

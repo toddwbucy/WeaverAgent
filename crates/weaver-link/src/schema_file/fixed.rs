@@ -82,7 +82,7 @@ const BEHAVIOUR: &[(&str, ColumnType, bool)] = &[
 /// The table of the queries held as rows.
 pub const QUERIES: &str = "queries";
 
-/// **The fixed shapes**, the eight vocabulary tables first in the copy's
+/// **The fixed shapes**, the eight vocabulary tables first in the passage's
 /// order, then `routes`, then `queries`.
 pub const FIXED: [Shape; 10] = [
     Shape {
