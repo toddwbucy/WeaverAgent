@@ -182,8 +182,8 @@ than dividing it.
 **The production column needs no replay certification and its mechanic is
 not yet shown.** The intended ordering is that cut-and-recompute earns its
 correctness on the production side and the diagnostic side inherits it, and
-that inheritance is conditional on a splice that has not landed, per
-`weaver-internal`'s own cell. A plan rather than a record, stated as such.
+that inheritance is conditional on a splice that has not landed. A plan rather than a
+record, stated as such.
 
 ## 5. The mechanic and the motive
 

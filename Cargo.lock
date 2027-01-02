@@ -2889,10 +2889,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "weaver-internal"
-version = "0.1.0"
-
-[[package]]
 name = "weaver-link"
 version = "0.1.0"
 dependencies = [

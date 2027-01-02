@@ -782,7 +782,8 @@ outside the boundary and the operator's later ruling of the same date moved it
 inside as the harness's third member, the mechanism the harness authors a
 diagnostic-trace through. `weaver-analysis` was chartered beside it in that act
 and does not enter the roster, holding the position outside that
-`weaver-diagnostic` vacated. Phase two ran
+`weaver-diagnostic` vacated. `weaver-internal` left the tree on 2027-01-02, on the
+operator's approval of that day. Phase two ran
 on the HADES server per `HANDOFF-2026-08-04-hades-graph-build`, the graph stood up
 from the merged set, and the set-level mark rides the apex's system record.
 

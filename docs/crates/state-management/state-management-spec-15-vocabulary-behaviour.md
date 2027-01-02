@@ -634,8 +634,7 @@ gate is the agent's request**, on his words of about 14:03 UTC: "if it left thro
 gate then the agent requested it not the harness". So what comes back through the gate
 as the agent's request is `external`, and what the coordinator loop does itself is
 internal, with the coordinator loop's or the loop's mark: a refusal or a kill in its own
-word, its own functions, and the loop's inward callables (the calculator of
-`weaver-internal`).
+word, and its own functions.
 
 **Where a tool stands is the operator's placement**, on his words of about 14:08 UTC:
 "it depends on where the operator puts the script". **An internal tool** is an autonomic
@@ -667,13 +666,11 @@ is governed outside the agent, by firewall rules and identity and access managem
   does not place a tool past the gate, the operator's placement does.
 - **No decode's tool round reaches a tool of the agent's own.** The coordinator loop
   sends every call it runs to the gate, whose one granted tool is the shell, past the
-  boundary, and the loop's inward callables are never offered to the model
-  (`weaver-internal-Spec` section 2). So a round's result the gate answered is
-  `external`, and its `message.tool_result` record carries it
-  (`weaver-coordinator-Spec-amendment` HARNESS-AUTHOR). A call the coordinator loop
-  closes in its own word, without the gate (a tool not elected, or one killed at a
-  leave), holds none of the world's text and takes the coordinator loop's own mark, as
-  `tool.call.completed`'s row gives it.
+  boundary. So a round's result the gate answered is `external`, and its
+  `message.tool_result` record carries it (`weaver-coordinator-Spec-amendment`
+  HARNESS-AUTHOR). A call the coordinator loop closes in its own word, without the gate
+  (a tool not elected, or one killed at a leave), holds none of the world's text and
+  takes the coordinator loop's own mark, as `tool.call.completed`'s row gives it.
 - **A decode's answer is `model`**, and the coordinator loop computes its mark against
   that decode's tool results, which it holds as it fed them back: where the answer holds
   a tool result by the copy rules above, it takes `external`, since rule 3 applies to

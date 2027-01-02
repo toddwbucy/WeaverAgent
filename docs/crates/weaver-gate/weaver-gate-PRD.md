@@ -416,13 +416,10 @@ ruling of 2026-10-15, #172): this crate is the agent's boundary, everything on i
 side is external, and a shell session run as a tool call is on its far side. The port
 test's "internal" for a tool that binds no listening port is retired with it, and so is
 the reading that had this shell internal to the agent while external to the reasoning
-loop: one boundary names it now, and the registered service is external as well. The
-word internal names only the `weaver-internal` promotion space (the tool boundary ruling
-of 2026-08-18), which holds inward-dispatched callables and no process, so no uid
-question of this cell reaches it. **The shell is the one process this crate forks**, so
-its uid is this program's choice: the choice between the agent's and one this crate
-owns is live for it, and the descriptor custody the walk protects is exactly what the
-choice decides.
+loop: one boundary names it now, and the registered service is external as well. **The
+shell is the one process this crate forks**, so its uid is this program's choice: the
+choice between the agent's and one this crate owns is live for it, and the descriptor
+custody the walk protects is exactly what the choice decides.
 
 **PENDING stands for that case, on the arms section 8 stages.** What it awaits is
 unchanged, the tool workflow chartering plus a stated rationale. The egress ruling

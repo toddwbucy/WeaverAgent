@@ -1015,14 +1015,14 @@ link, and this would bind what an agent's tools may reach. **The egress ruling o
 again.** A registered service, a tool that binds a listening port, is no longer started
 by this program at all, being an application the agent addresses across the gate's
 agent-opened socket per apex section 3 step 7. A tool that binds none is either loop code
-inside the worker (the `weaver-internal` callables) or the shell the gate forks per call,
-which is external like every tool past the gate (the operator's ruling of 2026-10-15,
-#172). **Neither is a process the start step starts beside the worker**, so the
-restriction reaches the worker and what it forks rather than a tool unit of its own, and
-what section 10 keeps is whether it is free for those, the worker's own sockets being
-AF_UNIX by construction and a forked tool's reach being the question `weaver-gate-PRD`
-section 7 holds open. It goes on section 10's list as an open question with the cost
-named rather than onto this list as a requirement.
+inside the worker or the shell the gate forks per call, which is external like every
+tool past the gate (the operator's ruling of 2026-10-15, #172). **Neither is a process
+the start step starts beside the worker**, so the restriction reaches the worker and
+what it forks rather than a tool unit of its own, and what section 10 keeps is whether
+it is free for those, the worker's own sockets being AF_UNIX by construction and a
+forked tool's reach being the question `weaver-gate-PRD` section 7 holds open. It goes
+on section 10's list as an open question with the cost named rather than onto this list
+as a requirement.
 
 **Root performs the privileged acts directly, and the cost is stated rather than
 dressed.** Starting the worker under an agent identity, connecting a sink the agent
