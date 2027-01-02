@@ -352,7 +352,6 @@ def main(argv=None):
     args = parser.parse_args(argv)
     # Local paths made absolute, so scp never reads one with a colon as a host.
     started = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    args.fixtures = args.fixtures or RUN_PARENT + "/ct-fixtures-" + started
     for name in ("set", "stub", "fixtures", "log", "key"):
         if getattr(args, name):
             setattr(args, name, os.path.abspath(getattr(args, name)))
@@ -362,7 +361,7 @@ def main(argv=None):
     print(f"set       {args.set}  manifest {args.manifest}")
     print(f"rows      {' '.join(args.ids) or 'every row'}")
     print(f"run       {run} on the target")
-    print(f"fixtures  {args.fixtures}")
+    print(f"fixtures  {args.fixtures or 'a new folder of this run, under ' + RUN_PARENT}")
     with tempfile.TemporaryDirectory(prefix="ct-bundle-") as stage_dir:
         args.stage = stage_dir
         sums = {}
@@ -440,7 +439,12 @@ def act(args, run, sums, plan):
                 break
         back = os.path.join(stage_dir, "back")
         if os.path.isdir(back):
+            # Made here and new, its name not to be guessed, so that nobody has laid a
+            # link in it.
+            args.fixtures = args.fixtures or tempfile.mkdtemp(
+                prefix=os.path.basename(run).replace("run", "fixtures") + "-", dir=RUN_PARENT)
             os.makedirs(args.fixtures, exist_ok=True)
+            print(f"fixtures  {args.fixtures}")
             for name in sorted(os.listdir(back)):
                 if name.endswith(".ndjson"):
                     shutil.copyfile(os.path.join(back, name),

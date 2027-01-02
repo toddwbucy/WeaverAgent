@@ -30,8 +30,11 @@ byte could be compared with Weaver Web's:
   of `crates/weaver-types/tests/fixtures/`.
 
 **The schema file's grammar is no copy.** The tests of `src/schema_file/` read section 2.1
-of `weaver-types-Spec` in the document itself, so a change there that this package does
-not follow fails them. Its forty-four trace kinds hold `tool.files`, which no rule names.
+of `weaver-types-Spec` in the document itself. They compare the reserved names, the fixed
+tables' shapes, a rule's kinds, an index's shadow tables, template 1, and the bounds on
+the file, its tables, columns, queries, appends and rules, and the election's text. A
+change there to one of these that this package does not follow fails them. The rest of
+the section is compared by no test. Its forty-four trace kinds hold `tool.files`, which no rule names.
 A server built before the kind refuses a rule that names it until it is built anew.
 
 ## 3. The lock file

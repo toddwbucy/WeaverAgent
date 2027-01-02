@@ -158,8 +158,7 @@ listening port is a registered application the coordinator loop addresses across
 gate's agent-opened seam, and its containment is that application's own and the
 operator's to provision. The shell the gate runs per call reaches what the agent's
 account can, bounded by the kernel through that identity and by the agent's `tools/`
-cgroup (#111). Loop code this crate runs holds no process of its own and reaches what
-the worker holds. Stating this plainly is the point: a setting that reads as a security
+cgroup (#111). Stating this plainly is the point: a setting that reads as a security
 control when the kernel is the actual control is a thing that gets trusted wrongly
 later, which is why the mode is retired rather than kept as policy.
 

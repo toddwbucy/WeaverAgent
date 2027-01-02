@@ -168,11 +168,13 @@ class Driver(unittest.TestCase):
         with unittest.mock.patch.object(drive, "RUN_PARENT", self.scratch.name):
             code, out, err = self.main(argv)
         self.assertEqual(code, 0, err)
-        named = [line.split()[1] for line in out.splitlines()
+        named = [line.removeprefix("fixtures  ") for line in out.splitlines()
                  if line.startswith("fixtures  ")]
-        self.assertEqual(len(named), 1, out)
+        self.assertEqual(len(named), 2, out)
+        named = named[1:]
         self.assertEqual(os.path.dirname(named[0]), self.scratch.name)
-        self.assertNotEqual(os.path.commonpath([tree, named[0]]), tree)
+        self.assertNotEqual(os.path.commonpath([tree, drive.RUN_PARENT]), tree)
+        self.assertEqual(os.stat(named[0]).st_mode & 0o777, 0o700)
         self.assertEqual(os.listdir(named[0]), ["A01-x.ndjson"])
 
     def test_failed_rows_still_bring_their_fixtures_and_take_down(self):

@@ -1014,10 +1014,10 @@ link, and this would bind what an agent's tools may reach. **The egress ruling o
 2026-08-07 narrows what that costs, and the port ruling of the same date narrows it
 again.** A registered service, a tool that binds a listening port, is no longer started
 by this program at all, being an application the agent addresses across the gate's
-agent-opened socket per apex section 3 step 7. A tool that binds none is either loop code
-inside the worker or the shell the gate forks per call, which is external like every
-tool past the gate (the operator's ruling of 2026-10-15, #172). **Neither is a process
-the start step starts beside the worker**, so the restriction reaches the worker and
+agent-opened socket per apex section 3 step 7. A tool that binds none is the shell the
+gate forks per call, which is external like every tool past the gate (the operator's
+ruling of 2026-10-15, #172). **It is no process that the start step starts beside the
+worker**, so the restriction reaches the worker and
 what it forks rather than a tool unit of its own, and what section 10 keeps is whether
 it is free for those, the worker's own sockets being AF_UNIX by construction and a
 forked tool's reach being the question `weaver-gate-PRD` section 7 holds open. It goes

@@ -4611,7 +4611,11 @@ fn unload_within(
         // **The marker as it stands** (3.0, S0d x force-unload): a force on
         // an agent already down ended nothing, so the next load records the
         // cause the marker holds.
-        verb_table::VerbAction::PublishRoomThenUnloaded => conclude_ended(config),
+        verb_table::VerbAction::PublishRoomThenUnloaded => {
+            // Before the run end, which takes the cgroup that names the run (#1214).
+            note_standing_run(config);
+            conclude_ended(config)
+        }
         verb_table::VerbAction::DirectLeave | verb_table::VerbAction::DirectForcedLeave => {
             leave_within(config, bounds, window, forced, false)
         }
@@ -4625,6 +4629,8 @@ fn unload_within(
         // ends what holds the run lock, then the S0d path publishes the room
         // as recovered, the marker as it stands.
         verb_table::VerbAction::EndByEscalation => {
+            // Once, and before the escalation: where that ends the scope's last
+            // process, PID1 takes the cgroup that names the run (#1214).
             note_standing_run(config);
             start::escalate_within(&run_directory, bounds.term, bounds.kill)?;
             conclude_ended(config)
@@ -5477,10 +5483,8 @@ fn note_standing_run(config: &ServiceConfig) {
 /// records the cause the marker holds, `NoCleanUnload` on an open one: a
 /// conservative label, never a false one. A retry after `published` may so
 /// record a reset over a leave that did take its save point; the leave's
-/// provenance in the marker is the lifecycle act's.
+/// provenance in the marker is the lifecycle act's. The caller notes the run.
 fn conclude_ended(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    // Before the run end, which takes the cgroup that names the run (#1214).
-    note_standing_run(config);
     // **An ended run's leftovers are killed whole first** (3.0, S0d; 6.1):
     // the run end of the run its record names, before the publication.
     end_agent_cgroup(config, "unload", agent_cgroup::Concluding::Recorded)?;

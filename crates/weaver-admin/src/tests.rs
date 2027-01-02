@@ -6399,6 +6399,74 @@ fn an_unload_that_may_not_end_the_holder_names_the_run() {
     assert_eq!(acts::noted_run().as_deref(), Some("r-1"));
 }
 
+/// **An escalation that empties the agent's scope leaves the run it ended
+/// named** (#1214): PID1 takes the cgroup with the scope's last process, so
+/// after the escalation the record's cgroup is gone and the marker of a load
+/// that died early still stands on the run before. The holder here takes the
+/// cgroup away as it ends. Perturbation: note the run again after the
+/// escalation, and the act names `r-0`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_an_escalation_that_empties_the_scope_names_the_run_it_ended() {
+    use std::io::Read;
+    let (config, _report, _base) = territory_with_one_room_file("cg-emptied");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-0".into() }),
+    )
+    .unwrap();
+    let (scratch, agent) = agent_cgroup_for(&config, "cg-emptied", "r-1");
+    let lock = start::take_run_lock(&config.run_directory())
+        .unwrap()
+        .expect("the lock is free");
+    // The lock's description is the child's standard input, and its own copy
+    // here goes, so the lock frees as the child ends.
+    // SAFETY: the lock outlives the borrow.
+    let held = unsafe { std::os::fd::BorrowedFd::borrow_raw(lock.raw()) }
+        .try_clone_to_owned()
+        .unwrap();
+    let mut holder = std::process::Command::new("python3")
+        .args(["-I", "-c"])
+        .arg(
+            "import os, signal, sys\n\
+             def end(*_):\n    \
+                 [os.rmdir(d) for d, _, _ in os.walk(sys.argv[1], topdown=False)]\n    \
+                 os._exit(0)\n\
+             signal.signal(signal.SIGTERM, end)\n\
+             print('ready', flush=True)\n\
+             while True: signal.pause()",
+        )
+        .arg(format!("/sys/fs/cgroup{}", agent.relative()))
+        .stdin(held)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(lock);
+    let mut ready = [0; 5];
+    holder
+        .stdout
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut ready)
+        .unwrap();
+    let _ = acts::ActStart::draw();
+    let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, false);
+    assert!(holder.wait().unwrap().success(), "the holder took it away");
+    assert!(
+        scratch
+            .cgroup
+            .child(&agent_cgroup::cgroup_name(&config.agent))
+            .is_err(),
+        "the agent's cgroup is gone"
+    );
+    assert_eq!(answered, unloaded());
+    assert_eq!(
+        acts::noted_run().as_deref(),
+        Some("r-1"),
+        "the act names the run that it ended, and not the marker's"
+    );
+}
+
 /// **A rollback whose escalation left the run lock held ends no cgroup**
 /// (6.1, admin's run end runs once the run lock is free): the cgroup the
 /// load made and its record are left for the next `unload`, and the
