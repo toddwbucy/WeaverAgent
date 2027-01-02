@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -154,6 +155,25 @@ class Driver(unittest.TestCase):
         self.answer(fail=("install-carry.sh",))
         self.main(self.args(apply=True))
         self.assertEqual([c for c in self.calls if "dropin.py" in c[-1]], [])
+
+    def test_a_run_keeps_its_fixtures_outside_the_tree(self):
+        """Where none is named, a run's fixtures go to a folder of that run's own,
+        outside the repository, and the plan says which. Perturbation: put the default
+        back beside `drive.py` and the next live run fills the tree again."""
+        argv = self.args(apply=True)
+        at = argv.index("--fixtures")
+        del argv[at:at + 2]
+        self.answer()
+        tree = os.path.dirname(os.path.dirname(drive.HERE))
+        with unittest.mock.patch.object(drive, "RUN_PARENT", self.scratch.name):
+            code, out, err = self.main(argv)
+        self.assertEqual(code, 0, err)
+        named = [line.split()[1] for line in out.splitlines()
+                 if line.startswith("fixtures  ")]
+        self.assertEqual(len(named), 1, out)
+        self.assertEqual(os.path.dirname(named[0]), self.scratch.name)
+        self.assertNotEqual(os.path.commonpath([tree, named[0]]), tree)
+        self.assertEqual(os.listdir(named[0]), ["A01-x.ndjson"])
 
     def test_failed_rows_still_bring_their_fixtures_and_take_down(self):
         self.answer(rows=1)
