@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 description = "A stand-in SPU for live contract tests: speaks both SPU seams, reads no model"
 
-# Outside the agent workspace, as tools/ste-driver is: its own lock, never
-# built or installed by the deploy scripts.
+# Outside the agent workspace: its own lock, never built or installed by the
+# deploy scripts.
 [workspace]
 
 [lib]
