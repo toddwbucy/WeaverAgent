@@ -37,17 +37,17 @@ none of them.** A consumer holds no organ, holds no two-initiator channel with t
 coordinator loop, and stands in no position the invariants describe. So the document
 governs a domain, and the name it carried claimed more.
 
-The domain it governs holds ten crate PRDs:
+The domain it governs holds nine crate PRDs:
 
 ```
 weaver-admin    weaver-coordinator   weaver-spu      weaver-gate
 weaver-trace    weaver-traits        weaver-types    weaver-state
-weaver-internal weaver-diagnostic
+weaver-diagnostic
 ```
 
-**`weaver-state` and `weaver-internal` joined the roster on 2026-08-23.** Both were
-chartered 2026-08-18 and both are ratified on their own, per the per-charter rule of
-2026-08-23. The enumeration lagged them and that act closed the lag.
+**`weaver-state` joined the roster on 2026-08-23.** It was chartered 2026-08-18 and is
+ratified on its own, per the per-charter rule of 2026-08-23. The enumeration lagged it
+and that act closed the lag.
 
 **`weaver-diagnostic` joins it 2026-08-24**, on the operator's ruling of that
 date, which moved it inside as the coordinator loop's third member, the mechanism the

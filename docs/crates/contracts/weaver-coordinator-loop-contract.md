@@ -1465,9 +1465,9 @@ Version 2 lands with these, in the same act:
   `null` decodes.
 - `weaver-coordinator-spu-decode-contract`: flush and elision valid between generations,
   a pass's decodes included.
-- `weaver-coordinator-PRD`, `weaver-state-PRD`, `weaver-internal-PRD`,
-  `weaver-admin-coordinator-contract` and `Loops/basic-inference-loop.md`: the compiled loop
-  retired, and the loop ending the pass.
+- `weaver-coordinator-PRD`, `weaver-state-PRD`, `weaver-admin-coordinator-contract` and
+  `Loops/basic-inference-loop.md`: the compiled loop retired, and the loop ending the
+  pass.
 - `Loops/diagnostic-replay-loop.md` section 1: the loop an agent serves under.
 - The turn-context election retires and context management is the loop's (the
   operator's ruling of 2026-12-02): `weaver-types-Spec` sections 2 and 4,

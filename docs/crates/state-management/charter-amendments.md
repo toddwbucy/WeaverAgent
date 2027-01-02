@@ -188,7 +188,7 @@ PERSIST-5, PROMPT-2]
 
 **INTERNAL-RECALL.** Retired, with the [internal amendment][internal-amendment], on the
 planning seat's ruling of 2026-12-16 that no classifier opens a recall pair (READ-3).
-Internal PRD section 2's calculator-only cap stands. [READ-3, SEAM-3]
+[READ-3, SEAM-3]
 
 ## 5. Composite state service and prompt continuity
 
