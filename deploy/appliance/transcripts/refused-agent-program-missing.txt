@@ -1,7 +1,0 @@
-## refused-agent-program-missing
-## The list names the model's program, and it is not there.
-
-
-This setup is not complete. It lacks:
-  the agent's programs and create-agent.sh, with their list in /etc/weaver/stack
-Use an appliance file whose setup is complete.

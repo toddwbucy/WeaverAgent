@@ -433,7 +433,8 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "a second run's transcripts show the day of the run@@tests/test-walk.sh@@ \"\$S/w/sr/root/var/lib/weaver-setup/made\"
 @@
 @@transcripts show the day of the run"
- "the transcripts' comparison reads every pair as the same@@tests/test-walk.sh@@same_transcripts() { diff -r -- \"\$1\" \"\$2\" >\"\$3\" 2>&1; }@@same_transcripts() { : >\"\$3\"; }@@the transcripts' comparison reads a changed transcript as the same"
+ "the transcripts' comparison reads every pair as the same@@tests/test-walk.sh@@    [ ! -s \"\$3\" ]@@    true@@the transcripts' comparison reads a changed transcript as the same"
+ "a short transcript names no digest@@tests/short-transcripts.sh@@\"\$n\" \"\${sum%% *}\"@@\"\$n\" -@@the transcripts' comparison reads a changed transcript as the same: again"
  "the anchor check refuses no row@@tests/perturb-walk.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-walk.sh: a row standing twice"
 
  "a connection is named after --@@$F@@connection up id \"\$name\" >/dev/null@@connection up -- \"\$name\" >/dev/null@@W2: two cards with no address, each typed"

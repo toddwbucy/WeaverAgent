@@ -34,8 +34,9 @@ act, which the walk's text asks them not to take.
 | `walk/read-lines.py` | What a box command printed, read as `nobody` into checked values, so root parses nothing the network sent. Each grammar cites WeaverWeb's file and line. Two more modes check the files setup calls against the MANIFEST (W3) and compare the survey file with a new report (W9), and two read the agent's step: `setup describe`'s answer and `weaver-admin validate`'s. Any error it meets is `fault`, with one line naming it in the step's log, never a traceback on the console. NaN, Infinity and -Infinity are refused as no JSON numbers. |
 | `walk/settings` | The two settings not yet ruled, both empty, so the walk refuses to start as shipped |
 | `tests/test-walk.sh` | Every step and refusal against stand-ins, behind the tripwire. It writes the transcripts, and compares them with `transcripts/`. |
+| `tests/short-transcripts.sh` | Shortens the transcripts of a folder into the text that `transcripts/refusals.txt` holds |
 | `tests/perturb-walk.sh` | Each property removed in a scratch copy must make its test fail |
-| `transcripts/` | The walk's whole console text from one test run: `clean-pass.txt`, and one file per refusal or stop |
+| `transcripts/` | The walk's console text from one test run: `clean-pass.txt` whole, and `refusals.txt`, which holds for each refusal or stop the digest of its whole text and the lines that the clean pass does not hold |
 | `make/check-parts` | Reads a machine being made against the appliance's list of parts, one line a part, and changes nothing. The connectors' two programs and three units are read against the stack's own record of what its install laid, `/etc/weaver/stack/connectors` |
 | `make/seal` | Writes the stamp and the MANIFEST, as root, after every other part |
 | `make/finish` | The last step: removes the random seed, the temporary files and the logs, and powers off |
@@ -1426,9 +1427,9 @@ They need bash, python3, flock and awk, and the suite's tripwire, named by `TRIP
 not as root, and refuse root: their cases of files and folders a mode closes need an account
 the mode stops. `test-walk.sh` reads and counts only the transcripts it wrote, so a folder
 named for them may hold others. Given no folder, it writes them in its scratch folder and
-compares them with `transcripts/` by `diff -r`, and any difference fails: a changed
-sentence fails the suite until its transcripts are written again, by a run given a
-folder, and copied into `transcripts/`. A perturbation driver's NAME is a row's exact
+compares them with `transcripts/`, and any difference fails: a changed sentence fails
+the suite until the two files there are written again, as the head of
+`tests/short-transcripts.sh` says. A perturbation driver's NAME is a row's exact
 name, and runs that row alone. Before any row runs, each driver refuses every row whose
 text to change does not stand exactly once in the file it perturbs, naming the row and
 the count, and runs none. `PERTURB_ANCHORS_ONLY=1` runs that check alone. **One check has
