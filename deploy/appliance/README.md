@@ -99,7 +99,8 @@ I10), and the network step (W2) gives them their addresses before the disks.
 
 The walk does not start without these, as with an empty setting (exit status 2). Their
 names and folders are the ones the Arch template's ready layer lays
-(`weaver-appliance-build-Spec` section 2), since the Fedora appliance has no layout of
+(`weaver-appliance-build-Spec` section 2, WeaverTools
+`7661e66c41730538d63eb3aa54aade8863528c22`), since the Fedora appliance has no layout of
 its own yet. The appliance's list of parts gives each part's source.
 
 **Read by the walk's own readers, each run once as the account it runs under later:**
@@ -1188,7 +1189,8 @@ said beside its parts' lines, such as a program's own error.
 - **The stamp first:** `sealed`, then the records sorted by key (the version, the two
   commits, and `sha256.<path>` for each file in `/opt/weaver/bin`, `/opt/weaver-web/bin`,
   `/opt/weaver-appliance/bin` and the walk's folder), then `manifest.scope`.
-- **The MANIFEST last**, in the build Spec's form: each regular file under `/usr`,
+- **The MANIFEST last**, in the build Spec's form (WeaverTools
+  `7661e66c41730538d63eb3aa54aade8863528c22`): each regular file under `/usr`,
   `/etc`, `/opt`, `/boot` and `/boot/efi` with its sha256, less the MANIFEST and
   `/boot/grub2/grubenv`, then the marker, then each link's path and target, every path as
   the appliance names it. `/boot/efi` is its own start, since on this base it is its own

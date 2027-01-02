@@ -1086,7 +1086,8 @@ a, given = sys.argv[1:], {}
 if len(a) != 12 or any(n not in OPTIONS or n in given or given.setdefault(n, v) is None for n, v in zip(a[::2], a[1::2])) \
         or given["--stage"] != "pairing" or given["--planes"] not in ("separate", "shared"):
     sys.stderr.write(USAGE + "\n"); sys.exit(2)
-# The real survey reads the stamp and the MANIFEST first (guest/ready/weaver-survey:83-92).
+# The real survey reads the stamp and the MANIFEST first (WeaverTools
+# appliance/survey/weaver-survey, its `image`).
 try:
     stamp = open(R + "/etc/weaver-appliance/stamp").read()
 except OSError:
