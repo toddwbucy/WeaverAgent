@@ -78,4 +78,4 @@ The frozen [graphable paper v0.14][paper] is supporting theory. The PRD and late
 operator rulings take precedence over its alternatives. Local audits, review records,
 evidence, old drafts and loop scratch are not part of this published set.
 
-[paper]: ../../project/graphable-state-management-primitives-v0_14.md
+[paper]: https://github.com/toddwbucy/WeaverAgent/blob/ff9ee580688327e0417eb40494fad0d4fb40caaf/docs/project/graphable-state-management-primitives-v0_14.md

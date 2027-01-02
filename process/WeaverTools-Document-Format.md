@@ -116,7 +116,7 @@ The directory structure supplies the container of every document node and no doc
 declares its own container.
 
     process/                            the project documents
-    docs/project/                       documents outside the set
+    docs/project/                       the vision, outside the set
     docs/crates/weaver-agent-PRD.md     the apex, which has no crate
     docs/crates/weaver-<n>/             the PRD and the Spec for one crate, every crate
     docs/crates/contracts/              contracts, and the material they draw

@@ -43,7 +43,7 @@ governs the revised target. [V5:6, V4:1, V4:6]
 
 [inventory]: state-management-foundation-Spec.md#6-owning-amendments-and-enforcement
 
-[paper]: ../../project/graphable-state-management-primitives-v0_14.md
+[paper]: https://github.com/toddwbucy/WeaverAgent/blob/ff9ee580688327e0417eb40494fad0d4fb40caaf/docs/project/graphable-state-management-primitives-v0_14.md
 
 Source tags use these names:
 

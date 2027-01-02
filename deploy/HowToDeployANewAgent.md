@@ -7,9 +7,8 @@ moving target until the repository is locked down (the operator's word of 2026-1
 One agent, on a box that already runs the stack. First written 2026-09-30 from the
 development laptop redeploy, and rewritten for the start step of #50, which took the agent out of
 systemd on the operator's ruling of 2026-10-03: admin stands the agent itself, holds its
-run by a run lock, and stands its state member beside it. The run that proved this
-layout is logged under `docs/project/`. Standing the stack itself up is `REDEPLOY.md`,
-and this document starts where that one ends.
+run by a run lock, and stands its state member beside it. Standing the stack itself up is
+`REDEPLOY.md`, and this document starts where that one ends.
 
 Every command runs from the WeaverAgent tree, as the operator, never under sudo. The
 scripts ask for sudo where a step needs it. **On a single-purpose appliance root is the

@@ -1691,6 +1691,10 @@ go through fixed root lines under sudo, `weaver-admin install-loop <agent>` and
 loop folder is root's, grouped to the agent's own group, and the weaver-admin account
 holds neither.
 
+**The line that lays a loop may read the wire file on its standard input, with root's
+authority**, on the operator's words of 2026-11-26: "Yes. Ruled again when sign-in
+returns. Each install puts the digest of gatecon's destinations file in the trace."
+
 **The frame.** Section 8.2's form, used both ways: one line, an object naming `length`
 and `sha256`, then exactly `length` raw bytes.
 - `length` is an integer from 1 to 262144, the 256 KiB the root program's judge of the
@@ -4168,8 +4172,8 @@ and a second rule for many save points that count as one.
 - The agent's own scope, 2026-11-09 (#166), on the operator's rulings of 2026-11-07 and
   2026-11-09. `weaver-admin-Spec` sections 3, 6, 6.1 and 11, `weaver-admin-PRD` sections
   7 and 10, and sections 2, 3 and 5 here move the placement into admin's start step and
-  the agent's lifetime to its own scope, landing in one act, with the measurement in
-  `docs/project/admin-root-scope-measurement-2026-11-09.md`. The binding of
+  the agent's lifetime to its own scope, landing in one act, with the measurement that
+  `weaver-admin-Spec` section 6.1 states. The binding of
   toddwbucy/WeaverWeb#15 above is reversed. WeaverWeb's half (its Spec section 8's
   install paragraph, the execution-context obligation of section 2, item 1 of
   toddwbucy/WeaverWeb#46 and its PRD's Run row) is filed on toddwbucy/WeaverWeb, one
