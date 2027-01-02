@@ -18,7 +18,7 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
   the bytes received, never a line parsed and written again.
 - `wire.py`: one connection to the service's socket (section 8.2). Every line sent and
   received is kept by the row's recorder.
-- `fixture.py`: the fixture format, one ndjson file per row under `fixtures/`.
+- `fixture.py`: the fixture format, one ndjson file per row.
   - Line 1 is a header naming the row, its contract lines and the service's instance.
   - Each further line is one step: a line sent or received, a connection's connect,
     shut, end or close, or a remark.
@@ -120,10 +120,7 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     turn (`weaver-coordinator-Spec` section 6), which every graceful unload runs and no
     dialer asked. A refusal is read as admin answers it, `{"kind":
     "descriptors_unusable"}`, with the service's `word` where the service refused the
-    intake. T10's fixture is older than that member.
-  - The fixtures of the buffer's rows and the restarts' are CT4's first live
-    session's, 2026-12-20, one per row from this branch's catcher: 16 of the 19 pass,
-    and B11 to B13 skip, the stub's largest turn writing 8130081 bytes.
+    intake.
   - B12 follows section 8.5.5 as the ruling of 2026-12-18 left it: the service drops
     nothing, the intake stands until its lines are taken, and the next load is
     refused `busy`.
@@ -204,15 +201,12 @@ python3 tools/trace-catcher/drive.py --set <set> --manifest <sha256> --stub <stu
 
 N05 is out of the act, as its brief says.
 
-**`rows.log` is never committed.** It is `live.py`'s console, which `drive.py` brings
-back to `--log`, a path outside the repository. Its assertion messages may name a
-process id or a uid the fixtures stand in, and only the fixtures under `fixtures/`
-are committed.
+**Neither the fixtures nor `rows.log` is committed.** A live run writes both anew.
+`drive.py` brings the fixtures back to `--fixtures`, by default a folder of that run's
+own under `/var/tmp`, which its plan names. It brings `live.py`'s console back to
+`--log`, a path outside the repository. The console's assertion messages may name a
+process id or a uid, which the fixtures stand in.
 
-The fixtures under `fixtures/` are CT3's first live session's, 2026-12-20, one per row:
-the service's rows, the intake's and the loaded rows, 73, every one passing. They
-replace the first live run's of 2026-12-19, whose I10, under a name of no agent then,
-led to `agent_unknown`. The session ran CT3 and CT4 together from the catcher at
-`572a01a8`, CT4's head, whose row modules here are this branch's and whose fixture
-writer also stands in a peer's `groups` as `<gid>`. The buffer's rows and the restarts'
-are not among them: theirs are CT4's first live session's, described above.
+**The first live sessions' fixtures**, of 2026-12-20, stood in this folder up to commit
+3c036be056fc4649b2aa22b0c3e64b41c3c57cc5: 92 rows, of which B11 to B13 skipped and every
+other passed. The service spoke version 11 then.

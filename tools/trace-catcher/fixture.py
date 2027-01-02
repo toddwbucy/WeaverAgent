@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The contract test's fixtures: what a row sent and received, in order, as ndjson.
 
-Standard library alone. A fixture is `fixtures/<ID>-<name>.ndjson`, one file per row:
+Standard library alone. A fixture is `<ID>-<name>.ndjson`, one file per row:
 
 - **line 1, the header**: `{"row":"E01","name":"from_1_replays_then_live",
   "clauses":"1132-1139, 1450","instance":"<16 hex>","kernel":"<release>",
@@ -20,7 +20,7 @@ Standard library alone. A fixture is `fixtures/<ID>-<name>.ndjson`, one file per
 whole, and `{"pattern":<length>,"phase":<0 to 15>}` for a run of the stub SPU's pattern,
 `PATTERN` repeated, of at least `RUN_MIN` bytes. `len` and `sha256` name the whole line,
 so a reader regenerates it and proves it. So a line of 8 MiB that the stub generated
-keeps a few hundred bytes in git, and a line of any other kind keeps all its bytes.
+keeps a few hundred bytes, and a line of any other kind keeps all its bytes.
 
 No host name, path or account goes in a fixture: the agent is the row's own name
 (`cta1`), and nothing in the format carries the machine. **The machine's ids are stood

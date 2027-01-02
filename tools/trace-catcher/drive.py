@@ -39,7 +39,8 @@ The steps, in order, each named for what it does:
 8. **run the rows** (`live.py`, as root), their console kept as `rows.log`.
 9. **check what comes back**: neither the console nor a fixture names the target's
    account, home, host name or an address of its own, else both stay there; then
-   **bring the fixtures back** into `--fixtures`, and the console into `--log`.
+   **bring the fixtures back** into `--fixtures`, by default a folder of the run's own
+   outside the repository, and the console into `--log`.
 10. **take down**, unless `--keep`: **T13's drop-in on the service's unit first**,
     where the rows ran, removed only where its text is one the row lays
     (`dropin.py --remove`, then systemd's daemon-reload), so a row stopped part way
@@ -341,7 +342,8 @@ def main(argv=None):
         HERE, "..", "spu-stub", "target", "release", "weaver-spu-stub"))
     parser.add_argument("--target", default=os.environ.get("CT_TARGET"))
     parser.add_argument("--key", default=os.environ.get("CT_SSH_KEY"))
-    parser.add_argument("--fixtures", default=os.path.join(HERE, "fixtures"))
+    parser.add_argument("--fixtures",
+                        help="where the fixtures go (a folder of the run's own by default)")
     parser.add_argument("--log")
     parser.add_argument("--keep", action="store_true",
                         help="leave the stack, the stub and the stand-ins laid")
@@ -349,15 +351,18 @@ def main(argv=None):
     parser.add_argument("ids", nargs="*", help="rows to run, every row where none")
     args = parser.parse_args(argv)
     # Local paths made absolute, so scp never reads one with a colon as a host.
+    started = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    args.fixtures = args.fixtures or RUN_PARENT + "/ct-fixtures-" + started
     for name in ("set", "stub", "fixtures", "log", "key"):
         if getattr(args, name):
             setattr(args, name, os.path.abspath(getattr(args, name)))
-    run = RUN_PARENT + "/ct-run-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    run = RUN_PARENT + "/ct-run-" + started
     reasons = judge(args)
     print(f"target    {args.target or '(none named)'}")
     print(f"set       {args.set}  manifest {args.manifest}")
     print(f"rows      {' '.join(args.ids) or 'every row'}")
     print(f"run       {run} on the target")
+    print(f"fixtures  {args.fixtures}")
     with tempfile.TemporaryDirectory(prefix="ct-bundle-") as stage_dir:
         args.stage = stage_dir
         sums = {}
