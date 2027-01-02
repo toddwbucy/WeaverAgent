@@ -161,10 +161,8 @@ down, not in what is built.
   composing inside the harness as a mechanism and `weaver-analysis` taking the
   reading. What section 6 owes now is `weaver-diagnostic`'s own Spec, the seam
   it presents to the harness, and the null replay, which is the one item that
-  never moved. The two use cases remain at
-  `sketch-the-two-use-cases`, a sketch that decides nothing, and where they land is
-  the entry below: a statement of what the program is for belongs at a suite level
-  that has no document.
+  never moved. Where the two use cases land is the entry below: a statement of what
+  the program is for belongs at a suite level that has no document.
 - **G2's transport silence has no stated scope, and the first case it meets is one it
   gets wrong.** The rule says a contract naming a path, a descriptor, a socket type, or
   a flag has taken a Spec's material. `weaver-admin-systemd-contract` names a Unix
