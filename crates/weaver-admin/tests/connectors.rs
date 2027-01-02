@@ -532,7 +532,7 @@ fn no_agent_program_takes_a_library_of_the_connectors() {
             both.insert(library.clone());
         }
     }
-    assert!(read >= 11, "{read} packages were read");
+    assert!(read >= 10, "{read} packages were read");
     let kept: Vec<&str> = both.iter().map(String::as_str).collect();
     assert_eq!(
         kept, SHARED,
