@@ -14,9 +14,10 @@
 #
 # TRANSCRIPTS, where given, receives the walk's whole console text: clean-pass.txt and
 # one file per refusal or stop. Where none is given, the run writes them in its scratch
-# folder and compares them with deploy/appliance/transcripts by diff -r, and any
-# difference fails: a sentence the walk prints that changed fails the suite until its
-# transcripts are written again, by a run given a folder, and copied in. A copy of the
+# folder and compares them with deploy/appliance/transcripts, where the clean pass stands
+# whole and the others as short-transcripts.sh shortens them, and any difference fails: a
+# sentence the walk prints that changed fails the suite until those two files are written
+# again, as the head of short-transcripts.sh says. A copy of the
 # tests with no transcripts folder beside them, as the perturbation drivers make,
 # compares nothing.
 set -uo pipefail
@@ -4243,19 +4244,30 @@ leaks=$(grep -lE ": line [0-9]+: " "${TX[@]}"; grep -lF -- "$S" "${TX[@]}")
 days=$(grep -oE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' "${TX[@]}" | grep -v ':2027-01-05$' | sort -u)
 [ -z "$days" ] && ok "no transcript shows the day of the run" || { bad "transcripts show the day of the run:"; sed 's/^/      | /' <<<"$days"; }
 # ---------------------------------------------------------------- the transcripts as committed
-# same_transcripts A B OUT: 0 where folders A and B hold the same files with the same text.
-same_transcripts() { diff -r -- "$1" "$2" >"$3" 2>&1; }
-# The comparison's own check, in every run: two folders of this run's transcripts, one
-# with a line added to one file, differ, and the same folder twice does not.
-mkdir -p "$S/tx-one" && cp -- "${TX[@]:0:3}" "$S/tx-one/" && cp -r -- "$S/tx-one" "$S/tx-two" \
-    && f=$(ls "$S/tx-two" | head -n 1) && echo "one line more" >>"$S/tx-two/$f"
-if ! same_transcripts "$S/tx-two" "$S/tx-one" "$S/tx-two.diff" && grep -q '^< one line more$' "$S/tx-two.diff" \
-    && same_transcripts "$S/tx-one" "$S/tx-one" "$S/tx-one.diff"; then
-    ok "the transcripts' comparison fails on a transcript one line longer, and passes the same folder"
-else bad "the transcripts' comparison reads a changed transcript as the same"; fi
+# same_transcripts RUN KEPT OUT: 0 where the run's transcripts in RUN are those KEPT holds:
+# the clean pass whole, and the refusals as short-transcripts.sh shortens them.
+same_transcripts() {
+    { diff -- "$1/clean-pass.txt" "$2/clean-pass.txt"
+      bash "$ROOT/tests/short-transcripts.sh" "$1" | diff -- - "$2/refusals.txt"; } >"$3" 2>&1
+    [ ! -s "$3" ]
+}
+# The comparison's own check, in every run, on a few of this run's transcripts: it passes
+# them as kept, and fails on a refusal one line longer, on a refusal that says a line of
+# the clean pass once more, which its digest alone shows, on a clean pass one line longer
+# and on a refusal that is not there.
+mkdir -p "$S/tx-kept" "$S/tx-one" && cp -- "${TX[@]:0:3}" "$S/tx-one/" && cp -- "$T/clean-pass.txt" "$S/tx-one/" \
+    && cp -- "$T/clean-pass.txt" "$S/tx-kept/" && bash "$ROOT/tests/short-transcripts.sh" "$S/tx-one" >"$S/tx-kept/refusals.txt" \
+    && f=$(ls "$S/tx-one" | grep -vxF clean-pass.txt | sed -n 1p) \
+    && for n in longer again clean gone; do cp -r -- "$S/tx-one" "$S/tx-$n"; done \
+    && echo "one line more" | tee -a "$S/tx-longer/$f" >>"$S/tx-clean/clean-pass.txt" \
+    && sed -n 1p "$T/clean-pass.txt" >>"$S/tx-again/$f" && rm -- "$S/tx-gone/$f"
+said=""; for n in longer again clean gone; do same_transcripts "$S/tx-$n" "$S/tx-kept" "$S/tx-$n.diff" && said+=" $n"; done
+if [ -z "$said" ] && grep -q '^< one line more$' "$S/tx-longer.diff" && same_transcripts "$S/tx-one" "$S/tx-kept" "$S/tx-one.diff"; then
+    ok "the transcripts' comparison fails on a changed, a longer and a missing transcript, and passes the same ones"
+else bad "the transcripts' comparison reads a changed transcript as the same:$said"; fi
 if [ -z "$T_GIVEN" ] && [ -d "$ROOT/transcripts" ]; then
     if same_transcripts "$T" "$ROOT/transcripts" "$S/tx.diff"; then
-        ok "this run's transcripts are the committed ones, deploy/appliance/transcripts, file for file"
+        ok "this run's transcripts are the committed ones, deploy/appliance/transcripts, each by its digest"
     else bad "this run's transcripts differ from deploy/appliance/transcripts:"; head -n 20 "$S/tx.diff" | sed 's/^/      | /'; fi
 fi
 echo "== $N checks, $FAILS wrong; transcripts: ${#TX[@]} files"
