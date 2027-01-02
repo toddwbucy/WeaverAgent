@@ -1486,13 +1486,14 @@ panel and WeaverAnalysis's reader can be written against it:
 - `weaver-spu-Spec-amendment` and `weaver-spu-Spec`: the `weaver-spu-ste100` checker
   bin retired. The STE LoRA adapter a `translate` ask uses stands.
 - The clauses gated on the election: 2.04 of the STE conversion loop's document and its
-  other election lines, a document since removed; in `weaver-coordinator-Spec-amendment` the classifier port, the input
-  check and HARNESS-LEDGER's classifier rows, the mark coordinator keeping the refusal
-  of 2026-11-02 (Q3) with no condition; the binding's rows in
-  `weaver-state-Spec-amendment`, `weaver-trace-Spec-amendment` (the `ste100.result`
-  kind retired there) and `weaver-gate-Spec-amendment`; Spec 06 RELOAD-CLASSIFY with
-  its state table rows; and Spec 07 SCOPE. Spec 02 section 0 and
-  `weaver-coordinator-spu-ste100-contract` section 0 say they are retired in the documents.
+  other election lines, a document since removed; in `weaver-coordinator-Spec-amendment`
+  the classifier port, the input check and HARNESS-LEDGER's classifier rows, the mark
+  coordinator keeping the refusal of 2026-11-02 (Q3) with no condition; the binding's
+  rows in `weaver-state-Spec-amendment`, `weaver-trace-Spec-amendment` (the
+  `ste100.result` kind retired there) and `weaver-gate-Spec-amendment`; Spec 06
+  RELOAD-CLASSIFY with its state table rows; and Spec 07 SCOPE. Spec 02 section 0 and
+  `weaver-coordinator-spu-ste100-contract` section 0 say they are retired in the
+  documents.
 
 **Written in the channels and conversations pull request** (act S15-A, A4,
 2026-12-16, on the operator's rulings of 18:42 and 18:43 UTC):
