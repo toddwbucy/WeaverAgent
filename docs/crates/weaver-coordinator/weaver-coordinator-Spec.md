@@ -106,7 +106,6 @@ spine of the deliverable rather than its leftovers.
 
     src/bin/worker/main.rs    the composition root, framework, section 6
     src/bin/weaver-loop-launch/  the loop's launcher, section 2.5
-    dev_ste_driver/    the external STE driver's policy, built by a test
 
 The library holds the framework and the `worker` bin target holds the composition root.
 No loop is compiled into it (section 2.5). The `weaver-loop-launch` bin target is the
@@ -123,11 +122,9 @@ stands.
 **The dev boundary is visible in the filesystem, per the architecture seat's
 directive of 2026-08-13.** A directory the developer is meant to edit carries
 the `dev_` prefix, underscore because Rust's module names take no hyphen, and
-no directory without the prefix is theirs to touch. `dev_ste_driver/` carries
-it: it holds the external STE driver's policy, which `tests/ste_conversion.rs`
-compiles and the library does not. No loop body stands in this crate, the loop
-being a file in the agent's loop folder. Everything outside the `dev_`
-directories is framework. The convention is general: a later builder-editable
+no directory without the prefix is theirs to touch. No directory carries it now: no
+loop body stands in this crate, the loop being a file in the agent's loop folder, and
+everything here is framework. The convention is general: a later builder-editable
 surface takes the same prefix at its own directory, named when its act charters
 it. **The blade holds at the bin boundary.** A bin target compiles as its own
 crate linking this library, so the crate-private constructor stays unreachable
