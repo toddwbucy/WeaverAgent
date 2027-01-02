@@ -19,9 +19,6 @@ fn an_unserved_family_refuses_as_a_family_before_the_shapes() {
         br#"{"model_type": "qwen3", "sliding_window": null}"#,
     );
     let refusal = read_config(&dir.join("config.json"));
-    // **Cleaned before the assert**, so the run this test is meant to be
-    // put through red leaves nothing behind each time it is.
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert_eq!(
         refusal.expect_err("an unserved family refuses"),
@@ -49,7 +46,6 @@ fn a_served_familys_shape_error_names_where_it_is() {
         br#"{"model_type": "qwen2", "hidden_size": "wide"}"#,
     );
     let refusal = read_config(&dir.join("config.json"));
-    let _ = std::fs::remove_dir_all(&dir);
 
     let AdmitRefusal::LoadFailed { detail } =
         refusal.expect_err("a bad shape under a served family refuses as a load")
@@ -64,9 +60,9 @@ fn a_served_familys_shape_error_names_where_it_is() {
 
 /// A fixture directory of this module's own, named for its test so two
 /// of them in one binary cannot collide.
-fn fixture(name: &str, config: &[u8]) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("weaver-spu-family-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn fixture(name: &str, config: &[u8]) -> crate::scratch::Scratch {
+    let dir =
+        crate::scratch::Scratch::new(format!("weaver-spu-family-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the fixture directory stands");
     std::fs::write(dir.join("config.json"), config).expect("the fixture config is written");
     dir

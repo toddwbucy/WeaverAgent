@@ -111,19 +111,29 @@ fn the_abi_floor_fails_closed() {
     );
 }
 
+/// A folder that is removed when this drops, a failed test's included.
+struct Folder(std::path::PathBuf);
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// **A granted path that is a link refuses**, judged on its descriptor.
 #[test]
 fn a_link_is_refused_where_a_rule_would_take_it() {
-    let dir = std::env::temp_dir().join(format!("weaver-loop-link-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let folder =
+        Folder(std::env::temp_dir().join(format!("weaver-loop-link-{}", std::process::id())));
+    let dir = &folder.0;
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir).unwrap();
     let file = dir.join("file");
     std::fs::write(&file, b"x").unwrap();
     let link = dir.join("link");
     std::os::unix::fs::symlink(&file, &link).unwrap();
     let ok = open_judged(&file, |_| None);
     let refused = open_judged(&link, |_| None).err();
-    let _ = std::fs::remove_dir_all(&dir);
     assert!(ok.is_ok());
     assert_eq!(refused, Some(format!("{} is a link", link.display())));
 }

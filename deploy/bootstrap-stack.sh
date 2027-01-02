@@ -480,8 +480,11 @@ say "build"
 # which `engine_out` reads for the engine's output directory
 # (deploy/engine-libraries.sh); its rendered diagnostics and progress go to
 # the log.
-# **A commit names every byte the build ships** (the operator's ruling of
-# 2026-11-15). nvcc names its temporaries after each object (`-objtemp`)
+# **A commit names every byte the build ships but for one source of the engine**
+# (the operator's ruling of 2026-11-15): `fattn-vec-instance-f16-f16.cu`, in
+# `libggml-cuda.so`, compiles to other card code each time for the generations 120
+# and 121 (measured on 2026-12-29, #981). So a set is built once and carried, and
+# its list of sums names the bytes that run. nvcc names its temporaries after each object (`-objtemp`)
 # rather than after its process id, whose digits otherwise land in the
 # objects' symbol tables. An NVCC_APPEND_FLAGS the operator sets is kept
 # after it. ggml compiles cubins only, because cicc's PTX for some of its
@@ -534,6 +537,8 @@ trap - EXIT
 # The engine was configured with its OpenSSL lookup off, not by a build
 # before that rule (deploy/engine-libraries.sh).
 engine_without_https "$SYS_OUT"
+# And with the processor instructions that the suite requires (#634).
+engine_with_instructions "$SYS_OUT"
 engine_lib_dir "$SYS_OUT"
 SYS_OUT=$ENGINE_LIB
 for b in $MEMBERS $CONNECTOR_PROGRAMS; do [ -x "$BUILT/$b" ] || die "$BUILT/$b was not built"; done

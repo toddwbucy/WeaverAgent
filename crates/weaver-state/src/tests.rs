@@ -47,21 +47,6 @@ fn a_replay_answer_past_its_bound_names_its_size() {
     assert_eq!(sendable(&Ask::Replay, None, Err(fault())), None);
 }
 
-/// A path under the temp directory, removed when the test ends, pass or
-/// fail: the guard drops on the unwind a failed assertion takes as on a
-/// clean return (#690 item C2.9).
-struct Scratch(std::path::PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        match std::fs::symlink_metadata(&self.0) {
-            Ok(meta) if meta.is_dir() => drop(std::fs::remove_dir_all(&self.0)),
-            Ok(_) => drop(std::fs::remove_file(&self.0)),
-            Err(_) => {}
-        }
-    }
-}
-
 /// **The vector is the territory and the preload name, and no flag**, per
 /// `weaver-state-Spec` section 2: the engine flag and the service engine's
 /// three left with that engine. Perturbation: accept `--engine` again and
@@ -105,6 +90,7 @@ fn the_vector_is_the_territory_and_the_preload_name() {
 }
 
 use super::*;
+use crate::scratch::Scratch;
 
 /// **The preload door denies every uid but its owner.**
 ///

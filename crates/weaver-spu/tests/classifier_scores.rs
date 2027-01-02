@@ -11,6 +11,10 @@ use candle_nn::{VarBuilder, VarMap};
 use candle_transformers::models::modernbert as engine;
 use weaver_spu::family::modernbert::engine::{Classifier, ClassifyFault};
 
+#[path = "../src/scratch.rs"]
+mod scratch;
+use scratch::Scratch;
+
 /// Two words and the unknown one, split at the space.
 const TOKENIZER: &str = r#"{"version":"1.0","added_tokens":[],"normalizer":null,
     "pre_tokenizer":{"type":"Whitespace"},"post_processor":null,"decoder":null,
@@ -36,8 +40,7 @@ fn the_classifier_answers_what_the_engines_head_says() {
                 .collect::<HashMap<_, _>>(),
             "classifier_pooling": "mean",
         });
-        let dir =
-            std::env::temp_dir().join(format!("weaver-scores-{count}-{}", std::process::id()));
+        let dir = Scratch::new(format!("weaver-scores-{count}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("config.json"), config.to_string()).unwrap();
         std::fs::write(dir.join("tokenizer.json"), TOKENIZER).unwrap();
@@ -81,7 +84,6 @@ fn the_classifier_answers_what_the_engines_head_says() {
                 bound: 2
             })
         ));
-        std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(scores.len(), count);
         for (index, ((label, score), said)) in scores.iter().zip(&answer).enumerate() {
             assert_eq!(*label, format!("label-{index}"));

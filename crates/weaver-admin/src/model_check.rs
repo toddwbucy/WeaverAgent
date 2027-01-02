@@ -24,7 +24,7 @@
 //! the digest's shape against the count of files, then one read of each file
 //! in order, a header's precision judged from that read's opening bytes and
 //! refusing at once, the digests compared after the last file, then the
-//! second listing and the final resolutions.
+//! later listings and the final resolutions.
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
@@ -305,7 +305,7 @@ pub(crate) fn check(
     roots: &Roots,
     account: &Account,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    check_watched(binding, roots, account, &mut || {})
+    check_watched(binding, roots, account, &mut |_| {})
 }
 
 /// **This process's soft limit of open files becomes its hard one**: the walk
@@ -327,13 +327,23 @@ fn raise_open_files() {
     }
 }
 
-/// [`check`], with `before_relisting` run after the last digest and before
-/// the second listings, the point the instruments change an entry at.
+/// A point of the check that the instruments change an entry at.
+enum At {
+    /// The path's every directory was judged, and its object is not yet open.
+    Judged,
+    /// The last digest is read, and no directory is listed again yet.
+    Digested,
+    /// One directory was listed again, and the next one not yet. The
+    /// artifact's own is the first.
+    Relisted,
+}
+
+/// [`check`], with `watch` run at each [`At`].
 fn check_watched(
     binding: &ModelBinding,
     roots: &Roots,
     account: &Account,
-    before_relisting: &mut dyn FnMut(),
+    watch: &mut dyn FnMut(At),
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let Admitted {
         digest,
@@ -350,6 +360,7 @@ fn check_watched(
         account,
         files: Vec::new(),
         directories: Vec::new(),
+        watch,
     };
     let top = walk.resolve(&relative)?;
     // A reference written with a trailing slash names a directory: the SPU's
@@ -443,10 +454,13 @@ fn check_watched(
     if let Some((keys, path)) = chat {
         judge_chat_form(keys, &path)?;
     }
-    // Step 4, last: the second listings, then the final resolutions.
-    before_relisting();
+    // Step 4, last. Each directory is listed again twice, and the final
+    // resolutions stand between: where neither pass finds a difference, every
+    // directory and every name stood as the check read them at one moment.
+    (walk.watch)(At::Digested);
     walk.relist()?;
     walk.resolve_again(&relative, top_identity(&walk, &relative))?;
+    walk.relist()?;
     Ok(LifecycleAnswer::ModelChecked {
         file_type,
         files: walk.files.len() as u64,
@@ -613,6 +627,21 @@ enum Resolved {
     Directory(Directory),
 }
 
+/// What a judged path ended at.
+enum RouteEnd {
+    /// A directory, open to be listed, its custody judged.
+    Directory(OwnedFd, Identity),
+    /// Anything else: its name, its directory's descriptor, whose custody was
+    /// judged, and what the name stood for then, held so that its inode number
+    /// passes to nothing else.
+    Other {
+        parent: OwnedFd,
+        name: OsString,
+        pinned: OwnedFd,
+        stat: FileStat,
+    },
+}
+
 /// The container's format, by the first container's header: `GGUF`, else
 /// safetensors, as the SPU's header read decides it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -669,6 +698,7 @@ struct Walk<'a> {
     files: Vec<ArtifactFile>,
     /// The directories the walk listed, the artifact's first.
     directories: Vec<Directory>,
+    watch: &'a mut dyn FnMut(At),
 }
 
 impl Walk<'_> {
@@ -676,38 +706,35 @@ impl Walk<'_> {
         self.root_path.join(relative)
     }
 
-    /// **One path beneath the root, resolved and judged**: opened with
-    /// `O_PATH`, a directory then opened to be listed and a regular file
-    /// opened again read-only, each judged for custody before it is read.
+    /// **One path beneath the root, resolved and judged**: its route judged,
+    /// then a directory listed, or a regular file opened read-only and judged
+    /// for custody before it is read. **Each is opened from the directory that
+    /// the judgment ended in**, and never by its path again, so what is opened
+    /// is what was judged.
     fn resolve(&mut self, relative: &Path) -> Result<Resolved, LifecycleRefusal> {
         let path = self.path(relative);
-        self.judge_route(relative)?;
-        let pinned = open_beneath(self.root, relative, OFlag::O_PATH)
-            .map_err(|errno| unread(&path, reason_of(errno)))?;
-        let stat = fstat(&pinned).map_err(|_| unread(&path, Reason::Unreadable))?;
-        let kind = SFlag::from_bits_truncate(stat.st_mode & SFlag::S_IFMT.bits());
-        if kind == SFlag::S_IFDIR {
-            let fd = open_beneath(
-                self.root,
-                relative,
-                OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NONBLOCK,
-            )
-            .map_err(|errno| unread(&path, reason_of(errno)))?;
-            let opened = fstat(&fd).map_err(|_| unread(&path, Reason::Unreadable))?;
-            if Identity::of(&opened) != Identity::of(&stat) {
-                return Err(unread(&path, Reason::Replaced));
+        let end = self.judge_route(relative)?;
+        (self.watch)(At::Judged);
+        // `_pinned` stands until the opened file is compared with the judged one.
+        let (parent, name, _pinned, stat) = match end {
+            RouteEnd::Directory(fd, identity) => {
+                let listing =
+                    nix::dir::Dir::from_fd(fd).map_err(|_| unread(&path, Reason::Unreadable))?;
+                return Ok(Resolved::Directory(Directory {
+                    relative: relative.to_path_buf(),
+                    identity,
+                    listing,
+                    names: Vec::new(),
+                }));
             }
-            self.judge_custody(&opened, fd.as_fd(), &path)?;
-            let listing =
-                nix::dir::Dir::from_fd(fd).map_err(|_| unread(&path, Reason::Unreadable))?;
-            return Ok(Resolved::Directory(Directory {
-                relative: relative.to_path_buf(),
-                identity: Identity::of(&opened),
-                listing,
-                names: Vec::new(),
-            }));
-        }
-        if kind != SFlag::S_IFREG {
+            RouteEnd::Other {
+                parent,
+                name,
+                pinned,
+                stat,
+            } => (parent, name, pinned, stat),
+        };
+        if SFlag::from_bits_truncate(stat.st_mode & SFlag::S_IFMT.bits()) != SFlag::S_IFREG {
             return Err(unread(&path, Reason::NotRegular));
         }
         // A hard link carries another file's inode beneath the root, and no
@@ -715,8 +742,12 @@ impl Walk<'_> {
         if stat.st_nlink > 1 {
             return Err(unread(&path, Reason::Custody));
         }
-        let fd = open_beneath(self.root, relative, OFlag::O_RDONLY | OFlag::O_NONBLOCK)
-            .map_err(|errno| unread(&path, reason_of(errno)))?;
+        let fd = open_beneath(
+            parent.as_fd(),
+            Path::new(&name),
+            OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK,
+        )
+        .map_err(|errno| unread(&path, reason_of(errno)))?;
         let opened = fstat(&fd).map_err(|_| unread(&path, Reason::Unreadable))?;
         if Identity::of(&opened) != Identity::of(&stat) {
             return Err(unread(&path, Reason::Replaced));
@@ -738,7 +769,8 @@ impl Walk<'_> {
     /// beneath the root, each relative link's target read and resolved in
     /// its place, up to [`ROUTE_HOPS`] links. A `..` that would leave the
     /// root refuses `off-root`, as do an absolute link and a crossed mount.
-    fn judge_route(&self, relative: &Path) -> Result<(), LifecycleRefusal> {
+    /// Answers what the path ended at.
+    fn judge_route(&self, relative: &Path) -> Result<RouteEnd, LifecycleRefusal> {
         let root = open_beneath(
             self.root,
             Path::new("."),
@@ -747,7 +779,7 @@ impl Walk<'_> {
         .map_err(|errno| unread(self.root_path, reason_of(errno)))?;
         let stat = fstat(&root).map_err(|_| unread(self.root_path, Reason::Unreadable))?;
         self.judge_custody(&stat, root.as_fd(), self.root_path)?;
-        let mut chain: Vec<(OwnedFd, PathBuf)> = vec![(root, PathBuf::new())];
+        let mut chain = vec![(root, PathBuf::new(), Identity::of(&stat))];
         let mut pending: std::collections::VecDeque<OsString> = relative
             .components()
             .map(|component| component.as_os_str().to_owned())
@@ -757,7 +789,7 @@ impl Walk<'_> {
             if name == "." {
                 continue;
             }
-            let (here_fd, here) = chain.last().expect("the root stays on the chain");
+            let (here_fd, here, _) = chain.last().expect("the root stays on the chain");
             if name == ".." {
                 if chain.len() == 1 {
                     return Err(unread(&self.path(relative), Reason::OffRoot));
@@ -801,12 +833,21 @@ impl Walk<'_> {
                     return Err(unread(&path, Reason::Replaced));
                 }
                 self.judge_custody(&opened, fd.as_fd(), &path)?;
-                chain.push((fd, at));
-            } else if !pending.is_empty() {
+                chain.push((fd, at, Identity::of(&opened)));
+            } else if pending.is_empty() {
+                let (parent, _, _) = chain.pop().expect("the root stays on the chain");
+                return Ok(RouteEnd::Other {
+                    parent,
+                    name,
+                    pinned,
+                    stat,
+                });
+            } else {
                 return Err(unread(&path, Reason::Unresolved));
             }
         }
-        Ok(())
+        let (fd, _, identity) = chain.pop().expect("the root stays on the chain");
+        Ok(RouteEnd::Directory(fd, identity))
     }
 
     /// **The agent's own account must not hold it** (Spec section 4, step 2):
@@ -939,7 +980,7 @@ impl Walk<'_> {
         })
     }
 
-    /// **The second listing** of each directory the walk listed, through its
+    /// **One listing more** of each directory the walk listed, through its
     /// own descriptor: an entry added, removed or renamed since the first
     /// refuses naming it.
     fn relist(&mut self) -> Result<(), LifecycleRefusal> {
@@ -952,6 +993,7 @@ impl Walk<'_> {
             if let Some(name) = before.symmetric_difference(&after).next() {
                 return Err(unread(&path.join(name), Reason::Changed));
             }
+            (self.watch)(At::Relisted);
         }
         Ok(())
     }
@@ -1040,7 +1082,7 @@ fn has_access_acl(fd: BorrowedFd<'_>) -> Result<bool, ()> {
 }
 
 /// A directory's entries but dot-entries, sorted by name as bytes, the
-/// stream rewound after so a second listing reads it whole again.
+/// stream rewound after so a later listing reads it whole again.
 fn entries(listing: &mut nix::dir::Dir) -> nix::Result<Vec<OsString>> {
     let mut names = Vec::new();
     for entry in listing.iter() {

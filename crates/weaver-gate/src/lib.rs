@@ -22,3 +22,6 @@ pub mod channel;
 pub mod hook;
 pub mod relay;
 pub mod tools;
+
+#[cfg(test)]
+mod test_folder;

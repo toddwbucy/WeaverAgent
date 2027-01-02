@@ -20,10 +20,11 @@ impl Territory {
     fn new(tag: &str) -> Territory {
         let root =
             std::env::temp_dir().join(format!("weaver-admin-prompts-{tag}-{}", std::process::id()));
+        let scratch = crate::scratch::Scratch(root.clone());
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("save-points")).unwrap();
         Territory {
-            _scratch: crate::scratch::Scratch(root.clone()),
+            _scratch: scratch,
             root,
             mine: Owner {
                 uid: nix::unistd::getuid().as_raw(),

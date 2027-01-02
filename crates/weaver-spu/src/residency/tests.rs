@@ -1,5 +1,6 @@
 use super::*;
 use crate::family::FamilyName;
+use crate::scratch::Scratch;
 use weaver_types::ArtifactRef;
 
 /// A vocabulary that promotes what it was told to promote and splits the
@@ -166,7 +167,7 @@ const QWEN3_FORM: &str = include_str!(
 /// assertion takes, so the caller binds it for the length of the test.
 fn resolvable_gguf() -> Fixture {
     use std::io::Write;
-    let dir = std::env::temp_dir().join(format!("weaver-spu-residency-{}", std::process::id()));
+    let dir = Scratch::new(format!("weaver-spu-residency-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch dir");
     let path = dir.join("resolvable.gguf");
     let mut file = Vec::new();
@@ -206,14 +207,8 @@ fn resolvable_gguf() -> Fixture {
 
 /// The fixture's path and the directory holding it, removed on drop.
 struct Fixture {
-    dir: std::path::PathBuf,
+    dir: Scratch,
     path: std::path::PathBuf,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 /// **An ordinal that appears twice refuses on the set's shape, on the admit
@@ -264,8 +259,7 @@ fn a_family_refusal_crosses_the_seam_as_a_floor_case() {
 
 /// A fixture file in its own scratch directory, removed on drop.
 fn written(tag: &str, bytes: &[u8]) -> Fixture {
-    let dir =
-        std::env::temp_dir().join(format!("weaver-spu-residency-{tag}-{}", std::process::id()));
+    let dir = Scratch::new(format!("weaver-spu-residency-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a scratch dir");
     let path = dir.join(format!("{tag}.gguf"));
     std::fs::write(&path, bytes).expect("a fixture file");
@@ -668,9 +662,7 @@ fn production_admission_carries_the_declared_adapter_into_lora_two() {
 /// the load and with no card.
 #[cfg(feature = "cuda")]
 fn native_refusal(name: &str, config: &str, form: &str) -> Option<AdmitRefusal> {
-    let root =
-        std::env::temp_dir().join(format!("weaver-spu-native-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = Scratch::new(format!("weaver-spu-native-{name}-{}", std::process::id()));
     let blobs = root.join("blobs");
     let snapshot = root.join("snapshots").join("rev");
     std::fs::create_dir_all(&blobs).expect("the blob store");
@@ -699,14 +691,12 @@ fn native_refusal(name: &str, config: &str, form: &str) -> Option<AdmitRefusal> 
         file_type: None,
         adapter: None,
     };
-    let refusal = refusal_on(
+    refusal_on(
         &binding,
         0,
         crate::devices::tests::masked("0"),
         &crate::devices::tests::Recording::uniform(1, u64::MAX),
-    );
-    std::fs::remove_dir_all(&root).ok();
-    refusal
+    )
 }
 
 /// **The native admission reads a snapshot's sidecars beside the name**
@@ -884,4 +874,92 @@ fn an_adapted_plan_charges_the_second_cache_and_marks_the_second_headroom() {
     .expect("a plan");
     assert_eq!(fallback.needs, [550, 550]);
     assert!(fallback.adapted);
+}
+
+/// **Each context of a load is made with the readout that the load elected**
+/// (the adapter scale amendment's SCL-3, #808): the load's own, and one that
+/// is made later at a scale. Read from the context the engine made, over a
+/// model of one layer that runs on the host, so no card and no model file is
+/// needed. The scale is `0`, which attaches nothing: this model has no adapter.
+///
+/// Perturbations: hand `false`, or `true`, to either open in place of the
+/// election, and this fails.
+#[cfg(feature = "gguf")]
+#[test]
+fn every_context_is_made_with_the_loads_readout() {
+    use crate::room::tests::{Meta, gguf};
+    let meta = [
+        ("general.architecture", Meta::Text("qwen2")),
+        ("general.file_type", Meta::U32(0)),
+        ("tokenizer.ggml.model", Meta::Text("gpt2")),
+        ("tokenizer.ggml.pre", Meta::Text("qwen2")),
+        (
+            "tokenizer.ggml.tokens",
+            Meta::Texts(
+                (0..32u8)
+                    .map(|n| char::from(b'A' + n).to_string())
+                    .collect(),
+            ),
+        ),
+        ("tokenizer.ggml.merges", Meta::Texts(vec!["A B".into()])),
+        ("qwen2.context_length", Meta::U32(64)),
+        ("qwen2.embedding_length", Meta::U32(32)),
+        ("qwen2.block_count", Meta::U32(1)),
+        ("qwen2.feed_forward_length", Meta::U32(32)),
+        ("qwen2.attention.head_count", Meta::U32(1)),
+        ("qwen2.attention.layer_norm_rms_epsilon", Meta::F32(1e-6)),
+    ];
+    let square: &[u64] = &[32, 32];
+    let tensors: &[(&str, &[u64], u32)] = &[
+        ("token_embd.weight", square, 0),
+        ("output_norm.weight", &[32], 0),
+        ("blk.0.attn_norm.weight", &[32], 0),
+        ("blk.0.attn_q.weight", square, 0),
+        ("blk.0.attn_q.bias", &[32], 0),
+        ("blk.0.attn_k.weight", square, 0),
+        ("blk.0.attn_k.bias", &[32], 0),
+        ("blk.0.attn_v.weight", square, 0),
+        ("blk.0.attn_v.bias", &[32], 0),
+        ("blk.0.attn_output.weight", square, 0),
+        ("blk.0.ffn_norm.weight", &[32], 0),
+        ("blk.0.ffn_gate.weight", square, 0),
+        ("blk.0.ffn_down.weight", square, 0),
+        ("blk.0.ffn_up.weight", square, 0),
+    ];
+    for elected in [true, false] {
+        let fixture = written(
+            &format!("readout-of-each-context-{elected}"),
+            &gguf(&meta, tensors),
+        );
+        let mut pinned = crate::artifact::pin(&fixture.path).expect("the file pins");
+        let header = crate::artifact::read_header(&mut pinned, crate::artifact::Reference::File)
+            .expect("the header reads");
+        let model = crate::decoder::gguf::host_only(&fixture.path).expect("the model loads");
+        let resident = Resident {
+            artifact: fixture.path.clone(),
+            header,
+            declaration: family::REGISTRY
+                .iter()
+                .find(|entry| entry.family == "qwen2")
+                .expect("the entry"),
+            generation_opener: family::qwen2::GENERATION_OPENER,
+            devices: Vec::new(),
+            weights_hash: WeightsHash(String::new()),
+            readout: ReadoutElection(elected),
+            surprisal_elected: false,
+            placement: Placement {
+                visible: String::new(),
+                division: None,
+                shares: None,
+                needs: Vec::new(),
+                input_bytes: None,
+            },
+            model: LoadedModel::Gguf(model),
+        };
+        let load = resident.open_session(64).expect("the load's context");
+        assert_eq!(load.made_with().readout, elected, "the load's");
+        let made = resident.open_scaled_session(64, 0.0);
+        let later = made.expect("a context at a scale").session;
+        assert_eq!(later.made_with().readout, elected, "one made later");
+    }
 }

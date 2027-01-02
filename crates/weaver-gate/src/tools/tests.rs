@@ -1134,8 +1134,7 @@ fn a_shell_dies_with_its_gate() {
 fn a_change_of_domain_that_is_refused_runs_nothing() {
     use std::os::unix::process::CommandExt as _;
     let scratch = ScratchTools::new();
-    let folder = std::env::temp_dir().join(format!("weaver-gate-domain-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = crate::test_folder::Folder::new("weaver-gate-domain");
     let ran = folder.join("ran");
     for (own, starts) in [(true, true), (false, false)] {
         std::fs::write(folder.join("current"), "u:r:weaver_gate_t:s0").unwrap();
@@ -1156,7 +1155,6 @@ fn a_change_of_domain_that_is_refused_runs_nothing() {
         assert_eq!(ran.exists(), starts);
     }
     assert!(scratch.tools.wait_empty(std::time::Duration::from_secs(2)));
-    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 /// **The shell runs inside `tools/`** (`weaver-gate-Spec` section 8; 6.1,

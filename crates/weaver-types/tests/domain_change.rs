@@ -28,12 +28,22 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
+/// Removes the folder where the test fails before it does so itself.
+struct Removed(std::path::PathBuf);
+
+impl Drop for Removed {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// The change is taken and refused with no allocation: written whole to a
 /// file standing for the kernel's, and to one that is not there. Perturbation:
 /// build the name in `take`.
 #[test]
 fn a_change_is_taken_and_refused_with_no_allocation() {
     let folder = std::env::temp_dir().join(format!("weaver-domain-change-{}", std::process::id()));
+    let _removed = Removed(folder.clone());
     std::fs::create_dir_all(&folder).unwrap();
     let own = folder.join("current");
     std::fs::write(&own, "u:r:weaver_gate_t:s0").unwrap();

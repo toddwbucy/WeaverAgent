@@ -9,18 +9,18 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use weaver_types::OrganEnvelope;
 
 /// A scratch territory and its descriptor, removed on drop.
-struct Territory(std::path::PathBuf, OwnedFd);
+struct Territory(crate::scratch::Scratch, OwnedFd);
 
 impl Territory {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
+        let dir = crate::scratch::Scratch(std::env::temp_dir().join(format!(
             "weaver-admin-conversations-{tag}-{}",
             std::process::id()
-        ));
+        )));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
         let fd = nix::fcntl::open(
-            &dir,
+            &*dir,
             nix::fcntl::OFlag::O_DIRECTORY | nix::fcntl::OFlag::O_RDONLY,
             nix::sys::stat::Mode::empty(),
         )
@@ -32,12 +32,6 @@ impl Territory {
     }
     fn file(&self) -> std::path::PathBuf {
         self.0.join(FILE)
-    }
-}
-
-impl Drop for Territory {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

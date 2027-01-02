@@ -324,6 +324,12 @@ was configured before the rule keeps HTTPS on. Each stack script reads the engin
 configure cache after its build and refuses an engine that does not record the lookup
 off, naming a fresh target first and then the `cargo clean` that removes it.
 
+**The engine is built with AVX2, FMA, F16C and BMI2 on**, a base requirement (the
+operator's ruling of 2026-11-24). The engine's own build turns them off where
+`SOURCE_DATE_EPOCH` is defined in its environment, and says nothing. So both stack
+scripts take that variable out of their builds, and refuse an engine whose configure
+cache does not record the four on, naming each that is not.
+
 **Vendoring to crates.io was tried against `0.11.0` on 2026-09-28 and cannot land at
 that release**, which is the record #699's items 639.2 and 639.3 ask for where the move
 does not go. Read from the published sources rather than from the fork's account of

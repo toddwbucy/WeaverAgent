@@ -1321,6 +1321,13 @@ elif name == 'cargo':
         cache = 'CMAKE_BUILD_TYPE:STRING=Release\nLLAMA_OPENSSL:BOOL=ON\n'
         if os.environ.get('CMAKE_DISABLE_FIND_PACKAGE_OpenSSL') == 'ON' and not os.environ.get('STALE_ENGINE'):
             cache += 'CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:UNINITIALIZED=ON\n'
+        # ggml's own default, as its CMakeLists.txt reads the variable: defined
+        # is enough, and an empty value is defined.
+        # STALE_BASELINE stands for an engine that an earlier build configured
+        # while the variable was set.
+        off = 'SOURCE_DATE_EPOCH' in os.environ or os.environ.get('STALE_BASELINE')
+        for option in ('AVX2', 'FMA', 'F16C', 'BMI2'):
+            cache += 'GGML_%s:BOOL=%s\n' % (option, 'OFF' if off else 'ON')
         (out / 'build' / 'CMakeCache.txt').write_text(cache)
         # A second engine directory, newer by mtime, as a shared target holds
         # one per engine pin it has built: the build did not use it.
@@ -1976,7 +1983,7 @@ class PlanTests(unittest.TestCase):
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
                      "KEEP_CGROUP", "SLOW_END", "SHOW_ANSWER", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
                      "LDD_MISSING", "CUDA_LIB_DIR", "DECOY_ENGINE", "LDD_ELSEWHERE", "LDD_STATIC",
-                     "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE",
+                     "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE", "STALE_BASELINE", "SOURCE_DATE_EPOCH",
                      "BOX_PASSWD", "BOX_GROUP", "EXTRA_PASSWD", "STANDING_PASSWD", "GATECON_GROUPS", "ADMINCON_GROUPS",
                      "ADMIN_GROUPS", "GATECON_JOINED", "ADMIN_JOINED",
                      "LD_LIBRARY_PATH", "LD_PRELOAD", "NO_NVIDIA", "LDD_RUNTIME", "FIXTURE_DRIVERS", "SUDO_NOPASS", "RM_RF_FAIL",
@@ -9340,6 +9347,49 @@ esac
         self.assertIn("CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:UNINITIALIZED=ON\n", self.engine_cache().read_text())
         self.assertNotIn("configure cache", result.stderr)
         self.assertIn('release/worker was not built', result.stderr)
+
+    def test_the_build_shell_does_not_choose_the_engines_instructions(self):
+        """**Both stack scripts build the engine with the same processor
+        instructions whatever the shell holds** (#634,
+        deploy/engine-libraries.sh): ggml turns AVX2 and five others off where
+        `SOURCE_DATE_EPOCH` is defined, an empty value included, and the cargo
+        double does the same. Perturbations: drop the `unset`, or set the
+        variable to nothing in its place, and both scripts build the engine
+        without AVX2."""
+        # `bootstrap` names its own places in the environment.
+        before = dict(self.env)
+        for value in ("1700000000", ""):
+            self.env = before | {"SOURCE_DATE_EPOCH": value}
+            with self.subTest(script="update-stack.sh", value=value):
+                result = self.run_script("update-stack.sh")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("GGML_AVX2:BOOL=ON\n", self.engine_cache().read_text())
+            shutil.rmtree(self.root / 'target with "quotes"')
+            with self.subTest(script="bootstrap-stack.sh", value=value):
+                result = self.bootstrap()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("release/worker was not built", result.stderr)
+                self.assertIn("GGML_AVX2:BOOL=ON\n", self.engine_cache().read_text())
+            shutil.rmtree(self.root / 'target with "quotes"')
+
+    def test_an_engine_configured_without_the_instructions_refuses(self):
+        """**An engine that an earlier build configured without the four
+        instructions refuses in both scripts** (#634), before any plan or
+        install, and the refusal names the four, the known cause and the
+        clean. Perturbation: drop either script's call, and its stale engine
+        plans (update-stack) or reaches the member check (bootstrap)."""
+        self.env["STALE_BASELINE"] = "1"
+        said = (f"the engine's configure cache at {self.engine_cache()} does not turn on: "
+                "GGML_AVX2 GGML_FMA GGML_F16C GGML_BMI2.")
+        for run in (lambda: self.run_script("update-stack.sh"), self.bootstrap):
+            result = run()
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn(said, result.stderr)
+            self.assertIn("SOURCE_DATE_EPOCH", result.stderr)
+            self.assertIn("'cargo clean --release -p llama-cpp-sys-2 --locked'", result.stderr)
+            self.assertNotIn("== plan", result.stdout)
+            self.assertNotIn("was not built", result.stderr)
+            shutil.rmtree(self.root / 'target with "quotes"')
 
     def test_both_scripts_take_the_engine_from_lib64_where_cmake_laid_it(self):
         """**The engine's libraries are read from out/lib or out/lib64,
@@ -25148,6 +25198,35 @@ class EngineLibrariesTests(unittest.TestCase):
                                   "OpenSSL lookup off", ran.stderr)
                     self.assertIn("'cargo clean --release -p llama-cpp-sys-2 --locked'", ran.stderr)
 
+    def test_engine_with_instructions_names_each_one_that_is_off(self):
+        """**`engine_with_instructions` passes only a configure cache that
+        records each of the four on**, and names each that it does not.
+        Perturbations: drop one option from its list, or `-x`, and a case
+        passes."""
+        helpers = "die() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }\n"
+        out = self.dir / "out"
+        (out / "build").mkdir(parents=True)
+        cache = out / "build" / "CMakeCache.txt"
+        four = ("GGML_AVX2", "GGML_FMA", "GGML_F16C", "GGML_BMI2")
+        whole = "".join(f"{option}:BOOL=ON\n" for option in four)
+        cases = [(whole, ()), (None, four)]
+        for option in four:
+            line = f"{option}:BOOL=ON\n"
+            cases += [(whole.replace(line, f"{option}:BOOL=OFF\n"), (option,)),
+                      (whole.replace(line, ""), (option,)),
+                      (whole.replace(line, "//" + line), (option,))]
+        for text, off in cases:
+            with self.subTest(text=text):
+                cache.unlink(missing_ok=True)
+                if text is not None:
+                    cache.write_text(text)
+                ran = self.run_bash(helpers + f"engine_with_instructions {shlex.quote(str(out))}; echo passed")
+                if off:
+                    self.assertEqual((ran.returncode, ran.stdout), (1, ""), ran.stderr)
+                    self.assertIn(f"does not turn on: {' '.join(off)}. ", ran.stderr)
+                else:
+                    self.assertEqual((ran.returncode, ran.stdout), (0, "passed\n"), ran.stderr)
+
     def test_loader_dir_refuses_what_root_does_not_hold_closed(self):
         update = (DEPLOY / "update-stack.sh").read_text()
         helpers = ("die() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }\n"
@@ -25197,6 +25276,7 @@ class EngineLibrariesTests(unittest.TestCase):
                 check = 'engine_without_https "$SYS_OUT"\n'
                 self.assertEqual(text.count(check), 1)
                 self.assertLess(take, text.index(check))
+                self.assertEqual(text.count('engine_with_instructions "$SYS_OUT"\n'), 1)
                 libdir = 'engine_lib_dir "$SYS_OUT"\nSYS_OUT=$ENGINE_LIB\n'
                 self.assertEqual(text.count(libdir), 1)
                 self.assertLess(text.index(check), text.index(libdir))

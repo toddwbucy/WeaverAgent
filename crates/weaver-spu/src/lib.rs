@@ -30,6 +30,9 @@ pub mod residency;
 pub mod room;
 pub mod sampling;
 
+#[cfg(test)]
+mod scratch;
+
 // One copy of shared helpers per unit-test binary, including isolated children.
 #[cfg(test)]
 #[path = "../tests/common/mod.rs"]

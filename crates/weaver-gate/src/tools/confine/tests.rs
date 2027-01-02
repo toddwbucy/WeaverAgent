@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
 use super::*;
+use crate::test_folder::Folder;
 
 /// The default listed set, the interpreter not among them.
 const APPLETS: [&str; 14] = [
@@ -38,17 +39,13 @@ fn busybox() -> PathBuf {
 /// A scratch layout as production stands: `libexec/busybox`, `commands/`
 /// with one symlink per listed applet and no `sh`, and `home/`.
 struct Layout {
-    base: PathBuf,
+    base: Folder,
 }
 
 impl Layout {
     fn new(tag: &str) -> Layout {
-        // Found first: a panic here before the guard exists would leave the
-        // folders behind.
         let busybox = busybox();
-        let base =
-            std::env::temp_dir().join(format!("weaver-confine-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = Folder::new(&format!("weaver-confine-{tag}"));
         for dir in ["libexec", "commands", "home"] {
             std::fs::create_dir_all(base.join(dir)).unwrap();
         }
@@ -74,12 +71,6 @@ impl Layout {
     fn shell(&self) -> Shell {
         Shell::confined_in(&self.grant(), self.base.join("home"), own())
             .expect("the confinement builds")
-    }
-}
-
-impl Drop for Layout {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.base);
     }
 }
 

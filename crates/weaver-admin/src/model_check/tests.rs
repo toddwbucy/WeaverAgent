@@ -651,8 +651,8 @@ fn a_file_with_a_second_hard_link_refuses_custody() {
 }
 
 /// **A sidecar added after the walk listed its directory refuses
-/// `changed`**, naming it. Perturbation: skip the second listing and it
-/// answers.
+/// `changed`**, naming it. Perturbation: skip both later listings and
+/// it answers.
 #[test]
 fn a_sidecar_added_after_the_listing_refuses_changed() {
     let fixture = fixture("added");
@@ -660,7 +660,11 @@ fn a_sidecar_added_after_the_listing_refuses_changed() {
     fixture.write("dir/model.safetensors", &model);
     let directory = fixture.root.join("dir");
     let added = directory.join("added.json");
-    let mut add = || std::fs::write(&added, b"late").unwrap();
+    let mut add = |at: At| {
+        if let At::Digested = at {
+            std::fs::write(&added, b"late").unwrap();
+        }
+    };
     refused_unread(
         check_watched(
             &binding(&directory, one(&model), FileType::Bf16),
@@ -682,7 +686,11 @@ fn a_file_replaced_under_its_name_refuses_replaced() {
     let bytes = gguf(Some(32), None);
     let artifact = fixture.write("base.gguf", &bytes);
     let swap = fixture.write("swap.gguf", &bytes);
-    let mut replace = || std::fs::rename(&swap, &artifact).unwrap();
+    let mut replace = |at: At| {
+        if let At::Digested = at {
+            std::fs::rename(&swap, &artifact).unwrap();
+        }
+    };
     refused_unread(
         check_watched(
             &binding(&artifact, one(&bytes), FileType::Bf16),
@@ -693,6 +701,99 @@ fn a_file_replaced_under_its_name_refuses_replaced() {
         &artifact,
         Reason::Replaced,
     );
+}
+
+/// **A file added to a directory already listed again refuses `changed`**
+/// (#754), naming it: the writer waits until the first directory is past its
+/// second listing and the next one is not. Perturbation: list each directory
+/// again once, and it answers.
+#[test]
+fn a_sidecar_added_between_two_relistings_refuses_changed() {
+    let fixture = fixture("between");
+    let model = safetensors(&["BF16"]);
+    fixture.write("dir/model.safetensors", &model);
+    fixture.write("dir/more/side.json", b"{}");
+    let directory = fixture.root.join("dir");
+    let added = directory.join("added.json");
+    let mut add = |at: At| {
+        if let At::Relisted = at
+            && !added.exists()
+        {
+            std::fs::write(&added, b"late").unwrap();
+        }
+    };
+    refused_unread(
+        check_watched(
+            &binding(&directory, list(&[&model, b"{}"]), FileType::Bf16),
+            &fixture.roots(),
+            &stranger(),
+            &mut add,
+        ),
+        &added,
+        Reason::Changed,
+    );
+}
+
+/// **The file that is opened is the one whose route was judged** (#759): a
+/// directory of the route, judged and then changed for one that the agent
+/// can write, is not followed, and the name refuses `replaced`.
+/// Perturbation: open the file by its path from the root again, and the file
+/// that nobody judged answers.
+#[test]
+fn a_directory_changed_after_its_judgment_is_not_followed() {
+    let fixture = fixture("swap");
+    let bytes = gguf(Some(32), None);
+    let artifact = fixture.write("a/base.gguf", &bytes);
+    fixture.write("open/base.gguf", &bytes);
+    let open = fixture.root.join("open");
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let (a, aside) = (fixture.root.join("a"), fixture.root.join("aside"));
+    let mut swap = |at: At| {
+        if let At::Judged = at {
+            std::fs::rename(&a, &aside).unwrap();
+            std::fs::rename(&open, &a).unwrap();
+        }
+    };
+    let answer = check_watched(
+        &binding(&artifact, one(&bytes), FileType::Bf16),
+        &fixture.roots(),
+        &stranger(),
+        &mut swap,
+    );
+    assert!(aside.exists(), "the directory was changed");
+    refused_unread(answer, &artifact, Reason::Replaced);
+}
+
+/// **The judged file is held until the opened one is compared with it**, so
+/// its inode number can not pass to a file put in its place meanwhile. No test
+/// can make every file system give a number out again, so this one looks for
+/// the descriptor at that moment. Perturbation: drop the pin where the route
+/// ends, and none is found.
+#[test]
+fn the_judged_file_is_held_until_it_is_compared() {
+    use std::os::unix::fs::MetadataExt;
+    let fixture = fixture("held");
+    let bytes = gguf(Some(32), None);
+    let artifact = fixture.write("a/base.gguf", &bytes);
+    let judged = std::fs::metadata(&artifact).unwrap();
+    let mut first = None;
+    let mut look = |at: At| {
+        if let (At::Judged, None) = (at, first) {
+            first = Some(std::fs::read_dir("/proc/self/fd").unwrap().any(|entry| {
+                entry
+                    .and_then(|entry| std::fs::metadata(entry.path()))
+                    .is_ok_and(|held| (held.dev(), held.ino()) == (judged.dev(), judged.ino()))
+            }));
+        }
+    };
+    let answer = check_watched(
+        &binding(&artifact, one(&bytes), FileType::Bf16),
+        &fixture.roots(),
+        &stranger(),
+        &mut look,
+    );
+    assert!(answer.is_ok(), "{answer:?}");
+    assert_eq!(first, Some(true), "a descriptor holds the judged file");
 }
 
 /// **A directory whose top level holds two containers that are not one

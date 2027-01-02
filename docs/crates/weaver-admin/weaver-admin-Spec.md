@@ -3141,10 +3141,12 @@ serving binding alone, and a declaration naming no kind is serving.
    rule sees it. **The agent's own account must not hold it**: a file or a directory of
    the artifact that the agent's uid owns, or that the agent's uid or one of its groups
    can write, refuses `ModelUnread` with the reason `custody`, which holds the base to
-   `weaver-spu-PRD` section 7 at pairing. It is then opened again by the same name under
-   the same flags, read-only with `O_NONBLOCK` and `O_CLOEXEC`, and must be the same
-   file by `st_dev` and `st_ino`, and its header and bytes are read through that second
-   descriptor alone. Every descriptor of the walk stays open to the check's end, so the
+   `weaver-spu-PRD` section 7 at pairing. It is then opened again by its name **in the
+   directory that the judgment of its path ended in, and never by its path from the
+   root**, so a directory changed after it was judged is not followed (#759): read-only
+   with `O_NONBLOCK`, `O_NOFOLLOW` and `O_CLOEXEC`. It must be the same file by `st_dev`
+   and `st_ino`, and its header and bytes are read through that second descriptor alone.
+   Every descriptor of the walk stays open to the check's end, so the
    check first raises its own soft limit of open files to the hard one. A directory of
    the walk is opened the same way with `O_DIRECTORY` and listed through its own
    descriptor, and one already open on the walk's path, by `st_dev` and `st_ino`,
@@ -3202,18 +3204,22 @@ the invocation lock holds every verb of the agent. A mismatch refuses `ModelMism
 naming `base-sha256`, both digests and the file. **After the last digest, each directory
 the walk listed is listed again through its descriptor**, and an entry added, removed or
 renamed since the first listing refuses `ModelUnread` naming it, so an entry added
-before that listing refuses rather than standing beside the files it confirmed. **Last,
+before that listing refuses rather than standing beside the files it confirmed. **Then
 every path the check resolved is resolved again** from the root's descriptor, as step 2
 resolves it: the artifact's, that of each directory the walk listed, and each file's,
 every shard of a split and every link's target included. Each must name the object the
 check opened, by `st_dev` and `st_ino`, else `ModelUnread` naming it, so the answer is
 about the objects each path named at its final resolution, and an object put in
-another's place under the same name before then refuses. Nothing past that is detected,
-an in-place change to a file's bytes included (the trust boundary, below). A digest of
+another's place under the same name before then refuses. **Last, each directory is listed
+once more**, with the same refusal. So where the check answers, every directory held
+what the first listing found while the paths were resolved again (#754). **An entry added
+to a directory after its own last listing is not seen**, even while another directory is
+still being listed. Nothing past that is detected, an
+in-place change to a file's bytes included (the trust boundary, below). A digest of
 the wrong shape refuses `ModelMismatch` as a mismatch does: one digest for several
 files, a list for one, or a list whose length is not the count of files, so every file
 read is held to its own digest.
-**Between the digests and the second listings, a GGUF's chat form is judged** against
+**Between the digests and the later listings, a GGUF's chat form is judged** against
 the list of `weaver-types-Spec` section 4.7: the header's `general.architecture` and the
 SHA-256 of its `tokenizer.chat_template`, from the read of step 3. A form that is not
 served refuses `ChatFormUntested`, as the load would, so it is learned when the agent is
@@ -3237,7 +3243,7 @@ hashed. Neither detects an in-place change by another writer: not during the che
 hashing, where the entries and the inodes stay the same, not between the check and a
 load, and not between the SPU's hash and the decoder's read. The custody rule, that no
 file is one the agent's own account owns or can write (`custody`), narrows who can
-write, and nothing in this act goes further. Step 4's second listing and final
+write, and nothing in this act goes further. Step 4's later listings and final
 resolutions refuse an entry added, removed or renamed before them and an object put in
 another's place under the same name, and nothing past them. The console's half of the
 boundary is its duty: from the end of its pull until the first load it changes nothing

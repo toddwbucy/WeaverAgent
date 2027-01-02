@@ -1,4 +1,5 @@
 use super::*;
+use crate::scratch::Scratch;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -13,6 +14,7 @@ const NAME: &str = "state.changes";
 struct Room {
     path: PathBuf,
     dir: File,
+    _folder: Scratch,
 }
 
 impl Room {
@@ -23,9 +25,14 @@ impl Room {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
+        let folder = Scratch(path.clone());
         std::fs::create_dir(&path).expect("room");
         let dir = File::open(&path).expect("open room");
-        Self { path, dir }
+        Self {
+            path,
+            dir,
+            _folder: folder,
+        }
     }
 
     fn fd(&self) -> BorrowedFd<'_> {
@@ -34,12 +41,6 @@ impl Room {
 
     fn file(&self, name: &str) -> PathBuf {
         self.path.join(name)
-    }
-}
-
-impl Drop for Room {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
     }
 }
 

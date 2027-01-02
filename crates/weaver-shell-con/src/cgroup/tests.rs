@@ -39,13 +39,13 @@ fn the_oom_kill_line_reads_strictly() {
 
 #[test]
 fn a_plain_folder_is_no_cgroup() {
-    let scratch = std::env::temp_dir().join(format!("weaver-shell-con-cg-{}", std::process::id()));
+    let folder = crate::scratch::Folder::new("cg");
+    let scratch = &folder.0;
     let shell_con = scratch.join("a/shell-con");
     std::fs::create_dir_all(shell_con.join("request")).unwrap();
     std::fs::write(shell_con.join("request/cgroup.events"), "populated 0\n").unwrap();
     let own = scratch.join("own");
     std::fs::write(&own, "0::/a/shell-con/serve\n").unwrap();
-    let refused = Cgroup::open(&own, &scratch).err().unwrap();
-    std::fs::remove_dir_all(&scratch).unwrap();
+    let refused = Cgroup::open(&own, scratch).err().unwrap();
     assert!(refused.contains("not on a cgroup2 filesystem"), "{refused}");
 }

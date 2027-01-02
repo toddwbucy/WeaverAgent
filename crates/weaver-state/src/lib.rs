@@ -14,6 +14,8 @@ pub mod changes;
 pub mod engine;
 mod filter;
 pub mod save_point;
+#[cfg(test)]
+mod scratch;
 mod store;
 pub mod typed;
 

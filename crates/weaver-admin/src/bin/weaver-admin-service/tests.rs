@@ -10,6 +10,10 @@ use std::os::unix::fs::PermissionsExt;
 mod keep;
 #[path = "tests_replay.rs"]
 mod replay;
+// This binary is a crate of its own, so it takes the guard by its path.
+#[path = "../../scratch.rs"]
+mod scratch;
+use scratch::Scratch;
 
 const INSTANCE: &str = "0123456789abcdef";
 const CLOCK_MS: u64 = 1_795_651_200_000;
@@ -115,17 +119,12 @@ printf '{"verb":"%s","agent":"%s"}\n' "$3" "$4"
 "#;
 
 struct Fixture {
-    dir: PathBuf,
+    /// First, so the folder goes before the other parts end.
+    dir: Scratch,
     socket: PathBuf,
     admin: PathBuf,
     log: SharedLog,
     service: Arc<Service>,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 /// **An executable is written by a child process** (#497): a description of
@@ -150,8 +149,9 @@ fn fixture(tag: &str) -> Fixture {
 }
 
 fn fixture_with(tag: &str, adjust: impl FnOnce(&mut Service)) -> Fixture {
-    let dir =
-        std::env::temp_dir().join(format!("weaver-admin-service-{tag}-{}", std::process::id()));
+    let dir = Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-service-{tag}-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let stand_in = dir.join("stand-in");

@@ -28,7 +28,9 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
 /// the uid from the rendering and the matching assertion fails.
 #[test]
 fn a_line_carries_who_asked_what() {
-    let path = std::env::temp_dir().join(format!("weaver-admin-log-{}.ndjson", std::process::id()));
+    let path = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-log-{}.ndjson", std::process::id())),
+    );
     let _ = std::fs::remove_file(&path);
     let mut log = OperationsLog::open(&path, None).unwrap();
     log.record(&act("load", "ready", Some("/opt/weaver/bin/weaver-spu")))
@@ -46,7 +48,6 @@ fn a_line_carries_who_asked_what() {
     assert!(lines[0]["wall_ms"].as_u64().unwrap() > 0);
     assert!(lines[1].get("spu").is_none(), "{:?}", lines[1]);
     assert!(lines[1].get("sha256").is_none(), "{:?}", lines[1]);
-    let _ = std::fs::remove_file(&path);
 }
 
 /// **An install's line names the sha256 and the byte count laid**, per Spec
@@ -276,7 +277,9 @@ fn an_adopt_line_names_what_failed_after_its_commit() {
 /// through the link.
 #[test]
 fn a_link_at_the_logs_name_is_refused() {
-    let dir = std::env::temp_dir().join(format!("weaver-admin-log-link-{}", std::process::id()));
+    let dir = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-log-link-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let target = dir.join("elsewhere");
@@ -288,7 +291,6 @@ fn a_link_at_the_logs_name_is_refused() {
     nix::unistd::mkfifo(&dir.join("admin.log"), nix::sys::stat::Mode::S_IRWXU).unwrap();
     assert!(OperationsLog::open(&dir.join("admin.log"), None).is_err());
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **The operator's logs are the operator's to read**, per Spec section 8:
@@ -299,7 +301,9 @@ fn a_link_at_the_logs_name_is_refused() {
 #[test]
 fn a_log_is_set_to_its_owner_and_0640() {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
-    let path = std::env::temp_dir().join(format!("weaver-admin-log-owner-{}", std::process::id()));
+    let path = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-log-owner-{}", std::process::id())),
+    );
     // Made exclusively after the leftover is removed, so a path planted in
     // between, a link included, refuses rather than being written through.
     let _ = std::fs::remove_file(&path);
@@ -317,7 +321,6 @@ fn a_log_is_set_to_its_owner_and_0640() {
     let meta = std::fs::metadata(&path).unwrap();
     assert_eq!(meta.mode() & 0o7777, 0o640);
     assert_eq!((meta.uid(), meta.gid()), (uid, gid));
-    let _ = std::fs::remove_file(&path);
 }
 
 /// **A log name hard-linked to another file is refused** (#98; the custody
@@ -328,11 +331,11 @@ fn a_log_is_set_to_its_owner_and_0640() {
 /// linked file opens.
 #[test]
 fn a_hard_linked_log_is_refused() {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = crate::scratch::Scratch(std::env::temp_dir().join(format!(
         "weaver-admin-log-link-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
-    ));
+    )));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let target = dir.join("trace.ndjson");
@@ -344,7 +347,6 @@ fn a_hard_linked_log_is_refused() {
     std::fs::hard_link(&target, &log).unwrap();
     assert!(open_append(&log, None).is_err(), "a second link refuses");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "kept\n");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **A log owned by another principal is refused** (#98): one this open
@@ -374,10 +376,10 @@ fn a_log_owned_by_a_stranger_is_refused() {
 /// unmeasured duration as zero and the second line carries `elapsed_ms`.
 #[test]
 fn a_timed_line_carries_its_end_reading_and_omits_an_unmeasured_duration() {
-    let path = std::env::temp_dir().join(format!(
+    let path = crate::scratch::Scratch(std::env::temp_dir().join(format!(
         "weaver-admin-log-timed-{}.ndjson",
         std::process::id()
-    ));
+    )));
     let _ = std::fs::remove_file(&path);
     let mut log = OperationsLog::open(&path, None).unwrap();
     for elapsed_ms in [Some(4), None] {
@@ -391,7 +393,6 @@ fn a_timed_line_carries_its_end_reading_and_omits_an_unmeasured_duration() {
         log.record(&timed).unwrap();
     }
     let text = std::fs::read_to_string(&path).unwrap();
-    let _ = std::fs::remove_file(&path);
     let lines: Vec<serde_json::Value> = text
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
@@ -405,8 +406,10 @@ fn a_timed_line_carries_its_end_reading_and_omits_an_unmeasured_duration() {
 }
 
 /// A folder of this test's own for a log that turns over.
-fn turning(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("weaver-admin-{name}-{}", std::process::id()));
+fn turning(name: &str) -> crate::scratch::Scratch {
+    let dir = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-{name}-{}", std::process::id())),
+    );
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -460,7 +463,6 @@ fn a_processs_log_turns_over_at_its_size() {
         assert_eq!(std::fs::metadata(path).unwrap().mode() & 0o7777, 0o640);
     }
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **A turnover that fails hands over the log as it stands, and says why**
@@ -479,7 +481,6 @@ fn a_turnover_that_fails_keeps_the_log() {
     file.write_all(b"next").unwrap();
     assert_eq!(std::fs::metadata(&log).unwrap().len(), TURNOVER + 4);
     assert!(begins(&log, "first"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **A new log that can not be opened gives the standing one its name back**, so
@@ -500,7 +501,6 @@ fn a_new_log_that_does_not_open_leaves_the_standing_one_at_its_name() {
     file.write_all(b" and next").unwrap();
     assert_eq!(std::fs::read(&log).unwrap(), b"first and next");
     assert!(!older.exists());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **`admin.log` stays whole** (#1005): past the size it is appended to, and
@@ -513,7 +513,6 @@ fn the_operations_log_never_turns_over() {
     drop(OperationsLog::open(&log, None).unwrap());
     assert!(begins(&log, "first"));
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// **A line that the log takes in part is not written on** (#81, Spec section
