@@ -1560,7 +1560,8 @@ do_places() {
 # ---------------------------------------------------------------- what the pairing needs
 # The appliance's parts for the pairing, laid when the appliance file is made. Their
 # names and folders are those the Arch template's ready layer lays
-# (weaver-appliance-build-Spec section 2); the Fedora appliance has no layout of its
+# (weaver-appliance-build-Spec section 2, WeaverTools
+# 7661e66c41730538d63eb3aa54aade8863528c22); the Fedora appliance has no layout of its
 # own yet.
 check_parts() {
     local missing=() a p
@@ -1614,7 +1615,8 @@ shaped() {
     [ "$gname" = "$a" ] && [ -z "$gmem" ]
 }
 # folder DIR OWNER MODE: DIR stands, not a link, owned by OWNER with MODE, as the suite's
-# appliance build Spec lays the pairing's folders (section 2, the ready layer)
+# appliance build Spec lays the pairing's folders (section 2, the ready layer, WeaverTools
+# 7661e66c41730538d63eb3aa54aade8863528c22)
 folder() {
     local d=$1 owner=$2 mode=$3 uid=0 ok=1
     [ "$owner" = root ] || uid=$(getent passwd "$owner" 2>/dev/null | cut -d: -f3)
