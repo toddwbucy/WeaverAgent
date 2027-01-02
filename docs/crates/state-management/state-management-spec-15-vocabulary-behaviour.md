@@ -1485,8 +1485,8 @@ panel and WeaverAnalysis's reader can be written against it:
   classifier serving plan with it, and a declaration naming the table refused.
 - `weaver-spu-Spec-amendment` and `weaver-spu-Spec`: the `weaver-spu-ste100` checker
   bin retired. The STE LoRA adapter a `translate` ask uses stands.
-- The clauses gated on the election: `Loops/ste-conversion-loop.md` 2.04 and its other
-  election lines; in `weaver-coordinator-Spec-amendment` the classifier port, the input
+- The clauses gated on the election: 2.04 of the STE conversion loop's document and its
+  other election lines, a document since removed; in `weaver-coordinator-Spec-amendment` the classifier port, the input
   check and HARNESS-LEDGER's classifier rows, the mark coordinator keeping the refusal
   of 2026-11-02 (Q3) with no condition; the binding's rows in
   `weaver-state-Spec-amendment`, `weaver-trace-Spec-amendment` (the `ste100.result`
