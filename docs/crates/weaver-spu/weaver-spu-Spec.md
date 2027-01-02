@@ -154,9 +154,7 @@ settles is not a layout reading: narrowed to the serving binary it leaves the
 classify arm as a declared second target, retired it takes with it whatever the
 record was buying, which on the prose beside it is that nothing links this crate
 rather than that one target exists. The second moves the record set and the
-counts section 10 states. The finding is at
-`docs/project/audit-2026-09-14-the-corpus-against-v5.md` under the heading on a
-manifest tag its own manifest falsifies. **The instrument
+counts section 10 states. An audit of 2026-09-14 found it. **The instrument
 that stands pins the declared set of bins**, in
 `crates/weaver-spu/tests/manifest.rs`, and not one target, while `src/lib.rs`'s
 header still cites `spu-one-binary`.

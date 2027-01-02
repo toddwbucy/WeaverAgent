@@ -232,7 +232,7 @@ states a design and its reasons, and claims no result.
 - **The lookup on plain speech.** How often does it pick the wrong pair? A set of marked
   turns from real use would settle it.
 - **Senses.** 29 approved verbs have more than one meaning under one key
-  (`docs/project/candidate-ste100-verb-dictionary-v0_6.md`, E4).
+  ([the candidate dictionary v0.6][verbs], E4).
 
 ## 10. The rulings it rests on
 
@@ -252,3 +252,5 @@ states a design and its reasons, and claims no result.
 | 2026-12-28 | Each prepared query may carry its own frame, one optional column of `queries` |
 | 2026-12-28 | The database's limits and this document's rule stand together |
 | 2026-12-28 | Simple first: the ontology is tied to the tool list, then the model is trained to call the words |
+
+[verbs]: https://github.com/toddwbucy/WeaverAgent/blob/ff9ee580688327e0417eb40494fad0d4fb40caaf/docs/project/candidate-ste100-verb-dictionary-v0_6.md

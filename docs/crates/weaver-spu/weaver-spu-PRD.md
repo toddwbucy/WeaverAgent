@@ -808,8 +808,7 @@ children because sections 8 through 12 are cited by number across the merged
 corpus and a renumbering that broke every citation would buy tidiness at the
 wrong price. Everything here is derived from the turn path of apex section 3,
 the grammar of `basic-inference-loop`, and the operator's rulings of
-2026-08-02, with the salvage survey at `docs/project/` as the record of what
-the prior program learned.
+2026-08-02, and from a survey of what the prior program learned.
 
 ### 13.1 The submodule
 

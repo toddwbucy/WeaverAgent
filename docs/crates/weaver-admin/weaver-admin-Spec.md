@@ -5285,7 +5285,7 @@ helper's status and what it had said, whatever the helper answered. So a hung he
 holds a load no longer than the bound and twice the grace. **That ceiling holds for a
 helper the kill ends**: one in an uninterruptible wait holds the reap until that wait
 ends.
-**Measured on 2026-11-09** (`docs/project/admin-root-scope-measurement-2026-11-09.md`),
+**Measured on 2026-11-09**,
 from root stand-in units: the call took 2.6 ms and 3.0 ms, and the move read 3.2 ms
 after the call began where it had landed at the return, and at most 9.6 ms after where
 it followed it. The scope was root's and `0755`, its three delegated files root's, both

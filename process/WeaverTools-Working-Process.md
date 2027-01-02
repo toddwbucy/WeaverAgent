@@ -1077,10 +1077,11 @@ derivation has found either an unlanded edit or an assertion an act changed with
 recording.
 
 **Code is ingested into the graph, and the position that it should not be is
-retired as of 2026-09-14.** The v4 build named in
-`docs/project/HANDOFF-2026-09-12-the-graph-build` reversed it crate by crate, and
+retired as of 2026-09-14.** The v4 build of that month reversed it crate by crate, and
 the builds since carry Rust sources beside the Markdown documents. Issue #579
-records what the ingest does not take. Two grounds were given for holding code
+records what the ingest does not take. **Any file whose content hash differs is deleted
+from the graph and re-cut from current content.** Not patched. Ruled by the operator,
+2026-09-13. Two grounds were given for holding code
 out and both are discharged. The earlier was that conformance headers cited
 retired assertions and ingesting would bake dangling edges into the map, and that
 count reached zero on 2026-08-08. The later was the operator's: the architecture

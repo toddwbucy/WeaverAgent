@@ -558,6 +558,10 @@ written as a test a candidate passes and not as a list of the organs that exist 
 so a crate chartered later is classified by reading it against the test rather than by
 amending an enumeration.
 
+**The decoder is the only required organ**, on the operator's ruling in #473. Other organs
+and fields that serve one loop are elected in the binding. Absence means no use. Whether
+the trace must accompany the decoder remains an operator decision.
+
 **No crate holds an allowance another crate could not have.** What a Spec elects for
 one organ is available to any organ that later finds the need or the capability, and
 a reader meeting an election in one document should not read it as that crate's

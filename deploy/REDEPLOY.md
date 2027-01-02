@@ -4,7 +4,7 @@ How a box that ran an earlier stack is taken down, archived, wiped and stood up 
 from this tree, in an order a script can follow. Written 2026-09-30 for the development laptop,
 and rewritten for the start step of #50, which took the agent out of systemd on the
 operator's ruling of 2026-10-03. Every box-specific value is a parameter or a measured
-fact, and the log of each run sits at `docs/project/redeploy-<date>-<box>.md`.
+fact, and the log of each run is kept outside the repository.
 
 The scripts in this directory divide the work. `decommission.sh` takes down and
 archives, `bootstrap-stack.sh` builds and installs on a clean box, `create-agent.sh`
@@ -970,7 +970,7 @@ the same. A list that says `NOT WHOLE` is not used: the trial runs again. Nobody
   OpenSSL lookup on, which the build step refuses (section 3, step 4).
 - The bulk store is local, and exported to the development laptop. Name the archive path on the
   hypervisor side.
-- **`store/` in the records of `docs/project/` is the root of the bulk store on the
+- **`store/` in the older records is the root of the bulk store on the
   machine at hand, not a relative path.** So `store/weaver-testing/x` is
   `weaver-testing/x` under the folder where that machine mounts the store. To find the
   folder, list the mounts with `findmnt` and take the one whose root holds

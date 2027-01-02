@@ -442,5 +442,5 @@ adding an extra member from this fixture.
 
 [epic]: https://github.com/toddwbucy/WeaverAgent/issues/473
 [conversion]: https://github.com/toddwbucy/WeaverAgent/issues/435
-[audit]: ../../project/primitives-organ-audit-2026-11-04.md
+[audit]: https://github.com/toddwbucy/WeaverAgent/blob/ff9ee580688327e0417eb40494fad0d4fb40caaf/docs/project/primitives-organ-audit-2026-11-04.md
 [placement]: ../state-management/weaver-spu-Spec-amendment.md

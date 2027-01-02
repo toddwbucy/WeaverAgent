@@ -163,8 +163,8 @@ ownership. The remaining copies have no ownership ruling. Every edit names which
 copy it changes.
 
 `docs/technical/` is a dated, non-normative reader's snapshot (`index.md` first),
-behind the code in many places. `docs/project/` holds handoffs, audits, sketches and the
-vision, and the most recent handoffs are the fastest way to learn where the work stands.
+behind the code in many places. `docs/project/` holds the vision. The older handoffs,
+audits, briefs and sketches are in the history.
 
 The Python SPU and Python worker retire on the operator's ruling of 2026-10-20 (#180).
 The remaining runtime is the Rust worker and organs with their engine and system
@@ -301,8 +301,8 @@ made under an earlier layout or declaration is taken down and recreated with
 `create-agent.sh`, and admin and the scripts refuse it by name. `deploy/verify-lifecycle.sh`
 drives a throwaway agent through the lifecycle (plan by default, `--apply` to act,
 `--keep` to stop with it loaded for the checks it cannot make). Its `--apply` stops at
-the first load today, since it lays no loop (its head). Run logs of redeploys are kept
-under `docs/project/redeploy-*.md`.
+the first load today, since it lays no loop (its head). The run log of a redeploy is
+kept outside the repository.
 
 **A verifier is graded against live shapes before it is trusted.** Its event fixtures
 come from a real trace and its refusal orders from admin's code, it runs live at the
